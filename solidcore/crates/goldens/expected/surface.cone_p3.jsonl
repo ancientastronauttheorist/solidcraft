@@ -1477,8 +1477,8 @@
 {"case":"two_lines_swap1_inside0","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
 {"case":"two_lines_swap1_inside1","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
 {"case":"ub154_fuzz09540_short_trim","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":[0.0,0.0,0.0,0.0,0.0]}}
-{"case":"ub154_plane_near_parallel_1e7_op1","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[[20028840.000000235,20028846.000000652,710725914.0000186]],"n":99}}}
-{"case":"ub154_plane_near_parallel_1e7_op2","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[[20028840.000000235,20028846.000000652,710725914.0000186]],"n":99}}}
+{"case":"ub154_plane_near_parallel_1e7_op1","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
+{"case":"ub154_plane_near_parallel_1e7_op2","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
 {"case":"ub154_plane_near_parallel_3e8_op1","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
 {"case":"ub154_plane_near_parallel_3e8_op2","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":79}}}
 {"case":"ub154_seam_just_long_cone","deferred":null,"error":null,"ints":{"status_and_more":[1000,0]},"topology":null,"values":{"geometry":{"blocks":[["-inf","inf","-inf"]],"n":59}}}

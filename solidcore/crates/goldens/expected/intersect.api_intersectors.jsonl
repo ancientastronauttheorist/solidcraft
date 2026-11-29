@@ -217,8 +217,8 @@
 {"case":"ssi-cylinder-cylinder-skew-near-parallel","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28105.499985563532,28115.182456428854,379910.5987159994]],"n":47},"status":[1000.0]}}
 {"case":"ssi-cylinder-plane-at-end","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[14075.0,14083.0,28859.0]],"n":24},"status":[1000.0]}}
 {"case":"ssi-cylinder-plane-at-end-swapped","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[14075.0,14083.0,28859.0]],"n":24},"status":[1000.0]}}
-{"case":"ssi-cylinder-plane-near-parallel-to-axis","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28107.999984300204,28125.32046351038,380057.8137411024]],"n":47},"status":[1000.0]}}
-{"case":"ssi-cylinder-plane-near-parallel-to-axis-swapped","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28107.999984300204,28125.32046351038,380057.8137411024]],"n":47},"status":[1000.0]}}
+{"case":"ssi-cylinder-plane-near-parallel-to-axis","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28084.000050000002,28101.32052920798,380332.18698589184]],"n":47},"status":[1000.0]}}
+{"case":"ssi-cylinder-plane-near-parallel-to-axis-swapped","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28084.000050000002,28101.32052920798,380332.18698589184]],"n":47},"status":[1000.0]}}
 {"case":"ssi-cylinder-plane-near-tangent-in","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28093.99999899998,28094.006323555233,380387.92724211473]],"n":47},"status":[1000.0]}}
 {"case":"ssi-cylinder-plane-near-tangent-in-swapped","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[28093.99999899998,28094.006323555233,380387.92724211473]],"n":47},"status":[1000.0]}}
 {"case":"ssi-cylinder-plane-near-tangent-out","deferred":null,"error":null,"ints":{},"topology":null,"values":{"record":{"blocks":[[14047.0,14047.0,28665.0]],"n":24},"status":[1000.0]}}

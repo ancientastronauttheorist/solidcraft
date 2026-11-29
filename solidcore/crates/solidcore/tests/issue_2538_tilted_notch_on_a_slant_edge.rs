@@ -462,9 +462,45 @@ fn the_mirrored_notch_leaves_the_same_solid() {
 /// 2e-5 of each other over the first 85% of their length: two coincident edges
 /// (validity invariant 7), which Level 2 does not check. The target stays 8 faces
 /// (tangency-labs/solidcraft#16349).
+///
+/// Since the section of a plane this close to parallel with the axis is built as straight
+/// lines through its points on the end circles (docs/ssi.md §7), face test 36 fires again.
+/// The section's upper piece runs from where it crosses the seam, 73 % up, to the upper
+/// cap, and ends 8.51e-6 mm across the seam: an edge within the 1e-5 edge tolerance of the
+/// seam that is not on it, which is what test 36 reports (docs/validity-and-tolerances.md
+/// §6). Its end vertex keeps no relief, because the line provably leaves the 1e-9 strip
+/// beside the seam (`has_near_misses`, `intersect/curve_class/p7.rs`). The ellipse arc built
+/// there before ended at the same point, but the strip proof reads only lines and
+/// B-splines, and an undecided proof keeps the relief. The body is the same to 1e-10; the
+/// target stays 8 faces (tangency-labs/solidcraft#16349).
 #[test]
 fn the_repros_rounded_slant_plane_leaves_a_sliver_near_the_seam() {
     use solidcore::topology::brep::p1 as bp1;
+    // The premise, from the input: the repro's slanted plane (the turned cube's local
+    // z = -1250 face) lies 8.5134e-6 off the seam at the upper cap, between the near-miss
+    // threshold 1e-9 and the edge tolerance 1e-5, and 2.3540e-5 off it at the lower cap,
+    // past the intersection tolerance 2e-5: the seam crosses the section, 73 % up.
+    {
+        let cols = rot_cols();
+        let face = Point3::new(MOVE[0], MOVE[1], MOVE[2]) - cols[2] * (HALF_SPACE / 2.0);
+        let off = |z: f64| {
+            let p = axis_point(false) + axis(false) * axial_at_z(z) + seam(false) * R;
+            (p - face).dot(cols[2])
+        };
+        let (top, bottom) = (off(TOP_Z), off(BOT_Z));
+        assert!(
+            (1e-9..=1e-5).contains(&top.abs()),
+            "the plane at the upper cap is a near miss beside the seam: {top:e}"
+        );
+        assert!(
+            bottom.abs() > 2e-5,
+            "the plane at the lower cap is past the intersection tolerance: {bottom:e}"
+        );
+        assert!(
+            top * bottom < 0.0,
+            "the section crosses the seam: {top:e} {bottom:e}"
+        );
+    }
     let mut k = Kernel::default();
     k.fixes = UpstreamFixes::all();
     let a = the_box(&mut k);
@@ -488,7 +524,11 @@ fn the_repros_rounded_slant_plane_leaves_a_sliver_near_the_seam() {
     println!("the repro's own rounded rotation: faces {faces} solid {solid} {names:?}");
     assert_eq!(faces, 9, "today: a ninth, sliver face");
     assert!(solid, "today: a closed manifold solid");
-    assert!(check.is_valid(), "today: Level 2 passes: {names:?}");
+    assert_eq!(
+        names,
+        ["SmFace#36"],
+        "today: face test 36, the upper section edge beside the seam: {names:?}"
+    );
     // the sliver: a triangle of area about 6.2e-4 whose base, between the two cap points,
     // is longer than the intersection tolerance 2e-5 but under 3e-5, and whose two other
     // edges, over 50 long, meet at an apex; so they lie within 2e-5 of each other over

@@ -459,6 +459,14 @@ fn near_parallel_chord(
 /// the axis by the small angle between its ends) that lie in the cylinder's sweep: split where
 /// it crosses an end of the sweep (the seam of a whole turn), each piece kept when its middle
 /// lies in the sweep (docs/ssi.md §8, a curve crossing a seam is split there).
+///
+/// The split point is the section's point on that end's generator: the generator meets the
+/// plane there, so the point lies exactly on the generator across the axis (its cylinder
+/// parameter the end's), as the ellipse's trim at a seam line takes it, and both pieces share
+/// it. Along the generator it is fixed only to about the rounding over the plane's tilt,
+/// where the chord and the generator run together; its own position along the chord decides
+/// whether it splits the chord and orders the splits. Each piece is a chord of the section
+/// between two of its points, so the whole chord's sagitta bounds it too.
 fn chord_in_sweep(
     cone: &Cone,
     axis: Vec3,
@@ -466,11 +474,24 @@ fn chord_in_sweep(
     start: Point3,
     end: Point3,
     ang_tol: f64,
+    plane: &Plane,
 ) -> Result<Vec<(Point3, Point3)>> {
     let x_axis = cone.rev().position().x_axis();
     let y_axis = axis.cross(x_axis);
-    let mut cuts: Vec<f64> = Vec::new();
+    let (origin, normal) = (plane.position().origin(), plane.position().z_axis());
+    let along = axis.dot(normal);
+    if along == 0.0 {
+        // the caller builds a chord only for a tilted plane
+        return Err(SolidError::surface(
+            OP,
+            SurfaceFailure::Defect {
+                why: "a near-parallel chord was built for a plane parallel to the axis",
+            },
+        ));
+    }
     let span = end - start;
+    let span2 = span.dot(span);
+    let mut cuts: Vec<(f64, Point3)> = Vec::new();
     let (start_deg, end_deg) = (cone.rev().start_angle_deg(), cone.rev().end_angle_deg());
     // a whole turn has one end, its seam
     let whole = end_deg - start_deg >= 360.0;
@@ -485,18 +506,17 @@ fn chord_in_sweep(
         // the half plane of that end's generator: (p − bottom)·m = 0 on its side
         let m = axis.cross(side);
         let (a, b) = ((start - bottom).dot(m), span.dot(m));
-        if (a > 0.0) == (a + b > 0.0) || b == 0.0 {
+        if (a > 0.0) == (a + b > 0.0) {
             continue;
         }
-        let s = -a / b;
-        let at = start + s * span;
-        if !(s > 0.0 && s < 1.0) || (at - bottom).dot(side) <= 0.0 {
-            continue;
+        let base = bottom + cone.bot_radius() * side;
+        let point = base + (-(base - origin).dot(normal) / along) * axis;
+        let s = (point - start).dot(span) / span2;
+        if s > 0.0 && s < 1.0 && (point - bottom).dot(side) > 0.0 {
+            cuts.push((s, point));
         }
-        cuts.push(s);
     }
-    cuts.sort_by(f64::total_cmp);
-    cuts.dedup();
+    cuts.sort_by(|p, q| p.0.total_cmp(&q.0));
     if cuts.is_empty() {
         // no end of the sweep inside the turn: in or out as a whole, read at its start as
         // the parallel lines are (snapped onto an end within the angular tolerance)
@@ -507,7 +527,7 @@ fn chord_in_sweep(
         });
     }
     let mut stops = vec![start];
-    stops.extend(cuts.iter().map(|&s| start + s * span));
+    stops.extend(cuts.iter().map(|&(_, p)| p));
     stops.push(end);
     let mut pieces = Vec::new();
     for w in stops.windows(2) {
@@ -765,7 +785,7 @@ impl Cone {
                         let touching = end_contact && !line_in_sweep;
                         if tilt != 0.0 && !touching {
                             for (from, to) in
-                                chord_in_sweep(self, axis, bottom, start, end, ang_tol)?
+                                chord_in_sweep(self, axis, bottom, start, end, ang_tol, plane)?
                             {
                                 add_plane_line_within(
                                     &mut out,

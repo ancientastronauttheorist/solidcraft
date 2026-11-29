@@ -52,6 +52,13 @@
 //! a traced curve through the tangency, whose repeated points the check refuses. It holds
 //! the generator within a face's zone tolerance; a bare plane that dips into the cone does
 //! only while its two crossings lie within `tol` of the generator, the cylinder's own test.
+//! Not upstream: a plane parallel or nearly parallel to a cylinder's axis is read at the
+//! cylinder's two end circles, not by an angle with no length (`100 EFF_ZERO 360` rad from
+//! square). Crossing at both, its section is the two lines through the section's points on the
+//! end circles while their certified sagitta is within the section ellipse's rounding floor
+//! (`near_parallel_chord`, docs/ssi.md §5), reported as their deviation and split where they turn
+//! across an end of the sweep; tangent at both, one tangent line; otherwise the ellipse. Exactly
+//! parallel this is upstream's construction, bit for bit.
 //! WR-787 (#15429): parallel cylinders that both bound faces and overlap past touching by
 //! up to [`contact_tol_3d`] (`within_contact_tol`) touch along one line; bare surfaces keep
 //! two crossings. Not upstream: the walls of a cone and a cone or cylinder with parallel axes
@@ -86,6 +93,7 @@ use crate::math::det;
 use crate::math::{max2, min2, EFF_ZERO, EFF_ZERO_SQRT, PI, UNDEF_DOUBLE};
 use crate::nurbs::b_spline_curve::BSplineCurve;
 use crate::nurbs::b_spline_surface::{BoundingBoxRequest, LocationType};
+use crate::nurbs::math::gamma;
 use crate::surface::plane::p2::PlaneOwner;
 use crate::surface::plane::Plane;
 use crate::surface::sphere::Sphere;
@@ -355,6 +363,164 @@ fn add_plane_line(
     Ok(())
 }
 
+/// [`add_plane_line`] for a curve whose certified distance from the exact section is
+/// `deviation` (the near-parallel chord's, [`near_parallel_chord`]), reported with it.
+#[allow(clippy::too_many_arguments)]
+fn add_plane_line_within(
+    out: &mut SurfaceIntersection,
+    plane: &Plane,
+    domain: &Extent2d,
+    start: Point3,
+    end: Point3,
+    tol: f64,
+    kind: TsectCurveType,
+    deviation: f64,
+) -> Result<()> {
+    let before = out.deviations.len();
+    add_plane_line(out, plane, domain, start, end, tol, kind)?;
+    if let Some(d) = out.deviations.get_mut(before) {
+        *d = deviation;
+    }
+    Ok(())
+}
+
+/// The rounding count of a near-parallel chord's end, against the model's size: the plane's
+/// distance at the bottom circle (a difference and a three-term dot product, 4) and its step to
+/// the top (a product and a sum, 2), the normal's part across the axis and its length and
+/// division (5), the distance across the axis (1), and the end from its circle's centre (two
+/// products and two sums a coordinate, 4): 16. The half chord's root of `(R − |d|)(R + |d|)`
+/// (3) is taken against `R² / w`.
+const CHORD_END_COUNT: usize = 16;
+
+/// The rounding count of the computed section ellipse (`intersect_with_plane_owned`'s oblique
+/// branch): each vertex a line/plane hit (two dot products of three terms, a division, a
+/// product and a sum: 9), the centre and half axis from the two (3), and a point of it,
+/// `C + a cos t X + b sin t Y` (the cosine and sine, two products and two sums a coordinate:
+/// 6): 18, taken against the size of the centre and the half axis.
+const SECTION_ELLIPSE_COUNT: usize = 18;
+
+/// The certified distance from the exact section of the two lines through the plane's
+/// section points on a cylinder's end circles, when it is within the rounding floor of the
+/// section ellipse (not upstream; docs/ssi.md §5): the lines are then the section as exactly
+/// as the ellipse could be computed, without its centre and half axis `|d| / sin φ` and
+/// `R / sin φ` away (φ the plane's angle from the axis), which put rounding of their size
+/// into every point of it and every angle read off it. `None` when the ellipse is the more
+/// exact (or a circle the plane misses or touches: the caller decides those first).
+///
+/// The plane's distance from the axis, `d` in the cross-section, is linear along the axis
+/// (`dist_bot` to `dist_top`, plane distances, divided by the length of the normal's part
+/// across the axis); the section's half width `w = √(R² − d²)` is concave in it with
+/// `|w″| = R² / w³`, so the chord between the ends' section points is within
+/// `R² Δd² / (8 w_min³)` of the section (the linear interpolation remainder), `w_min` the
+/// smaller end's. The ends, built in their circles' planes, are off the section by their
+/// rounding (`CHORD_END_COUNT` of the size, and the root's), over the crossing's sine `w / R`. The ellipse's floor is `SECTION_ELLIPSE_COUNT` of the size plus
+/// its centre's distance and half axis. Exactly parallel (`n·a == 0`) the floor is infinite
+/// and the lines are exact: deviation 0.
+#[allow(clippy::too_many_arguments)]
+fn near_parallel_chord(
+    axis: Vec3,
+    normal: Vec3,
+    dist_bot: f64,
+    dist_top: f64,
+    radius: f64,
+    bottom: Point3,
+    top: Point3,
+    plane_origin: Point3,
+) -> Option<f64> {
+    let along = axis.dot(normal).abs();
+    #[allow(clippy::float_cmp)] // an identity: exactly parallel
+    if along == 0.0 {
+        return Some(0.0);
+    }
+    let across = (normal - axis.dot(normal) * axis).length();
+    if across <= 0.0 || across.is_nan() {
+        return None;
+    }
+    let (d0, d1) = (dist_bot / across, dist_top / across);
+    let w2 = radius * radius - (d0 * d0).max(d1 * d1);
+    if w2 <= 0.0 || w2.is_nan() {
+        return None;
+    }
+    let w_min = sqrt(w2);
+    let sagitta = radius * radius * (d1 - d0) * (d1 - d0) / (8.0 * w2 * w_min);
+    let size = bottom
+        .max_dimension()
+        .max(top.max_dimension())
+        .max(plane_origin.max_dimension())
+        + radius;
+    let ends =
+        (gamma(CHORD_END_COUNT) * size + gamma(3) * radius * radius / w_min) * (radius / w_min);
+    let deviation = (sagitta + ends) * (1.0 + gamma(4));
+    let floor = gamma(SECTION_ELLIPSE_COUNT) * (size + (dist_bot.abs() + radius) / along);
+    (deviation.is_finite() && deviation <= floor).then_some(deviation)
+}
+
+/// The pieces of the chord `start` to `end` (a near-parallel section line, which turns about
+/// the axis by the small angle between its ends) that lie in the cylinder's sweep: split where
+/// it crosses an end of the sweep (the seam of a whole turn), each piece kept when its middle
+/// lies in the sweep (docs/ssi.md §8, a curve crossing a seam is split there).
+fn chord_in_sweep(
+    cone: &Cone,
+    axis: Vec3,
+    bottom: Point3,
+    start: Point3,
+    end: Point3,
+    ang_tol: f64,
+) -> Result<Vec<(Point3, Point3)>> {
+    let x_axis = cone.rev().position().x_axis();
+    let y_axis = axis.cross(x_axis);
+    let mut cuts: Vec<f64> = Vec::new();
+    let span = end - start;
+    let (start_deg, end_deg) = (cone.rev().start_angle_deg(), cone.rev().end_angle_deg());
+    // a whole turn has one end, its seam
+    let whole = end_deg - start_deg >= 360.0;
+    let ends: &[f64] = if whole {
+        &[start_deg]
+    } else {
+        &[start_deg, end_deg]
+    };
+    for &edge_deg in ends {
+        let e = edge_deg * PI / 180.0;
+        let side = det::cos(e) * x_axis + det::sin(e) * y_axis;
+        // the half plane of that end's generator: (p − bottom)·m = 0 on its side
+        let m = axis.cross(side);
+        let (a, b) = ((start - bottom).dot(m), span.dot(m));
+        if (a > 0.0) == (a + b > 0.0) || b == 0.0 {
+            continue;
+        }
+        let s = -a / b;
+        let at = start + s * span;
+        if !(s > 0.0 && s < 1.0) || (at - bottom).dot(side) <= 0.0 {
+            continue;
+        }
+        cuts.push(s);
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup();
+    if cuts.is_empty() {
+        // no end of the sweep inside the turn: in or out as a whole, read at its start as
+        // the parallel lines are (snapped onto an end within the angular tolerance)
+        return Ok(if angle_in_sweep(cone, axis, start - bottom, ang_tol)? {
+            vec![(start, end)]
+        } else {
+            Vec::new()
+        });
+    }
+    let mut stops = vec![start];
+    stops.extend(cuts.iter().map(|&s| start + s * span));
+    stops.push(end);
+    let mut pieces = Vec::new();
+    for w in stops.windows(2) {
+        if let [from, to] = *w {
+            // a whole turn's pieces lie on either side of its seam, both on the face
+            if whole || angle_in_sweep(cone, axis, 0.5 * (from + to) - bottom, ang_tol)? {
+                pieces.push((from, to));
+            }
+        }
+    }
+    Ok(pieces)
+}
+
 fn add_plane_ellipses(k: &Kernel, out: &mut SurfaceIntersection, curves: Vec<Curve>) -> Result<()> {
     for curve in curves {
         let kind = if curve.is_degenerate(k, EFF_ZERO, None)? {
@@ -475,33 +641,77 @@ impl Cone {
         }
         let distance = (bottom - plane_origin).dot(normal);
         let bot_radius = self.bot_radius();
-        if PI / 2.0 - angle < ang_tol {
-            let ext = self.step_linear_param_extent().0;
-            let line_max = ext.length();
+        let ext = self.step_linear_param_extent().0;
+        let line_max = ext.length();
+        let scale = height / ext.length();
+        // Upstream: tangent, or the two crossing lines are within tolerance of each
+        // other. WR-510 (#1525; tangency-labs/smlib#55, merged as bd20f6e): also
+        // tangent within the zone tolerance of a face either surface bounds, so a
+        // plane a hair off a face's wall is one line; bare surfaces (zone tolerance
+        // 0) keep their two lines. Only when that line lies in the face's sweep: a
+        // sweep ending between it and a crossing keeps the crossing.
+        let zone_tol = zone_tols[0].unwrap_or(0.0).max(zone_tols[1].unwrap_or(0.0));
+        // (within the zone tolerance as every contact site reads it,
+        // `within_contact_tol`)
+        let size = bottom.max_dimension().max(plane_origin.max_dimension()) + bot_radius;
+        // The plane's distance from the axis at an end circle, `d`, read as a tangency.
+        let tangent_at = |d: f64| -> Result<bool> {
+            let dir = if d > 0.0 { -normal } else { normal };
+            Ok(d.abs() >= bot_radius
+                || (d.abs() > bot_radius - tol && bot_radius * bot_radius - d * d < tol * tol)
+                || (zone_tol > 0.0
+                    && within_contact_tol(bot_radius - d.abs(), zone_tol, size)
+                    && angle_in_sweep(self, axis, dir, ang_tol)?))
+        };
+        // A cylinder's section by a plane parallel or nearly parallel to its axis is read
+        // at its two end circles (not upstream, which reads an angle with no length,
+        // `ang_tol`, at the bottom one): the plane's distance there, `distance` and
+        // `distance + tilt`. Missing both on one side it is nothing; tangent at both, the
+        // tangent line; crossing both, two lines through the section's points on the end
+        // circles when they are as exact as the ellipse could be computed
+        // (`near_parallel_chord`); otherwise the ellipse.
+        let reach = line_max * scale;
+        let tilt = reach * axis.dot(normal);
+        let mut chord_deviation = 0.0;
+        let lines = if self.is_cylinder() {
+            let dist_top = distance + tilt;
+            let beyond = |d: f64| d.abs() > bot_radius + tol;
+            if beyond(distance) && beyond(dist_top) && (distance > 0.0) == (dist_top > 0.0) {
+                return Ok((false, out));
+            }
+            match (tangent_at(distance)?, tangent_at(dist_top)?) {
+                // past the wall at one end only, or on either side at the two: the plane
+                // crosses the cylinder's height, the section's tip inside it
+                _ if beyond(distance) || beyond(dist_top) => false,
+                (true, true) => (distance > 0.0) == (dist_top > 0.0),
+                (false, false) => {
+                    if let Some(dev) = near_parallel_chord(
+                        axis,
+                        normal,
+                        distance,
+                        dist_top,
+                        bot_radius,
+                        bottom,
+                        top,
+                        plane_origin,
+                    ) {
+                        chord_deviation = dev;
+                        true
+                    } else {
+                        false
+                    }
+                }
+                _ => false,
+            }
+        } else {
+            PI / 2.0 - angle < ang_tol
+        };
+        if lines {
             let vec = axis.cross(normal);
             if self.is_cylinder() {
-                let scale = height / ext.length();
-                if distance.abs() > bot_radius + tol {
-                    return Ok((false, out));
-                }
-                // Upstream: tangent, or the two crossing lines are within tolerance of each
-                // other. WR-510 (#1525; tangency-labs/smlib#55, merged as bd20f6e): also
-                // tangent within the zone tolerance of a face either surface bounds, so a
-                // plane a hair off a face's wall is one line; bare surfaces (zone tolerance
-                // 0) keep their two lines. Only when that line lies in the face's sweep: a
-                // sweep ending between it and a crossing keeps the crossing.
-                let zone_tol = zone_tols[0].unwrap_or(0.0).max(zone_tols[1].unwrap_or(0.0));
                 let dir = if distance > 0.0 { -normal } else { normal };
                 let line_in_sweep = angle_in_sweep(self, axis, dir, ang_tol)?;
-                // (within the zone tolerance as every contact site reads it,
-                // `within_contact_tol`)
-                let size = bottom.max_dimension().max(plane_origin.max_dimension()) + bot_radius;
-                let tangent = distance.abs() >= bot_radius
-                    || (distance.abs() > bot_radius - tol
-                        && bot_radius * bot_radius - distance * distance < tol * tol)
-                    || (zone_tol > 0.0
-                        && within_contact_tol(bot_radius - distance.abs(), zone_tol, size)
-                        && line_in_sweep);
+                let tangent = tangent_at(distance)?;
                 // The touch at an end of the sweep (below) is the contact the face's rim
                 // reads against the plane's edge, so it takes the rim's tolerance,
                 // `contact_tol_3d`, not the faces' zone tolerance, which may have grown
@@ -529,7 +739,47 @@ impl Cone {
                 } else {
                     let center = bottom - distance * normal;
                     let val = sqrt(bot_radius * bot_radius - distance * distance);
-                    for start in [center + val * vec, center - val * vec] {
+                    for (side, start) in [(1.0, center + val * vec), (-1.0, center - val * vec)] {
+                        // tilted, the chord between the section's points on the two end
+                        // circles, each built in its circle's plane (the plane's distance across
+                        // the axis, `d / |n⊥|`); exactly parallel, the line above along the axis
+                        let (start, end) = if tilt == 0.0 {
+                            (start, start + line_max * scale * axis)
+                        } else {
+                            let across = normal - axis.dot(normal) * axis;
+                            let across_len = across.length();
+                            let n_hat = across / across_len;
+                            let side_dir = axis.cross(n_hat);
+                            let end_point = |center: Point3, d: f64| {
+                                let d = d / across_len;
+                                center - d * n_hat
+                                    + side
+                                        * sqrt((bot_radius - d.abs()) * (bot_radius + d.abs()))
+                                        * side_dir
+                            };
+                            (
+                                end_point(bottom, distance),
+                                end_point(bottom + reach * axis, distance + tilt),
+                            )
+                        };
+                        let touching = end_contact && !line_in_sweep;
+                        if tilt != 0.0 && !touching {
+                            for (from, to) in
+                                chord_in_sweep(self, axis, bottom, start, end, ang_tol)?
+                            {
+                                add_plane_line_within(
+                                    &mut out,
+                                    plane,
+                                    other_domain,
+                                    from,
+                                    to,
+                                    tol,
+                                    TsectCurveType::Crossing,
+                                    chord_deviation,
+                                )?;
+                            }
+                            continue;
+                        }
                         if angle_in_sweep(self, axis, start - bottom, ang_tol)? {
                             // Not upstream (#20390): a plane in contact with the wall whose
                             // tangent line is off the face stays within the contact
@@ -544,7 +794,7 @@ impl Cone {
                             // this crossing), only an end the requested domain holds, and
                             // only where the tangent line meets the plane's own domain: else
                             // the crossing stays, as the one curve of this pair there.
-                            let touch = if end_contact && !line_in_sweep {
+                            let touch = if touching {
                                 sweep_end_on_the_lens(k, self, domain, axis, dir, start - bottom)?
                             } else {
                                 None
@@ -561,8 +811,7 @@ impl Cone {
                                 }
                             }
                             if !touched {
-                                let end = start + line_max * scale * axis;
-                                add_plane_line(
+                                add_plane_line_within(
                                     &mut out,
                                     plane,
                                     other_domain,
@@ -570,6 +819,7 @@ impl Cone {
                                     end,
                                     tol,
                                     TsectCurveType::Crossing,
+                                    chord_deviation,
                                 )?;
                             }
                         }
@@ -2083,6 +2333,215 @@ mod tests {
         assert!(wall_section(&k, &c, 4.0, PlaneOwner::NoFace, bare)
             .curves_3d
             .is_empty());
+    }
+
+    /// A cylinder of radius `r` and height `h` along z, its frame turned `turn` radians about
+    /// z (its seam there), swept over `start`..`end` degrees.
+    fn turned_cylinder(k: &Kernel, r: f64, h: f64, turn: f64, start: f64, end: f64) -> Cone {
+        let x = Vec3::new(det::cos(turn), det::sin(turn), 0.0);
+        let y = Vec3::new(-det::sin(turn), det::cos(turn), 0.0);
+        let mut c =
+            Cone::new_cylinder_bounded(Vec3::ZERO, x, y, r, start, end, h, false, false, false);
+        c.make_nurb(k).unwrap();
+        c
+    }
+
+    /// The section of `c` (height `h`) by the plane `x = d + z tan(phi)`, over a patch of the
+    /// plane past the cylinder on every side.
+    fn tilted_section(k: &Kernel, c: &Cone, h: f64, d: f64, phi: f64) -> SurfaceIntersection {
+        let normal = Vec3::new(det::cos(phi), 0.0, -det::sin(phi));
+        let plane = Plane::from_normal(Vec3::new(d, 0.0, 0.0), normal);
+        let (origin, u, v) = (
+            plane.position().origin(),
+            plane.position().x_axis(),
+            plane.position().y_axis(),
+        );
+        let corners = [
+            (-20.0, -20.0),
+            (-20.0, h + 20.0),
+            (20.0, -20.0),
+            (20.0, h + 20.0),
+        ]
+        .map(|(y, z)| Vec3::new(d + z * det::tan(phi), y, z) - origin)
+        .map(|p| (p.dot(u), p.dot(v)));
+        let low = |pick: fn(&(f64, f64)) -> f64| corners.iter().map(pick).fold(f64::MAX, f64::min);
+        let high = |pick: fn(&(f64, f64)) -> f64| corners.iter().map(pick).fold(f64::MIN, f64::max);
+        let plane_domain = Extent2d::from_points(
+            Point2::new(low(|c| c.0), low(|c| c.1)),
+            Point2::new(high(|c| c.0), high(|c| c.1)),
+        );
+        let wall = axial_domain(k, c, 0.0, h);
+        let (more, out) = c
+            .intersect_with_plane_owned(
+                k,
+                &wall,
+                &plane,
+                PlaneOwner::NoFace,
+                &plane_domain,
+                None,
+                [None, None],
+            )
+            .unwrap();
+        assert!(!more);
+        out
+    }
+
+    /// The ends of each line of a section.
+    fn line_ends(out: &SurfaceIntersection) -> Vec<(Point3, Point3)> {
+        out.curves_3d
+            .iter()
+            .map(|curve| {
+                let CurveKind::Line(line) = curve.kind() else {
+                    panic!("expected an analytic line, got {:?}", curve.kind());
+                };
+                let i = line.natural_interval();
+                (line.evaluate_point(i.min()), line.evaluate_point(i.max()))
+            })
+            .collect()
+    }
+
+    /// A plane 7.1e-8 rad and 1e-6 rad off a long cylinder's axis (the weld of
+    /// tangency-labs/solidcraft#24194: radius 7, 2.96 from the axis, 300 long): two lines,
+    /// each end on both surfaces to rounding, every point of each within its reported
+    /// deviation of the exact section (the plane's distance from the axis is linear in z, the
+    /// section's half width √(R² − d²)), and that deviation within the rounding floor of the
+    /// section ellipse (radii R / sin φ and R, centre |d| / sin φ away), which upstream built.
+    #[test]
+    fn a_plane_a_hair_off_a_cylinders_axis_cuts_it_in_two_exact_chords() {
+        let k = Kernel::default();
+        let (r, h, d) = (7.0, 300.0, 2.96);
+        let c = turned_cylinder(&k, r, h, 0.0, 0.0, 360.0);
+        for phi in [7.114e-8, -7.114e-8, 1e-6, -1e-6] {
+            let out = tilted_section(&k, &c, h, d, phi);
+            assert_eq!(
+                out.curve_types,
+                vec![TsectCurveType::Crossing; 2],
+                "phi {phi}"
+            );
+            let (n, t) = (Vec3::new(det::cos(phi), 0.0, -det::sin(phi)), det::tan(phi));
+            let floor = gamma(SECTION_ELLIPSE_COUNT) * (h + r + (d + r) / phi.abs());
+            for ((a, b), dev) in line_ends(&out).into_iter().zip(&out.deviations) {
+                assert!(
+                    *dev > 0.0 && *dev <= floor,
+                    "phi {phi}: deviation {dev}, floor {floor}"
+                );
+                for i in 0..=8 {
+                    let p = a + (f64::from(i) / 8.0) * (b - a);
+                    // off the plane, and off the section's half width at its height
+                    let off_plane = (p - Vec3::new(d, 0.0, 0.0)).dot(n).abs();
+                    let dz = d + p.z * t;
+                    let w = (r * r - dz * dz).sqrt();
+                    let off_section = off_plane + (p.y.abs() - w).abs() + (p.x - dz).abs();
+                    assert!(
+                        off_section <= *dev + 1e-12,
+                        "phi {phi}: {off_section} > {dev}"
+                    );
+                }
+                for p in [a, b] {
+                    assert!(((p.x * p.x + p.y * p.y).sqrt() - r).abs() < 1e-12, "{p:?}");
+                    assert!(p.z.abs() < 1e-5 || (p.z - h).abs() < 1e-5, "{p:?}");
+                }
+            }
+        }
+    }
+
+    /// Exactly parallel, the section is upstream's two lines along the axis, deviation 0.
+    #[test]
+    fn a_plane_parallel_to_a_cylinders_axis_keeps_its_axial_lines() {
+        let k = Kernel::default();
+        let c = turned_cylinder(&k, 7.0, 300.0, 0.0, 0.0, 360.0);
+        let out = tilted_section(&k, &c, 300.0, 2.96, 0.0);
+        assert_eq!(out.curve_types, vec![TsectCurveType::Crossing; 2]);
+        assert_eq!(out.deviations, vec![0.0; 2]);
+        for (a, b) in line_ends(&out) {
+            assert_eq!(
+                (a.x.to_bits(), a.y.to_bits()),
+                (b.x.to_bits(), b.y.to_bits())
+            );
+        }
+    }
+
+    /// The chord turns about the axis by the small angle between its ends. A seam inside that
+    /// turn splits it there: two pieces sharing their end on the seam's generator.
+    #[test]
+    fn a_near_parallel_chord_is_split_on_the_cylinders_seam() {
+        let k = Kernel::default();
+        let (r, h, d, phi) = (7.0, 300.0, 2.96, 1e-6);
+        let plain = tilted_section(&k, &turned_cylinder(&k, r, h, 0.0, 0.0, 360.0), h, d, phi);
+        let (a, b) = line_ends(&plain)[0];
+        let (ta, tb) = (det::atan2(a.y, a.x), det::atan2(b.y, b.x));
+        assert!((tb - ta).abs() > 1e-6, "the chord turns by {}", tb - ta);
+        for frac in [0.5, 0.01, 0.99] {
+            let seam = ta + frac * (tb - ta);
+            let c = turned_cylinder(&k, r, h, seam, 0.0, 360.0);
+            let out = tilted_section(&k, &c, h, d, phi);
+            assert_eq!(out.curves_3d.len(), 3, "seam at {frac}");
+            let ends = line_ends(&out);
+            let x = Vec3::new(det::cos(seam), det::sin(seam), 0.0);
+            // the two pieces meet: an end of one within rounding of an end of another
+            let all: Vec<(usize, Point3)> = ends
+                .iter()
+                .enumerate()
+                .flat_map(|(i, (p, q))| [(i, *p), (i, *q)])
+                .collect();
+            let shared: Vec<Point3> = all
+                .iter()
+                .filter(|(i, p)| {
+                    all.iter()
+                        .any(|(j, q)| j != i && (*p - *q).length() < 1e-12)
+                })
+                .map(|(_, p)| *p)
+                .collect();
+            assert!(!shared.is_empty(), "seam at {frac}: no shared end");
+            for p in shared {
+                let lateral = Vec3::new(p.x, p.y, 0.0);
+                assert!(
+                    lateral.cross(x).length() < 1e-9 && lateral.dot(x) > 0.0,
+                    "{p:?}"
+                );
+            }
+        }
+    }
+
+    /// A partial wall whose sweep ends inside a chord's turn keeps the part in its sweep.
+    #[test]
+    fn a_near_parallel_chord_is_clipped_at_a_sweep_end() {
+        let k = Kernel::default();
+        let (r, h, d, phi) = (7.0, 300.0, 2.96, 1e-6);
+        let plain = tilted_section(&k, &turned_cylinder(&k, r, h, 0.0, 0.0, 360.0), h, d, phi);
+        let (a, b) = line_ends(&plain)
+            .into_iter()
+            .find(|(a, _)| a.y > 0.0)
+            .unwrap();
+        let (ta, tb) = (det::atan2(a.y, a.x), det::atan2(b.y, b.x));
+        let mid = (0.5 * (ta + tb)).to_degrees();
+        let c = turned_cylinder(&k, r, h, 0.0, mid - 90.0, mid);
+        let out = tilted_section(&k, &c, h, d, phi);
+        assert_eq!(out.curves_3d.len(), 1);
+        let (p, q) = line_ends(&out)[0];
+        let e = mid.to_radians();
+        let x = Vec3::new(det::cos(e), det::sin(e), 0.0);
+        let on_end = |p: Point3| Vec3::new(p.x, p.y, 0.0).cross(x).length() < 1e-9;
+        assert!(on_end(p) != on_end(q), "{p:?} {q:?}");
+        // the kept piece is short of the whole chord
+        assert!((q - p).length() < (b - a).length());
+    }
+
+    /// Tangent at one end circle and crossing at the other, the section's tip lies in the
+    /// cylinder's height: the ellipse, not lines. Tangent at both: one tangent line.
+    #[test]
+    fn a_near_parallel_plane_tangent_at_one_end_is_an_ellipse_and_at_both_a_tangent_line() {
+        let k = Kernel::default();
+        let (r, h) = (7.0, 300.0);
+        let c = turned_cylinder(&k, r, h, 0.0, 0.0, 360.0);
+        let out = tilted_section(&k, &c, h, r - 1e-3, 2e-3 / h);
+        assert!(!out.curves_3d.is_empty());
+        assert!(out
+            .curves_3d
+            .iter()
+            .all(|c| !matches!(c.kind(), CurveKind::Line(_))));
+        let out = tilted_section(&k, &c, h, r - 1e-14, 1e-12);
+        assert_eq!(out.curve_types, vec![TsectCurveType::Tangent]);
     }
 
     /// The wall face of the radius-3 cylinder along z swept over `start`..`end` degrees.

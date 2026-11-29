@@ -505,7 +505,7 @@ These are the pairs solved in closed form; every other pair is traced.
 |---|---|---|---|
 | plane/plane | not parallel | a line, or its segment in both domains | `surface/plane/p2.rs`, `Plane::intersect_with_plane` |
 | plane/plane | parallel apart; coincident | nothing; the general intersector (coincident) | same |
-| plane/cylinder | parallel to the axis | two lines, one tangent line, or nothing, from \|d\| against R | `surface/cone/p3.rs`, `Cone::intersect_with_plane` |
+| plane/cylinder | parallel or nearly parallel to the axis | two lines through the section's points on the end circles, taken when their sagitta bound is within the section ellipse's rounding floor (exactly parallel is the zero-tilt case); one tangent line; or nothing; read at both end circles | `surface/cone/p3.rs`, `Cone::intersect_with_plane` |
 | plane/cylinder or cone | square to the axis | a circle | same, `Plane::make_new_plane_ellipse` |
 | plane/cylinder | oblique | an ellipse | same |
 | plane/cone | oblique, steeper than the semi-angle | an ellipse | same |
@@ -528,17 +528,31 @@ are computed from the two surfaces' frames, and the curve is stored as its ratio
 
 ![A plane cutting a cylinder obliquely in an ellipse; the plane's normal, the cylinder's axis and the angle between them; the ellipse's centre and semi-axes.](ssi/plane-cylinder.svg)
 
-*Figure 3. Look at the angle θ between the axis and the plane's normal: it alone decides whether the
-exact section is a circle, an ellipse with semi-axes R and R / cos θ, or lines along the axis.*
+*Figure 3. Look at the angle θ between the axis and the plane's normal: the exact section is a
+circle, an ellipse with semi-axes R and R / cos θ, or lines along the axis. Near 90° the ellipse's
+centre and half axis run off to |d| / cos θ and R / cos θ, and the cylinder's height decides which
+of the ellipse and the two lines is the more exact (below).*
 
 **Plane/cylinder in detail** (`Cone::intersect_with_plane`). With a the axis, n the plane's normal and
 θ their angle:
-- θ within `100 · EFF_ZERO · 360` of 90° (plane parallel to the axis): d is the distance from the
-  axis to the plane. |d| > R + tol gives nothing; |d| ≥ R, or two lines closer than the tolerance,
-  is one `Tangent` line; otherwise two `Crossing` lines at ±√(R² − d²) across the axis, each kept if
-  its angle lies in the cylinder's sweep. |d| > R − zone tolerance of either face is also tangent
-  (WR-510), so a plane a hair off a wall does not cut it in two lines microns apart; when that
-  tangent line is outside the sweep, the crossings are tested instead.
+- The plane's distance from the axis is read at the cylinder's two end circles, d₀ and d₁ (equal
+  when the plane is parallel to the axis). Past R + tol at both on one side, nothing. Past it at one
+  only, or on either side at the two, the plane crosses the height: the ellipse (below). Tangent at
+  both ends (|d| ≥ R, two lines closer than the tolerance, or within the zone tolerance of either
+  face, WR-510, when that line lies in the face's sweep): one `Tangent` line; tangent at one end
+  only: the ellipse. Crossing at both: two `Crossing` lines through the section's points on the end
+  circles, each built in its circle's plane at ±√((R − |d|)(R + |d|)) across the axis, when the
+  lines are within the rounding floor of the ellipse: their sagitta bound R² (d₁ − d₀)² / (8 w³)
+  (w the smaller half width; the section's half width √(R² − d²) is concave in d, which is linear
+  along the axis) plus their ends' rounding is at most γ_18 of the size, the ellipse's centre
+  distance and its half axis R / cos θ (`near_parallel_chord`). The lines report that bound as their
+  deviation (0 when exactly parallel, where they are upstream's lines along the axis, bit for bit).
+  A line that turns across an end of the sweep (the seam of a whole turn) is split there and each
+  piece kept where its middle lies in the sweep (`chord_in_sweep`). Otherwise the ellipse.
+  Upstream took the plane as parallel within `100 · EFF_ZERO · 360` rad of 90°, an angle with no
+  length: beyond it, a plane 7e-8 rad off a weld 300 mm long gave an ellipse of half axes 1e8 and 7
+  whose angles were read 1e-2 mm along it; within it, lines along the axis left a tilted plane by
+  the height times the angle, reported as deviation 0.
 - θ near 0 (plane square to the axis): the circle of radius R about the axis point on the plane.
 - otherwise: the ellipse, centre where the axis meets the plane, built from the two generator lines
   in the plane spanned by a and n.
@@ -565,7 +579,7 @@ Other exact pcurves (sphere, cone, torus sections) are open work.
 
 | object | port | `ssi` |
 |---|---|---|
-| a closed-form curve (§5) | exact by construction, deviation 0 | exact by construction |
+| a closed-form curve (§5) | exact by construction, deviation 0; the near-parallel cylinder's lines their certified sagitta, within the ellipse's rounding floor | exact by construction |
 | a point on a traced curve | a Newton root within `approx_tol_3d` | a Newton root within 1e-11 × sine of the angle, or a bracketed root of the field |
 | "no intersection here" | box and boundary-plane tests | boxes, slabs, normal cones, field coefficients of one sign |
 | "this cell has one touch or crossing" | not proved | Hessian sign plus gradient winding (degree theory) |
@@ -622,6 +636,7 @@ and why the approximation tolerance is half of it.
 | near-coincident strip | two planes within tolerance across a strip; the crossing is fixed only to tol / sin θ | the crossing is no event, decided before the faces are intersected (by default) | patches 1e-8 apart, separating only at second order: refused (`y23_fig1d_two_quads`) | |
 | grazing | boxes just touch; a boundary meets the other surface tangentially | `grazing_box_process`, `do_boundary_plane_test` | the pair is apart or refused | |
 | plane a hair off a cylinder wall | two lines microns apart instead of one tangent line | fixed (WR-510): within either face's zone tolerance it is one tangent line when that line lies in the face's sweep, else the crossings are tested | | |
+| plane a hair off parallel to a long cylinder | the section ellipse's centre and half axis lie 1e7 to 1e8 mm away; the angles of points read off it with the affine `atan2(rx/ry y, x)` land micrometres to millimetres along it, and the curve stops short of the face's side | fixed: lines through the section's points on the end circles while they are within the ellipse's rounding floor, and every point's angle on an ellipse its foot (`foot_angle`, an orthogonal Newton refinement, Piegl and Tiller's point inversion) | | |
 | near-miss seam | an intersection runs within tolerance of a closed surface's seam | the curve and its trims end near but not on the seam: `SmFace::Test #36` "Face Near missing Seam", or `make_faceuse` 1001 | curves split at the seam by `solidcore-ssi` | #2538, #2537, cause not traced |
 | curve across a pole | the UV coordinate along a collapsed edge names no point | the pole point keeps its tangent (WR-550); a trace point on the degenerate boundary is the pole, with the pole's foot on the other surface (`place_at_pole`), and its singular parameter is the limit along the curve's tangent (`pole_singular_parameter`), also where the pole lies only within the tolerance of the curve | split at the pole; placed by its approach; the pole divided out of the field | |
 | empty trace reversed (#17 gap 4) | `SM_ERR_NULL_POINTER` | not traced back: a trace that produced no points is not reversed (WR-80, `surface_intersector/p4.rs`, `p5.rs`, `adv_surface_intersector.rs`) | | |
@@ -646,8 +661,11 @@ drop.
 
 A reviewer can check each of these on a change to SSI.
 
-1. A pair of §5 is answered in closed form: the 3D curve is a line, circle or ellipse stored as
-   such, with deviation 0.
+1. A pair of §5 is answered in closed form from the two surfaces' data, never sampled or fitted: a
+   line, circle or ellipse. Its reported deviation is a certified bound on its distance from the
+   exact section: 0 for a conic, the sagitta bound for the near-parallel cylinder's lines. That bound
+   is never above the rounding floor (definitions-and-certificates.md §4.4) of computing the exact
+   conic at the same input.
 2. No point of an output curve is chosen by thresholding distances at sample points; every point is a
    root of the intersection system or a bracketed root of a field.
 3. No region is dropped except by a proof: disjoint boxes or slabs, a field of one sign, a boundary

@@ -1,0 +1,160 @@
+{
+ "area": "booleans",
+ "case": "24194-long-weld-3e-8-off-parallel",
+ "sources": [
+  "tangency-labs/solidcraft#24194"
+ ],
+ "what": "The family of tangency-labs/solidcraft#24194 built by extrusion: the hull's side profile (x 0..5100 at its top z 1593, its front face tilted back 46.2046 in 280) extruded 1970 along y, and the weld (radius 7, 3 mm behind the front edge and 2 mm inside the side face y = 985, its top cap centred at z 1593) a circle extruded along its axis to 23 mm below the hull. The hull 3000 mm tall and a weld 3023 mm long, its axis turned 3e-8 rad from the front face (inside upstream's parallel band, whose lines along the axis left the tilted face by 9e-5 and the loop open). hull ∩ weld.",
+ "bodies": {},
+ "calls": [
+  {
+   "op": "extrude",
+   "inputs": [],
+   "outputs": [
+    "b1"
+   ],
+   "params": {
+    "profile": [
+     {
+      "line": {
+       "start": [
+        0.0,
+        -985.0,
+        -1407.0
+       ],
+       "end": [
+        5595.049285714285,
+        -985.0,
+        -1407.0
+       ]
+      }
+     },
+     {
+      "line": {
+       "start": [
+        5595.049285714285,
+        -985.0,
+        -1407.0
+       ],
+       "end": [
+        5100.0,
+        -985.0,
+        1593.0
+       ]
+      }
+     },
+     {
+      "line": {
+       "start": [
+        5100.0,
+        -985.0,
+        1593.0
+       ],
+       "end": [
+        0.0,
+        -985.0,
+        1593.0
+       ]
+      }
+     },
+     {
+      "line": {
+       "start": [
+        0.0,
+        -985.0,
+        1593.0
+       ],
+       "end": [
+        0.0,
+        -985.0,
+        -1407.0
+       ]
+      }
+     }
+    ],
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "distance": 1970.0,
+    "cap": true
+   }
+  },
+  {
+   "op": "extrude",
+   "inputs": [],
+   "outputs": [
+    "b2"
+   ],
+   "params": {
+    "profile": [
+     {
+      "arc": {
+       "center": [
+        5097.0,
+        983.0,
+        1593.0
+       ],
+       "axis": [
+        0.16281453312868327,
+        0.0,
+        -0.9866566919664047
+       ],
+       "reference": [
+        0.9866566919664047,
+        0.0,
+        0.16281453312868327
+       ],
+       "start": 0.0,
+       "end": 6.283185307179586,
+       "radius": 7.0
+      }
+     }
+    ],
+    "direction": [
+     0.16281453312868327,
+     0.0,
+     -0.9866566919664047
+    ],
+    "distance": 3063.882325649834,
+    "cap": true
+   }
+  },
+  {
+   "op": "boolean",
+   "inputs": [
+    "b1",
+    "b2"
+   ],
+   "outputs": [
+    "b3"
+   ],
+   "params": {
+    "op": "intersect"
+   }
+  }
+ ],
+ "result": [
+  {
+   "body": "Result",
+   "made": "b3"
+  }
+ ],
+ "expected": {
+  "source": "analytic",
+  "sources": [
+   "tangency-labs/solidcraft#24194"
+  ],
+  "body_count": 1,
+  "volume_mm3": 238039.525014805,
+  "tolerance": {
+   "rel": 1e-08
+  },
+  "method": "The weld inside the hull in closed form, as for 24194-hull-intersect-weld: V = int W(u) L(u) du over the weld's disc, L piecewise linear, integrated with the antiderivatives of sqrt(R^2 - u^2) and u sqrt(R^2 - u^2) at 50 digits. Tolerance: the volume is measured to 1e-9 relative, and the edges lie within 1e-9 of the exact surfaces (the lines' sagitta 2e-10; the ellipse's ends to its rounding) over about 1e5 mm^2 of the weld's wall: 1e-4 mm^3, 4e-10 relative of 238040 mm^3."
+ },
+ "operation_expressible": true,
+ "expressible": true,
+ "why_not": [],
+ "ungraded": []
+}

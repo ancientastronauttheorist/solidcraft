@@ -11731,6 +11731,50 @@ fn what_is_not_a_plate_s_full_round_stays_refused() {
     }
 }
 
+/// #30470: an L of a 136.2 x 180.2 x 4 plate and a 4 x 180.2 x 40 tab along its x = 0 side,
+/// the plate's outer top and bottom edges, its two upright corner edges and the tab's outer
+/// bottom edge rounded at half the plate's thickness, builds. The tab's bottom round meets the
+/// plate's two bottom rounds at corners whose third edge stays sharp, which kept the plate's full
+/// round (#23551) from being read. Each convex 90 degree edge of length l takes
+/// (1 - pi/4) r^2 l, l 1101.4 in all; a corner of three rounds gives back (2 - 7 pi/12) r^3 (the
+/// box's 16 - 14 pi/3 over its 8 corners), a corner of two rounds and a sharp edge gives back
+/// what both rounds take there, r^3 times the integral of (1 - sqrt(1 - w^2))^2 over [0, 1],
+/// (5/3 - pi/2) r^3. The plate's top rounds end flat on the tab. So the volume is
+/// V0 - (1 - pi/4) 1101.4 r^2 + (4 (2 - 7 pi/12) + 2 (5/3 - pi/2)) r^3, while the upright
+/// edges are at least 2 r long: 126066.401 at r 2. Just under, r 1.99 builds as before.
+#[test]
+fn an_l_plate_s_outer_edges_at_half_its_thickness_beside_a_sharp_corner_are_a_full_round() {
+    use solidcore_ops::{boolean::boolean, BooleanOp};
+    solidcore_ops::session::set_thread_fixes(solidcraft_fixes::solidcraft_fix_names()).unwrap();
+    let picks = [
+        [-4.0, 90.1, 0.0],
+        [66.1, 0.0, 0.0],
+        [68.1, 0.0, 4.0],
+        [136.2, 90.1, 0.0],
+        [136.2, 90.1, 4.0],
+        [136.2, 0.0, 2.0],
+        [66.1, 180.2, 0.0],
+        [68.1, 180.2, 4.0],
+        [136.2, 180.2, 2.0],
+    ];
+    let v0 = 136.2 * 180.2 * 4.0 + 4.0 * 180.2 * 40.0;
+    let length = 2.0 * (140.2 + 136.2 + 4.0) + 3.0 * 180.2;
+    let corners = 4.0 * (2.0 - 7.0 * PI / 12.0) + 2.0 * (5.0 / 3.0 - PI / 2.0);
+    for r in [2.0, 1.99] {
+        let plate = make_box([0.0; 3], [136.2, 180.2, 4.0]).unwrap();
+        let tab = make_box([-4.0, 0.0, 0.0], [4.0, 180.2, 40.0]).unwrap();
+        let b = boolean(plate, tab, BooleanOp::Union).unwrap().unwrap();
+        let edges: Vec<usize> = picks.iter().map(|&p| edge_at(&b, p)).collect();
+        blend(&b, Blend::Round, &edges, &[r], &[], Corners::Filled)
+            .unwrap_or_else(|e| panic!("r {r}: {e:?}"));
+        let report = b.check(CheckLevel::All).unwrap();
+        assert!(report.is_valid(), "r {r}: {report}");
+        let want = v0 - (1.0 - PI / 4.0) * length * r * r + corners * r * r * r;
+        let got = volume(&b);
+        assert!(rel(got, want) < 1e-9, "r {r}: volume {got} vs {want}");
+    }
+}
+
 /// The half capsule's outline from pole to pole (the line x = 5 and its two quarter arcs) is
 /// one chain that ends at the spheres' poles, where it runs on into the arcs left sharp. A
 /// chamfer or a round of it failed ("Fillet Surface Computation Failure", status 1001): the
@@ -22452,4 +22496,144 @@ fn issue_31043_shallow_valley_crease_round_across_sliver_and_split_band() {
         }
     }
     all_fixes();
+}
+
+/// Exact volume of `box(lx, ly, lz) - sphere(corner, r)` rounded along an edge of length
+/// `edge_len` meeting `corner` with the same radius `r`.
+///
+/// Outside the fillet spandrel, the remaining part of the octant sphere lies over
+/// `{ (y, z) >= 0 : y^2 + z^2 <= r^2, (y - r)^2 + (z - r)^2 <= r^2 }`. In polar coordinates
+/// `(rho, theta)` with `s(theta) = cos(theta) + sin(theta)`, the inner radius is
+/// `rho_min(theta) = r * (s - sqrt(s^2 - 1))`, and integrating `sqrt(r^2 - rho^2) * rho`
+/// from `rho_min` to `r` yields `(r^3 / 3) * (1 - (rho_min / r)^2)^(3/2)`.
+fn box_minus_corner_sphere_equal_round_volume(
+    lx: f64,
+    ly: f64,
+    lz: f64,
+    edge_len: f64,
+    r: f64,
+) -> f64 {
+    let steps = 64usize;
+    let h = std::f64::consts::FRAC_PI_2 / (steps as f64);
+    let integrand = |theta: f64| {
+        let s = det::cos(theta) + det::sin(theta);
+        let rho_over_r = s - (s * s - 1.0).max(0.0).sqrt();
+        let u = (1.0 - rho_over_r * rho_over_r).max(0.0);
+        u * u.sqrt()
+    };
+    let mut sum = integrand(0.0) + integrand(std::f64::consts::FRAC_PI_2);
+    for i in 1..steps {
+        let weight = if i % 2 == 0 { 2.0 } else { 4.0 };
+        sum += weight * integrand((i as f64) * h);
+    }
+    let sphere_outside_fillet = (r * r * r / 3.0) * (h / 3.0) * sum;
+    let full_fillet = edge_len * (1.0 - std::f64::consts::FRAC_PI_4) * r * r;
+    lx * ly * lz - full_fillet - sphere_outside_fillet
+}
+
+#[test]
+fn issue_31120_equal_radius_fillet_on_corner_sphere_cut() {
+    use solidcore_ops::boolean::{boolean, BooleanOp};
+    use solidcore_ops::session;
+    use solidcore_ops::{make_sphere, pick};
+
+    struct ResetFixes;
+    impl Drop for ResetFixes {
+        fn drop(&mut self) {
+            let _ = session::set_thread_fixes([]);
+        }
+    }
+    let _reset = ResetFixes;
+
+    let r_sphere = 2.5_f64;
+    for all_on in [true, false] {
+        if all_on {
+            all_fixes();
+        } else {
+            session::set_thread_fixes([]).unwrap();
+        }
+
+        let cases = [
+            // North-pole meeting along the X-edge and Y-edge (#31120 repro).
+            (
+                "north-pole X-edge",
+                [0.0, 0.0, 0.0],
+                [50.0, 50.0, 22.5],
+                [50.0, 0.0, 0.0],
+                [25.0, 0.0, 0.0],
+                50.0,
+                &[2.4_f64, 2.5, 2.6][..],
+            ),
+            (
+                "north-pole Y-edge",
+                [0.0, 0.0, 0.0],
+                [50.0, 50.0, 22.5],
+                [50.0, 0.0, 0.0],
+                [50.0, 26.25, 0.0],
+                50.0,
+                &[2.4_f64, 2.5, 2.6][..],
+            ),
+            // Equator meeting along the Z-edge.
+            (
+                "equator Z-edge",
+                [0.0, 0.0, 0.0],
+                [50.0, 50.0, 22.5],
+                [50.0, 0.0, 0.0],
+                [50.0, 0.0, 12.5],
+                22.5,
+                &[2.5_f64][..],
+            ),
+            // South-pole meeting along the X-edge.
+            (
+                "south-pole X-edge",
+                [0.0, 0.0, -22.5],
+                [50.0, 50.0, 22.5],
+                [50.0, 0.0, 0.0],
+                [25.0, 0.0, 0.0],
+                50.0,
+                &[2.5_f64][..],
+            ),
+        ];
+
+        for (label, origin, extents, center, pick_pt, edge_len, radii) in cases {
+            let mut prev_vol: Option<f64> = None;
+            for &r in radii {
+                let bx = make_box(origin, extents).unwrap();
+                let sp = make_sphere(center, r_sphere).unwrap();
+                let body = boolean(bx, sp, BooleanOp::Subtract)
+                    .unwrap()
+                    .expect("corner sphere cut");
+                let edges = pick::edges(&body, &[pick_pt], 1e-3)
+                    .unwrap()
+                    .expect("edge pick");
+                assert_eq!(edges.len(), 1, "{label} r={r} all_on={all_on}");
+                blend(&body, Blend::Round, &edges, &[r], &[], Corners::Filled).unwrap_or_else(
+                    |e| panic!("{label} r={r} all_on={all_on}: round refused: {e:?}"),
+                );
+                let check = body.check(CheckLevel::All).unwrap();
+                assert!(
+                    check.is_valid(),
+                    "{label} r={r} all_on={all_on}: invalid rounded body: {}",
+                    check.text
+                );
+                let vol = body.volume(1e-9).unwrap();
+                if let Some(prev) = prev_vol {
+                    assert!(
+                        vol < prev,
+                        "{label} r={r} all_on={all_on}: volume should decrease with radius ({vol} vs {prev})"
+                    );
+                }
+                prev_vol = Some(vol);
+                if (r - r_sphere).abs() < 1e-12 {
+                    let expected = box_minus_corner_sphere_equal_round_volume(
+                        extents[0], extents[1], extents[2], edge_len, r,
+                    );
+                    assert!(
+                        (vol - expected).abs() < 1e-2,
+                        "{label} r={r} all_on={all_on}: volume {vol:.6} != expected {expected:.6}"
+                    );
+                }
+            }
+        }
+    }
 }

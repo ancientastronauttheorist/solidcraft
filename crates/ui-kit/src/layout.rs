@@ -35,33 +35,41 @@ pub fn scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     scope_inner(ui, None, add)
 }
 
-fn scope_inner<R>(ui: &mut Ui, grow: Option<egui::Id>, add: impl FnOnce(&mut Ui) -> R) -> R {
+fn scope_builder_for(grow: Option<egui::Id>) -> egui::UiBuilder {
     let mut info = egui::UiStackInfo::default().with_tag(FORM);
     if let Some(key) = grow {
         info = info.with_tag_value(GROW_LABEL, key);
     }
-    ui.scope_builder(egui::UiBuilder::new().ui_stack_info(info), |ui| {
-        let t = Tokens::get();
-        ui.spacing_mut().item_spacing = vec2(t.space_4, t.form_gap_y);
-        ui.spacing_mut().interact_size.y = row_height();
-        ui.spacing_mut().button_padding = vec2(t.space_8, t.space_4);
-        ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(t.font_label));
-        ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(t.font_label));
-        ui.style_mut().text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(t.font_body));
-        let visuals = ui.visuals_mut();
-        visuals.weak_text_color = Some(t.form_dim);
-        visuals.selection.stroke = egui::Stroke::new(1.0, selection_ink(&t));
-        visuals.selection.bg_fill = t.selected_bg;
-        visuals.widgets.noninteractive.bg_stroke = t.tertiary_border(t.dialog_rule);
-        for state in [&mut visuals.widgets.inactive, &mut visuals.widgets.hovered, &mut visuals.widgets.active, &mut visuals.widgets.open] {
-            state.bg_fill = t.control_fill;
-            state.weak_bg_fill = t.control_fill;
-            state.bg_stroke = t.control_border_stroke(t.control_border);
-            state.corner_radius = t.control_radius.into();
-            state.expansion = 0.0;
-            state.fg_stroke.color = t.form_ink;
-        }
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+    egui::UiBuilder::new().ui_stack_info(info)
+}
+
+fn configure_form_scope(ui: &mut Ui) {
+    let t = Tokens::get();
+    ui.spacing_mut().item_spacing = vec2(t.space_4, t.form_gap_y);
+    ui.spacing_mut().interact_size.y = row_height();
+    ui.spacing_mut().button_padding = vec2(t.space_8, t.space_4);
+    ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(t.font_label));
+    ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(t.font_label));
+    ui.style_mut().text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(t.font_body));
+    let visuals = ui.visuals_mut();
+    visuals.weak_text_color = Some(t.form_dim);
+    visuals.selection.stroke = egui::Stroke::new(1.0, selection_ink(&t));
+    visuals.selection.bg_fill = t.selected_bg;
+    visuals.widgets.noninteractive.bg_stroke = t.tertiary_border(t.dialog_rule);
+    for state in [&mut visuals.widgets.inactive, &mut visuals.widgets.hovered, &mut visuals.widgets.active, &mut visuals.widgets.open] {
+        state.bg_fill = t.control_fill;
+        state.weak_bg_fill = t.control_fill;
+        state.bg_stroke = t.control_border_stroke(t.control_border);
+        state.corner_radius = t.control_radius.into();
+        state.expansion = 0.0;
+        state.fg_stroke.color = t.form_ink;
+    }
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+}
+
+fn scope_inner<R>(ui: &mut Ui, grow: Option<egui::Id>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope_builder(scope_builder_for(grow), |ui| {
+        configure_form_scope(ui);
         add(ui)
     })
     .inner
@@ -405,38 +413,64 @@ fn scrub_row<R>(ui: &mut Ui, text: &str, control: impl FnOnce(&mut Ui, Option<&R
     row_with(ui, text, row_height(), true, control)
 }
 
-fn row_with<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
-    let mut passthrough = false;
-    if super::settings_search::querying(ui) {
-        // A row with no label has no words to match; its controls supply them (#9265).
-        let unlabelled = text.is_empty();
-        if unlabelled {
-            super::settings_search::set_unlabelled_control(ui);
-        } else {
-            super::settings_search::set_control(ui, text);
-        }
-        if !super::settings_search::visible(ui, &[text]) {
-            if unlabelled {
-                super::settings_search::push_unlabelled(ui);
-            }
-            let result = super::settings_search::run_hidden(ui, text, |ui| control(ui, None));
-            if unlabelled {
-                super::settings_search::pop_unlabelled(ui);
-            }
-            super::settings_search::recheck(ui, &[text]);
-            return result;
-        }
-        super::settings_search::push_passthrough(ui);
-        passthrough = true;
-    }
-    let result = sized_row_body(ui, text, height, scrub, control);
-    if passthrough {
-        super::settings_search::pop_passthrough(ui);
-    }
-    result
+enum RowSearchMode {
+    Normal,
+    Passthrough,
+    Hidden { unlabelled: bool },
 }
 
-fn sized_row_body<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
+fn begin_row_search(ui: &mut Ui, text: &str) -> RowSearchMode {
+    if !super::settings_search::querying(ui) {
+        return RowSearchMode::Normal;
+    }
+    // A row with no label has no words to match; its controls supply them (#9265).
+    let unlabelled = text.is_empty();
+    if unlabelled {
+        super::settings_search::set_unlabelled_control(ui);
+    } else {
+        super::settings_search::set_control(ui, text);
+    }
+    if !super::settings_search::visible(ui, &[text]) {
+        if unlabelled {
+            super::settings_search::push_unlabelled(ui);
+        }
+        return RowSearchMode::Hidden { unlabelled };
+    }
+    super::settings_search::push_passthrough(ui);
+    RowSearchMode::Passthrough
+}
+
+fn end_row_search_hidden(ui: &mut Ui, text: &str, unlabelled: bool) {
+    if unlabelled {
+        super::settings_search::pop_unlabelled(ui);
+    }
+    super::settings_search::recheck(ui, &[text]);
+}
+
+fn row_with<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
+    match begin_row_search(ui, text) {
+        RowSearchMode::Hidden { unlabelled } => {
+            let result = super::settings_search::run_hidden(ui, text, |ui| control(ui, None));
+            end_row_search_hidden(ui, text, unlabelled);
+            result
+        }
+        RowSearchMode::Passthrough => {
+            let result = sized_row_body(ui, text, height, scrub, control);
+            super::settings_search::pop_passthrough(ui);
+            result
+        }
+        RowSearchMode::Normal => sized_row_body(ui, text, height, scrub, control),
+    }
+}
+
+struct SizedRowFrame {
+    rect: egui::Rect,
+    label_rect: egui::Rect,
+    control_rect: egui::Rect,
+    drag: Option<Response>,
+}
+
+fn begin_sized_row(ui: &mut Ui, text: &str, height: f32, scrub: bool) -> (SizedRowFrame, egui::UiBuilder) {
     let t = Tokens::get();
     let width = dimension(ui.available_width());
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
@@ -488,25 +522,36 @@ fn sized_row_body<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control:
     let drag = (scrub && scrub_width > 0.0).then(|| ui.interact(scrub_rect, ui.scope_id().with(("sc_row_scrub", text)), egui::Sense::DRAG));
     let gutter = if label_width > 0.0 { label_gap(ui, width) } else { 0.0 };
     let control_rect = egui::Rect::from_min_max(egui::pos2((label_rect.right() + gutter).min(rect.right()), rect.top()), rect.max);
-    let result = ui
-        .scope_builder(
-            egui::UiBuilder::new()
-                .id_salt(text)
-                .max_rect(control_rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center))
-                .ui_stack_info(egui::UiStackInfo::default().with_tag_value(LABEL, text.to_string())),
-            |ui| {
-                ui.set_clip_rect(ui.clip_rect().intersect(control_rect));
-                ui.spacing_mut().text_edit_width = control_rect.width();
-                control(ui, drag.as_ref())
-            },
-        )
-        .inner;
+    let builder = egui::UiBuilder::new()
+        .id_salt(text)
+        .max_rect(control_rect)
+        .layout(egui::Layout::left_to_right(egui::Align::Center))
+        .ui_stack_info(egui::UiStackInfo::default().with_tag_value(LABEL, text.to_string()));
+    (SizedRowFrame { rect, label_rect, control_rect, drag }, builder)
+}
+
+fn prepare_sized_row_control(ui: &mut Ui, control_rect: egui::Rect) {
+    ui.set_clip_rect(ui.clip_rect().intersect(control_rect));
+    ui.spacing_mut().text_edit_width = control_rect.width();
+}
+
+fn end_sized_row(ui: &Ui, text: &str, frame: &SizedRowFrame) {
     let handle_key = handle_tag(ui).unwrap_or(text);
-    solidcraft_ui_registry::publish_rect(&format!("dialog:row:{handle_key}"), rect);
-    solidcraft_ui_registry::publish_rect(&format!("dialog:label:{handle_key}"), label_rect);
-    solidcraft_ui_registry::publish_rect(&format!("dialog:control:{handle_key}"), control_rect);
-    solidcraft_ui_registry::publish_handle(&format!("dialog:row:{handle_key}"), rect.center());
+    solidcraft_ui_registry::publish_rect(&format!("dialog:row:{handle_key}"), frame.rect);
+    solidcraft_ui_registry::publish_rect(&format!("dialog:label:{handle_key}"), frame.label_rect);
+    solidcraft_ui_registry::publish_rect(&format!("dialog:control:{handle_key}"), frame.control_rect);
+    solidcraft_ui_registry::publish_handle(&format!("dialog:row:{handle_key}"), frame.rect.center());
+}
+
+fn sized_row_body<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
+    let (frame, builder) = begin_sized_row(ui, text, height, scrub);
+    let result = ui
+        .scope_builder(builder, |ui| {
+            prepare_sized_row_control(ui, frame.control_rect);
+            control(ui, frame.drag.as_ref())
+        })
+        .inner;
+    end_sized_row(ui, text, &frame);
     result
 }
 

@@ -28,10 +28,15 @@ pub fn build_date() -> &'static str {
 }
 /// The user and developer guide (docs/book, published by .github/workflows/pages.yml).
 pub const DOCS_URL: &str = "https://docs.solidcraft.io/";
-const ATTRIBUTION: &str = include_str!(concat!(env!("OUT_DIR"), "/package-inputs/ATTRIBUTION.md"));
+static ATTRIBUTION_Z: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/package-inputs/ATTRIBUTION.md.z"));
+fn attribution_text() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| solidcraft_engine::licences::inflate_text(ATTRIBUTION_Z))
+}
 /// ATTRIBUTION.md as Markdown, parsed once: its tables run to a thousand rows (#7776).
-static ATTRIBUTION_BLOCKS: std::sync::LazyLock<Vec<crate::update::Block>> = std::sync::LazyLock::new(|| crate::update::parse_markdown(ATTRIBUTION));
-use solidcraft_engine::licences::{LICENSE_APACHE, LICENSE_MIT, NOTICE, THIRD_PARTY};
+static ATTRIBUTION_BLOCKS: std::sync::LazyLock<Vec<crate::update::Block>> =
+    std::sync::LazyLock::new(|| crate::update::parse_markdown(attribution_text()));
+use solidcraft_engine::licences::{license_apache, license_mit, notice, third_party};
 
 #[derive(Default)]
 pub struct HelpState {
@@ -371,7 +376,7 @@ fn about(app: &mut SolveApp, ctx: &egui::Context) {
                     ui.spacing_mut().indent = solidcraft_theme::Tokens::get().space_14;
                     ui.indent("licence_list", |ui| {
                         for (id, title, text) in
-                            [("notice", "help.notice", NOTICE), ("mit", "help.mit", LICENSE_MIT), ("apache", "help.apache", LICENSE_APACHE)]
+                            [("notice", "help.notice", notice()), ("mit", "help.mit", license_mit()), ("apache", "help.apache", license_apache())]
                         {
                             ui_kit::section(ui, id, solidcraft_ui_text::tr_by_id(title), false, |ui| {
                                 ui_kit::text(ui, text, ui_kit::Text::Report(id, false));
@@ -381,7 +386,7 @@ fn about(app: &mut SolveApp, ctx: &egui::Context) {
                             if ui_kit::button(ui, solidcraft_ui_text::tr_label("Copy all licences"), ui_kit::Button::Normal).clicked() {
                                 ctx.copy_text(solidcraft_engine::licences::all());
                             }
-                            ui_kit::text_lines(ui, "sc_third_party", THIRD_PARTY);
+                            ui_kit::text_lines(ui, "sc_third_party", third_party());
                         });
                     });
                 });
@@ -401,7 +406,7 @@ mod tests {
         use crate::update::{Block, Span};
         // #7776: every table line of ATTRIBUTION.md is a row, every `|---|` line marks a header,
         // and no `#`, `**` or `|` is left in what reads as running text.
-        let lines: Vec<&str> = ATTRIBUTION.lines().map(str::trim).filter(|l| l.starts_with('|')).collect();
+        let lines: Vec<&str> = attribution_text().lines().map(str::trim).filter(|l| l.starts_with('|')).collect();
         let rules = lines.iter().filter(|l| l.chars().all(|c| matches!(c, '-' | ':' | '|' | ' '))).count();
         let rows: Vec<_> = ATTRIBUTION_BLOCKS.iter().filter(|b| matches!(b, Block::Row { .. })).collect();
         let headers = rows.iter().filter(|b| matches!(b, Block::Row { header: true, .. })).count();
@@ -441,7 +446,7 @@ mod tests {
     #[test]
     fn about_knows_its_build_and_diagnostics_say_where_it_runs() {
         assert!(!commit().is_empty() && !build_date().is_empty(), "{} {}", commit(), build_date());
-        assert!(ATTRIBUTION.contains("ATTRIBUTION") || ATTRIBUTION.contains("Attribution"));
+        assert!(attribution_text().contains("ATTRIBUTION") || attribution_text().contains("Attribution"));
         let app = SolveApp::new(solidcraft_engine::Session::default(), Default::default());
         let d = diagnostics(&app);
         assert!(d.contains(VERSION) && d.contains(std::env::consts::OS) && d.contains("Renderer: CPU"), "{d}");

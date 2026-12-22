@@ -12,6 +12,10 @@ fn main() {
         println!("cargo::warning=package inputs: {error}");
         std::process::exit(1);
     }
+    if let Err(error) = compress_attribution() {
+        println!("cargo::warning=compress attribution: {error}");
+        std::process::exit(1);
+    }
     println!("cargo:rerun-if-changed=build.rs");
     scenario_tests();
     if let Err(e) = merged_locales() {
@@ -253,5 +257,17 @@ fn numbered_tables(
         std::io::Write::write_all(&mut packer, &bytes).map_err(|e| e.to_string())?;
         std::fs::write(out.join(format!("{locale}.tbl.z")), packer.finish().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+/// Zlib-compress staged `ATTRIBUTION.md` so it does not sit raw in `.rodata`.
+fn compress_attribution() -> Result<(), Box<dyn std::error::Error>> {
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+    let base = std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?).join("package-inputs");
+    let bytes = std::fs::read(base.join("ATTRIBUTION.md"))?;
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(&bytes)?;
+    std::fs::write(base.join("ATTRIBUTION.md.z"), encoder.finish()?)?;
     Ok(())
 }

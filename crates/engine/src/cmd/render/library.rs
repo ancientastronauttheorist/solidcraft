@@ -69,8 +69,9 @@ fn catalog(kind: &str, command: &str) -> Result<&'static [Value]> {
     let cached = CATALOGS.get_or_init(|| {
         let mut catalogs = BTreeMap::new();
         for &kind in KINDS {
-            let source = super::library_data::catalog(kind).ok_or_else(|| format!("missing built-in catalog {kind}"))?;
-            let value: Value = serde_json::from_str(source).map_err(|e| format!("invalid built-in catalog {kind}: {e}"))?;
+            let compressed = super::library_data::catalog_compressed(kind).ok_or_else(|| format!("missing built-in catalog {kind}"))?;
+            let source = crate::licences::inflate_text(compressed);
+            let value: Value = serde_json::from_str(&source).map_err(|e| format!("invalid built-in catalog {kind}: {e}"))?;
             if !value.get("items").is_some_and(Value::is_array) {
                 return Err(format!("built-in catalog {kind} has no items"));
             }

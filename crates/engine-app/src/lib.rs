@@ -94,4 +94,35 @@ mod tests {
         // Toolbar order is unchanged: Lift Cam still sits between the features and the cell grid.
         assert!(at > 0 && at + 1 < ids.len());
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn precomputed_wasm_schemas_match_live_schemars() {
+        let captured = solidcraft_engine::schema::check::capture_precomputed_schemas(|| {
+            for spec in super::command_specs() {
+                if let Some(contract) = spec.contract {
+                    let _ = contract.input_schema();
+                }
+                if let Some(output) = spec.output {
+                    let _ = solidcraft_engine::schema::published_output_schema(spec.id, output);
+                }
+            }
+        });
+        assert!(!captured.input.is_empty(), "expected registered command input schemas");
+        assert!(!captured.output.is_empty(), "expected registered command output schemas");
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine/src/schema/precomputed_schemas.json.z");
+        if std::env::var_os("SOLIDCRAFT_UPDATE_PRECOMPUTED_SCHEMAS").is_some() {
+            let encoded = solidcraft_engine::schema::check::encode_precomputed_schemas(&captured).expect("encode precomputed schemas");
+            std::fs::write(&path, encoded).expect("write precomputed_schemas.json.z");
+        }
+        let packed = std::fs::read(&path).unwrap_or_else(|e| {
+            panic!("missing {}: {e} (regenerate with SOLIDCRAFT_UPDATE_PRECOMPUTED_SCHEMAS=1 cargo test -p solidcraft-engine-app precomputed_wasm_schemas_match_live_schemars)", path.display())
+        });
+        let decoded = solidcraft_engine::schema::check::decode_precomputed_schemas(&packed).expect("decode precomputed schemas");
+        assert_eq!(
+            decoded, captured,
+            "precomputed_schemas.json.z drifted from live schemars; regenerate with SOLIDCRAFT_UPDATE_PRECOMPUTED_SCHEMAS=1 cargo test -p solidcraft-engine-app precomputed_wasm_schemas_match_live_schemars"
+        );
+    }
 }

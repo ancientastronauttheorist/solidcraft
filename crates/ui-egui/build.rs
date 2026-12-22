@@ -124,6 +124,11 @@ fn merged_locales() -> Result<(), String> {
     numbered_tables(&catalogs, &out)?;
     for (id, catalog) in catalogs {
         let text = serde_json::to_string(&catalog).map_err(|e| e.to_string())?;
+        if matches!(id.as_str(), "en" | "ar" | "he") {
+            let mut packer = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+            std::io::Write::write_all(&mut packer, text.as_bytes()).map_err(|e| e.to_string())?;
+            std::fs::write(out.join(format!("{id}.json.z")), packer.finish().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        }
         std::fs::write(out.join(format!("{id}.json")), text).map_err(|e| e.to_string())?;
     }
     Ok(())

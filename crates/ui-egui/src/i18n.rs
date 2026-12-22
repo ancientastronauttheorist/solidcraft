@@ -14,22 +14,30 @@ macro_rules! json {
     };
 }
 
-/// A right-to-left catalog's JSON, embedded in every build: its table holds the lines in display
-/// order (as egui draws them), and what a design stores must be in reading order
-/// (`Locale::reading`, the finish field's picks).
-macro_rules! reading_json {
+/// A catalog's JSON deflated (zlib) for non-test builds: English needs its JSON for ids and
+/// label lookup, and right-to-left catalogs need their JSON in reading order (`Locale::reading`,
+/// since their numbered tables hold visual/display order). Deflating them keeps raw JSON out of
+/// `.rodata` while `cfg!(test)` keeps the plain string in `Catalog::source` for coverage tests.
+macro_rules! packed_json {
     ($locale:literal) => {
-        include_str!(concat!(env!("OUT_DIR"), "/locales/", $locale, ".json"))
+        if cfg!(test) { &[] } else { include_bytes!(concat!(env!("OUT_DIR"), "/locales/", $locale, ".json.z")) }
     };
 }
 
-static ENGLISH: Catalog = Catalog::numbered(
+static ENGLISH: Catalog = Catalog::numbered_packed(
     "en",
     "English",
-    include_str!(concat!(env!("OUT_DIR"), "/locales/en.json")),
+    json!("en"),
+    packed_json!("en"),
     include_bytes!(concat!(env!("OUT_DIR"), "/locales/en.tbl.z")),
 );
-static ARABIC: Catalog = Catalog::numbered("ar", "العربية", reading_json!("ar"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/ar.tbl.z")));
+static ARABIC: Catalog = Catalog::numbered_packed(
+    "ar",
+    "العربية",
+    json!("ar"),
+    packed_json!("ar"),
+    include_bytes!(concat!(env!("OUT_DIR"), "/locales/ar.tbl.z")),
+);
 static BULGARIAN: Catalog = Catalog::numbered("bg", "Български", json!("bg"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/bg.tbl.z")));
 static BOSNIAN: Catalog = Catalog::numbered("bs", "Bosanski", json!("bs"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/bs.tbl.z")));
 static CATALAN: Catalog = Catalog::numbered("ca", "Català", json!("ca"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/ca.tbl.z")));
@@ -44,7 +52,13 @@ static BASQUE: Catalog = Catalog::numbered("eu", "Euskara", json!("eu"), include
 static FINNISH: Catalog = Catalog::numbered("fi", "Suomi", json!("fi"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/fi.tbl.z")));
 static FRENCH: Catalog = Catalog::numbered("fr", "Français", json!("fr"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/fr.tbl.z")));
 static GALICIAN: Catalog = Catalog::numbered("gl", "Galego", json!("gl"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/gl.tbl.z")));
-static HEBREW: Catalog = Catalog::numbered("he", "עברית", reading_json!("he"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/he.tbl.z")));
+static HEBREW: Catalog = Catalog::numbered_packed(
+    "he",
+    "עברית",
+    json!("he"),
+    packed_json!("he"),
+    include_bytes!(concat!(env!("OUT_DIR"), "/locales/he.tbl.z")),
+);
 static HINDI: Catalog = Catalog::numbered("hi", "हिन्दी", json!("hi"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/hi.tbl.z")));
 static CROATIAN: Catalog = Catalog::numbered("hr", "Hrvatski", json!("hr"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/hr.tbl.z")));
 static HUNGARIAN: Catalog = Catalog::numbered("hu", "Magyar", json!("hu"), include_bytes!(concat!(env!("OUT_DIR"), "/locales/hu.tbl.z")));
@@ -794,6 +808,38 @@ mod tests {
         let released = Locale::new(&GERMAN_AS_RELEASED).command("drawing.dimension.chain", "Chain");
         assert_eq!(released, Locale::for_language("de").command("drawing.dimension.chain", "Chain"));
         assert_ne!(released, Locale::new(&GERMAN_AS_RELEASED).label("Chain"), "the label differs, or this test proves nothing");
+    }
+
+    /// Release builds embed English, Arabic and Hebrew JSON deflated; they inflate to the exact
+    /// same messages and reading-order lookups as the plain JSON catalogs used in tests.
+    #[test]
+    fn packed_release_json_catalogs_match_plain_json() {
+        static EN_PACKED: Catalog = Catalog::numbered_packed(
+            "en",
+            "English",
+            "",
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/en.json.z")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/en.tbl.z")),
+        );
+        static AR_PACKED: Catalog = Catalog::numbered_packed(
+            "ar",
+            "العربية",
+            "",
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/ar.json.z")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/ar.tbl.z")),
+        );
+        static HE_PACKED: Catalog = Catalog::numbered_packed(
+            "he",
+            "עברית",
+            "",
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/he.json.z")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/locales/he.tbl.z")),
+        );
+        install();
+        for (plain, packed) in [(&super::ENGLISH, &EN_PACKED), (&super::ARABIC, &AR_PACKED), (&super::HEBREW, &HE_PACKED)] {
+            assert_eq!(packed.messages(), plain.messages());
+            assert_eq!(Locale::new(packed).reading("ui.cancel"), Locale::new(plain).reading("ui.cancel"));
+        }
     }
 
     /// A string id, as code written before `tr!` reads it (`tr("ui.x")`, `app.tr("ui.x")`), finds

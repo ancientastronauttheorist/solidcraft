@@ -694,7 +694,7 @@ fn read_marker_keys<'de, D: Deserializer<'de>>(d: D) -> Result<MarkerKeys, D::Er
     {
         o.remove("position");
     }
-    serde_path_to_error::deserialize(&value).map_err(|e| D::Error::custom(located(&e)))
+    super::path_de::deserialize_value(&value).map_err(|e| D::Error::custom(located(&e)))
 }
 
 macro_rules! marker_params {
@@ -975,7 +975,7 @@ impl<'de> Deserialize<'de> for TimelineInspectParams {
                 o.remove("feature");
             }
         }
-        serde_path_to_error::deserialize(&value).map(TimelineInspectParams).map_err(|e| D::Error::custom(located(&e)))
+        super::path_de::deserialize_value(&value).map(TimelineInspectParams).map_err(|e| D::Error::custom(located(&e)))
     }
 }
 
@@ -1551,7 +1551,7 @@ impl<'de> Deserialize<'de> for TimelineUngroupParams {
         {
             o.remove("group");
         }
-        serde_path_to_error::deserialize(&value).map(TimelineUngroupParams).map_err(|e| D::Error::custom(located(&e)))
+        super::path_de::deserialize_value(&value).map(TimelineUngroupParams).map_err(|e| D::Error::custom(located(&e)))
     }
 }
 

@@ -13,6 +13,7 @@ use schemars::{JsonSchema, Schema};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use super::path_de::{PathError, deserialize_value};
 use super::record;
 use crate::cmd::Run;
 use crate::params::bad;
@@ -289,7 +290,7 @@ fn check_with(
     params: &Value,
     id: TypeId,
     schema: fn() -> Schema,
-    validate: fn(&Value) -> std::result::Result<(), serde_path_to_error::Error<serde_json::Error>>,
+    validate: fn(&Value) -> std::result::Result<(), PathError>,
 ) -> Vec<Issue> {
     let object = match params {
         // `Session::execute` reads `null` as `{}`.
@@ -314,7 +315,7 @@ impl<P: DeserializeOwned + JsonSchema + 'static> Contract for TypedContract<P> {
     }
 
     fn check(&self, params: &Value) -> Vec<Issue> {
-        check_with(params, TypeId::of::<P>(), input_schema_for::<P>, |v| serde_path_to_error::deserialize::<_, P>(v).map(|_| ()))
+        check_with(params, TypeId::of::<P>(), input_schema_for::<P>, |v| deserialize_value::<P>(v).map(|_| ()))
     }
 }
 
@@ -351,14 +352,9 @@ const LOCATED: char = '\u{2}';
 
 /// `e`, an error deserializing a flattened `FeatureCommon`, as a deserializer's message that
 /// keeps its path, for [`parse_issue`].
-pub(crate) fn located(e: &serde_path_to_error::Error<serde_json::Error>) -> String {
-    let located = serde_json::to_string(&(error_path(e), e.inner().to_string())).unwrap_or_default();
+pub(crate) fn located(e: &PathError) -> String {
+    let located = serde_json::to_string(&(e.path(), e.inner().to_string())).unwrap_or_default();
     format!("{LOCATED}{located}")
-}
-
-fn error_path(e: &serde_path_to_error::Error<serde_json::Error>) -> String {
-    let path = e.path().to_string();
-    if path == "." { String::new() } else { path }
 }
 
 /// The top-level property names of a schema, following `allOf`/`anyOf`/`oneOf` and `$ref`s
@@ -464,19 +460,19 @@ fn typo_distance(a: &str, b: &str) -> usize {
 
 #[cold]
 #[inline(never)]
-fn read_err(cmd: &str, e: serde_path_to_error::Error<serde_json::Error>) -> crate::EngineError {
+fn read_err(cmd: &str, e: PathError) -> crate::EngineError {
     bad(cmd, parse_issue(&e).message)
 }
 
 /// The command `cmd`'s parameters `p` as its contract type `P`, refused in the words the contract
 /// check uses, so the handler and the check say the same thing about the same mistake.
 pub(crate) fn read<P: DeserializeOwned>(cmd: &str, p: &Value) -> Result<P> {
-    serde_path_to_error::deserialize(p).map_err(|e| read_err(cmd, e))
+    deserialize_value(p).map_err(|e| read_err(cmd, e))
 }
 
 /// A deserialization failure as an issue, in the engine's style.
-pub(crate) fn parse_issue(e: &serde_path_to_error::Error<serde_json::Error>) -> Issue {
-    let path = error_path(e);
+pub(crate) fn parse_issue(e: &PathError) -> Issue {
+    let path = e.path().to_owned();
     let inner = e.inner().to_string();
     // An error from a flattened `FeatureCommon`: its field continues the path.
     let (path, inner) = match inner.strip_prefix(LOCATED).and_then(|r| serde_json::from_str::<(String, String)>(r).ok()) {

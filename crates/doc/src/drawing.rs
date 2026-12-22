@@ -809,7 +809,10 @@ impl Drawing {
         image::take_back(&mut v);
         sketch::check_raw(&v).map_err(damaged)?;
         fill::check_raw(&v).map_err(damaged)?;
-        let d: Drawing = serde_json::from_value(v).map_err(damaged)?;
+        let text = serde_json::to_string(&v).map_err(damaged)?;
+        let wire: DrawingWire<'_> =
+            crate::json_budget::from_str_bounded_typed(&text, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
+        let d = wire.into_drawing()?;
         Self::finish_decode(d)
     }
 

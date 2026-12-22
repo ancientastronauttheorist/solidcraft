@@ -805,142 +805,13 @@ impl<O: SolutionObject> Solution<O> {
             &other.end
         };
 
-        // When thisSolution is a point
-        if self.solution_type == SolutionType::SingleValue {
-            let mut ret = EndClass::Inconsistent;
-
-            // can't compare unequal solutionValues
-            if EFF_ZERO_SQRT < (self.start.solution_value - e.solution_value).abs() {
-                return Ok(ret);
-            }
-
-            // for every variable
-            for i in 0..self.num_variables {
-                let s = self.start.param(i)?;
-                let o = e.param(i)?;
-                let scaled_zero = EFF_ZERO * (1.0 + s.abs());
-
-                // when parameters equal - continue to next param after setting classification as needed
-                if (s - o).abs() < scaled_zero {
-                    if ret != EndClass::Inconsistent && ret != EndClass::Within {
-                        continue;
-                    }
-                    ret = EndClass::Within; // Match values
-                    continue;
-                }
-
-                // else parameters are different
-
-                // had a match and lost it
-                if ret == EndClass::Within {
-                    return Ok(EndClass::Inconsistent);
-                }
-
-                // remember if this is lower or higher
-                if e.param(0)? < self.start.param(0)? {
-                    ret = EndClass::BelowStart; // Less than
-                } else {
-                    ret = EndClass::AboveEnd; // Greater than
-                }
-                break;
-            }
-            return Ok(ret);
-        }
-
-        // else this Solution is an interval solution
-        let mut ret = EndClass::Inconsistent;
-
-        // for every Variable
-        for i in 0..self.num_variables {
-            let s = self.start.param(i)?;
-            let t = self.end.param(i)?;
-            let o = e.param(i)?;
-            let scaled_zero = (1.0 + o.abs()).abs() * EFF_ZERO;
-
-            // thisSolutionVariable Param range is degenerate
-            if (s - o).abs() < scaled_zero && (t - o).abs() < scaled_zero {
-                // Ambiguous situation just continue to next one
-                continue;
-            }
-
-            // ThisSolution->Start = OtherSolution->End
-            if (s - o).abs() < scaled_zero {
-                // when current parameter classification conflicts with previous ones - return inconsitency
-                if ret == EndClass::BelowStart
-                    || ret == EndClass::AboveEnd
-                    || ret == EndClass::AtEnd
-                {
-                    return Ok(EndClass::Inconsistent);
-                }
-
-                // don't change unlabeled and nonMinumum classifications
-                if ret != EndClass::Inconsistent && ret != EndClass::AtStart {
-                    continue;
-                }
-
-                // Solutions at same point must be the same
-                if (self.start.solution_value - e.solution_value).abs() > EFF_ZERO_SQRT {
-                    return Ok(EndClass::Inconsistent);
-                }
-                ret = EndClass::AtStart; // Match start
-                continue;
-            }
-
-            // ThisSolution->End = OtherSolution->End
-            if (t - o).abs() < scaled_zero {
-                // when current parameter classification conflicts with previous ones - return inconsitency
-                if ret == EndClass::BelowStart
-                    || ret == EndClass::AboveEnd
-                    || ret == EndClass::AtStart
-                {
-                    return Ok(EndClass::Inconsistent);
-                }
-
-                // don't change unlabeled and nonMaximum classifications
-                if ret != EndClass::Inconsistent && ret != EndClass::AtEnd {
-                    continue;
-                }
-
-                // Solutions at same point must be the same
-                if (self.end.solution_value - e.solution_value).abs() > EFF_ZERO_SQRT {
-                    return Ok(EndClass::Inconsistent);
-                }
-                ret = EndClass::AtEnd; // Match end
-                continue;
-            }
-
-            // Ascending [This->Start, Other->End, This->End] and matching solution values
-            if are_sequential(s, o, t) {
-                if ret != EndClass::Inconsistent && ret != EndClass::Within {
-                    return Ok(EndClass::Inconsistent);
-                }
-                ret = EndClass::Within; // Between start and end
-                continue;
-            }
-
-            // Below Start, [Other->End, This->Start, This->End]
-            if are_sequential(o, s, t) {
-                if ret != EndClass::Inconsistent && ret != EndClass::BelowStart {
-                    return Ok(EndClass::Inconsistent);
-                }
-                ret = EndClass::BelowStart; // Below Start
-                continue;
-            }
-
-            // Above End, [This->Start, This->End, Other->End]
-            if are_sequential(s, t, o) {
-                if ret != EndClass::Inconsistent && ret != EndClass::AboveEnd {
-                    return Ok(EndClass::Inconsistent);
-                }
-                ret = EndClass::AboveEnd; // Above End
-                continue;
-            }
-
-            // If we make it to here then we have some inconsistency
-            return Ok(EndClass::Inconsistent);
-        }
-
-        Ok(ret)
+        classify_solution_end_params(
+            self.solution_type,
+            self.num_variables,
+            &self.start,
+            &self.end,
+            e,
+        )
     }
 
     /// The object index and the index of its first parameter for `target`
@@ -1983,73 +1854,9 @@ impl<O: SolutionObject> SolutionArray<O> {
                 return Ok(None);
             }
 
-            let old_v = old.start.solution_value;
-            let new_v = new.start.solution_value;
-            let mut by_all_parameters = false;
-            match key {
-                SortKey::BySolutionValue => {
-                    if old_v > new_v {
-                        insertion_index = ii;
-                        found_place = true;
-                    }
-                }
-                SortKey::ByFirstParameter => {
-                    if old.start.param(0)? > new.start.param(0)? {
-                        insertion_index = ii;
-                        found_place = true;
-                    }
-                }
-                SortKey::ByFirstTwoParameters => {
-                    let (o0, n0) = (old.start.param(0)?, new.start.param(0)?);
-                    let scale = (1.0 + o0) * EFF_ZERO_SQRT;
-                    if (o0 > n0 + scale)
-                        || ((o0 - n0).abs() < scale && old.start.param(1)? > new.start.param(1)?)
-                    {
-                        insertion_index = ii;
-                        found_place = true;
-                    }
-                }
-                SortKey::ByValueWithParameter => {
-                    let scale = (1.0 + old_v) * EFF_ZERO_SQRT;
-
-                    // when sSolutionValues are unique
-                    if (old_v - new_v).abs() > scale {
-                        // Just use standard by value sorting
-                        if old_v > new_v {
-                            insertion_index = ii;
-                            found_place = true;
-                        }
-                    } else {
-                        // else SolutionValues are the same within tolerance:
-                        // fall through and sort by parameters
-                        by_all_parameters = true;
-                    }
-                }
-                SortKey::ByAllParameters => by_all_parameters = true,
-            }
-
-            if by_all_parameters {
-                old.check("geom::solution_array::SolutionArray::add_sorted_solution")?;
-                for jj in 0..old.num_variables {
-                    let (o, n) = (old.start.param(jj)?, new.start.param(jj)?);
-                    let scale = (1.0 + o) * EFF_ZERO_SQRT;
-
-                    // if old param is bigger by tolerance - insert here
-                    if o > n + scale {
-                        insertion_index = ii;
-                        found_place = true;
-                        break;
-                    }
-                    // else if old param is smaller by tolerance - go onto next tgt
-                    else if o < n - scale {
-                        break;
-                    }
-                    // else old param is equal by tolerance to new param
-                    //  - go onto next param if there is one or else go onto next tgt
-                }
-            }
-
-            if found_place {
+            if array_sort_insert_before(key, old.num_variables, old.num_objects, &old.start, &new.start)? {
+                insertion_index = ii;
+                found_place = true;
                 break;
             }
         }
@@ -2064,6 +1871,172 @@ impl<O: SolutionObject> SolutionArray<O> {
         // all done
         Ok(Some(insertion_index))
     }
+}
+
+/// Non-generic parameter classification shared across all [`SolutionObject`] types.
+#[inline(never)]
+fn classify_solution_end_params(
+    solution_type: SolutionType,
+    num_variables: usize,
+    start: &SolutionEnd,
+    end: &SolutionEnd,
+    e: &SolutionEnd,
+) -> Result<EndClass> {
+    if solution_type == SolutionType::SingleValue {
+        let mut ret = EndClass::Inconsistent;
+        if EFF_ZERO_SQRT < (start.solution_value - e.solution_value).abs() {
+            return Ok(ret);
+        }
+        for i in 0..num_variables {
+            let s = start.param(i)?;
+            let o = e.param(i)?;
+            let scaled_zero = EFF_ZERO * (1.0 + s.abs());
+            if (s - o).abs() < scaled_zero {
+                if ret != EndClass::Inconsistent && ret != EndClass::Within {
+                    continue;
+                }
+                ret = EndClass::Within;
+                continue;
+            }
+            if ret == EndClass::Within {
+                return Ok(EndClass::Inconsistent);
+            }
+            if e.param(0)? < start.param(0)? {
+                ret = EndClass::BelowStart;
+            } else {
+                ret = EndClass::AboveEnd;
+            }
+            break;
+        }
+        return Ok(ret);
+    }
+
+    let mut ret = EndClass::Inconsistent;
+    for i in 0..num_variables {
+        let s = start.param(i)?;
+        let t = end.param(i)?;
+        let o = e.param(i)?;
+        let scaled_zero = (1.0 + o.abs()).abs() * EFF_ZERO;
+        if (s - o).abs() < scaled_zero && (t - o).abs() < scaled_zero {
+            continue;
+        }
+        if (s - o).abs() < scaled_zero {
+            if ret == EndClass::BelowStart || ret == EndClass::AboveEnd || ret == EndClass::AtEnd {
+                return Ok(EndClass::Inconsistent);
+            }
+            if ret != EndClass::Inconsistent && ret != EndClass::AtStart {
+                continue;
+            }
+            if (start.solution_value - e.solution_value).abs() > EFF_ZERO_SQRT {
+                return Ok(EndClass::Inconsistent);
+            }
+            ret = EndClass::AtStart;
+            continue;
+        }
+        if (t - o).abs() < scaled_zero {
+            if ret == EndClass::BelowStart || ret == EndClass::AboveEnd || ret == EndClass::AtStart
+            {
+                return Ok(EndClass::Inconsistent);
+            }
+            if ret != EndClass::Inconsistent && ret != EndClass::AtEnd {
+                continue;
+            }
+            if (end.solution_value - e.solution_value).abs() > EFF_ZERO_SQRT {
+                return Ok(EndClass::Inconsistent);
+            }
+            ret = EndClass::AtEnd;
+            continue;
+        }
+        if are_sequential(s, o, t) {
+            if ret != EndClass::Inconsistent && ret != EndClass::Within {
+                return Ok(EndClass::Inconsistent);
+            }
+            ret = EndClass::Within;
+            continue;
+        }
+        if are_sequential(o, s, t) {
+            if ret != EndClass::Inconsistent && ret != EndClass::BelowStart {
+                return Ok(EndClass::Inconsistent);
+            }
+            ret = EndClass::BelowStart;
+            continue;
+        }
+        if are_sequential(s, t, o) {
+            if ret != EndClass::Inconsistent && ret != EndClass::AboveEnd {
+                return Ok(EndClass::Inconsistent);
+            }
+            ret = EndClass::AboveEnd;
+            continue;
+        }
+        return Ok(EndClass::Inconsistent);
+    }
+    Ok(ret)
+}
+
+/// Non-generic sort-key ordering shared across all [`SolutionObject`] types.
+#[inline(never)]
+fn array_sort_insert_before(
+    key: SortKey,
+    old_num_variables: usize,
+    old_num_objects: usize,
+    old_start: &SolutionEnd,
+    new_start: &SolutionEnd,
+) -> Result<bool> {
+    let old_v = old_start.solution_value;
+    let new_v = new_start.solution_value;
+    let mut by_all_parameters = false;
+    match key {
+        SortKey::BySolutionValue => {
+            if old_v > new_v {
+                return Ok(true);
+            }
+        }
+        SortKey::ByFirstParameter => {
+            if old_start.param(0)? > new_start.param(0)? {
+                return Ok(true);
+            }
+        }
+        SortKey::ByFirstTwoParameters => {
+            let (o0, n0) = (old_start.param(0)?, new_start.param(0)?);
+            let scale = (1.0 + o0) * EFF_ZERO_SQRT;
+            if (o0 > n0 + scale)
+                || ((o0 - n0).abs() < scale && old_start.param(1)? > new_start.param(1)?)
+            {
+                return Ok(true);
+            }
+        }
+        SortKey::ByValueWithParameter => {
+            let scale = (1.0 + old_v) * EFF_ZERO_SQRT;
+            if (old_v - new_v).abs() > scale {
+                if old_v > new_v {
+                    return Ok(true);
+                }
+            } else {
+                by_all_parameters = true;
+            }
+        }
+        SortKey::ByAllParameters => by_all_parameters = true,
+    }
+
+    if by_all_parameters {
+        if old_num_variables > MAX_PARAMS || old_num_objects > MAX_TREES {
+            return Err(SolidError::InvalidInput {
+                operation: "geom::solution_array::SolutionArray::add_sorted_solution",
+                reason: "solution variable or object count exceeds the fixed arrays",
+            });
+        }
+        for jj in 0..old_num_variables {
+            let (o, n) = (old_start.param(jj)?, new_start.param(jj)?);
+            let scale = (1.0 + o) * EFF_ZERO_SQRT;
+            if o > n + scale {
+                return Ok(true);
+            } else if o < n - scale {
+                break;
+            }
+        }
+    }
+
+    Ok(false)
 }
 
 fn too_large(operation: &'static str) -> SolidError {

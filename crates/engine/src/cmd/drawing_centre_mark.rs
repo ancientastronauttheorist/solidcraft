@@ -116,7 +116,7 @@ pub(super) fn changed_overshoot<const N: usize>(before: (f64, Option<[f64; N]>),
 }
 
 fn change_reply(id: u64, changed: Vec<String>) -> Result<Value> {
-    serde_json::to_value(ChangeResult { mark: ids::encode(id), changed, param_warnings: Vec::new() }).map_err(EngineError::from)
+    solidcraft_doc::json_layout::to_value(ChangeResult { mark: ids::encode(id), changed, param_warnings: Vec::new() }).map_err(EngineError::from)
 }
 
 fn answer(s: &Session, cmd: &str, id: u64) -> Result<Value> {
@@ -134,7 +134,7 @@ fn answer(s: &Session, cmd: &str, id: u64) -> Result<Value> {
     let reply = MarkResult {
         mark: ids::encode(id),
         view: ids::encode(mark.view),
-        record: serde_json::to_value(mark).map_err(EngineError::from)?,
+        record: solidcraft_doc::json_layout::to_value(mark).map_err(EngineError::from)?,
         status: status.into(),
         why,
         centre: r.centre.map(|p| [p.x, p.y, p.z]),
@@ -144,5 +144,5 @@ fn answer(s: &Session, cmd: &str, id: u64) -> Result<Value> {
         warnings: centre_warning(s, d, mark.view, [Reference::Edge(&mark.edge)]),
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(EngineError::from)
+    solidcraft_doc::json_layout::to_value(reply).map_err(EngineError::from)
 }

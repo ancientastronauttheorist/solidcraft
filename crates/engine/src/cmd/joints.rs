@@ -641,13 +641,13 @@ fn conflict_problem(sol: &joints::Solution, joint: u64, name: &str, why: &str) -
 
 /// [`solve_report`] as JSON, for the commands that add to it.
 fn sol_json(sol: &joints::Solution, p: &Value) -> Value {
-    serde_json::to_value(solve_report(sol, p)).unwrap_or_default()
+    solidcraft_doc::json_layout::to_value(solve_report(sol, p)).unwrap_or_default()
 }
 
 /// A command's reply as JSON: the joint commands that have output schemas build their replies from
 /// the types those describe, so the two can't drift apart.
 fn reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// A joint's values as `joint.list` gives them: degrees for angles, mm for distances, each with
@@ -685,7 +685,7 @@ pub(crate) fn named_value_list(j: &Joint, q: &[f64]) -> Vec<NamedValue> {
 /// A joint's values as the solver places it (after motion links, so a screw's travel follows its
 /// turn), named as `joint.list` gives them.
 pub(crate) fn effective_values(s: &Session, id: u64) -> Option<Vec<Value>> {
-    effective_value_list(s, id).map(|list| list.into_iter().map(|v| serde_json::to_value(v).unwrap_or_default()).collect())
+    effective_value_list(s, id).map(|list| list.into_iter().map(|v| solidcraft_doc::json_layout::to_value(v).unwrap_or_default()).collect())
 }
 
 /// Values placed by the solver, including only motion links in the active assembly.

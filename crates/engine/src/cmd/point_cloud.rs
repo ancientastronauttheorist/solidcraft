@@ -302,7 +302,7 @@ fn insert(s: &mut Session, p: &Value) -> Result<Value> {
         warnings,
         param_warnings: Vec::new(),
     };
-    let out = serde_json::to_value(out).map_err(|e| EngineError::Other(e.to_string()))?;
+    let out = solidcraft_doc::json_layout::to_value(out).map_err(|e| EngineError::Other(e.to_string()))?;
     doc.point_clouds.push(cloud);
     Ok(out)
 }
@@ -370,7 +370,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     let id = c.id;
     let slot = s.doc_mut().point_clouds.get_mut(i).ok_or_else(|| bad(cmd, "point cloud"))?;
     *slot = c;
-    serde_json::to_value(PointCloudEditResult { cloud: id, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(PointCloudEditResult { cloud: id, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// The most points a reload keeps: the limit the cloud was read under. A read is a function of
@@ -426,7 +426,7 @@ fn reload(s: &mut Session, p: &Value) -> Result<Value> {
         triangles: c.complex.triangle_count(),
         warnings: read.warnings,
     };
-    let out = serde_json::to_value(out).map_err(|e| EngineError::Other(e.to_string()))?;
+    let out = solidcraft_doc::json_layout::to_value(out).map_err(|e| EngineError::Other(e.to_string()))?;
     let slot = s.doc_mut().point_clouds.get_mut(i).ok_or_else(|| bad(cmd, "point cloud"))?;
     *slot = c;
     Ok(out)
@@ -435,7 +435,7 @@ fn reload(s: &mut Session, p: &Value) -> Result<Value> {
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     let i = find(s, p, "pointcloud.delete")?;
     let c = s.doc_mut().point_clouds.remove(i);
-    serde_json::to_value(PointCloudDeleteResult { deleted: c.id, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(PointCloudDeleteResult { deleted: c.id, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn list(s: &mut Session, _: &Value) -> Result<Value> {
@@ -490,7 +490,7 @@ fn list(s: &mut Session, _: &Value) -> Result<Value> {
             matrix: matrix_rows(&c.transform),
         })
         .collect();
-    serde_json::to_value(PointCloudListResult { clouds, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(PointCloudListResult { clouds, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 #[cfg(test)]

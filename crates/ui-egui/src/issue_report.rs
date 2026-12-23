@@ -746,7 +746,7 @@ pub fn begin_crash(app: &mut SolveApp, ctx: &egui::Context, report: &serde_json:
     cancel_capture(app);
     let mut draft = crash_draft(report);
     let id = report.get("id").and_then(serde_json::Value::as_str).unwrap_or("report");
-    draft.crash = serde_json::to_string_pretty(report).ok().map(|json| (limited(id, 80), limited(&json, 1 << 20)));
+    draft.crash = solidcraft_engine::doc::json_layout::to_pretty_json(report).ok().map(|json| (limited(id, 80), limited(&json, 1 << 20)));
     // A screenshot can still be added of the view as it is now.
     draft.source_signature = source_signature(app, None);
     app.issue_report.draft = Some(draft);

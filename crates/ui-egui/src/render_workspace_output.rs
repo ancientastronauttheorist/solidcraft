@@ -1282,7 +1282,7 @@ fn apply_size(app: &mut SolveApp, width: u32, height: u32, custom: bool) -> Resu
     if saved.validate().is_err() {
         // A larger preset needs the explicitly selected executor's resource profile,
         // rather than the smaller raster profile of an older saved shot.
-        patch["job"] = serde_json::to_value(setups::snapshot(app)?.job).map_err(|error| error.to_string())?;
+        patch["job"] = solidcraft_engine::doc::json_layout::to_value(setups::snapshot(app)?.job).map_err(|error| error.to_string())?;
     }
     app.run("render.settings.set", json!({"name":name,"set":patch}))?;
     app.render_workspace.view.draft.width = width;
@@ -1627,7 +1627,7 @@ fn diagnostics(app: &mut SolveApp, ui: &mut egui::Ui) {
         ui_kit::text(ui, error, ui_kit::Text::Error("render.native-error"));
     }
     if let Ok(value) = request {
-        let text = serde_json::to_string_pretty(&value).unwrap_or_default();
+        let text = solidcraft_engine::doc::json_layout::to_pretty_json(&value).unwrap_or_default();
         ui_kit::read_only_text(ui, &text);
     }
     if let Some(check) = &app.render_workspace.view.inspector.checked {
@@ -1658,7 +1658,7 @@ fn diagnostics(app: &mut SolveApp, ui: &mut egui::Ui) {
     library::inspect_kinds(app, ui, &["capabilities"]);
 }
 fn copy_json(app: &mut SolveApp, _ui: &mut egui::Ui, value: &Value) {
-    if let Ok(text) = serde_json::to_string_pretty(value)
+    if let Ok(text) = solidcraft_engine::doc::json_layout::to_pretty_json(value)
         && let Err(error) = app.run("render.preflight.copy", json!({"text":text}))
     {
         app.set_status(error, true);
@@ -1667,7 +1667,7 @@ fn copy_json(app: &mut SolveApp, _ui: &mut egui::Ui, value: &Value) {
 fn json_details(app: &SolveApp, ui: &mut egui::Ui, key: &str, value: &Value) {
     let title = app.tr_by_id(key).to_string();
     ui_kit::section(ui, key, &title, false, |ui| {
-        let text = serde_json::to_string_pretty(value).unwrap_or_default();
+        let text = solidcraft_engine::doc::json_layout::to_pretty_json(value).unwrap_or_default();
         ui_kit::read_only_text(ui, &text);
     });
 }

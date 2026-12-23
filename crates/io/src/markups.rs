@@ -491,7 +491,7 @@ pub fn parse(text: &str) -> Result<Set, String> {
 
 /// The text a set is written as: plain JSON without indents.
 pub fn to_text(set: &Set) -> Result<String, String> {
-    serde_json::to_string(set).map_err(|e| e.to_string())
+    solidcraft_doc::json_layout::to_compact_json(set).map_err(|e| e.to_string())
 }
 
 /// The set at `set` as it stands (an empty set where there is no file yet).

@@ -65,7 +65,7 @@ pub struct PrecomputedSchemas {
 
 #[doc(hidden)]
 pub fn encode_precomputed_schemas(schemas: &PrecomputedSchemas) -> std::result::Result<Vec<u8>, String> {
-    let raw = serde_json::to_vec(schemas).map_err(|e| e.to_string())?;
+    let raw = solidcraft_doc::json_layout::to_compact_bytes(schemas).map_err(|e| e.to_string())?;
     let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     std::io::Write::write_all(&mut enc, &raw).map_err(|e| e.to_string())?;
     enc.finish().map_err(|e| e.to_string())
@@ -353,7 +353,7 @@ const LOCATED: char = '\u{2}';
 /// `e`, an error deserializing a flattened `FeatureCommon`, as a deserializer's message that
 /// keeps its path, for [`parse_issue`].
 pub(crate) fn located(e: &PathError) -> String {
-    let located = serde_json::to_string(&(e.path(), e.inner().to_string())).unwrap_or_default();
+    let located = solidcraft_doc::json_layout::to_compact_json(&(e.path(), e.inner().to_string())).unwrap_or_default();
     format!("{LOCATED}{located}")
 }
 

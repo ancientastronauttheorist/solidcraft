@@ -418,7 +418,7 @@ const PLAY_CONTRACT: crate::schema::TypedContract<crate::schema::edit::TimelineP
 
 fn play(_s: &mut Session, p: &Value) -> Result<Value> {
     let request: crate::schema::edit::TimelinePlayParams = serde_json::from_value(p.clone()).map_err(|e| bad("timeline.play", e.to_string()))?;
-    serde_json::to_value(crate::schema::edit::TimelinePlayResult { action: request.action }).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(crate::schema::edit::TimelinePlayResult { action: request.action }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 const UNDO_CONTRACT: crate::schema::TypedContract<crate::schema::edit::UndoParams> = crate::schema::TypedContract::new();
@@ -428,7 +428,7 @@ const RESTORE_CHECKPOINT_CONTRACT: crate::schema::TypedContract<crate::schema::e
 
 /// A reply built from its schema's type, so the two can't drift apart.
 fn reply(cmd: &str, r: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(r).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(r).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// Whether the sketch being edited is as it was when it was opened: nothing was done in it, so
@@ -1923,7 +1923,7 @@ fn command_profiles(s: &mut Session, set: &Value, before: &Value, cmd: &str) -> 
                 super::features::sketch_profiles(s, &given, sketch, cmd)?
             }
         };
-        let sv = serde_json::to_value(sel).map_err(|e| EngineError::Other(e.to_string()))?;
+        let sv = solidcraft_doc::json_layout::to_value(sel).map_err(|e| EngineError::Other(e.to_string()))?;
         if let Some(o) = v.as_object_mut() {
             o.insert("profiles".into(), sv);
         }
@@ -2167,7 +2167,7 @@ fn feature_info(s: &Session, f: &Feature, rolled_back: bool) -> Result<FeatureIn
         (light, emptied)
     });
     let emptied = light.as_ref().map_or(&[][..], |(_, emptied)| emptied.as_slice());
-    let mut def = serde_json::to_value(light.as_ref().map_or(f, |(light, _)| light)).map_err(|e| EngineError::Other(e.to_string()))?;
+    let mut def = solidcraft_doc::json_layout::to_value(light.as_ref().map_or(f, |(light, _)| light)).map_err(|e| EngineError::Other(e.to_string()))?;
     let mut omitted = Vec::new();
     let mut pick_names = PickNames::default();
     if let Some(o) = def.as_object_mut() {
@@ -2405,7 +2405,7 @@ fn edit_feature(s: &mut Session, p: &Value) -> Result<Value> {
         s.flush_deferred_edits();
     }
     let unbuilt_before = s.doc.marker.is_some_and(|m| s.doc.features.get(m..idx).is_some_and(|between| between.iter().any(|feat| !feat.suppressed)));
-    let before = serde_json::to_value(&f).map_err(|e| EngineError::Other(e.to_string()))?;
+    let before = solidcraft_doc::json_layout::to_value(&f).map_err(|e| EngineError::Other(e.to_string()))?;
     let set = expand_dotted(set, Some(&before), cmd, 0)?;
     let (set, clear_direction) = take_cleared_hole_direction(set, &f.kind, cmd)?;
     refuse_hole_clearance_edit(&set, &f.kind, cmd)?;
@@ -2571,7 +2571,7 @@ fn edit_feature(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // serde drops fields the definition doesn't have without a word: refuse them, or a typo
     // would report success and change nothing.
-    let after = serde_json::to_value(&nf).map_err(|e| EngineError::Other(e.to_string()))?;
+    let after = solidcraft_doc::json_layout::to_value(&nf).map_err(|e| EngineError::Other(e.to_string()))?;
     if let Some(field) = unknown_field(set, Some(&before), Some(&after), &v, &mut Vec::new(), 0) {
         return Err(bad(cmd, unknown_field_message(&field, &before, &f.kind)));
     }
@@ -4011,7 +4011,7 @@ fn only_constraints_changed(
         let s = r.state.sketch(id)?;
         let mut sketch = s.sketch.clone();
         sketch.constraints.clear();
-        Some((s.plane, sketch, serde_json::to_value(&s.profiles).ok()?, s.ends.clone(), s.report.ok()))
+        Some((s.plane, sketch, solidcraft_doc::json_layout::to_value(&s.profiles).ok()?, s.ends.clone(), s.report.ok()))
     };
     before_doc.features.iter().zip(&after_doc.features).all(|(fb, fa)| match (&fb.kind, &fa.kind) {
         (FeatureKind::Sketch { sketch: sb, .. }, FeatureKind::Sketch { sketch: sa, .. }) if sb.constraints != sa.constraints => {
@@ -5100,7 +5100,7 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
         // the stored reference, which is in that frame, goes in as it is. The trial only checks
         // that the revolve builds; the stored reference itself is put back after it, so it keeps
         // exactly what it was (a plane of a moved component is never mapped again).
-        if let Ok(reference) = serde_json::to_value(&r.0) {
+        if let Ok(reference) = solidcraft_doc::json_layout::to_value(&r.0) {
             parameters.insert("to".into(), reference);
             swapped_revolve_to = true;
         }
@@ -5338,7 +5338,7 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
             .and_then(crate::params::vec3)
             .and_then(|to| sent_to(to, *position_in_component))
             .is_some_and(|to| to.dist(stored.0) < 1e-6)
-        && let Ok(reference) = serde_json::to_value(&r.0)
+        && let Ok(reference) = solidcraft_doc::json_layout::to_value(&r.0)
         && let Some(parameters) = params.as_object_mut()
     {
         parameters.insert("to".into(), reference);

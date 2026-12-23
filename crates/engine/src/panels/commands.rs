@@ -379,7 +379,8 @@ pub fn parse_command(id: &str, params: &Value) -> PanelResult<PanelCommand> {
             Ok(())
         }
     }
-    serde_json::to_writer(Counter(0), params).map_err(|_| error(Rule::CollectionLimit, "panel command byte cap"))?;
+    let mut counter = Counter(0);
+    solidcraft_doc::json_layout::write_compact(&mut counter, params).map_err(|_| error(Rule::CollectionLimit, "panel command byte cap"))?;
     let id = crate::find_command(id).map(|s| s.id).ok_or_else(|| error(Rule::MissingTarget, "unknown panel command"))?;
     if let Some(action) = ContextualPanelAction::from_command_id(id) {
         let command = PanelCommand::Contextual { action, params: read(params)? };
@@ -987,7 +988,7 @@ fn merge_recovery(first: Option<Arc<[u8]>>, second: Option<Arc<[u8]>>) -> PanelR
     Ok(first.or(second))
 }
 fn value(value: impl serde::Serialize) -> PanelResult<Value> {
-    serde_json::to_value(value).map_err(|_| error(Rule::Schema, "cannot encode committed layout reply"))
+    solidcraft_doc::json_layout::to_value(value).map_err(|_| error(Rule::Schema, "cannot encode committed layout reply"))
 }
 pub fn execute(id: &str, params: &Value, context: &mut PanelCommandContext<'_>) -> PanelResult<Value> {
     execute_command(parse_command(id, params)?, context)
@@ -1203,7 +1204,7 @@ pub fn execute_batch(steps: &[Value], context: &mut PanelCommandContext<'_>) -> 
 /// Transport-compatible error text retains the structured foundation identity.
 /// Control/MCP also expose this as panel_error beside their usual error string.
 pub fn error_text(reason: PanelError) -> String {
-    serde_json::to_string(&reason).unwrap_or_else(|_| "{\"rule\":\"schema\",\"detail\":\"layout error encoding failed\"}".into())
+    solidcraft_doc::json_layout::to_compact_json(&reason).unwrap_or_else(|_| "{\"rule\":\"schema\",\"detail\":\"layout error encoding failed\"}".into())
 }
 pub fn structured_error(text: &str) -> Option<Value> {
     if text.len() > 4096 {

@@ -1924,7 +1924,7 @@ fn pick_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<PickMode, D::Erro
 
 /// The modes' ids, as one string enum.
 fn pick_mode_schema(_: &mut SchemaGenerator) -> Schema {
-    let ids: Vec<Value> = PickMode::ALL.iter().filter_map(|m| serde_json::to_value(m).ok()).collect();
+    let ids: Vec<Value> = PickMode::ALL.iter().filter_map(|m| solidcraft_doc::json_layout::to_value(m).ok()).collect();
     json_schema!({
         "description": "faces (faces, edges and vertices), bodies, features, parts (the innermost placement), components (the top-level placement) or sketch (sketch curves, points and profiles).",
         "type": "string",

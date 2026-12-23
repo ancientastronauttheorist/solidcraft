@@ -2130,7 +2130,7 @@ pub fn for_feature(
     // The edge or face a turn was picked about (#17974), kept as saved. In a placed component the
     // dialog shows the pivot and axis in world space while the reference stays as saved: the
     // command finds it in the component's own frame, as it saved it.
-    let about = rotate_about.as_ref().and_then(|g| serde_json::to_value(g).ok());
+    let about = rotate_about.as_ref().and_then(|g| solidcraft_engine::doc::json_layout::to_value(g).ok());
     // The point an edited turn goes through, for Pivot X, Y and Z.
     let saved_pivot = origin.clone().filter(|_| angle.is_some() && about.is_none()).map(|o| o.map(String::from));
     // A move that only translates reopens in Translate, whichever type made it: the move keeps no

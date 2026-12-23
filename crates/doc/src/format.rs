@@ -327,7 +327,7 @@ impl CheckNumbers for Family<'_> {
         // The one range rule is the streaming one; a `Value` is written out as text for it.
         let noun = self.noun();
         let check = |value: &Value, depth: usize| -> Result<()> {
-            let text = serde_json::to_string(value).map_err(|e| DocError::Invalid(format!("damaged {noun}: {e}")))?;
+            let text = crate::json_layout::to_compact_json(value).map_err(|e| DocError::Invalid(format!("damaged {noun}: {e}")))?;
             crate::json_budget::check_numbers_str(&text, noun, depth)
         };
         match v {
@@ -714,7 +714,7 @@ pub(crate) fn validate_design_value(v: &Value) -> Result<()> {
 }
 
 fn validate_design_value_text(v: &Value) -> Result<String> {
-    let text = serde_json::to_string(v).map_err(|e| DocError::Invalid(format!("design file: {e}")))?;
+    let text = crate::json_layout::to_compact_json(v).map_err(|e| DocError::Invalid(format!("design file: {e}")))?;
     stream::validate_raw_streaming(&text)?;
     Ok(text)
 }
@@ -739,7 +739,7 @@ pub(crate) fn deserialize_document_text(s: &str) -> Result<Document> {
 }
 
 pub(crate) fn deserialize_document_value(v: &Value) -> Result<Document> {
-    let text = serde_json::to_string(v).map_err(|e| DocError::Invalid(format!("design file: {e}")))?;
+    let text = crate::json_layout::to_compact_json(v).map_err(|e| DocError::Invalid(format!("design file: {e}")))?;
     deserialize_document_text(&text)
 }
 

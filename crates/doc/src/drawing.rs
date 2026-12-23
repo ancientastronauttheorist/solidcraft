@@ -810,7 +810,7 @@ impl Drawing {
         image::take_back(&mut v);
         sketch::check_raw(&v).map_err(damaged)?;
         fill::check_raw(&v).map_err(damaged)?;
-        let text = serde_json::to_string(&v).map_err(damaged)?;
+        let text = crate::json_layout::to_compact_json(&v).map_err(damaged)?;
         let wire: DrawingWire<'_> =
             crate::json_budget::from_str_bounded_typed(&text, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
         let d = wire.into_drawing()?;
@@ -884,7 +884,7 @@ impl Drawing {
     pub fn to_json(&self) -> Result<String> {
         self.validate()?;
         let unsaved = |e: serde_json::Error| DocError::Invalid(format!("drawing not saved: {e}"));
-        let text = serde_json::to_string_pretty(&self.saved_record()?).map_err(unsaved)?;
+        let text = crate::json_layout::to_pretty_json(&self.saved_record()?).map_err(unsaved)?;
         require(text.len() <= MAX_DRAWING_BYTES, || format!("drawing too large to save (at most {} MiB)", MAX_DRAWING_BYTES >> 20))?;
         Ok(text)
     }

@@ -227,7 +227,7 @@ fn patch(s: &mut Session, p: &Value) -> Result<Value> {
     };
     if let Some(o) = v.as_object_mut() {
         o.insert("crown".into(), serde_json::json!(crown));
-        o.insert("continuity".into(), serde_json::to_value(&continuity).unwrap_or(Value::Null));
+        o.insert("continuity".into(), solidcraft_doc::json_layout::to_value(&continuity).unwrap_or(Value::Null));
     }
     Ok(v)
 }
@@ -1129,7 +1129,7 @@ fn midsurface_analyze(s: &mut Session, p: &Value) -> Result<Value> {
         },
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// One face of `surface.fillet`: `key` is `{body, point}`, the body a surface or a solid (the

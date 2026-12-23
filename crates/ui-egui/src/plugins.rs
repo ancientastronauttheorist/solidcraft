@@ -226,7 +226,7 @@ fn read_package_listed(dir: &Path, folder: &str) -> Result<(solidcraft_engine::p
             None => None,
         };
         let mut key_bytes = bytes;
-        key_bytes.extend(serde_json::to_vec(&manifest).ok()?);
+        key_bytes.extend(solidcraft_engine::doc::json_layout::to_compact_bytes(&manifest).ok()?);
         Some((manifest, (key_bytes, component)))
     };
     let known = key();

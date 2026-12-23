@@ -207,9 +207,9 @@ fn rebuild(s: &mut Session, p: &Value) -> Result<Value> {
     let json = |v: serde_json::Result<Value>| v.map_err(|e| EngineError::Other(e.to_string()));
     if let Some(o) = out.as_object_mut() {
         o.insert("body".into(), Value::String(model_name));
-        o.insert("tolerance_mm".into(), json(serde_json::to_value(tolerance_mm))?);
-        o.insert("faces".into(), json(serde_json::to_value(faces))?);
-        o.insert("edges".into(), json(serde_json::to_value(edges))?);
+        o.insert("tolerance_mm".into(), json(solidcraft_doc::json_layout::to_value(tolerance_mm))?);
+        o.insert("faces".into(), json(solidcraft_doc::json_layout::to_value(faces))?);
+        o.insert("edges".into(), json(solidcraft_doc::json_layout::to_value(edges))?);
     }
     Ok(out)
 }

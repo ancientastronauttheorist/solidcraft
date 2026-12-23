@@ -390,7 +390,7 @@ struct ResolvedCameraKey {
 }
 
 fn apply_camera_fields(base: Camera, fields: &Map<String, Value>, cmd: &str) -> Result<Camera> {
-    let mut v = serde_json::to_value(base).map_err(|e| bad(cmd, e.to_string()))?;
+    let mut v = solidcraft_doc::json_layout::to_value(base).map_err(|e| bad(cmd, e.to_string()))?;
     for (k, x) in fields {
         if !CAMERA_FIELDS.contains(&k.as_str()) {
             return Err(bad(cmd, format!("unknown camera field `{k}` (it takes {})", CAMERA_FIELDS.join(", "))));

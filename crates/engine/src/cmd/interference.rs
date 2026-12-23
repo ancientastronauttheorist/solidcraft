@@ -581,7 +581,7 @@ pub(super) fn interference(s: &mut Session, p: &Value) -> Result<Value> {
         note,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 fn round_ms(ms: f64) -> f64 {

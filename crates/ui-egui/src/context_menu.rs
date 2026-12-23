@@ -4118,7 +4118,7 @@ pub fn check_target(app: &SolveApp, target: &Target) -> Result<(), String> {
         Target::Group { id, scope } => return Err(format!("no group {id} under `{scope}`")),
         _ => {}
     }
-    let what = serde_json::to_value(target).ok();
+    let what = solidcraft_engine::doc::json_layout::to_value(target).ok();
     // A History item is a feature.
     let kind = match target {
         Target::Timeline { .. } => "feature".to_string(),

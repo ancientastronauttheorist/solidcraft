@@ -376,12 +376,12 @@ impl Document {
             }
             Column::SuppressJoint(id) => self.joint(*id).map(|j| j.suppressed.to_string()),
             Column::Material(body) => Some(self.materials.get(body).cloned().unwrap_or_else(|| DEFAULT_MATERIAL.into())),
-            Column::Appearance(body) => Some(self.appearances.bodies.get(body).and_then(|look| serde_json::to_string(look).ok()).unwrap_or_default()),
+            Column::Appearance(body) => Some(self.appearances.bodies.get(body).and_then(|look| crate::json_layout::to_compact_json(look).ok()).unwrap_or_default()),
             Column::ComponentAppearance(id) => {
-                Some(self.appearances.components.get(id).and_then(|look| serde_json::to_string(look).ok()).unwrap_or_default())
+                Some(self.appearances.components.get(id).and_then(|look| crate::json_layout::to_compact_json(look).ok()).unwrap_or_default())
             }
             Column::FaceAppearance(target) => {
-                Some(self.config_face_look(target).and_then(|look| serde_json::to_string(&look).ok()).unwrap_or_default())
+                Some(self.config_face_look(target).and_then(|look| crate::json_layout::to_compact_json(&look).ok()).unwrap_or_default())
             }
             Column::SuppressFolder(id) => self.folder_suppressed(*id).map(|on| on.to_string()),
         }

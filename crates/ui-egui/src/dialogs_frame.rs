@@ -83,7 +83,7 @@ fn corner_name(index: usize) -> &'static str {
 }
 
 fn corner_index(corner: &CornerType) -> usize {
-    let name = serde_json::to_value(corner).ok();
+    let name = solidcraft_engine::doc::json_layout::to_value(corner).ok();
     CORNER_TYPES.iter().position(|c| name.as_ref().and_then(Value::as_str) == Some(c.0)).unwrap_or(NONE)
 }
 
@@ -559,7 +559,7 @@ impl Member {
         let dims = frame::profile_kinds()
             .iter()
             .map(|k| {
-                let example = serde_json::to_value(&k.example).unwrap_or(Value::Null);
+                let example = solidcraft_engine::doc::json_layout::to_value(&k.example).unwrap_or(Value::Null);
                 let given = k.required.iter().map(|d| example.get(*d).and_then(Value::as_f64).map(|v| format!("{v} mm")).unwrap_or_default());
                 given.chain(k.optional.iter().map(|_| String::new())).collect()
             })
@@ -989,7 +989,7 @@ pub(crate) fn end_pick(s: &Session, hit: &Hit) -> Option<(Sel, Value)> {
     let FeatureKind::FrameMember { path_sketch, pairs, .. } = &s.doc.feature(*feature)?.kind else { return None };
     if let Some(p) = pairs.iter().find(|p| p.id == *line) {
         let g = if *end == 0 { &p.a } else { &p.b };
-        return Some((crate::dialogs::point_pick(s, g), serde_json::to_value(g).ok()?));
+        return Some((crate::dialogs::point_pick(s, g), solidcraft_engine::doc::json_layout::to_value(g).ok()?));
     }
     let [a, b] = line_ends(s, path_sketch.as_ref()?.0, line, false)?;
     Some(if *end == 0 { a } else { b })
@@ -2006,7 +2006,7 @@ pub fn for_feature(app: &SolveApp, feature: &solidcraft_engine::doc::Feature) ->
     for pair in pairs {
         for end in [&pair.a, &pair.b] {
             items.push(crate::dialogs::point_pick(&app.session, end));
-            m.refs.push(serde_json::to_value(end).ok());
+            m.refs.push(solidcraft_engine::doc::json_layout::to_value(end).ok());
             m.pair_ids.push(Some(pair.id.clone()));
         }
     }
@@ -2037,7 +2037,7 @@ pub fn for_feature(app: &SolveApp, feature: &solidcraft_engine::doc::Feature) ->
     m.anchor = anchor_index(*anchor).unwrap_or(0);
     m.angle = angle.as_deref().map(|a| shown_expr(a, ValueKind::Angle)).unwrap_or_default();
     m.mirror = *mirror;
-    let up = serde_json::to_value(up).ok();
+    let up = solidcraft_engine::doc::json_layout::to_value(up).ok();
     m.up = UP_AXES.iter().position(|(a, _)| up.as_ref().and_then(Value::as_str) == Some(*a)).unwrap_or(0);
     m.locate = *locate;
     m.name = body_name.clone().unwrap_or_default();
@@ -2318,7 +2318,7 @@ pub fn trim_for_feature(app: &SolveApp, kind: &FeatureKind) -> Option<(Kind, Vec
             // Shown as the point they stand for, as a pair's points are.
             TrimTarget::Point { point } => {
                 let pick = crate::dialogs::point_pick(&app.session, &point.0);
-                if let Ok(r) = serde_json::to_value(&point.0) {
+                if let Ok(r) = solidcraft_engine::doc::json_layout::to_value(&point.0) {
                     t.point_refs.push((pick.clone(), r));
                 }
                 picks.push(pick);

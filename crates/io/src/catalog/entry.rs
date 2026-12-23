@@ -156,7 +156,7 @@ impl Definition {
                 }
             }
         }
-        let bytes = serde_json::to_vec(&unnamed).map_err(|e| invalid(e.to_string()))?;
+        let bytes = solidcraft_doc::json_layout::to_compact_bytes(&unnamed).map_err(|e| invalid(e.to_string()))?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
     /// [`Self::values_hash`] of a design material as it is now, to compare with its receipt.
@@ -195,7 +195,7 @@ impl Entry {
     pub fn content_revision(&self) -> Result<String> {
         self.provenance.validate()?;
         self.definition.validate()?;
-        let bytes = serde_json::to_vec(&(&self.provenance, &self.definition)).map_err(|e| invalid(e.to_string()))?;
+        let bytes = solidcraft_doc::json_layout::to_compact_bytes(&(&self.provenance, &self.definition)).map_err(|e| invalid(e.to_string()))?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
     pub fn new(pack_id: &str, definition: Definition, provenance: Provenance) -> Result<Self> {

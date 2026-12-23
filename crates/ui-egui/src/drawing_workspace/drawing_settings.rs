@@ -149,7 +149,7 @@ fn rows(ui: &mut egui::Ui, drawing: &Drawing, font_filter: &mut String, note: Op
     }
 
     let label = tr!("ui.drawing_settings.line_group");
-    let saved = serde_json::to_value(drawing.line_group).ok();
+    let saved = solidcraft_engine::doc::json_layout::to_value(drawing.line_group).ok();
     let selected = LineGroup::NAMES.iter().position(|name| saved.as_ref().and_then(Value::as_str) == Some(*name));
     let current = selected.and_then(|index| LineGroup::NAMES.get(index)).map(|name| format!("{name} mm")).unwrap_or_default();
     let options = || LineGroup::NAMES.iter().map(|name| (name.to_string(), format!("{name} mm"))).collect::<Vec<_>>();

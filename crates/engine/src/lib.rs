@@ -8196,7 +8196,7 @@ impl Session {
     /// `inspect.measure` with `items`); errors come back as
     /// `{"error": …}`.
     pub fn measure_items(&self, items: &[Sel]) -> Value {
-        let v = serde_json::to_value(items).unwrap_or(Value::Null);
+        let v = solidcraft_doc::json_layout::to_value(items).unwrap_or(Value::Null);
         cmd::measure_items(self, &v).unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }))
     }
 

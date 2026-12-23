@@ -311,7 +311,7 @@ fn target_controls(app: &mut SolveApp, ui: &mut egui::Ui, view: &mut View) {
     }
 }
 fn patch(app: &SolveApp) -> Result<Value, String> {
-    serde_json::to_value(setups::snapshot(app)?).map_err(|e| e.to_string())
+    solidcraft_engine::doc::json_layout::to_value(setups::snapshot(app)?).map_err(|e| e.to_string())
 }
 
 const KINDS: &[(&str, &str)] = &[
@@ -880,7 +880,7 @@ fn surface_panel(app: &mut SolveApp, ui: &mut egui::Ui) {
                             }
                         }
                         if ui_kit::button(ui, tr!(app, "render.copy_request"), ui_kit::Button::Normal).clicked() {
-                            ui.ctx().copy_text(serde_json::to_string_pretty(&detail).unwrap_or_default());
+                            ui.ctx().copy_text(solidcraft_engine::doc::json_layout::to_pretty_json(&detail).unwrap_or_default());
                         }
                     });
                 }
@@ -1480,7 +1480,7 @@ pub(super) fn inspect(app: &mut SolveApp, ui: &mut egui::Ui) {
         if let Some(detail) = &view.details {
             let title = tr!(app, "render.library_details").to_string();
             ui_kit::section(ui, ("render_library_detail", &id), &title, false, |ui| {
-                let text = serde_json::to_string_pretty(detail).unwrap_or_default();
+                let text = solidcraft_engine::doc::json_layout::to_pretty_json(detail).unwrap_or_default();
                 if ui_kit::button(ui, tr!(app, "render.copy_request"), ui_kit::Button::Normal).clicked() {
                     ui.ctx().copy_text(text.clone());
                 }

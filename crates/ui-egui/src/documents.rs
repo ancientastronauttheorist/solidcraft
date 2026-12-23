@@ -2263,7 +2263,7 @@ fn view_command_local(app: &mut SolveApp, command: &str, mut v: Value) -> Result
             let params = serde_json::from_value::<solidcraft_engine::schema::tab_views::TabViewLinkParams>(v).map_err(|error| error.to_string())?;
             app.docs.views.set_camera_link(params.mode.into());
             align_linked_cameras(app);
-            return serde_json::to_value(params).map_err(|error| error.to_string());
+            return solidcraft_engine::doc::json_layout::to_value(params).map_err(|error| error.to_string());
         }
         "tab.view.reset_cameras" => {
             crate::view_tiles::reset_cameras(app);
@@ -2964,7 +2964,7 @@ pub fn adopt_in_new_tab(app: &mut SolveApp, session: Session) -> bool {
 /// be behind the one shown. Keep the path each caller used for its reply.
 pub(crate) fn reused_open_reply(s: &Session, path: &str) -> Result<Value, String> {
     use solidcraft_engine::schema::file::ReusedDesign;
-    serde_json::to_value(ReusedDesign {
+    solidcraft_engine::doc::json_layout::to_value(ReusedDesign {
         path: path.to_owned(),
         features: s.doc.features.len(),
         errors: s.model.results.iter().filter(|r| r.error.is_some()).count(),
@@ -3108,7 +3108,7 @@ pub(crate) fn command(app: &mut SolveApp, id: &str, p: &Value) -> Result<Value, 
                 dirty: s.is_dirty(),
             })
             .collect();
-        return reply(serde_json::to_value(DocumentListResult {
+        return reply(solidcraft_engine::doc::json_layout::to_value(DocumentListResult {
             shown_document_id: Some(app.session.document_id.clone()).filter(|shown| *shown != active_document_id),
             active_document_id,
             documents,
@@ -3152,7 +3152,7 @@ pub(crate) fn command(app: &mut SolveApp, id: &str, p: &Value) -> Result<Value, 
         let sessions = open_sessions(app);
         let s = &sessions[at];
         // Not shown: the reply says so, so the next refused command is no surprise.
-        return reply(serde_json::to_value(DocumentActivateResult {
+        return reply(solidcraft_engine::doc::json_layout::to_value(DocumentActivateResult {
             document_id: s.document_id.clone(),
             name: tab_name(app, s),
             path: s.path.clone(),
@@ -3175,7 +3175,7 @@ pub(crate) fn command(app: &mut SolveApp, id: &str, p: &Value) -> Result<Value, 
     // Shown means on screen: the File / Start page steps aside, as Back to the design does (#24254).
     app.home.open = false;
     let s = &app.session;
-    reply(serde_json::to_value(DocumentActivateResult {
+    reply(solidcraft_engine::doc::json_layout::to_value(DocumentActivateResult {
         document_id: s.document_id.clone(),
         name: tab_name(app, s),
         path: s.path.clone(),
@@ -3409,7 +3409,7 @@ pub(crate) fn close_clean_tab(
     {
         switch(app, new_idx);
     }
-    serde_json::to_value(DocumentCloseResult {
+    solidcraft_engine::doc::json_layout::to_value(DocumentCloseResult {
         closed_document_id: closed,
         document_id: app.session.document_id.clone(),
         active_document_id: app.session.document_id.clone(),
@@ -3476,7 +3476,7 @@ pub(crate) fn close_clean(app: &mut SolveApp, p: &Value) -> Result<Value, String
     if app.session.document_id == closed {
         return Err("the active design could not be closed".into());
     }
-    serde_json::to_value(DocumentCloseResult {
+    solidcraft_engine::doc::json_layout::to_value(DocumentCloseResult {
         closed_document_id: closed,
         document_id: app.session.document_id.clone(),
         active_document_id: app.session.document_id.clone(),

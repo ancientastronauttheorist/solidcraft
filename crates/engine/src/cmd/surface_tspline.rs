@@ -147,16 +147,16 @@ pub fn net(s: &Session, id: u64) -> Result<TsplineNet> {
 fn read_net(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "surface.tspline.net";
     let id = super::edit::feature_id(s, p.get("feature"), cmd)?;
-    serde_json::to_value(net(s, id)?).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(net(s, id)?).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// Write `definition` into feature `id` through `timeline.edit`, and say what it is now.
 fn write(s: &mut Session, cmd: &str, id: u64, name: String, definition: &Definition) -> Result<Value> {
-    let set = serde_json::to_value(definition).map_err(|e| bad(cmd, e.to_string()))?;
+    let set = solidcraft_doc::json_layout::to_value(definition).map_err(|e| bad(cmd, e.to_string()))?;
     let edit = super::find_command("timeline.edit").ok_or_else(|| bad(cmd, "timeline.edit"))?;
     (edit.run)(s, &json!({"feature": id, "set": {"definition": set}}))?;
     let reply = TsplineEdited { feature: id, edited: name, points: definition.points.len(), lines: [definition.s.len(), definition.t.len()] };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// `surface.tspline.move_points`: move the picked control points by one vector, or each to a point.

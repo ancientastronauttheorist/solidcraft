@@ -58,7 +58,7 @@ pub(crate) fn migrate(v: &mut Value, split: SplitInstance) -> crate::Result<()> 
         if let Some(feature) = v.get_mut("features").and_then(Value::as_array_mut).and_then(|a| a.get_mut(index)) {
             rewrite(feature, &renamed, &available, split);
             if let (Some(updated), Some(slot)) = (
-                serde_json::to_string(feature)
+                crate::json_layout::to_compact_json(feature)
                     .ok()
                     .and_then(|s| crate::json_budget::from_str_bounded_typed::<crate::Feature>(&s, crate::json_budget::MAX_VALUE_MEMORY_BYTES).ok()),
                 doc.features.get_mut(index),

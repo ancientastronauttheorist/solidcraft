@@ -268,7 +268,7 @@ pub fn with_repository(mut plugin: Unpacked, repository: &str) -> Result<Unpacke
     let mut manifest: serde_json::Value = solidcraft_doc::json_layout::from_json_bytes(&file.bytes).map_err(|e| InstallError::Io(e.to_string()))?;
     let fields = manifest.as_object_mut().ok_or(InstallError::MissingManifest)?;
     fields.insert("updates".into(), serde_json::json!({"github": repository}));
-    file.bytes = serde_json::to_vec(&manifest).map_err(|e| InstallError::Io(e.to_string()))?;
+    file.bytes = solidcraft_doc::json_layout::to_compact_bytes(&manifest).map_err(|e| InstallError::Io(e.to_string()))?;
     let total = plugin.files.iter().try_fold(0usize, |total, file| total.checked_add(file.bytes.len()));
     if total.is_none_or(|total| total > MAX_ZIP_BYTES) {
         return Err(InstallError::Manifest(HostError::LimitExceeded { limit: "the plugin files exceed 80 MiB".into() }));

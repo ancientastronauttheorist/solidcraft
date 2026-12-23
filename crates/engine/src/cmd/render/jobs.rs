@@ -640,7 +640,7 @@ fn normalize_saved_job(s: &Session, params: &Value, command: &str) -> Result<Opt
             })
         }
     };
-    lowered["settings"] = serde_json::to_value(settings).map_err(|e| bad(command, e.to_string()))?;
+    lowered["settings"] = solidcraft_doc::json_layout::to_value(settings).map_err(|e| bad(command, e.to_string()))?;
     if let Some(executor) = object.get("experimental_executor") {
         lowered["experimental_executor"] = executor.clone();
     }
@@ -1650,7 +1650,7 @@ fn job_state(cmd: &str, status: &solidcraft_render::job::JobStatus) -> Result<Jo
 /// JSON (`schema::render_jobs`). The JSON doesn't change; a value `T` can't read back is refused
 /// rather than sent out unlike its schema.
 fn retyped<T: serde::de::DeserializeOwned>(cmd: &str, value: &impl serde::Serialize) -> Result<T> {
-    serde_json::to_value(value).and_then(serde_json::from_value).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(value).and_then(serde_json::from_value).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn result_source(s: &mut Session, job: Option<JobId>, command: &str) -> Result<JobId> {

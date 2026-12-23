@@ -187,7 +187,7 @@ fn needs_values(id: &str) -> bool {
                 .into_iter()
                 .filter(|c| {
                     c.contract
-                        .and_then(|contract| serde_json::to_value(contract.input_schema()).ok())
+                        .and_then(|contract| solidcraft_engine::doc::json_layout::to_value(contract.input_schema()).ok())
                         .is_some_and(|schema| requires(&schema, &schema, 0))
                 })
                 .map(|c| c.id)
@@ -536,7 +536,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                                     match result {
                                         Ok(params) => ui_kit::CommandSearch::detail(
                                             ui,
-                                            &format!("{id}\n{}", serde_json::to_string_pretty(params).unwrap_or_default()),
+                                            &format!("{id}\n{}", solidcraft_engine::doc::json_layout::to_pretty_json(params).unwrap_or_default()),
                                         ),
                                         Err(error) => {
                                             ui_kit::text(ui, error, ui_kit::Text::Error("command_parameters"));

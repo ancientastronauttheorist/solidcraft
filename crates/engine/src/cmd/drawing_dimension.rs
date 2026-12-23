@@ -877,8 +877,8 @@ fn spacing(s: &mut Session, p: &Value) -> Result<Value> {
     })?;
     let changed = (before != after).then(|| "offset_mm".to_owned()).into_iter().collect();
     let own = s.drawing(SPACING)?.dimension_spacing.is_some();
-    let spacing = serde_json::to_value(after).map_err(EngineError::from)?;
-    serde_json::to_value(SpacingResult { spacing, own, changed, param_warnings: Vec::new() }).map_err(EngineError::from)
+    let spacing = solidcraft_doc::json_layout::to_value(after).map_err(EngineError::from)?;
+    solidcraft_doc::json_layout::to_value(SpacingResult { spacing, own, changed, param_warnings: Vec::new() }).map_err(EngineError::from)
 }
 
 fn attach(s: &mut Session, p: &Value) -> Result<Value> {
@@ -1080,7 +1080,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let changed = s.edit_drawing(EDIT, |d| change(d, id, set, targets, placed, tolerance))?;
     let reply = EditResult { dimension: ids::encode(id), changed, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Converts `param` from `units` (or degrees for an angle) into internal units and validates it for
@@ -1642,7 +1642,7 @@ fn snaps(s: &mut Session, p: &Value) -> Result<Value> {
         extensions_mm: found.as_ref().map_or_else(Vec::new, |f| ends_mm(&f.extensions)),
         reach_mm: found.as_ref().and_then(|f| f.snaps.reach),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Straight lines as the reply gives them, each its two ends.
@@ -1788,7 +1788,7 @@ fn answer(s: &mut Session, cmd: &str, id: u64) -> Result<Value> {
     let reply = DimensionResult {
         dimension: ids::encode(id),
         view: ids::encode(dimension.view),
-        record: serde_json::to_value(dimension).map_err(|e| EngineError::Other(e.to_string()))?,
+        record: solidcraft_doc::json_layout::to_value(dimension).map_err(|e| EngineError::Other(e.to_string()))?,
         first_end,
         second_end,
         status: status.to_string(),
@@ -1807,7 +1807,7 @@ fn answer(s: &mut Session, cmd: &str, id: u64) -> Result<Value> {
         dry_run: false,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// A message when a length dimension reads less than its body reaches the same way: its edge stops

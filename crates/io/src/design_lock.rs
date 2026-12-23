@@ -524,7 +524,7 @@ pub fn lock_files_in(folder: &Path) -> std::io::Result<(Vec<FoundLock>, bool)> {
 /// at the lock's path is refused and never followed, unlike a save, which follows a link to where
 /// the design really lives: the file a link there points to is not this app's to replace.
 pub fn write(path: &Path, lock: &Lock) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec_pretty(lock).map_err(std::io::Error::other)?;
+    let bytes = solidcraft_doc::json_layout::to_pretty_bytes(lock).map_err(std::io::Error::other)?;
     crate::safe_write::write_atomic_no_follow(&lock_path(path), &bytes)
 }
 

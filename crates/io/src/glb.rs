@@ -752,7 +752,7 @@ pub(crate) fn glb(name: &str, tree: &[GlbNode], bodies: &[GlbBody], materials: &
     if !used.is_empty() {
         gltf["extensionsUsed"] = json!(used);
     }
-    let json = serde_json::to_vec(&gltf).map_err(|e| IoError::Invalid(e.to_string()))?;
+    let json = solidcraft_doc::json_layout::to_compact_bytes(&gltf).map_err(|e| IoError::Invalid(e.to_string()))?;
     container(&json, &chunk.bin)
 }
 

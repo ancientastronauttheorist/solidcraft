@@ -179,7 +179,7 @@ impl Setup {
 }
 
 pub(crate) fn current_snapshot(app: &SolveApp) -> Option<Value> {
-    serde_json::to_value(Setup::capture(app)).ok()
+    solidcraft_engine::doc::json_layout::to_value(Setup::capture(app)).ok()
 }
 
 fn valid_name(name: &str) -> Option<&str> {

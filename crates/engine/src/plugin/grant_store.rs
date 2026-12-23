@@ -104,7 +104,7 @@ pub fn write(plugins: &Path, id: &str, grants: &Grants) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut grants = grants.clone();
     grants.folders.sort_by(|a, b| a.name.cmp(&b.name));
-    let bytes = serde_json::to_vec_pretty(&grants).map_err(|e| e.to_string())?;
+    let bytes = solidcraft_doc::json_layout::to_pretty_bytes(&grants).map_err(|e| e.to_string())?;
     let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
     let staging = dir.join(format!(".{id}-{}-{stamp}.tmp", std::process::id()));
     let written = std::fs::OpenOptions::new()

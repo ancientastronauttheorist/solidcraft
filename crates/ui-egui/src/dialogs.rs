@@ -3113,7 +3113,7 @@ impl Dialog {
 
     pub fn highlight_key(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        serde_json::to_string(&self.items()).unwrap_or_default().hash(&mut h);
+        solidcraft_engine::doc::json_layout::to_compact_json(&self.items()).unwrap_or_default().hash(&mut h);
         self.active.hash(&mut h);
         h.finish()
     }
@@ -11695,7 +11695,7 @@ fn feature_commands(app: &SolveApp, d: &Dialog, preview: bool) -> Result<Vec<(St
             };
             // An older face plane, its face still picked: its origin stays where it was.
             if let Some(kept) = d.extra.get("keep_origin")
-                && sels(d, 0).first().and_then(|x| serde_json::to_value(x).ok()).as_ref() == Some(kept)
+                && sels(d, 0).first().and_then(|x| solidcraft_engine::doc::json_layout::to_value(x).ok()).as_ref() == Some(kept)
             {
                 p["centred"] = json!(false);
             }
@@ -13335,7 +13335,7 @@ fn kept_straight_edge_axis(app: &SolveApp, d: &Dialog, sel: &Sel) -> Option<Valu
         return None;
     };
     (is_straight_edge(&app.session, sel) && model_axis_sel(&app.session, saved).as_ref() == Some(sel))
-        .then(|| serde_json::to_value(saved).ok())
+        .then(|| solidcraft_engine::doc::json_layout::to_value(saved).ok())
         .flatten()
 }
 
@@ -13913,7 +13913,7 @@ fn fixed_plane_face(d: &Dialog) -> Option<Value> {
     if !takes_fixed_face(&d.kind) {
         return None;
     }
-    sels(d, 0).first().filter(|sel| matches!(sel, Sel::Face { .. })).and_then(|sel| serde_json::to_value(sel).ok())
+    sels(d, 0).first().filter(|sel| matches!(sel, Sel::Face { .. })).and_then(|sel| solidcraft_engine::doc::json_layout::to_value(sel).ok())
 }
 
 /// Whether the picked face goes to the command as a fixed plane.
@@ -14243,7 +14243,7 @@ fn refill_offset_base(s: &Session, d: &mut Dialog, component: u64, base: &PlaneR
     // face stays picked (`centred: false`), so an edit leaves it, and what is on it, in place.
     if let PlaneRef::Face { centred: false, .. } = base
         && let Some(face) = d.inputs.first().and_then(|i| i.items.first())
-        && let Ok(face) = serde_json::to_value(face)
+        && let Ok(face) = solidcraft_engine::doc::json_layout::to_value(face)
     {
         d.extra.insert("keep_origin".into(), face);
     }
@@ -14537,7 +14537,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
             let stored_axis = match axis {
                 AxisRef::Line { origin, dir } => Some(line_axis_value(s, &frame, origin, dir.0)),
                 // An edge or face that is gone stays the reference until another is picked.
-                AxisRef::Model { geo } if model_axis_sel(s, geo).is_none() => serde_json::to_value(geo).ok(),
+                AxisRef::Model { geo } if model_axis_sel(s, geo).is_none() => solidcraft_engine::doc::json_layout::to_value(geo).ok(),
                 _ => None,
             };
             d.kind = Kind::Revolve { angle: shown_expr(angle, ValueKind::Angle), operation: op_index(operation), axis: stored_axis };
@@ -15294,7 +15294,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                     _ => axis_reference_pick(s, reference, profile_sketch),
                 };
                 let (axis, pick) = match (reference, pick) {
-                    (AxisRef::SketchAxis { .. }, pick) => (serde_json::to_value(reference).ok()?, pick),
+                    (AxisRef::SketchAxis { .. }, pick) => (solidcraft_engine::doc::json_layout::to_value(reference).ok()?, pick),
                     (AxisRef::SketchLine { curve, sketch }, pick) => {
                         // A deleted line leaves the field empty so a new pick can replace the saved reference.
                         let axis = match sketch {
@@ -15305,11 +15305,11 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                         (axis, pick)
                     }
                     (AxisRef::Model { geo: geo @ (GeoRef::Edge { .. } | GeoRef::Face { .. } | GeoRef::PlacedEdge { .. }) }, pick) => {
-                        (serde_json::to_value(geo).ok()?, pick)
+                        (solidcraft_engine::doc::json_layout::to_value(geo).ok()?, pick)
                     }
                     (_, Some(pick)) => (coil_axis_param(app, &pick, profile_sketch).ok()?, Some(pick)),
                     (AxisRef::Line { origin, dir }, None) => (coil_line_axis_value(&feature_frame(s, f.component), origin, dir.0), None),
-                    (AxisRef::Model { geo }, None) => (serde_json::to_value(geo).ok()?, None),
+                    (AxisRef::Model { geo }, None) => (solidcraft_engine::doc::json_layout::to_value(geo).ok()?, None),
                     _ => return None,
                 };
                 if let Some(pick) = pick
@@ -15585,7 +15585,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                     for (direction, reference) in [reference1, reference2].into_iter().enumerate() {
                         let Some(reference) = reference else { continue };
                         set_pattern_reference(&mut d, direction, true);
-                        d.extra.insert(PATTERN_REFERENCES[direction].into(), serde_json::to_value(&reference.target).ok()?);
+                        d.extra.insert(PATTERN_REFERENCES[direction].into(), solidcraft_engine::doc::json_layout::to_value(&reference.target).ok()?);
                         d.extra.insert(PATTERN_OFFSETS[direction].into(), json!(reference.offset.to_string()));
                         if let Some(input) = d.pattern_reference_input(direction).and_then(|index| d.inputs.get_mut(index)) {
                             input.items = saved_pick(s, &reference.target).into_iter().collect();
@@ -15625,7 +15625,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                         }
                         // An edge or face that is gone stays the reference until another is picked.
                         (None, Some(g)) => {
-                            d.extra.insert("axis".into(), serde_json::to_value(g).unwrap_or(Value::Null));
+                            d.extra.insert("axis".into(), solidcraft_engine::doc::json_layout::to_value(g).unwrap_or(Value::Null));
                         }
                         (None, None) => {
                             d.extra.insert("axis".into(), json!({"origin": origin, "dir": pt3(axis.0)}));
@@ -15821,7 +15821,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
             world.transform_geometry(&frame);
             let FeatureKind::ConstructionPlane { plane: PlaneRef::ThroughPoint { point, .. } } = &world else { return None };
             if d.inputs.get(1).is_some_and(|input| !input.items.is_empty()) {
-                d.extra.insert("through".into(), serde_json::to_value(point).ok()?);
+                d.extra.insert("through".into(), solidcraft_engine::doc::json_layout::to_value(point).ok()?);
             }
             d
         }
@@ -15883,7 +15883,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                 // points also need a visible pick to keep the shared form complete; a reference
                 // that cannot be shown now leaves its row empty to pick again.
                 let Some(input) = keys.iter().position(|k| *k == key).and_then(|i| d.inputs.get_mut(i)) else { continue };
-                let (Some(pick), Ok(saved)) = (saved_pick(s, reference), serde_json::to_value(reference)) else { continue };
+                let (Some(pick), Ok(saved)) = (saved_pick(s, reference), solidcraft_engine::doc::json_layout::to_value(reference)) else { continue };
                 input.items = vec![pick];
                 d.extra.insert(key.into(), saved);
             }
@@ -15910,7 +15910,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                 // shown or not: a reference no chip can stand for (a component origin, a plane
                 // with no face under it) still completes an unchanged edit.
                 let Some(input) = keys.iter().position(|k| *k == key).and_then(|i| d.inputs.get_mut(i)) else { continue };
-                let Ok(saved) = serde_json::to_value(reference) else { continue };
+                let Ok(saved) = solidcraft_engine::doc::json_layout::to_value(reference) else { continue };
                 // The reference here is in the world already, so the lookups must not place it
                 // again (`stored_on` reads a refill's points as saved).
                 let pick = {
@@ -15946,7 +15946,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
             };
             for (key, reference) in refs {
                 let Some(input) = keys.iter().position(|k| *k == key).and_then(|i| d.inputs.get_mut(i)) else { continue };
-                let Ok(saved) = serde_json::to_value(reference) else { continue };
+                let Ok(saved) = solidcraft_engine::doc::json_layout::to_value(reference) else { continue };
                 if input.multi {
                     // Each saved point shows as a row, a component's origin too, and keeps its
                     // reference with it (`saved_rows`).
@@ -15954,7 +15954,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                         let _world = WorldRefill::start();
                         point_pick(s, reference)
                     };
-                    let Ok(shown) = serde_json::to_value(&pick) else { continue };
+                    let Ok(shown) = solidcraft_engine::doc::json_layout::to_value(&pick) else { continue };
                     input.items.push(pick);
                     for (k, value) in [(key.to_string(), saved), (saved_rows_key(key), shown)] {
                         match d.extra.get_mut(&k) {
@@ -16039,7 +16039,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                     }
                 }
                 (None, Some(g)) => {
-                    d.extra.insert("axis".into(), serde_json::to_value(g).unwrap_or(Value::Null));
+                    d.extra.insert("axis".into(), solidcraft_engine::doc::json_layout::to_value(g).unwrap_or(Value::Null));
                 }
                 (None, None) => {
                     d.extra.insert("axis".into(), json!({"origin": origin, "dir": pt3(*axis_dir)}));
@@ -16187,7 +16187,7 @@ fn for_feature_filled(app: &SolveApp, id: u64, marker: Option<usize>) -> Option<
                     d.extra.insert("about".into(), json!("centre"));
                 }
                 Some(solidcraft_engine::doc::ScaleAbout::Pick { at }) => {
-                    if let Ok(v) = serde_json::to_value(at) {
+                    if let Ok(v) = solidcraft_engine::doc::json_layout::to_value(at) {
                         d.extra.insert("about".into(), v);
                     }
                 }

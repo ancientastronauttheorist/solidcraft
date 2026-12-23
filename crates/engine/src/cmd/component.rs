@@ -383,7 +383,7 @@ const ALIGN_CONTRACT: TypedContract<OccurrenceAlignParams> = TypedContract::new(
 
 /// A typed reply as the JSON a handler returns.
 pub(super) fn reply<T: serde::Serialize>(value: T) -> Result<Value> {
-    serde_json::to_value(value).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(value).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 fn key(v: Option<&Value>) -> Option<String> {
@@ -735,13 +735,13 @@ fn edit_in_place(s: &mut Session, p: &Value) -> Result<Value> {
     if s.occurrence_placement(&path).map_err(|e| bad(cmd, e.to_string()))?.component != id {
         return Err(bad(cmd, "`path` is a placement of another component"));
     }
-    serde_json::to_value(EditInPlaceResult { component: id, path, ..Default::default() }).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(EditInPlaceResult { component: id, path, ..Default::default() }).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 /// The app window finishes an edit in place (it knows the part's tab and its assembly); here
 /// there is none, so nothing changes.
 fn finish_edit(_s: &mut Session, _p: &Value) -> Result<Value> {
-    serde_json::to_value(FinishEditResult::default()).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(FinishEditResult::default()).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 /// `component.activate`: makes a component the active one, which new sketches and features go

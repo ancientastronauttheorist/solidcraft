@@ -30,7 +30,7 @@ fn solo(_: &mut crate::Session, params: &serde_json::Value) -> crate::Result<ser
     if let Some(id) = &input.id {
         crate::render_lights::parse_id(id).map_err(|e| crate::params::bad(command, e))?;
     }
-    serde_json::to_value(input).map_err(|e| crate::params::bad(command, e.to_string()))
+    solidcraft_doc::json_layout::to_value(input).map_err(|e| crate::params::bad(command, e.to_string()))
 }
 
 fn mute(_: &mut crate::Session, params: &serde_json::Value) -> crate::Result<serde_json::Value> {
@@ -40,7 +40,7 @@ fn mute(_: &mut crate::Session, params: &serde_json::Value) -> crate::Result<ser
     }
     let input: MuteParams = serde_json::from_value(params.clone()).map_err(|e| crate::params::bad(command, e.to_string()))?;
     crate::render_lights::parse_id(&input.id).map_err(|e| crate::params::bad(command, e))?;
-    serde_json::to_value(input).map_err(|e| crate::params::bad(command, e.to_string()))
+    solidcraft_doc::json_layout::to_value(input).map_err(|e| crate::params::bad(command, e.to_string()))
 }
 const RESULT_INDEX: TypedContract<ResultIndex> = TypedContract::new();
 const RESULT_VIEW: TypedContract<ResultViewParams> = TypedContract::new();
@@ -55,7 +55,7 @@ const CHECK_REPORT: TypedContract<CheckReport> = TypedContract::new();
 /// `reply` as the command's own JSON: the reply type is what its output schema describes, so the
 /// two cannot drift apart.
 fn reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 pub static COMMANDS: &[CommandSpec] = &[
@@ -277,7 +277,7 @@ fn output_size(_: &mut Session, params: &Value) -> Result<Value> {
     if !(1..=16384).contains(&input.width) || !(1..=16384).contains(&input.height) {
         return Err(bad("render.output.size", "dimensions must be in 1..16384"));
     }
-    serde_json::to_value(input).map_err(|e| bad("render.output.size", e.to_string()))
+    solidcraft_doc::json_layout::to_value(input).map_err(|e| bad("render.output.size", e.to_string()))
 }
 fn result_view(s: &mut Session, params: &Value) -> Result<Value> {
     let input: ResultViewParams = serde_json::from_value(params.clone()).map_err(|e| bad("render.result.view", e.to_string()))?;

@@ -421,7 +421,7 @@ fn section_stack(s: &mut Session, p: &Value) -> Result<Value> {
         group: grouped.get("group").and_then(Value::as_u64),
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Another command, run inside this one (one undo step for the whole stack).

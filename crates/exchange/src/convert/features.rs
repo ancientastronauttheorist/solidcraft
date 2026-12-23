@@ -244,7 +244,7 @@ pub(crate) fn features(doc: &Document, state: &ModelState, bodies: &[Body]) -> V
                 _ => FeatureKind::Other,
             };
             let kind_name =
-                serde_json::to_value(&f.kind).ok().and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_string)).unwrap_or_default();
+                solidcraft_doc::json_layout::to_value(&f.kind).ok().and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_string)).unwrap_or_default();
             // The bodies it made faces of, and the snapshot's bodies it names.
             let named: Vec<&BodyName> = match &kind {
                 FeatureKind::Extrude { targets, .. }

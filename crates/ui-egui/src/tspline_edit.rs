@@ -122,7 +122,7 @@ pub(crate) fn exists(app: &SolveApp, id: u64) -> bool {
 pub fn open(app: &mut SolveApp, feature: u64) {
     let Some(f) = app.session.doc.feature(feature) else { return };
     let FeatureKind::SurfaceTspline { definition } = &f.kind else { return };
-    let original = serde_json::to_value(definition.as_ref()).unwrap_or(Value::Null);
+    let original = solidcraft_engine::doc::json_layout::to_value(definition.as_ref()).unwrap_or(Value::Null);
     let opening = OPENINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut e = Edit {
         feature,
@@ -448,7 +448,7 @@ pub(crate) fn cancel(app: &mut SolveApp) {
 /// refused (the reason goes to the status line).
 pub(crate) fn cancelled(app: &mut SolveApp, e: &Edit) -> bool {
     let now = app.session.doc.feature(e.feature).and_then(|f| match &f.kind {
-        FeatureKind::SurfaceTspline { definition } => serde_json::to_value(definition.as_ref()).ok(),
+        FeatureKind::SurfaceTspline { definition } => solidcraft_engine::doc::json_layout::to_value(definition.as_ref()).ok(),
         _ => None,
     });
     if now.is_none_or(|now| now == e.original) {

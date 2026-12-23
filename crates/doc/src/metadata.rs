@@ -302,7 +302,7 @@ fn depth(v: &Value) -> usize {
 }
 
 fn json_len(v: &impl Serialize) -> usize {
-    serde_json::to_vec(v).map_or(usize::MAX, |b| b.len())
+    crate::json_layout::to_compact_bytes(v).map_or(usize::MAX, |b| b.len())
 }
 
 fn invalid(msg: String) -> DocError {

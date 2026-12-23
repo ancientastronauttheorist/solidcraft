@@ -188,7 +188,7 @@ pub fn failing_json(f: &Failing) -> Value {
 /// The text of "The failed operation", as the dialog shows it: exactly what is sent, `design`
 /// when the design's box is ticked.
 pub fn repro_text(evidence: &Evidence, design: bool) -> String {
-    serde_json::to_string_pretty(&repro_json(evidence, design)).unwrap_or_default()
+    solidcraft_engine::doc::json_layout::to_pretty_json(&repro_json(evidence, design)).unwrap_or_default()
 }
 
 /// What "The failed operation" sends: the session, the recent steps and the failed operation.

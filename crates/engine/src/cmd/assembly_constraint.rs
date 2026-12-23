@@ -151,7 +151,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
         }
         check_round(s, c, b, cmd)?;
         let flip = facing(s, &rule, a, b, turn, cmd)?;
-        q.insert("type".into(), serde_json::to_value(rule.kind).map_err(|e| bad(cmd, e.to_string()))?);
+        q.insert("type".into(), solidcraft_doc::json_layout::to_value(rule.kind).map_err(|e| bad(cmd, e.to_string()))?);
         q.insert("flip".into(), json!(flip));
         // The gap carries over to the new rule.
         if p.get("offset").is_none() {

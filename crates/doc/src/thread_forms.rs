@@ -575,7 +575,7 @@ pub fn series_name(item: ThreadItem) -> String {
 
 /// A series' key, as a design saves it and the commands take it (`iso_metric_coarse`, `unc`).
 pub fn series_key(item: ThreadItem) -> String {
-    match serde_json::to_value(item) {
+    match crate::json_layout::to_value(item) {
         Ok(serde_json::Value::String(key)) => key,
         _ => String::new(),
     }

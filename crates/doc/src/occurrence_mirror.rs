@@ -203,8 +203,8 @@ pub fn moving_after_open(doc: &Document, st: Option<&ModelState>) -> Vec<String>
         return Vec::new();
     }
     let reads = |json: serde_json::Result<String>| json.is_ok_and(|json| crate::eval::plane_length_in_design_unit(&json));
-    if !doc.assembly.mirrors.iter().any(|m| reads(serde_json::to_string(&m.plane)))
-        && !doc.features.iter().any(|f| reads(serde_json::to_string(&f.kind)))
+    if !doc.assembly.mirrors.iter().any(|m| reads(crate::json_layout::to_compact_json(&m.plane)))
+        && !doc.features.iter().any(|f| reads(crate::json_layout::to_compact_json(&f.kind)))
     {
         return Vec::new();
     }

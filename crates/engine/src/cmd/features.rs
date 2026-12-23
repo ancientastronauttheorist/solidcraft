@@ -1186,7 +1186,7 @@ pub(super) fn exact_regions(p: &Value) -> bool {
 pub(super) fn check_drawn_material(kind: &FeatureKind, cmd: &str) -> Result<()> {
     // Every one the feature holds, wherever it is: as a pick of a mixed list, or in a selection the
     // geometry walker leaves out (a thin extrude's, a perforation's without a sketch).
-    let saved = serde_json::to_value(kind).map_err(|e| EngineError::Other(e.to_string()))?;
+    let saved = solidcraft_doc::json_layout::to_value(kind).map_err(|e| EngineError::Other(e.to_string()))?;
     let anywhere = drawn_material_count(&saved);
     if anywhere == 0 {
         return Ok(());
@@ -1827,7 +1827,7 @@ pub(super) fn feature_reply(s: &mut Session, id: u64, before: &solidcraft_doc::M
         param_warnings: Vec::new(),
         picks,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// The notice for a join feature `id` that kept touching bodies separate, with the edit that
@@ -4271,7 +4271,7 @@ fn fillet(s: &mut Session, p: &Value) -> Result<Value> {
         out["radius_applied"] = serde_json::json!(r);
         let each: Vec<AppliedRadius> =
             state.fitted_edges(id).unwrap_or_default().into_iter().map(|(p, radius)| AppliedRadius { edge: [p.x, p.y, p.z], radius }).collect();
-        out["radii_applied"] = serde_json::to_value(each).map_err(|e| EngineError::Internal(cmd.into(), e.to_string()))?;
+        out["radii_applied"] = solidcraft_doc::json_layout::to_value(each).map_err(|e| EngineError::Internal(cmd.into(), e.to_string()))?;
     }
     Ok(out)
 }
@@ -9943,7 +9943,7 @@ fn thread(s: &mut Session, p: &Value) -> Result<Value> {
         warning: v.get("warning").and_then(Value::as_str).map(str::to_string),
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Internal(cmd.into(), e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Internal(cmd.into(), e.to_string()))
 }
 
 fn pipe(s: &mut Session, p: &Value) -> Result<Value> {

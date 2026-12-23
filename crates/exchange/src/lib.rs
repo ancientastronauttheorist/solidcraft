@@ -104,7 +104,7 @@ pub fn parameters(bytes: &[u8]) -> Result<Vec<Parameter>> {
 /// The snapshot as JSON: deterministic bytes (fixed field and element order, shortest
 /// round-trip numbers).
 pub fn to_json(snapshot: &Snapshot) -> Result<String> {
-    serde_json::to_string(snapshot).map_err(|e| Error::Invalid(format!("snapshot as JSON: {e}")))
+    solidcraft_doc::json_layout::to_compact_json(snapshot).map_err(|e| Error::Invalid(format!("snapshot as JSON: {e}")))
 }
 
 /// A snapshot read from JSON, checked ([`Snapshot::validate`]). A missing schema or one above

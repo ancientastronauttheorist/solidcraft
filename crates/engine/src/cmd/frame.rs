@@ -257,7 +257,7 @@ fn profile(s: &Session, cmd: &str, p: &Value) -> Result<(Profile, Option<String>
 
 /// A frame command's reply, built from its schema's type so the two can't drift apart.
 fn frame_reply(cmd: &str, r: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(r).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(r).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn list(_: &mut Session, p: &Value) -> Result<Value> {
@@ -605,7 +605,7 @@ pub fn member_section_view(s: &Session, p: &Value) -> Result<frame::SectionView>
 fn feature_in_active(s: &Session, cmd: &str, kind: &FeatureKind) -> Result<Feature> {
     let mut laid = kind.clone();
     super::component::to_active_frame(s, &mut laid);
-    let mut v = serde_json::to_value(&laid).map_err(|e| bad(cmd, e.to_string()))?;
+    let mut v = solidcraft_doc::json_layout::to_value(&laid).map_err(|e| bad(cmd, e.to_string()))?;
     if let Some(o) = v.as_object_mut() {
         o.extend([("id".to_string(), json!(0)), ("name".to_string(), json!("")), ("component".to_string(), json!(s.active_component))]);
     }

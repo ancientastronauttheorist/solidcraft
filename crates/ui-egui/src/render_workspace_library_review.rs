@@ -307,7 +307,7 @@ pub(in crate::render_workspace) fn dialog(app: &mut SolveApp, ctx: &egui::Contex
     if answer == ui_kit::Action::Apply
         && let Apply::Physical(plan) = &draft.action
     {
-        ctx.copy_text(serde_json::to_string_pretty(plan).unwrap_or_default());
+        ctx.copy_text(solidcraft_engine::doc::json_layout::to_pretty_json(plan).unwrap_or_default());
     }
     if answer == ui_kit::Action::Ok {
         if let Err(error) = apply(app, &mut draft) {

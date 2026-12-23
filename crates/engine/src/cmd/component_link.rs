@@ -4586,7 +4586,7 @@ pub(super) fn component_key(s: &Session, p: &Value, key: &str, cmd: &str) -> Res
 /// A command's reply as JSON: they build their replies from the types their output schemas
 /// describe, so the two can't drift apart.
 fn reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// Placement transform for `component.insert_design`: accepts `to_matrix` or `matrix` (row-major

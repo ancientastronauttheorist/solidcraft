@@ -155,9 +155,9 @@ fn arenas_of(ir: &CadIr) -> Result<Arenas, String> {
         _ => Vec::new(),
     };
     let by_id = |v: Vec<Value>| v.into_iter().filter_map(|x| Some((x.get("id")?.as_str()?.to_string(), x))).collect::<HashMap<_, _>>();
-    let features = list(serde_json::to_value(&design.features).map_err(wire)?);
-    let containers = list(serde_json::to_value(&design.containers).map_err(wire)?);
-    let scopes = list(serde_json::to_value(&design.scopes).map_err(wire)?);
+    let features = list(cadmpeg_core::serde_erase::to_json_value(&design.features).map_err(wire)?);
+    let containers = list(cadmpeg_core::serde_erase::to_json_value(&design.containers).map_err(wire)?);
+    let scopes = list(cadmpeg_core::serde_erase::to_json_value(&design.scopes).map_err(wire)?);
     let (features, bodies) = in_history_order(&features, &containers, &scopes);
     // Each feature's FreeCAD type, from the object it projects.
     let objects: HashMap<String, String> = ir
@@ -174,10 +174,10 @@ fn arenas_of(ir: &CadIr) -> Result<Arenas, String> {
         features,
         bodies,
         types,
-        sketches: by_id(list(serde_json::to_value(&design.sketches).map_err(wire)?)),
-        entities: list(serde_json::to_value(&design.sketch_entities).map_err(wire)?),
-        constraints: list(serde_json::to_value(&design.sketch_constraints).map_err(wire)?),
-        parameters: by_id(list(serde_json::to_value(&design.parameters).map_err(wire)?)),
+        sketches: by_id(list(cadmpeg_core::serde_erase::to_json_value(&design.sketches).map_err(wire)?)),
+        entities: list(cadmpeg_core::serde_erase::to_json_value(&design.sketch_entities).map_err(wire)?),
+        constraints: list(cadmpeg_core::serde_erase::to_json_value(&design.sketch_constraints).map_err(wire)?),
+        parameters: by_id(list(cadmpeg_core::serde_erase::to_json_value(&design.parameters).map_err(wire)?)),
         placements: HashMap::new(),
         pattern_axes: HashMap::new(),
         edge_points: HashMap::new(),
@@ -198,7 +198,7 @@ fn read_design(name: &str, bytes: &[u8], max_bytes: u64) -> Result<(CadIr, Arena
     // Each object's placement, from cadmpeg's record of FreeCAD's attachments.
     for r in ir.native.namespace("fcstd").and_then(|n| n.arenas().get("attachments")).into_iter().flatten() {
         let object = r.field("object").and_then(|o| o.as_str().and_then(|o| o.rsplit_once('#')).map(|(_, n)| n.to_string()));
-        let placement = r.field("placement").and_then(|m| serde_json::from_value::<Mat4>(m).ok());
+        let placement = r.field("placement").and_then(|m| cadmpeg_core::serde_erase::from_json_value::<Mat4>(&m).ok());
         if let (Some(object), Some(m)) = (object, placement)
             && m.iter().flatten().all(|v| v.is_finite())
         {

@@ -2335,7 +2335,7 @@ fn placed_name(l: &impl NameLookup, source: &str, component: u64, path: &[u64]) 
         return candidate;
     }
     let ids = path.iter().map(u64::to_string).collect::<Vec<_>>().join("/");
-    let encoded = serde_json::to_string(source).unwrap_or_else(|_| source.to_string());
+    let encoded = crate::json_layout::to_compact_json(source).unwrap_or_else(|_| source.to_string());
     let mut key = format!("{encoded}@occ[{ids}]");
     while l.has_body(&key) {
         key.push('#');

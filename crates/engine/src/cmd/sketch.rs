@@ -530,7 +530,7 @@ pub fn edit<T>(
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<T>,
 ) -> Result<(T, Value)> {
     let (out, info) = edit_solve(s, p, cmd, strict, f)?;
-    Ok((out, info.and_then(|info| serde_json::to_value(info).ok()).unwrap_or(Value::Null)))
+    Ok((out, info.and_then(|info| solidcraft_doc::json_layout::to_value(info).ok()).unwrap_or(Value::Null)))
 }
 
 /// [`edit`] with the solve as its typed value (`None`: the edit did not solve the sketch again).
@@ -566,7 +566,7 @@ pub(super) fn solve_info(rep: &SolveReport) -> SketchSolve {
 
 /// A solve's outcome as commands return it, as JSON.
 pub(super) fn report_json(rep: &SolveReport) -> Value {
-    serde_json::to_value(solve_info(rep)).unwrap_or(Value::Null)
+    solidcraft_doc::json_layout::to_value(solve_info(rep)).unwrap_or(Value::Null)
 }
 
 /// What an [`edit_solved`] step leaves for the edit's own solve.
@@ -1579,13 +1579,13 @@ pub(crate) fn created(before: Option<&Sketch>, after: &Sketch) -> Value {
         if c.kind.is_dimension() { &mut dimensions } else { &mut constraints }.push(c.id.clone());
     }
     let out = Created { points: owned(points), curves: owned(curves), constraints, dimensions, wires };
-    serde_json::to_value(out).unwrap_or_default()
+    solidcraft_doc::json_layout::to_value(out).unwrap_or_default()
 }
 
 /// The reply of a line, circle or arc: what `result` gives, built from [`DrawResult`].
 fn draw_reply(out: (Vec<String>, Vec<String>), info: Value) -> Result<Value> {
     let reply = DrawResult { curves: out.0, constraints: out.1, sketch: info, created: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 pub(super) fn result(sk_out: (Vec<String>, Vec<String>), info: Value) -> Value {
@@ -2552,7 +2552,7 @@ fn rect_names(sk: &Sketch, l: &[usize], pts: &[usize]) -> (RectSides, RectCorner
 /// The reply of a rectangle with named sides and corners, built from [`RectResult`].
 fn rect_result(sk_out: (Vec<String>, Vec<String>), (sides, corners): (RectSides, RectCorners), info: Value) -> Result<Value> {
     let reply = RectResult { curves: sk_out.0, constraints: sk_out.1, sketch: info, sides, corners, created: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// A rectangle corner (or an ellipse's centre and major end): `[x, y]` of numbers, or with a
@@ -2814,7 +2814,7 @@ fn rect_rounded(s: &mut Session, p: &Value) -> Result<Value> {
         created: None,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn rect_center(s: &mut Session, given: &Value) -> Result<Value> {
@@ -2975,7 +2975,7 @@ fn rect_edge_center(s: &mut Session, p: &Value) -> Result<Value> {
     })?;
     let ((curves, constraints), (sides, corners)) = (out, names);
     let reply = EdgeCenterRectResult { curves, constraints, sketch: info, sides, corners, created: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn rect_three_point(s: &mut Session, p: &Value) -> Result<Value> {
@@ -3446,7 +3446,7 @@ fn polygon(
         Ok((ids_of(sk, &l), cons, held))
     })?;
     let reply = PolygonResult { curves: out.0, constraints: out.1, sketch: info, support_circle, created: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn sides(p: &Value, cmd: &str) -> Result<usize> {
@@ -3569,7 +3569,7 @@ fn places(e: &PointExprs) -> bool {
 /// expressions of the points the slot was given by.
 pub(super) fn slot(s: &mut Session, p: &Value, cmd: &str, c0: Vec2, c1: Vec2, w: f64, driven: Option<&str>, placed: SlotPlaced) -> Result<Value> {
     let reply = slot_parts(s, p, cmd, c0, c1, w, driven, placed)?;
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// What [`slot`] adds: the curve and constraint ids, and the sketch's solve.
@@ -3718,7 +3718,7 @@ fn draw_point(s: &mut Session, p: &Value) -> Result<Value> {
 /// The reply of `sketch.point`, built from [`PointResult`].
 fn point_reply(point: String, constraints: Vec<String>, sketch: Value) -> Result<Value> {
     let reply = PointResult { point, constraints, sketch, created: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3727,7 +3727,7 @@ fn point_reply(point: String, constraints: Vec<String>, sketch: Value) -> Result
 /// A command's reply as JSON: they build their replies from the types their output schemas
 /// describe, so the two can't drift apart.
 fn reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// [`constrain`], replying as the commands that add one constraint do.
@@ -5435,7 +5435,7 @@ fn dimension(s: &mut Session, p: &Value) -> Result<Value> {
         })?;
         let mut made = made;
         if info.is_some() {
-            made.sketch = info.and_then(|i| serde_json::to_value(i).ok()).unwrap_or(made.sketch);
+            made.sketch = info.and_then(|i| solidcraft_doc::json_layout::to_value(i).ok()).unwrap_or(made.sketch);
         }
         return reply(cmd, made);
     }
@@ -5480,7 +5480,7 @@ fn dimension_tolerance(s: &mut Session, p: &Value) -> Result<Value> {
         };
         Ok(DimensionToleranceResult {
             dimension: c.id.clone(),
-            tolerance: c.tolerance.as_ref().and_then(|t| serde_json::to_value(t).ok()),
+            tolerance: c.tolerance.as_ref().and_then(|t| solidcraft_doc::json_layout::to_value(t).ok()),
             role,
             count: c.count,
             changed: before != (c.tolerance.clone(), c.role, c.count),
@@ -7485,7 +7485,7 @@ fn solve_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let ss = st.sketch(id).ok_or_else(|| EngineError::Other("the sketch has not been evaluated".into()))?;
     let (status, dof, planar_dof) = (ss.report.status.into(), ss.report.shown_dof(), ss.report.dof);
     let (failing, profiles) = (ss.report.failing.clone(), ss.profiles.len());
-    let wires_solve = serde_json::to_value(&ss.report.wires).unwrap_or_default();
+    let wires_solve = solidcraft_doc::json_layout::to_value(&ss.report.wires).unwrap_or_default();
     reply(cmd, SolveResult { status, dof, planar_dof, failing, wires_solve, profiles, param_warnings: Vec::new() })
 }
 

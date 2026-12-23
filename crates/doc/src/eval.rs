@@ -2438,20 +2438,20 @@ impl ModelState {
                 s.degree.hash(&mut h);
             }
         }
-        serde_json::to_string(&self.threads).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&self.threads).unwrap_or_default().hash(&mut h);
         if !self.modelled_threads.is_empty() {
-            serde_json::to_string(&self.modelled_threads).unwrap_or_default().hash(&mut h);
+            crate::json_layout::to_compact_json(&self.modelled_threads).unwrap_or_default().hash(&mut h);
         }
-        serde_json::to_string(&self.surface_sheets).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&self.surface_sheets).unwrap_or_default().hash(&mut h);
         // Construction axes, planes and points so far: features find them here by name, and a
         // result taken from the cache brings back the ones it was made with, so one moved past
         // a feature must change the key (#9544). A state without any hashes as before.
         if !self.construct.is_empty() {
-            serde_json::to_string(&self.construct).unwrap_or_default().hash(&mut h);
+            crate::json_layout::to_compact_json(&self.construct).unwrap_or_default().hash(&mut h);
         }
         // Designs without frame members retain their existing cache identities.
         if !self.frame_members.is_empty() {
-            serde_json::to_string(&self.frame_members).unwrap_or_default().hash(&mut h);
+            crate::json_layout::to_compact_json(&self.frame_members).unwrap_or_default().hash(&mut h);
         }
         h.finish()
     }
@@ -3876,10 +3876,10 @@ impl SolvedSketch {
     /// ([`fingerprint_sketch`]), and whether it solved.
     fn key(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        serde_json::to_string(&self.plane).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&self.plane).unwrap_or_default().hash(&mut h);
         let mut sketch = self.sketch.clone();
         fingerprint_sketch(&mut sketch);
-        serde_json::to_string(&sketch).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&sketch).unwrap_or_default().hash(&mut h);
         self.report.ok().hash(&mut h);
         h.finish()
     }
@@ -5639,7 +5639,7 @@ fn import_json(f: &Feature, step: &Arc<str>, digest: u64, of_records: Option<u64
             None => Arc::from(format!("{digest:016x}:{}", step.len())),
         };
     }
-    let json = serde_json::to_string(&g).unwrap_or_default();
+    let json = crate::json_layout::to_compact_json(&g).unwrap_or_default();
     (g, json)
 }
 
@@ -5672,7 +5672,7 @@ fn feature_json(f: &Feature, steps: &ImportDigests) -> String {
         }
         // Keep the complete definition (including mesh order, names and colors) without
         // writing the large numeric arrays out again. Equal content in fresh Arcs hashes alike.
-        return serde_json::to_string(&(g, digests)).unwrap_or_default();
+        return crate::json_layout::to_compact_json(&(g, digests)).unwrap_or_default();
     }
     if let FeatureKind::Import { step, records, .. } = &f.kind {
         let digest = steps.get(f.id, step).unwrap_or_else(|| step_text_digest(step));
@@ -5685,9 +5685,9 @@ fn feature_json(f: &Feature, steps: &ImportDigests) -> String {
         if let FeatureKind::Sketch { sketch, .. } = &mut g.kind {
             fingerprint_sketch(sketch);
         }
-        return serde_json::to_string(&g).unwrap_or_default();
+        return crate::json_layout::to_compact_json(&g).unwrap_or_default();
     }
-    serde_json::to_string(f).unwrap_or_default()
+    crate::json_layout::to_compact_json(f).unwrap_or_default()
 }
 
 /// Store in `stored` the solution `solved` holds for it: the positions, the circle and ellipse
@@ -6094,7 +6094,7 @@ fn chain_fingerprint_unsalted(
     if f.kind.is_sheet() {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         fp.hash(&mut h);
-        serde_json::to_string(&doc.sheet).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&doc.sheet).unwrap_or_default().hash(&mut h);
         for r in &doc.sheet.rules {
             for (_, e, _) in r.fields() {
                 for n in expr::references(e) {
@@ -6108,7 +6108,7 @@ fn chain_fingerprint_unsalted(
     if f.kind.is_plastic() && !doc.plastic.is_empty() {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         fp.hash(&mut h);
-        serde_json::to_string(&doc.plastic).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&doc.plastic).unwrap_or_default().hash(&mut h);
         for r in &doc.plastic.rules {
             for (_, e, _) in r.fields() {
                 for n in expr::references(e) {
@@ -6277,7 +6277,7 @@ fn construct_digest(
             }
             break;
         }
-        let Ok(json) = serde_json::to_value(&g.kind) else {
+        let Ok(json) = crate::json_layout::to_value(&g.kind) else {
             named = true;
             "unreadable".hash(&mut h);
             continue;
@@ -6305,7 +6305,7 @@ fn construct_digest(
             c.name.hash(&mut h);
             match st.map(|st| st.construct.iter().filter(|x| x.feature == c.id).collect::<Vec<_>>()).filter(|v| !v.is_empty()) {
                 // Evaluated already: as it came out (it may stand on faces and edges).
-                Some(done) => serde_json::to_string(&done).unwrap_or_default().hash(&mut h),
+                Some(done) => crate::json_layout::to_compact_json(&done).unwrap_or_default().hash(&mut h),
                 None => {
                     fingerprint(doc, 0, c, vals, false, &digests.texts_only()).hash(&mut h);
                     todo.push(c);
@@ -6336,10 +6336,10 @@ fn shared_context_digest(doc: &Document, vals: &BTreeMap<String, Value>) -> u64 
 fn digest_context(doc: &Document, vals: &BTreeMap<String, Value>, body_components: bool) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     doc.units.hash(&mut h);
-    serde_json::to_string(&doc.sheet).unwrap_or_default().hash(&mut h);
-    serde_json::to_string(&doc.plastic).unwrap_or_default().hash(&mut h);
+    crate::json_layout::to_compact_json(&doc.sheet).unwrap_or_default().hash(&mut h);
+    crate::json_layout::to_compact_json(&doc.plastic).unwrap_or_default().hash(&mut h);
     if body_components {
-        serde_json::to_string(&doc.body_components).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&doc.body_components).unwrap_or_default().hash(&mut h);
     }
     for e in doc.sheet.rules.iter().flat_map(|r| r.fields().map(|(_, e, _)| e)) {
         for n in expr::references(e) {
@@ -7078,15 +7078,15 @@ fn whole_extrude_sketch_key(f: &Feature, st: &ModelState) -> Option<(u64, u64)> 
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
     "whole extrusion profile".hash(&mut h);
-    serde_json::to_vec(&ss.plane).ok()?.hash(&mut h);
+    crate::json_layout::to_compact_bytes(&ss.plane).ok()?.hash(&mut h);
     ss.report.ok().hash(&mut h);
     let indices = crate::profile_selection_indices(ss, profiles).ok()?;
     for index in indices {
-        serde_json::to_vec(&ss.profiles.get(index)?.region).ok()?.hash(&mut h);
+        crate::json_layout::to_compact_bytes(&ss.profiles.get(index)?.region).ok()?.hash(&mut h);
     }
     ss.sketch.curves.len().hash(&mut h);
     for curve in ss.sketch.curves.iter().filter(|c| !c.construction) {
-        serde_json::to_vec(curve).ok()?.hash(&mut h);
+        crate::json_layout::to_compact_bytes(curve).ok()?.hash(&mut h);
         for point in curve.kind.point_ids() {
             let pos = ss.sketch.point(point)?;
             (pos.x.to_bits(), pos.y.to_bits()).hash(&mut h);
@@ -8959,7 +8959,7 @@ fn mirror_placements_digest(
         }
     }
     for b in bodies {
-        serde_json::to_string(&doc.body_offsets.get(&b.0)).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&doc.body_offsets.get(&b.0)).unwrap_or_default().hash(&mut h);
     }
     h.finish()
 }
@@ -8977,7 +8977,7 @@ fn pattern_placements_digest(doc: &Document, f: &Feature, st: Option<&ModelState
         }
     }
     for b in bodies {
-        serde_json::to_string(&doc.body_offsets.get(&b.0)).unwrap_or_default().hash(&mut h);
+        crate::json_layout::to_compact_json(&doc.body_offsets.get(&b.0)).unwrap_or_default().hash(&mut h);
     }
     h.finish()
 }
@@ -9626,7 +9626,7 @@ fn stored_placement_digest(doc: &Document, f: &Feature, st: Option<&ModelState>,
         "cable route".hash(&mut h);
         match doc.cable_routes.iter().find(|r| r.id == *route) {
             Some(r) => {
-                serde_json::to_string(r).unwrap_or_default().hash(&mut h);
+                crate::json_layout::to_compact_json(r).unwrap_or_default().hash(&mut h);
                 reads.paths.extend(r.anchors.iter().filter(|a| !a.occurrence.is_empty()).map(|a| a.occurrence.clone()));
             }
             None => "gone".hash(&mut h),
@@ -9801,7 +9801,7 @@ fn stored_placement_digest(doc: &Document, f: &Feature, st: Option<&ModelState>,
             reads.placed_body(st, body);
             if let Some(st) = st {
                 let name = copy_body_name(st, f, 0, &format!("{body} Reduced"));
-                serde_json::to_string(&doc.body_offsets.get(&name)).unwrap_or_default().hash(&mut h);
+                crate::json_layout::to_compact_json(&doc.body_offsets.get(&name)).unwrap_or_default().hash(&mut h);
             } else {
                 reads.all = true;
             }
@@ -9826,9 +9826,9 @@ fn stored_placement_digest(doc: &Document, f: &Feature, st: Option<&ModelState>,
                             || name.strip_prefix(base).is_some_and(|rest| rest.starts_with(" ("))
                             || crate::is_counted_body_name(name)
                     })
-                    .for_each(|entry| serde_json::to_string(&entry).unwrap_or_default().hash(&mut h)),
+                    .for_each(|entry| crate::json_layout::to_compact_json(&entry).unwrap_or_default().hash(&mut h)),
                 // Numbered `BodyN` sheets: any body's placement may be one of theirs.
-                None => serde_json::to_string(&doc.body_offsets).unwrap_or_default().hash(&mut h),
+                None => crate::json_layout::to_compact_json(&doc.body_offsets).unwrap_or_default().hash(&mut h),
             }
         }
         // A component's envelope bounds what is placed inside it, where it stands in its frame:
@@ -10602,7 +10602,7 @@ impl<'a> FeatureComponents<'a> {
         let write = || {
             #[cfg(test)]
             cost_tests::count_offsets_written();
-            serde_json::to_string(&doc.body_offsets).unwrap_or_default()
+            crate::json_layout::to_compact_json(&doc.body_offsets).unwrap_or_default()
         };
         if std::ptr::eq(doc, self.doc) {
             self.offsets.get_or_init(write).hash(h);

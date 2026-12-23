@@ -156,7 +156,7 @@ fn answer(s: &Session, cmd: &str, id: u64, changed: bool) -> Result<Value> {
             let why = "not supported yet: automatic centre marks on a view of another design".to_string();
             for edge in &rule.exclude {
                 exclusions.push(ExclusionResult {
-                    reference: serde_json::to_value(edge).map_err(|e| EngineError::Other(e.to_string()))?,
+                    reference: solidcraft_doc::json_layout::to_value(edge).map_err(|e| EngineError::Other(e.to_string()))?,
                     status: "unmeasurable".into(),
                     why: Some(why.clone()),
                     exact: false,
@@ -169,7 +169,7 @@ fn answer(s: &Session, cmd: &str, id: u64, changed: bool) -> Result<Value> {
             for (edge, r) in rule.exclude.iter().zip(resolved) {
                 let (status, why, candidates) = status_words(r.status);
                 exclusions.push(ExclusionResult {
-                    reference: serde_json::to_value(edge).map_err(|e| EngineError::Other(e.to_string()))?,
+                    reference: solidcraft_doc::json_layout::to_value(edge).map_err(|e| EngineError::Other(e.to_string()))?,
                     status: status.into(),
                     why,
                     exact: r.exact,
@@ -207,7 +207,7 @@ fn answer(s: &Session, cmd: &str, id: u64, changed: bool) -> Result<Value> {
             }
         }
     }
-    serde_json::to_value(RuleResult {
+    solidcraft_doc::json_layout::to_value(RuleResult {
         view: ids::encode(id),
         enabled: view.centre_marks.is_some(),
         exclusions,

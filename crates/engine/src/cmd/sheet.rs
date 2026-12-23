@@ -1257,7 +1257,7 @@ fn hardware(s: &mut Session, p: &Value) -> Result<Value> {
         min_edge_distance: size.edge,
     };
     if let Some(o) = reply.as_object_mut() {
-        o.insert("hardware".into(), serde_json::to_value(info).map_err(|e| bad(cmd, e.to_string()))?);
+        o.insert("hardware".into(), solidcraft_doc::json_layout::to_value(info).map_err(|e| bad(cmd, e.to_string()))?);
     }
     Ok(reply)
 }
@@ -1749,7 +1749,7 @@ fn measure_body(s: &mut Session, p: &Value) -> Result<Value> {
         surface: [m.surface.x, m.surface.y, m.surface.z],
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 pub(crate) fn sheet_rule_name(v: &Value) -> std::result::Result<&str, &'static str> {
@@ -1841,7 +1841,7 @@ fn rules(s: &mut Session, p: &Value) -> Result<Value> {
         if doc.sheet.active.as_deref() == Some(name.as_str()) {
             doc.sheet.active = None;
         }
-        return serde_json::to_value(ManageRulesResult::Deleted { deleted: name, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()));
+        return solidcraft_doc::json_layout::to_value(ManageRulesResult::Deleted { deleted: name, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()));
     }
     let mut rule =
         s.doc.sheet.rules.iter().find(|r| r.name == name).cloned().unwrap_or_else(|| SheetRule { name: name.clone(), ..s.doc.sheet_rule(None) });
@@ -1919,7 +1919,7 @@ fn rules(s: &mut Session, p: &Value) -> Result<Value> {
     s.refresh();
     let errors =
         s.model.results.iter().filter_map(|r| r.error.as_ref().map(|e| RuleFeatureError { feature: r.name.clone(), error: e.clone() })).collect();
-    serde_json::to_value(ManageRulesResult::Changed {
+    solidcraft_doc::json_layout::to_value(ManageRulesResult::Changed {
         rule: Box::new(RuleReply::from(&rule)),
         values: values.into(),
         errors,
@@ -2063,7 +2063,7 @@ fn rule_library(s: &mut Session, p: &Value) -> Result<Value> {
         rules,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn list_rules(s: &mut Session, _p: &Value) -> Result<Value> {
@@ -2074,7 +2074,7 @@ fn list_rules(s: &mut Session, _p: &Value) -> Result<Value> {
     }
     let rules = all.iter().map(|r| ListedRule { rule: r.into(), values: s.doc.rule_values(&vals, r).ok().map(Into::into) }).collect();
     let active = s.doc.sheet_rule(None).name;
-    serde_json::to_value(RulesResult { rules, active, param_warnings: Vec::new() }).map_err(|e| bad("sheet.rules", e.to_string()))
+    solidcraft_doc::json_layout::to_value(RulesResult { rules, active, param_warnings: Vec::new() }).map_err(|e| bad("sheet.rules", e.to_string()))
 }
 
 fn no_sheet_body(cmd: &str) -> EngineError {
@@ -2238,7 +2238,7 @@ pub(crate) fn surface_flat_json_with_summary(sk: &solidcraft_doc::SurfaceSheet, 
         })
         .collect();
     if !hardware.is_empty() {
-        out["hardware"] = serde_json::to_value(hardware).unwrap_or(Value::Null);
+        out["hardware"] = solidcraft_doc::json_layout::to_value(hardware).unwrap_or(Value::Null);
     }
     // Formed beads: not in the outline (the blank is flat), pressed after cutting. Up out of the
     // sheet's surface, the side the flat is drawn from.
@@ -2975,7 +2975,7 @@ fn export_dxf(s: &mut Session, p: &Value) -> Result<Value> {
                 files.push(DxfFile { body: body.clone(), path: None, dxf: Some(text.clone()), bends: *bends });
             }
         }
-        return serde_json::to_value(ExportDxfResult::Files { files, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()));
+        return solidcraft_doc::json_layout::to_value(ExportDxfResult::Files { files, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(e.to_string()));
     }
     let sk = surfaces_of(s, p, cmd)?;
     sk.flat_matches_body()?;
@@ -2987,7 +2987,7 @@ fn export_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         ExportDxfResult::Text { dxf: text, bends, param_warnings: Vec::new() }
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// A bend table's `format`: csv or json, in any case.
@@ -3006,7 +3006,7 @@ fn export_bend_table(s: &mut Session, p: &Value) -> Result<Value> {
     sk.flat_matches_body()?;
     let bends = sk.shown().bend_infos();
     let text = if format == BendTableFormat::Json {
-        serde_json::to_string_pretty(&surface_flat_json(&sk)?).map_err(|e| EngineError::Other(e.to_string()))?
+        solidcraft_doc::json_layout::to_pretty_json(&surface_flat_json(&sk)?).map_err(|e| EngineError::Other(e.to_string()))?
     } else {
         // Always quote text fields: body/rule names may include commas, quotes or newlines, or start
         // as a spreadsheet formula does.
@@ -3042,7 +3042,7 @@ fn export_bend_table(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         BendTableResult::Text { format, text, bends: bends.len(), param_warnings: Vec::new() }
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 #[cfg(test)]

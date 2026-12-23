@@ -359,7 +359,7 @@ fn check_commands(cmds: &[(String, Value)], revision: u64, shown: Option<Vec<Str
     }
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    serde_json::to_string(&out).unwrap_or_default().hash(&mut h);
+    solidcraft_engine::doc::json_layout::to_compact_json(&out).unwrap_or_default().hash(&mut h);
     revision.hash(&mut h);
     (out, h.finish())
 }
@@ -471,7 +471,7 @@ fn join_ahead(app: &mut SolveApp, d: &mut Dialog, op: usize) {
     }
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    ("join ahead", serde_json::to_string(&cmds).unwrap_or_default(), app.session.revision).hash(&mut h);
+    ("join ahead", solidcraft_engine::doc::json_layout::to_compact_json(&cmds).unwrap_or_default(), app.session.revision).hash(&mut h);
     let session = &app.session;
     let found = app.op_check.result(h.finish(), || session.ahead(), cmds, session.revision, Check::Join);
     d.op_auto.pending = found.is_none();

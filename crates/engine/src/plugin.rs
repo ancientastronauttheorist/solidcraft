@@ -718,7 +718,7 @@ pub(super) fn resolved_package_hash(text: &[u8], component: &[u8], manifest: &Ma
     if external {
         let mut bytes = text.to_vec();
         if let Some(ui) = manifest.runtime.as_ref().and_then(|r| r.ui.as_ref())
-            && let Ok(layouts) = serde_json::to_vec(ui)
+            && let Ok(layouts) = solidcraft_doc::json_layout::to_compact_bytes(ui)
         {
             bytes.extend_from_slice(&layouts);
         }
@@ -1198,7 +1198,7 @@ impl SolidCraftHost {
         } else if name == "view.navigate" {
             self.view = Some(crate::schema::plugin::PluginView::Navigate { reply: reply.clone() });
         } else if after != before
-            && let Ok(camera) = serde_json::to_value(after)
+            && let Ok(camera) = solidcraft_doc::json_layout::to_value(after)
         {
             self.view = Some(crate::schema::plugin::PluginView::Camera { camera });
         }

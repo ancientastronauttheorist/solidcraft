@@ -831,7 +831,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     };
     if let Some((path, format)) = output {
         let text = match format {
-            ExportFormat::Json => serde_json::to_string_pretty(&result).map_err(|e| EngineError::Other(e.to_string()))?,
+            ExportFormat::Json => solidcraft_doc::json_layout::to_pretty_json(&result).map_err(|e| EngineError::Other(e.to_string()))?,
             ExportFormat::Csv => export::csv(&result),
         };
         solidcraft_io::write_atomic(Path::new(&path), text.as_bytes(), false).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
@@ -848,7 +848,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
     }
-    serde_json::to_value(result).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(result).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Where a bolt group's bolts are, in its interface's plane.

@@ -692,7 +692,7 @@ fn row_values<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Map<String, Valu
             Value::Bool(b) => b.to_string().len(),
             Value::Number(n) => n.to_string().len(),
             Value::Object(_) if LOOK_COLUMNS.iter().any(|prefix| key.starts_with(prefix)) => {
-                serde_json::to_string(v).map_err(D::Error::custom)?.len()
+                solidcraft_doc::json_layout::to_compact_json(v).map_err(D::Error::custom)?.len()
             }
             _ => return Err(D::Error::custom(whole(format!("value for `{key}` must be an expression or true/false")))),
         };

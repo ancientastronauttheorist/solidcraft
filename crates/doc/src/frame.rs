@@ -263,7 +263,7 @@ impl ProfileSpec {
     /// The spec of a profile: its kind and each dimension as a number with its unit.
     pub fn of_profile(profile: &Profile) -> ProfileSpec {
         let mut dims = BTreeMap::new();
-        if let serde_json::Value::Object(o) = serde_json::to_value(profile).unwrap_or_default() {
+        if let serde_json::Value::Object(o) = crate::json_layout::to_value(profile).unwrap_or_default() {
             for (name, v) in o {
                 if let Some(x) = v.as_f64() {
                     let unit = if dimension_kind(&name) == Kind::Angle { "deg" } else { "mm" };

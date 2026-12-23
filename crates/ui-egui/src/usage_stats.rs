@@ -161,7 +161,7 @@ impl Store {
 
     /// The text the host stores.
     pub fn to_stored(&self) -> String {
-        serde_json::to_string(self).unwrap_or_default()
+        solidcraft_engine::doc::json_layout::to_compact_json(self).unwrap_or_default()
     }
 }
 
@@ -396,7 +396,7 @@ pub fn next_report_json(app: &SolveApp) -> Option<String> {
     if store.install_id.is_empty() {
         store.install_id = "(made when the first report is sent)".into();
     }
-    serde_json::to_string_pretty(&report(&store, &day, &counted)).ok()
+    solidcraft_engine::doc::json_layout::to_pretty_json(&report(&store, &day, &counted)).ok()
 }
 
 /// Whether there was input in the window this frame: a key, text, the pointer or a touch.
@@ -603,7 +603,7 @@ fn send(app: &mut SolveApp, today: &str, now: f64) {
     }
     let Some(http) = app.services.usage_http.clone() else { return };
     let Some((day, counted)) = app.usage.store.days.iter().find(|(day, _)| day.as_str() < today) else { return };
-    let Ok(body) = serde_json::to_vec(&report(&app.usage.store, day, counted)) else { return };
+    let Ok(body) = solidcraft_engine::doc::json_layout::to_compact_bytes(&report(&app.usage.store, day, counted)) else { return };
     let request = HttpRequest {
         method: "POST",
         url: ENDPOINT.into(),

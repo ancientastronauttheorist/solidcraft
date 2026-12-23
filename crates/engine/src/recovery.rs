@@ -444,7 +444,7 @@ fn open_designs_file(dir: &Path) -> PathBuf {
 /// Record the design files this app has open and how many copies are behind, replacing its last
 /// record. Small; the caller writes it only when it changes.
 pub fn record_open_designs(dir: &Path, open: &OpenDesigns) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec(open).map_err(std::io::Error::other)?;
+    let bytes = solidcraft_doc::json_layout::to_compact_bytes(open).map_err(std::io::Error::other)?;
     fs::create_dir_all(dir)?;
     solidcraft_io::write_atomic(&open_designs_file(dir), &bytes, false)
 }
@@ -508,7 +508,7 @@ pub fn begin_reopen(dir: &Path, paths: &[String]) {
     if paths.is_empty() || fs::create_dir_all(dir).is_err() {
         return;
     }
-    if let Ok(bytes) = serde_json::to_vec(paths) {
+    if let Ok(bytes) = solidcraft_doc::json_layout::to_compact_bytes(paths) {
         let _ = fs::write(dir.join(REOPEN_MARKER), bytes);
     }
 }
@@ -530,7 +530,7 @@ pub fn reopen_finished(dir: &Path, path: &str) {
     left.retain(|p| !solidcraft_io::vfs::same_path_text(p, path));
     if left.is_empty() {
         clear_reopen(dir);
-    } else if let Ok(bytes) = serde_json::to_vec(&left) {
+    } else if let Ok(bytes) = solidcraft_doc::json_layout::to_compact_bytes(&left) {
         let _ = fs::write(dir.join(REOPEN_MARKER), bytes);
     }
 }
@@ -681,7 +681,7 @@ impl Snapshot {
         if self.source.drawing_files.is_empty() {
             let _ = fs::remove_file(&drawings);
         } else {
-            let list = serde_json::to_vec(&self.source.drawing_files).map_err(|e| EngineError::Other(e.to_string()))?;
+            let list = solidcraft_doc::json_layout::to_compact_bytes(&self.source.drawing_files).map_err(|e| EngineError::Other(e.to_string()))?;
             solidcraft_io::write_atomic(&drawings, &list, false).map_err(io)?;
         }
         let entry = Entry {
@@ -692,7 +692,7 @@ impl Snapshot {
             features: self.source.doc.features.len(),
         };
         let meta =
-            serde_json::to_vec_pretty(&Written { entry: &entry, saving: self.source.saving }).map_err(|e| EngineError::Other(e.to_string()))?;
+            solidcraft_doc::json_layout::to_pretty_bytes(&Written { entry: &entry, saving: self.source.saving }).map_err(|e| EngineError::Other(e.to_string()))?;
         solidcraft_io::write_atomic(&file(&self.dir, &self.id, "json"), &meta, false).map_err(io)?;
         Ok(left_out)
     }

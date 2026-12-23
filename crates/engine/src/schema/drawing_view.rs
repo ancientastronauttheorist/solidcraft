@@ -186,7 +186,7 @@ impl JsonSchema for ViewParam {
         "DrawingView".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let names: Vec<Value> = NamedView::ALL.iter().filter_map(|v| serde_json::to_value(v).ok()).chain([json!("iso")]).collect();
+        let names: Vec<Value> = NamedView::ALL.iter().filter_map(|v| solidcraft_doc::json_layout::to_value(v).ok()).chain([json!("iso")]).collect();
         let vector = json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3});
         json_schema!({
             "description": "Which way the view looks: a named view (front when not given; iso is iso_front_right), or {direction, up, origin?}: the line of sight, the way up the paper (not along the direction) and the point the view's plane passes through (the world origin when not given).",
@@ -227,7 +227,7 @@ impl JsonSchema for StyleParam {
         "VisualStyle".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let names: Vec<Value> = VisualStyle::ALL.iter().filter_map(|s| serde_json::to_value(s).ok()).collect();
+        let names: Vec<Value> = VisualStyle::ALL.iter().filter_map(|s| solidcraft_doc::json_layout::to_value(s).ok()).collect();
         json_schema!({
             "description": "How the model draws: visible (the default), visible_hidden, shaded, shaded_visible, shaded_visible_hidden or unlit_visible (assigned colours without lighting, with visible edges).",
             "type": "string",
@@ -534,7 +534,7 @@ impl JsonSchema for SheetParam {
         "SnapshotSheet".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let papers: Vec<Value> = PaperSize::ALL.iter().filter_map(|p| serde_json::to_value(p).ok()).collect();
+        let papers: Vec<Value> = PaperSize::ALL.iter().filter_map(|p| solidcraft_doc::json_layout::to_value(p).ok()).collect();
         let sides = json!({"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2});
         let standard = json!({"type": "object", "properties": {"standard": {"type": "string", "enum": papers}}, "required": ["standard"], "additionalProperties": false});
         let custom = json!({
@@ -1375,7 +1375,7 @@ impl JsonSchema for SideParam {
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         let sides = ProjectedSide::ALL.map(Beside::Side).into_iter();
-        let names: Vec<Value> = sides.chain(Diagonal::ALL.map(Beside::Diagonal)).filter_map(|s| serde_json::to_value(s).ok()).collect();
+        let names: Vec<Value> = sides.chain(Diagonal::ALL.map(Beside::Diagonal)).filter_map(|s| solidcraft_doc::json_layout::to_value(s).ok()).collect();
         json_schema!({
             "description": "Where it sits by its parent: left, right, above or below for a projected view (the drawing's projection says which side of the model it shows), or above_right, above_left, below_right or below_left for a pictorial view on that diagonal (isometric unless an axonometry is given).",
             "type": "string",
@@ -1558,7 +1558,7 @@ impl JsonSchema for SectionKindParam {
         "SectionKind".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let names: Vec<Value> = SectionKind::ALL.iter().filter_map(|k| serde_json::to_value(k).ok()).collect();
+        let names: Vec<Value> = SectionKind::ALL.iter().filter_map(|k| solidcraft_doc::json_layout::to_value(k).ok()).collect();
         json_schema!({
             "description": "full: one straight cut; half: a cut to the middle that turns away from its arrows; offset: a stepped cut; aligned is refused as not supported yet.",
             "type": "string",
@@ -1577,7 +1577,7 @@ impl JsonSchema for ArrowSideParam {
         "ArrowSide".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let names: Vec<Value> = ArrowSide::ALL.iter().filter_map(|a| serde_json::to_value(a).ok()).collect();
+        let names: Vec<Value> = ArrowSide::ALL.iter().filter_map(|a| solidcraft_doc::json_layout::to_value(a).ok()).collect();
         json_schema!({
             "description": "The side of the line, walked from its first point, its arrows point to: the side kept and seen.",
             "type": "string",
@@ -1933,7 +1933,7 @@ pub(super) fn paper_scene_schema<S: JsonSchema>(generator: &mut SchemaGenerator,
         "additionalProperties": false
     });
     let items = if whole_sheet { json!({"anyOf": [stroke, fill, picture, text_item_schema(point.clone())]}) } else { stroke };
-    let kinds: Vec<Value> = kinds.iter().filter_map(|kind| serde_json::to_value(kind).ok()).collect();
+    let kinds: Vec<Value> = kinds.iter().filter_map(|kind| solidcraft_doc::json_layout::to_value(kind).ok()).collect();
     let group = json!({
         "type": "object",
         "properties": {"object": {"type": "integer", "minimum": 0}, "kind": {"enum": kinds}, "items": {"type": "array", "items": items}},

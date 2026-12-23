@@ -207,7 +207,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         d.remove_objects(&OnSheet { tables: vec![id], ..Default::default() });
         Ok(named)
     })?;
-    serde_json::to_value(DeleteResult { table: ids::encode(id), balloons }).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(DeleteResult { table: ids::encode(id), balloons }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Renumber is offered while the open drawing has a parts list on any sheet (`in_drawing` refuses
@@ -253,7 +253,7 @@ fn renumber(s: &mut Session, p: &Value) -> Result<Value> {
         rows,
         total_occurrences: bom.total.occurrences,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn inspect(s: &mut Session, p: &Value) -> Result<Value> {
@@ -301,7 +301,7 @@ fn inspect(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
     }
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn corners(rect: Aabb2) -> [f64; 4] {
@@ -434,7 +434,7 @@ fn apply_list(s: &Session, d: &Drawing, list: &mut PartsList, set: ListSet, cmd:
 
 /// `record` with `fields`, those given, in place of its own: the record's own reader judges them.
 fn merged<T: serde::Serialize + serde::de::DeserializeOwned, const N: usize>(record: &T, fields: [(&str, Option<Value>); N], cmd: &str) -> Result<T> {
-    let mut v = serde_json::to_value(record).map_err(|e| EngineError::Other(e.to_string()))?;
+    let mut v = solidcraft_doc::json_layout::to_value(record).map_err(|e| EngineError::Other(e.to_string()))?;
     if let Some(saved) = v.as_object_mut() {
         saved.extend(fields.into_iter().filter_map(|(key, value)| Some((key.to_string(), value?))));
     }
@@ -454,10 +454,10 @@ fn answer(s: &mut Session, cmd: &str, id: u64, list: Option<PartsList>) -> Resul
     let reply = TableResult {
         table: ids::encode(id),
         sheet: ids::encode(table.sheet),
-        record: serde_json::to_value(table).map_err(|e| EngineError::Other(e.to_string()))?,
+        record: solidcraft_doc::json_layout::to_value(table).map_err(|e| EngineError::Other(e.to_string()))?,
         warnings,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 #[cfg(test)]

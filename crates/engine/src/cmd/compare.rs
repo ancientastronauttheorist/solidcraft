@@ -725,7 +725,7 @@ fn compare_bodies(s: &mut Session, p: &Value) -> Result<Value> {
         colored_faces,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(out).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(out).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// A face is coloured for a region when at least this share of it deviates there.

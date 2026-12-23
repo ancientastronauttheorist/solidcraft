@@ -1553,7 +1553,7 @@ fn render_quality_saved_intent_preserves_output_size_and_validates_the_internal_
     }))
     .unwrap();
     gpu.validate().unwrap();
-    let reopened: RenderSetup = serde_json::from_value(serde_json::to_value(&gpu).unwrap()).unwrap();
+    let reopened: RenderSetup = serde_json::from_value(crate::json_layout::to_value(&gpu).unwrap()).unwrap();
     assert_eq!(reopened, gpu);
     assert_eq!((reopened.width, reopened.height), (7680, 4320));
     let mut cpu: RenderSetup = serde_json::from_value(serde_json::json!({

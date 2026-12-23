@@ -7499,7 +7499,7 @@ pub struct LinkedBodyProperties {
 impl LinkedBodyProperties {
     pub fn fingerprint(material: &UserMaterial) -> Result<String> {
         use sha2::{Digest, Sha256};
-        let bytes = serde_json::to_vec(material).map_err(|e| DocError::Invalid(e.to_string()))?;
+        let bytes = crate::json_layout::to_compact_bytes(material).map_err(|e| DocError::Invalid(e.to_string()))?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
 }
@@ -8201,7 +8201,7 @@ fn renamed_placement(name: &str, renames: &std::collections::HashMap<&str, &str>
     let (encoded, ids) = name.split_once("@occ[")?;
     let source: String = serde_json::from_str(encoded).ok()?;
     let new = renames.get(source.as_str())?;
-    Some(format!("{}@occ[{ids}", serde_json::to_string(new).ok()?))
+    Some(format!("{}@occ[{ids}", crate::json_layout::to_compact_json(new).ok()?))
 }
 
 fn default_units() -> String {
@@ -9693,7 +9693,7 @@ impl Document {
             if opaque_drawings && let Some(fields) = value.as_object() {
                 return crate::json_layout::pretty_serialized(&crate::drawing::InlineDocument { fields, drawings: &self.drawings }).map_err(error);
             }
-            let compact = serde_json::to_string(&value).map_err(error)?;
+            let compact = crate::json_layout::to_compact_json(&value).map_err(error)?;
             return Ok(crate::json_layout::pretty(&compact));
         }
         crate::json_layout::pretty_serialized(self).map_err(error)

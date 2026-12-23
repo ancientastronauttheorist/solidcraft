@@ -518,7 +518,7 @@ fn new_doc(s: &mut Session, p: &Value) -> Result<Value> {
     // A name given here is the user's own, so Save As keeps it (#4907); "Untitled" is none.
     s.user_named = !name.trim().is_empty() && name.trim() != DEFAULT_NAME;
     let reply = NewDesignResult { name: name.to_string(), document_id: None, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| bad("file.new", e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad("file.new", e.to_string()))
 }
 
 const REVERT_SAVED_CONTRACT: TypedContract<crate::schema::file::RevertSavedParams> = TypedContract::new();
@@ -1008,7 +1008,7 @@ fn add_read_step(
         }),
         pmi,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
 }
 
 /// The bodies of `import` that came in as open surfaces because no closed solid could be made of
@@ -1102,7 +1102,7 @@ fn open_step(
         }
         if let Some(mark) = profiled {
             let report = crate::schema::diagnostics::ProfileReport::new(&mark.report(), 20);
-            reply["profile"] = serde_json::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+            reply["profile"] = solidcraft_doc::json_layout::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
         }
         return Ok((fresh, with_memory_warning(reply, warning)));
     }
@@ -1190,7 +1190,7 @@ fn add_rebuilt(
         step_import: None,
         pmi: None,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
 }
 
 /// A FreeCAD file with no solid or surface to import, only sketches (#26882): with the history
@@ -1266,7 +1266,7 @@ fn add_sketches_alone(
         step_import: None,
         pmi: None,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(format!("{path}: {e}")))
 }
 
 /// The bodies an import feature built, by name.
@@ -1373,7 +1373,7 @@ fn add_mesh(
         geometry: None,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad("file.insert_mesh", e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad("file.insert_mesh", e.to_string()))
 }
 
 /// What [`add_usd_exact`] replies, as far as `file.insert_mesh` passes it on.
@@ -1524,7 +1524,7 @@ fn insert_mesh(s: &mut Session, p: &Value) -> Result<Value> {
             geometry: Some("exact".to_string()),
             param_warnings: Vec::new(),
         };
-        return serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()));
+        return solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()));
     }
     add_mesh(s, path, str_(p, "name"), up, unit, mesh_origin(p, cmd)?, crease_angle)
 }
@@ -2882,7 +2882,7 @@ fn open_drawing_file(s: &mut Session, p: &Value, path: &str) -> Result<Value> {
     let mut result = open(s, &again)?;
     let joined = super::drawing_file::attach(cmd, s, path, drawing)?;
     if let Some(reply) = result.as_object_mut() {
-        reply.insert("drawing_file".into(), serde_json::to_value(joined).map_err(|e| bad(cmd, e.to_string()))?);
+        reply.insert("drawing_file".into(), solidcraft_doc::json_layout::to_value(joined).map_err(|e| bad(cmd, e.to_string()))?);
     }
     Ok(result)
 }
@@ -3172,7 +3172,7 @@ fn stale_lock_warning(path: &str, read_only: bool, now: u64) -> Option<String> {
 
 /// `doc.open`'s reply, as JSON.
 fn reply(result: OpenResult) -> Result<Value> {
-    serde_json::to_value(result).map_err(|e| EngineError::Other(format!("doc.open: {e}")))
+    solidcraft_doc::json_layout::to_value(result).map_err(|e| EngineError::Other(format!("doc.open: {e}")))
 }
 
 /// What a command takes from the reply of the command that did the work (`from`).
@@ -3819,7 +3819,7 @@ fn write_bytes(
     if let Some(warning) = limit_warning {
         out.warnings.get_or_insert_with(Vec::new).insert(0, warning);
     }
-    let reply = serde_json::to_value(out).map_err(|e| bad("file.save", e.to_string()))?;
+    let reply = solidcraft_doc::json_layout::to_value(out).map_err(|e| bad("file.save", e.to_string()))?;
     if host_save {
         HOST_SAVE.with(|slot| {
             if let Some(save) = slot.borrow_mut().as_mut() {
@@ -3886,7 +3886,7 @@ fn verify(s: &mut Session, p: &Value) -> Result<Value> {
         Some(report) => signature_report(report),
         None => SignatureReport { status: "unsigned".to_owned(), reason: None, truncated: false, records: Vec::new() },
     };
-    serde_json::to_value(VerifyResult { path, signature }).map_err(|e| bad("file.verify", e.to_string()))
+    solidcraft_doc::json_layout::to_value(VerifyResult { path, signature }).map_err(|e| bad("file.verify", e.to_string()))
 }
 
 /// `file.gpg_keys`: the GnuPG keys a signed save can use.
@@ -3897,19 +3897,19 @@ fn gpg_keys(_s: &mut Session, _p: &Value) -> Result<Value> {
 #[cfg(not(target_arch = "wasm32"))]
 fn gpg_keys_result() -> Result<Value> {
     let Some(gpg) = crate::gpg::Gpg::find() else {
-        return serde_json::to_value(GpgKeysResult { available: false, keys: Vec::new() }).map_err(|e| bad("file.gpg_keys", e.to_string()));
+        return solidcraft_doc::json_layout::to_value(GpgKeysResult { available: false, keys: Vec::new() }).map_err(|e| bad("file.gpg_keys", e.to_string()));
     };
     let keys = gpg.secret_keys().map_err(|e| EngineError::Other(format!("GnuPG: {e}")))?;
     let keys = keys
         .into_iter()
         .map(|key| GpgKeyInfo { fingerprint: key.fingerprint, key_id: key.key_id, user_id: key.user_id, on_card: key.on_card })
         .collect();
-    serde_json::to_value(GpgKeysResult { available: true, keys }).map_err(|e| bad("file.gpg_keys", e.to_string()))
+    solidcraft_doc::json_layout::to_value(GpgKeysResult { available: true, keys }).map_err(|e| bad("file.gpg_keys", e.to_string()))
 }
 
 #[cfg(target_arch = "wasm32")]
 fn gpg_keys_result() -> Result<Value> {
-    serde_json::to_value(GpgKeysResult { available: false, keys: Vec::new() }).map_err(|e| bad("file.gpg_keys", e.to_string()))
+    solidcraft_doc::json_layout::to_value(GpgKeysResult { available: false, keys: Vec::new() }).map_err(|e| bad("file.gpg_keys", e.to_string()))
 }
 
 /// [`signature_report`] for `file.verify_export`.
@@ -4716,7 +4716,7 @@ fn also_export(s: &mut Session, path: &str, formats: &[&str], mut reply: Value) 
         return reply;
     }
     let written = super::also_export::export_beside(s, path, formats, None);
-    if let (Some(fields), Ok(list)) = (reply.as_object_mut(), serde_json::to_value(written)) {
+    if let (Some(fields), Ok(list)) = (reply.as_object_mut(), solidcraft_doc::json_layout::to_value(written)) {
         fields.insert("also_exported".into(), list);
     }
     reply
@@ -4801,7 +4801,7 @@ fn package(s: &mut Session, p: &Value) -> Result<Value> {
     let saved = write(&mut package, cmd, &path, format, compression, None, false, false, Some(true), false, false, None)?;
     let mut warnings = unlinked.warnings;
     warnings.extend(saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
-    serde_json::to_value(PackageResult {
+    solidcraft_doc::json_layout::to_value(PackageResult {
         path,
         bytes: saved["bytes"].as_u64().and_then(|b| usize::try_from(b).ok()).unwrap_or(0),
         brought_in: unlinked.brought_in,
@@ -4878,7 +4878,7 @@ fn save_all(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let reply = SaveAllResult { saved_count: saved.len(), skipped_count: skipped.len(), saved, skipped, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// A mesh export's `quality`: standard (as every export was) unless asked for (#4747), or one
@@ -5103,7 +5103,7 @@ fn write_export_reply(
         stamp,
         ..ExportResult::default()
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// The folder `path` is written into, made when it is missing: an export to `out/new/part.step`
@@ -5282,7 +5282,7 @@ fn export_laid(
         warnings: laid.warnings,
         ..ExportResult::default()
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// [`export_to`] for a mesh file a slicer is sent, or `file.save_mesh` with `lay_on_print_faces`
@@ -5306,7 +5306,7 @@ fn export_laid_to(
         delivery: SlicerDelivery::default(),
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// The cosmetic threads and tapped holes `which` names, by feature name: every one for `All`.
@@ -5695,7 +5695,7 @@ fn export_with_plugin(s: &mut Session, cmd: &str, path: &str, exporter: &crate::
         Some(value) => value.as_bool().ok_or_else(|| bad(cmd, "`overwrite` must be true or false"))?,
     };
     let exported = crate::plugin::export_file(s, exporter, path, &options, overwrite)?;
-    serde_json::to_value(exported).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(exported).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn export_step(s: &mut Session, p: &Value) -> Result<Value> {
@@ -5783,7 +5783,7 @@ fn export_step(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let (bytes, stamped) = if stamp { stamp_step(s, cmd, bytes)? } else { (bytes, None) };
         let mut reply = write_export_reply(path, Format::Step, &bytes, warnings, proof_notes, stamped)?;
-        reply["pmi"] = serde_json::to_value(crate::schema::file::PmiWritten {
+        reply["pmi"] = solidcraft_doc::json_layout::to_value(crate::schema::file::PmiWritten {
             datums: report.datums,
             tolerances: report.tolerances,
             dimensions: report.dimensions,
@@ -5881,7 +5881,7 @@ fn export_face_solids(s: &Session, path: &str, bodies: &[String], quality: solid
         warnings,
         ..ExportResult::default()
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn export_3mf(s: &mut Session, p: &Value) -> Result<Value> {
@@ -6256,7 +6256,7 @@ fn export_sdf(s: &Session, cmd: &str, path: &str, p: &Value) -> Result<Value> {
         report: pkg.report.as_ref().map(crate::schema::file::RobotExportReport::from),
         modelled_threads: None,
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// `pose` and `expand_linked` of a robot export (URDF, MJCF and SDF with its kinematics): the
@@ -6376,7 +6376,7 @@ fn export_cadmpeg(
     }
     solidcraft_io::write_atomic(std::path::Path::new(path), &bytes, false).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     let reply = ExportResult { path: path.to_string(), bytes: bytes.len(), format: format!("{format:?}"), warnings, ..ExportResult::default() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// The design with its uncaptured moves (not the exploded view, which is shown only), except
@@ -6565,7 +6565,7 @@ fn export_urdf(s: &Session, cmd: &str, path: &str, p: &Value) -> Result<Value> {
         "warnings": pkg.warnings,
     });
     if let Some(report) = robot_report(p, &pkg.report) {
-        reply["report"] = serde_json::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+        reply["report"] = solidcraft_doc::json_layout::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     }
     Ok(reply)
 }
@@ -6598,7 +6598,7 @@ fn export_mjcf(s: &Session, cmd: &str, path: &str, p: &Value) -> Result<Value> {
         "equalities": pkg.equalities, "warnings": pkg.warnings,
     });
     if let Some(report) = robot_report(p, &pkg.report) {
-        reply["report"] = serde_json::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+        reply["report"] = solidcraft_doc::json_layout::to_value(report).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     }
     Ok(reply)
 }
@@ -6820,7 +6820,7 @@ fn list_apps(_: &mut Session, _: &Value) -> Result<Value> {
             default_format: t.default_format,
         })
         .collect();
-    serde_json::to_value(AppsResult { apps, param_warnings: Vec::new() }).map_err(|e| bad("file.apps", e.to_string()))
+    solidcraft_doc::json_layout::to_value(AppsResult { apps, param_warnings: Vec::new() }).map_err(|e| bad("file.apps", e.to_string()))
 }
 
 fn slicers(_: &mut Session, _: &Value) -> Result<Value> {
@@ -6833,7 +6833,7 @@ fn slicers(_: &mut Session, _: &Value) -> Result<Value> {
             icon: d.icon.as_ref().map(|i| i.path().to_string_lossy().into_owned()),
         })
         .collect();
-    serde_json::to_value(SlicersResult { slicers, param_warnings: Vec::new() }).map_err(|e| bad("file.slicers", e.to_string()))
+    solidcraft_doc::json_layout::to_value(SlicersResult { slicers, param_warnings: Vec::new() }).map_err(|e| bad("file.slicers", e.to_string()))
 }
 
 fn recovery_dir(p: &Value, cmd: &str) -> Result<std::path::PathBuf> {
@@ -6849,7 +6849,7 @@ fn recovery_dir(p: &Value, cmd: &str) -> Result<std::path::PathBuf> {
 fn recovery_list(_s: &mut Session, p: &Value) -> Result<Value> {
     let dir = recovery_dir(p, "doc.recovery_list")?;
     let designs = crate::recovery::orphans(&dir).into_iter().map(RecoveredDesign::from).collect();
-    serde_json::to_value(RecoveryListResult { dir, designs, param_warnings: Vec::new() })
+    solidcraft_doc::json_layout::to_value(RecoveryListResult { dir, designs, param_warnings: Vec::new() })
         .map_err(|e| EngineError::Other(format!("doc.recovery_list: {e}")))
 }
 
@@ -6888,7 +6888,7 @@ fn recover(s: &mut Session, p: &Value) -> Result<Value> {
         warnings,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(format!("{cmd}: {e}")))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(format!("{cmd}: {e}")))
 }
 
 fn recovery_discard(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -6902,7 +6902,7 @@ fn recovery_discard(_s: &mut Session, p: &Value) -> Result<Value> {
     for id in &ids {
         crate::recovery::remove(&dir, id)?;
     }
-    serde_json::to_value(RecoveryDiscardResult { discarded: ids, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(format!("{cmd}: {e}")))
+    solidcraft_doc::json_layout::to_value(RecoveryDiscardResult { discarded: ids, param_warnings: Vec::new() }).map_err(|e| EngineError::Other(format!("{cmd}: {e}")))
 }
 
 #[cfg(test)]

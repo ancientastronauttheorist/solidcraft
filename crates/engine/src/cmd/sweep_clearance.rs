@@ -915,7 +915,7 @@ fn sweep_clearance(s: &mut Session, p: &Value) -> Result<Value> {
         elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(CMD, e.to_string()))
 }
 
 /// Where a slide stops (`occurrence.move` with `until_contact`, #32341).

@@ -252,13 +252,13 @@ pub(super) fn draw(s: &mut Session, p: &Value) -> Result<Value> {
     // The creator's `sketch` is its solve before the dimensions: the reply's is the sketch's now.
     let mut out = out;
     if let (Some(solve), Some(object)) = (solve_now(&scratch, &params), out.as_object_mut()) {
-        object.insert("sketch".to_string(), serde_json::to_value(solve).map_err(|e| bad(cmd, e.to_string()))?);
+        object.insert("sketch".to_string(), solidcraft_doc::json_layout::to_value(solve).map_err(|e| bad(cmd, e.to_string()))?);
     }
     // Session::execute records the wrapper's before snapshot. Nested history must not leak.
     scratch.undo.clear();
     s.accept_computed(scratch)?;
     let reply = DrawDimensionedResult::new(out, added, defined, locate.then_some(located));
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// The solve of the target sketch as it is now (what `sketch.dimension` reports after an edit), or

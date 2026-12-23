@@ -170,7 +170,7 @@ fn bounded_display(display: &Display, logical: &Cage, unowned_face: Option<u32>)
 /// with the locally captured source before accepting a materialized result.
 /// `turned`: the source's mirror plane stands on no coordinate axis.
 fn structure(definition: &doc::forms::Definition, turned: bool) -> Result<Value> {
-    let mut value = serde_json::to_value(definition).map_err(error)?;
+    let mut value = solidcraft_doc::json_layout::to_value(definition).map_err(error)?;
     let object = value.as_object_mut().ok_or_else(|| error("invalid Form transform source"))?;
     object.remove("placement");
     if let Some(cage) = object.get_mut("cage").and_then(Value::as_object_mut) {

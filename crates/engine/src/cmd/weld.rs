@@ -316,7 +316,7 @@ fn create_parsed(s: &mut Session, mut settings: WeldSettings, symbol: Option<Sym
         } else if let Some(beads) = early {
             s.keep_early_weld(id, beads);
         }
-        return serde_json::to_value(WeldCreated { id, number: format!("W{number}"), notes, param_warnings: Vec::new() })
+        return solidcraft_doc::json_layout::to_value(WeldCreated { id, number: format!("W{number}"), notes, param_warnings: Vec::new() })
             .map_err(|e| bad(CMD, e.to_string()));
     }
     if s.doc.welds.len() >= MAX_WELDS {
@@ -341,7 +341,7 @@ fn create_parsed(s: &mut Session, mut settings: WeldSettings, symbol: Option<Sym
     } else if let Some(beads) = early {
         s.keep_early_weld(id, beads);
     }
-    serde_json::to_value(WeldCreated { id, number: format!("W{number}"), notes, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldCreated { id, number: format!("W{number}"), notes, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// A fillet weld's size measured up to a picked edge, face or vertex (T355, the Size tab's "Up to"
 /// button): once, as a number the panel writes into the size field. Nothing is saved; a refusal
@@ -368,7 +368,7 @@ fn size_up_to(s: &mut Session, p: &Value) -> Result<Value> {
         parts.push((name, &body.body));
     }
     let value_mm = solidcraft_doc::weld_build::size_up_to(&settings, &parts, key, &target).map_err(|e| bad(CMD, e.to_string()))?;
-    serde_json::to_value(WeldSizeMeasured { value_mm, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSizeMeasured { value_mm, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// Where the design's welds stand with their parts as they are now (T80): each found again by its
 /// picks' names on the final model and built there ([`solidcraft_doc::weld_follow::follow_document`]),
@@ -382,7 +382,7 @@ fn status(s: &mut Session, p: &Value) -> Result<Value> {
         doc.welds = vec![record];
     }
     let welds = statuses_of(s, doc, CMD)?;
-    serde_json::to_value(WeldStatuses { welds, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldStatuses { welds, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 
 /// Where each weld of `doc` (the session's design, or a copy holding some of its welds) stands
@@ -629,7 +629,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     // The deleted welds' ids leave the hidden list, as a deleted joint's does.
     s.visibility.hidden_weld_symbols.retain(|h| !ids.contains(h));
     let all = if ids.len() > 1 { ids.clone() } else { Vec::new() };
-    serde_json::to_value(WeldDeleted { deleted: ids[0], all, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldDeleted { deleted: ids[0], all, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// `ids` without repeats, each an existing weld's, and at least one: else a refusal, so a command
 /// over several welds changes all of them or none.
@@ -658,7 +658,7 @@ fn suppress(s: &mut Session, p: &Value) -> Result<Value> {
             w.suppressed = params.suppressed;
         }
     }
-    serde_json::to_value(WeldSuppressed { ids, suppressed: params.suppressed, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSuppressed { ids, suppressed: params.suppressed, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// The base feature that holds bead `bead` as it is, in its colour: its native records, else (a
 /// body the native check does not pass) its STEP text.
@@ -732,7 +732,7 @@ fn to_bodies(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     s.accept_computed(scratch)?;
-    serde_json::to_value(WeldsToBodies { converted: made, skipped, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldsToBodies { converted: made, skipped, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// W87: delete welds' symbols from the model (the beads stay), or bring them back, one undo step.
 fn symbol_delete(s: &mut Session, p: &Value) -> Result<Value> {
@@ -745,7 +745,7 @@ fn symbol_delete(s: &mut Session, p: &Value) -> Result<Value> {
             w.symbol_deleted = deleted;
         }
     }
-    serde_json::to_value(WeldSymbolDeleted { ids, deleted, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSymbolDeleted { ids, deleted, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// The design's weld sequence (#24180 W55): set, cleared or read. Setting the order it already has
 /// changes nothing (no undo step).
@@ -779,7 +779,7 @@ fn sequence(s: &mut Session, p: &Value) -> Result<Value> {
         .zip(1u32..)
         .map(|(w, step)| WeldSequenceStep { step, id: w.id, weld: w.name() })
         .collect();
-    serde_json::to_value(WeldSequence { sequence, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSequence { sequence, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// The manufacturing data fields [`edit`] sets or clears on several welds at once.
 const EDITABLE: &[&str] = &["process", "position", "quality", "wps", "filler", "tail_text", "ndt"];
@@ -814,7 +814,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let index = s.doc.welds.iter().position(|w| w.id == *id).ok_or_else(|| bad(CMD, format!("weld {id} does not exist")))?;
         let record = &s.doc.welds[index];
-        let mut raw = serde_json::to_value(&record.settings).map_err(|e| bad(CMD, e.to_string()))?;
+        let mut raw = solidcraft_doc::json_layout::to_value(&record.settings).map_err(|e| bad(CMD, e.to_string()))?;
         let fields = raw.as_object_mut().ok_or_else(|| bad(CMD, "weld settings are not an object"))?;
         for key in &params.clear {
             fields.remove(key);
@@ -841,7 +841,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
             doc.welds[index].symbol = symbol;
         }
     }
-    serde_json::to_value(WeldEdited { edited: params.ids, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldEdited { edited: params.ids, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 /// The design's execution class to EN 1090-2 (#24180 W43): set, cleared or read. Setting the class
 /// it already has changes nothing (no undo step).
@@ -858,7 +858,7 @@ fn execution_class(s: &mut Session, p: &Value) -> Result<Value> {
     if s.doc.weld_execution_class != class {
         s.doc_mut().weld_execution_class = class;
     }
-    serde_json::to_value(WeldExecutionClass { execution_class: class.map(|c| c.name().to_owned()), param_warnings: Vec::new() })
+    solidcraft_doc::json_layout::to_value(WeldExecutionClass { execution_class: class.map(|c| c.name().to_owned()), param_warnings: Vec::new() })
         .map_err(|e| bad(CMD, e.to_string()))
 }
 fn symbol_place(s: &mut Session, p: &Value) -> Result<Value> {
@@ -878,7 +878,7 @@ fn symbol_place(s: &mut Session, p: &Value) -> Result<Value> {
     if s.doc.welds[index].symbol_place != saved {
         s.doc_mut().welds[index].symbol_place = saved;
     }
-    serde_json::to_value(WeldSymbolPlaced { id: params.id, offset: place.offset, along: place.along, param_warnings: Vec::new() })
+    solidcraft_doc::json_layout::to_value(WeldSymbolPlaced { id: params.id, offset: place.offset, along: place.along, param_warnings: Vec::new() })
         .map_err(|e| bad(CMD, e.to_string()))
 }
 /// W79: one weld's symbol look, or with no id the design's default.
@@ -903,7 +903,7 @@ fn symbol_look(s: &mut Session, p: &Value) -> Result<Value> {
         None if s.doc.weld_symbol_look != look => s.doc_mut().weld_symbol_look = look.clone(),
         None => {}
     }
-    serde_json::to_value(WeldSymbolLooked { id: params.id, look, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSymbolLooked { id: params.id, look, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }
 
 /// Most welds one call shows or hides.
@@ -951,5 +951,5 @@ fn symbol_visibility(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
     }
-    serde_json::to_value(WeldSymbolVisibility { changed, visible: params.visible, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(WeldSymbolVisibility { changed, visible: params.visible, param_warnings: Vec::new() }).map_err(|e| bad(CMD, e.to_string()))
 }

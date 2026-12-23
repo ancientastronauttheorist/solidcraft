@@ -926,7 +926,7 @@ fn options_command(app: &mut SolveApp, command: &str, request: Value) -> Result<
     if command == "window.options.use_as_default" {
         app.preferences.pop_out_window_defaults = options;
     }
-    serde_json::to_value(TabWindowOptionsReply::Current { window, options }).map_err(|error| error.to_string())
+    solidcraft_engine::doc::json_layout::to_value(TabWindowOptionsReply::Current { window, options }).map_err(|error| error.to_string())
 }
 
 pub(crate) fn command(app: &mut SolveApp, command: &str, request: Value) -> Result<Value, String> {

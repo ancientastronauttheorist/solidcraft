@@ -384,7 +384,7 @@ fn encode_mesh_body(body: &solidcraft_kernel::Body) -> Option<Vec<u8>> {
     let normals = body.triangle_corner_normals()?;
     let diagonals = body.fan_diagonals()?;
     let header =
-        serde_json::to_vec(&json!({"positions": positions.len(), "triangles": triangles.len(), "corner_normals": normals.len(), "fan_diagonals": diagonals.len(), "color": body.color(), "paint": body.paint()}))
+        solidcraft_doc::json_layout::to_compact_bytes(&json!({"positions": positions.len(), "triangles": triangles.len(), "corner_normals": normals.len(), "fan_diagonals": diagonals.len(), "color": body.color(), "paint": body.paint()}))
             .ok()?;
     if header.len() > MAX_MESH_HEADER {
         return None;
@@ -759,7 +759,7 @@ impl Encoded {
             data.extend_from_slice(bytes);
         }
         let kernel = solidcraft_kernel::persistent_cache_kernel().ok_or_else(|| invalid("model cache disabled after an explicit kernel override"))?;
-        let manifest = serde_json::to_vec(&Manifest {
+        let manifest = solidcraft_doc::json_layout::to_compact_bytes(&Manifest {
             app: env!("CARGO_PKG_VERSION"),
             bodies: table,
             build: build(),

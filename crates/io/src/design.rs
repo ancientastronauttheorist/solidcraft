@@ -522,7 +522,7 @@ fn write_container(
             return Err(invalid("invalid canvas format or size"));
         }
         let blob = writer.blob(bytes, &canvas.format, false)?;
-        let mut value = serde_json::to_value(canvas).map_err(invalid)?;
+        let mut value = solidcraft_doc::json_layout::to_value(canvas).map_err(invalid)?;
         let object = value.as_object_mut().ok_or_else(|| invalid("canvas metadata"))?;
         // The bytes are the blob; an empty `data` keeps the record readable by older releases.
         object.insert("data".into(), json!(""));
@@ -595,7 +595,7 @@ fn write_container(
     }
     solidcraft_doc::newer_file::restore(doc, &mut metadata);
     doc.plugin_data.write_omissions(&mut metadata);
-    let metadata = serde_json::to_vec(&metadata).map_err(invalid)?;
+    let metadata = solidcraft_doc::json_layout::to_compact_bytes(&metadata).map_err(invalid)?;
     writer.part("document.json", &metadata, true)?;
     // What a newer build's file holds beside the design goes back as it came.
     let mut container = doc.newer_file.as_ref().and_then(|file| file.container.clone()).unwrap_or_else(|| json!({"format": VERSION}));
@@ -607,7 +607,7 @@ fn write_container(
             fields.insert("generator".into(), generator.clone());
         }
     }
-    let container_bytes = serde_json::to_vec(&container).map_err(invalid)?;
+    let container_bytes = solidcraft_doc::json_layout::to_compact_bytes(&container).map_err(invalid)?;
     if container_bytes.len() > 4096 {
         return Err(invalid("container metadata too large"));
     }
@@ -976,7 +976,7 @@ fn encode_preview(preview: &DesignPreview, document: &[u8]) -> Result<(Vec<u8>, 
         entries.push(json!({"name":mesh.name,"color":mesh.color,"offset":data.len(),"length":bytes.len()}));
         data.extend_from_slice(&bytes);
     }
-    let manifest = serde_json::to_vec(&json!({
+    let manifest = solidcraft_doc::json_layout::to_compact_bytes(&json!({
         "format":PREVIEW_VERSION, "build":env!("CARGO_PKG_VERSION"),
         "document":digest(document), "payload":digest(&data), "meshes":entries
     }))
@@ -1386,7 +1386,7 @@ fn hash_plain_json_content(bytes: &[u8]) -> Result<String> {
     }
     let mut hash = Sha256::new();
     hash.update(b"json\0");
-    hash.update(serde_json::to_vec(&doc).map_err(invalid)?);
+    hash.update(solidcraft_doc::json_layout::to_compact_bytes(&doc).map_err(invalid)?);
     Ok(format!("{:x}", hash.finalize()))
 }
 
@@ -1965,7 +1965,7 @@ fn hydrate_newer<R: Read + Seek>(
                 // Records a newer build wrote inline are held to the same reading: saving would
                 // move them to a part of their own, without what this build does not read.
                 match value.get("records").filter(|r| !r.is_null()) {
-                    Some(inline) => records_read_whole(&serde_json::to_vec(inline).map_err(invalid)?),
+                    Some(inline) => records_read_whole(&solidcraft_doc::json_layout::to_compact_bytes(inline).map_err(invalid)?),
                     None => Ok(()),
                 }
             }),
@@ -2262,7 +2262,7 @@ fn read_newer_document<R: Read + Seek>(
     }
     let hydrated_text;
     let text = if named_drawing_parts {
-        hydrated_text = serde_json::to_string(&metadata).map_err(invalid)?;
+        hydrated_text = solidcraft_doc::json_layout::to_compact_json(&metadata).map_err(invalid)?;
         &hydrated_text
     } else {
         std::str::from_utf8(bytes).map_err(invalid)?

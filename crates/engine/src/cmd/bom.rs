@@ -180,7 +180,7 @@ fn read(s: &mut Session, p: &Value) -> Result<Value> {
         name_split,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn check_property_name(name: &str, cmd: &str) -> Result<()> {
@@ -321,7 +321,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         changed,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// The word that clears an occurrence's own bill of materials type.
@@ -359,7 +359,7 @@ fn occurrence_type(s: &mut Session, p: &Value) -> Result<Value> {
         changed,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// What `assembly.bom`'s parameters ask for: the design's bill of materials unless `component`
@@ -502,7 +502,7 @@ fn csv(list: &Bom, mass: bool) -> String {
         if mass {
             // The text JSON writes for the same mass (`1290.0`, `1.29e-9`), so both files agree.
             let text = match grams(r.mass) {
-                number @ Value::Number(_) => serde_json::to_string(&number).unwrap_or_default(),
+                number @ Value::Number(_) => solidcraft_doc::json_layout::to_compact_json(&number).unwrap_or_default(),
                 _ => String::new(),
             };
             out.push(',');
@@ -558,7 +558,7 @@ fn bom(s: &mut Session, p: &Value) -> Result<Value> {
                 if request.mass {
                     file["total_mass_g"] = grams(list.total.mass);
                 }
-                serde_json::to_string_pretty(&file).map_err(|e| bad(cmd, e.to_string()))?
+                solidcraft_doc::json_layout::to_pretty_json(&file).map_err(|e| bad(cmd, e.to_string()))?
             }
             other => return Err(bad(cmd, format!("unknown format `{other}` (csv or json)"))),
         };

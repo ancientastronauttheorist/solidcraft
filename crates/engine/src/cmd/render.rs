@@ -294,7 +294,7 @@ CommandSpec::new("render.settings.apply", "Apply Render Camera", crate::checked!
 /// A reply built from its output schema's type (`schema::render_camera`), so the two can't
 /// drift apart.
 fn typed_reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn set_camera(s: &mut Session, params: &Value) -> Result<Value> {
@@ -368,7 +368,7 @@ fn scene(s: &mut Session, params: &Value) -> Result<Value> {
         .iter()
         .enumerate()
         .map(|(ordinal, m)| {
-            let stable_target = stable.get(&m.name).map(serde_json::to_value).transpose().map_err(|e| bad("render.scene", e.to_string()))?;
+            let stable_target = stable.get(&m.name).map(solidcraft_doc::json_layout::to_value).transpose().map_err(|e| bad("render.scene", e.to_string()))?;
             Ok(SceneBody {
                 ordinal,
                 name: m.name.clone(),
@@ -389,7 +389,7 @@ fn scene(s: &mut Session, params: &Value) -> Result<Value> {
 /// A render crate value as a JSON object, for a reply that publishes it as one
 /// ([`crate::schema::render_info::RenderObject`]).
 fn render_object(cmd: &str, value: &impl serde::Serialize) -> Result<RenderObject> {
-    match serde_json::to_value(value).map_err(|e| bad(cmd, e.to_string()))? {
+    match solidcraft_doc::json_layout::to_value(value).map_err(|e| bad(cmd, e.to_string()))? {
         Value::Object(fields) => Ok(fields),
         _ => Err(bad(cmd, "a render description is not an object")),
     }
@@ -432,7 +432,7 @@ fn get_settings(s: &mut Session, params: &Value) -> Result<Value> {
 
 /// A render setup's fields, as it saves them, for a reply.
 fn setup_fields(cmd: &str, setup: &RenderSetup) -> Result<SetupFields> {
-    match serde_json::to_value(setup).map_err(|e| bad(cmd, e.to_string()))? {
+    match solidcraft_doc::json_layout::to_value(setup).map_err(|e| bad(cmd, e.to_string()))? {
         Value::Object(fields) => Ok(fields),
         _ => Err(bad(cmd, "invalid render setup")),
     }
@@ -470,7 +470,7 @@ fn patched_settings(s: &Session, name: &str, set: &Value, cmd: &str) -> Result<R
         return Err(bad(cmd, "job needs method: raster, cpu_raytrace or gpu_path (not integrator)"));
     }
     let current = s.doc.render.setups.get(name).cloned().unwrap_or_default();
-    let mut value = serde_json::to_value(&current).map_err(|e| bad(cmd, e.to_string()))?;
+    let mut value = solidcraft_doc::json_layout::to_value(&current).map_err(|e| bad(cmd, e.to_string()))?;
     let object = value.as_object_mut().ok_or_else(|| bad(cmd, "invalid render setup"))?;
     for (key, value) in patch {
         object.insert(key.clone(), value.clone());
@@ -488,7 +488,7 @@ fn backends(s: &mut Session, params: &Value) -> Result<Value> {
     let profiles = solidcraft_render::job::CpuBudget::ALL
         .iter()
         .map(|budget| {
-            let id = serde_json::to_value(budget).map_err(|e| bad(cmd, e.to_string()))?;
+            let id = solidcraft_doc::json_layout::to_value(budget).map_err(|e| bad(cmd, e.to_string()))?;
             Ok(CpuResourceProfile { id, limits: render_object(cmd, &budget.limits())? })
         })
         .collect::<Result<_>>()?;

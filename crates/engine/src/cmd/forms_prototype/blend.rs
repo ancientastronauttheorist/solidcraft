@@ -94,7 +94,7 @@ pub(super) fn import(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         s.forms_prototype = Some(Box::new(next));
     }
-    serde_json::to_value(params::BlendReply { path: args.path, objects: summaries(&objects), rejected, active: true, bytes: None, surface: None })
+    solidcraft_doc::json_layout::to_value(params::BlendReply { path: args.path, objects: summaries(&objects), rejected, active: true, bytes: None, surface: None })
         .map_err(error)
 }
 fn object(name: String, definition: &Definition, levels: usize) -> Result<Object> {
@@ -186,7 +186,7 @@ pub(super) fn export(s: &mut Session, p: &Value) -> Result<Value> {
     solidcraft_io::write_atomic(std::path::Path::new(&args.path), &bytes, true).map_err(error)?;
     #[cfg(target_arch = "wasm32")]
     solidcraft_io::vfs::write(&args.path, &bytes).map_err(error)?;
-    serde_json::to_value(params::BlendReply {
+    solidcraft_doc::json_layout::to_value(params::BlendReply {
         path: args.path,
         objects,
         rejected,

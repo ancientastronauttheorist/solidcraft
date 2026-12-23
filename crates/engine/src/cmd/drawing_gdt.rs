@@ -81,7 +81,7 @@ pub static COMMANDS: &[CommandSpec] = &[
 ];
 
 fn json(value: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(value).map_err(EngineError::from)
+    solidcraft_doc::json_layout::to_value(value).map_err(EngineError::from)
 }
 
 /// `controls` as the record saves it, read on view `view`: refused when it names nothing, or a part
@@ -425,7 +425,7 @@ fn choices_of(s: &mut Session, p: &Value) -> Result<Value> {
         PickKind::Size => Feature::DerivedFeatureOfSize,
     };
     let found = choices(standard, feature, request.characteristic.0);
-    let name = |c: Characteristic| serde_json::to_value(c).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    let name = |c: Characteristic| solidcraft_doc::json_layout::to_value(c).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
     let option = |name: &str, why: Option<String>| ChoiceResult { name: name.into(), why_not: why };
     json(ChoicesResult {
         standard: standard_word(standard).into(),

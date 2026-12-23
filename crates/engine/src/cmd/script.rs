@@ -73,7 +73,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
             Err(e) => {
                 let verbatim = step_feature(raw, false, &s.doc);
                 match recorded_feature(cmd, &verbatim) {
-                    Ok(f) if raw.contains_key("definition") && serde_json::to_value(&f).is_ok_and(|v| v.get("definition").is_some()) => (f, verbatim),
+                    Ok(f) if raw.contains_key("definition") && solidcraft_doc::json_layout::to_value(&f).is_ok_and(|v| v.get("definition").is_some()) => (f, verbatim),
                     _ => return Err(e),
                 }
             }
@@ -92,7 +92,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         warning: r.and_then(|r| r.warning.clone()),
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// A `timeline.add` step's feature, with what `timeline.inspect` reports beside it dropped, its type
@@ -387,7 +387,7 @@ fn export_script(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_(p, "path");
     let mut bytes = None;
     if let Some(path) = path {
-        let text = serde_json::to_string_pretty(&script).map_err(|e| EngineError::Other(e.to_string()))?;
+        let text = solidcraft_doc::json_layout::to_pretty_json(&script).map_err(|e| EngineError::Other(e.to_string()))?;
         solidcraft_io::vfs::write(path, text.as_bytes()).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
         bytes = Some(text.len());
     } else if p.get("path").is_some_and(|v| !v.is_null()) {
@@ -401,7 +401,7 @@ fn export_script(s: &mut Session, p: &Value) -> Result<Value> {
     // is a link. Windows removes it, and resolves the path the same way when opening it.
     let absolute_path = path.and_then(|p| std::path::absolute(p).ok()).and_then(|a| a.to_str().map(str::to_string));
     let path = path.map(str::to_string);
-    serde_json::to_value(ExportScriptResult { omitted, path, absolute_path, bytes, script, steps, param_warnings: Vec::new() })
+    solidcraft_doc::json_layout::to_value(ExportScriptResult { omitted, path, absolute_path, bytes, script, steps, param_warnings: Vec::new() })
         .map_err(|e| bad(cmd, e.to_string()))
 }
 
@@ -422,7 +422,7 @@ fn millimetre_lengths(p: &mut Value, fields: impl IntoIterator<Item = (&'static 
 }
 
 fn step(command: &str, params: Value) -> Value {
-    serde_json::to_value(ScriptStep { command: command.to_string(), params }).unwrap_or_default()
+    solidcraft_doc::json_layout::to_value(ScriptStep { command: command.to_string(), params }).unwrap_or_default()
 }
 
 fn not_supported(what: &str) -> EngineError {
@@ -526,7 +526,7 @@ fn timeline_steps(
         omitted.push(format!("design properties document.metadata.set can't set ({})", odd.join(", ")));
     }
     for rule in &doc.sheet.rules {
-        let mut p = serde_json::to_value(rule).map_err(|e| EngineError::Other(e.to_string()))?;
+        let mut p = solidcraft_doc::json_layout::to_value(rule).map_err(|e| EngineError::Other(e.to_string()))?;
         millimetre_lengths(&mut p, rule.fields().map(|(name, _, kind)| (name, kind)));
         if doc.sheet.active.as_deref() == Some(rule.name.as_str())
             && let Some(o) = p.as_object_mut()
@@ -539,7 +539,7 @@ fn timeline_steps(
         out.push(step("sheet.manage_rules", json!({"name": active, "active": true})));
     }
     for rule in &doc.plastic.rules {
-        let mut p = serde_json::to_value(rule).map_err(|e| EngineError::Other(e.to_string()))?;
+        let mut p = solidcraft_doc::json_layout::to_value(rule).map_err(|e| EngineError::Other(e.to_string()))?;
         millimetre_lengths(&mut p, rule.fields().map(|(name, _, kind)| (name, kind)));
         out.push(step("plastic.manage_rules", p));
     }
@@ -567,7 +567,7 @@ fn timeline_steps(
             }
         }
         if let (Some(card), Some(o)) = (&m.physical_card, p.as_object_mut()) {
-            o.insert("physical_card".into(), serde_json::to_value(card).map_err(|e| EngineError::Other(e.to_string()))?);
+            o.insert("physical_card".into(), solidcraft_doc::json_layout::to_value(card).map_err(|e| EngineError::Other(e.to_string()))?);
         }
         out.push(step("material.create", p));
     }
@@ -835,7 +835,7 @@ fn timeline_steps(
                 flush(&mut pending, &mut known, &namespace_ids, &mut out);
                 // The feature keeps its id; its references follow the items to
                 // the ids the replay gives them.
-                let mut feature = serde_json::to_value(f).map_err(|e| EngineError::Other(e.to_string()))?;
+                let mut feature = solidcraft_doc::json_layout::to_value(f).map_err(|e| EngineError::Other(e.to_string()))?;
                 // Preserve explicitly empty saved pick lists so replaying a script exported from
                 // an older design does not synthesize names that were absent in the original (#28744).
                 if let Some(o) = feature.as_object_mut() {
@@ -1294,7 +1294,7 @@ fn config_steps(doc: &Document, has_body: &dyn Fn(&str) -> bool, omitted: &mut V
                 return Err(format!("row `{}`, which the rules refuse", row.name));
             }
         }
-        let rules = serde_json::to_value(&table.rules).map_err(|e| e.to_string())?;
+        let rules = solidcraft_doc::json_layout::to_value(&table.rules).map_err(|e| e.to_string())?;
         out.push(step("config.rule", json!({"rules": rules})));
     }
     // Activating a row sets the design to it, so only a design that still matches its row can
@@ -1345,7 +1345,7 @@ pub(crate) fn remap_replay_refs(value: &mut Value, components: &BTreeMap<u64, u6
             return Ok(());
         }
         if list.len() > 1 {
-            let shown = serde_json::to_string(list).unwrap_or_default();
+            let shown = solidcraft_doc::json_layout::to_compact_json(list).unwrap_or_default();
             return Err(not_supported(&format!("a nested occurrence path ({shown})")));
         }
         for slot in list.iter_mut() {

@@ -3974,7 +3974,7 @@ fn tool_card(ui: &mut egui::Ui, n: usize, call: &ToolCall) {
         state_.show_body_unindented(ui, |ui| {
             ui.indent(id.with("detail"), |ui| {
                 if let Some(input) = call.input {
-                    let text = serde_json::to_string_pretty(input).unwrap_or_default();
+                    let text = solidcraft_engine::doc::json_layout::to_pretty_json(input).unwrap_or_default();
                     let copy = tool_detail(ui, tr!("ui.ai_tool_arguments"), &text, id.with("in"));
                     solidcraft_ui_registry::publish_handle(&format!("agent_chat:tool:{n}:copy:arguments"), copy.rect.center());
                 }

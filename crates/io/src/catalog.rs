@@ -108,7 +108,7 @@ impl Catalog {
                 return Err(invalid("library exceeds 4 MiB encoded admission budget"));
             }
         }
-        let bytes = serde_json::to_vec_pretty(self).map_err(|e| invalid(e.to_string()))?;
+        let bytes = solidcraft_doc::json_layout::to_pretty_bytes(self).map_err(|e| invalid(e.to_string()))?;
         if bytes.len() > MAX_BYTES {
             return Err(invalid("material library exceeds 4 MiB"));
         }
@@ -184,7 +184,7 @@ impl Catalog {
 /// catalog allocation. Each admitted entry is bounded independently; reserve
 /// envelope text, four spaces per nested line, separators and a final newline.
 fn entry_encoded_bound(entry: &Entry) -> Result<usize> {
-    let bytes = serde_json::to_vec_pretty(entry).map_err(|e| invalid(e.to_string()))?;
+    let bytes = solidcraft_doc::json_layout::to_pretty_bytes(entry).map_err(|e| invalid(e.to_string()))?;
     let lines = bytes.iter().filter(|b| **b == b'\n').count().saturating_add(1);
     Ok(bytes.len().saturating_add(lines.saturating_mul(4)).saturating_add(2))
 }

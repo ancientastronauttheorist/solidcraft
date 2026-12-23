@@ -254,7 +254,7 @@ fn prose(value: &str, limit: usize, field: &str) -> Result<()> {
 }
 /// The name a value of one of the card's enums is saved under, such as `shore_a`.
 pub fn schema_id(value: &impl Serialize) -> String {
-    serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    crate::json_layout::to_value(value).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 fn number(value: f64, low: f64, high: f64, field: &str) -> Result<()> {
     if !value.is_finite() || value < low || value > high {

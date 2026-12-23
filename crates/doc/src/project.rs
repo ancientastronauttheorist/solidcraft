@@ -4879,7 +4879,7 @@ fn exact_silhouette(body: &crate::ModelBody, plane: &Plane) -> Option<Vec<LinkGe
     let mut record: Option<Option<String>> = None;
     let mut written = || {
         record
-            .get_or_insert_with(|| body.body.try_record().ok().and_then(|r| serde_json::to_string(r).ok()).filter(|r| r.len() <= OUTLINE_RECORD_MAX))
+            .get_or_insert_with(|| body.body.try_record().ok().and_then(|r| crate::json_layout::to_compact_json(r).ok()).filter(|r| r.len() <= OUTLINE_RECORD_MAX))
             .clone()
     };
     if let Ok(kept) = OUTLINES.lock() {

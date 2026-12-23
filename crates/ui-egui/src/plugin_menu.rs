@@ -897,7 +897,7 @@ pub(crate) fn params(fields: &[(Field, Input)]) -> Result<Value, Problem> {
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(invalid)?
                 } else {
-                    picks.iter().map(|p| serde_json::to_value(p).map_err(|_| invalid())).collect::<Result<Vec<_>, _>>()?
+                    picks.iter().map(|p| solidcraft_engine::doc::json_layout::to_value(p).map_err(|_| invalid())).collect::<Result<Vec<_>, _>>()?
                 };
                 Some(Value::Array(items))
             }
@@ -1010,7 +1010,7 @@ fn slot_name(entry: &solidcraft_engine::plugin::Entry, kind: &str) -> Option<Str
     entry
         .slots
         .iter()
-        .filter_map(|slot| serde_json::to_value(slot).ok())
+        .filter_map(|slot| solidcraft_engine::doc::json_layout::to_value(slot).ok())
         .find(|slot| slot["kind"] == kind)
         .and_then(|slot| slot["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned))
 }
@@ -1463,7 +1463,7 @@ pub(crate) fn valid_saved_options(entry: &str, value: &Value) -> bool {
     !entry.is_empty()
         && entry.len() <= 128
         && value.as_object().is_some_and(|options| options.len() <= 1024)
-        && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= 64 * 1024)
+        && solidcraft_engine::doc::json_layout::to_compact_bytes(value).is_ok_and(|bytes| bytes.len() <= 64 * 1024)
 }
 
 /// What one importer entry keeps between runs, in `plugin_importer_options`: its own
@@ -2070,7 +2070,7 @@ fn open_form_with_guard(
                 .flatten()
         })
         .ok_or_else(|| tr!(app, "ui.plugin_edit_unknown").to_owned())?;
-    if serde_json::to_vec(values).map_err(|e| e.to_string())?.len() > solidcraft_engine::plugin::MAX_JSON_BYTES {
+    if solidcraft_engine::doc::json_layout::to_compact_bytes(values).map_err(|e| e.to_string())?.len() > solidcraft_engine::plugin::MAX_JSON_BYTES {
         return Err(tr!(app, "ui.plugin_edit_unknown").into());
     }
     // An explicit edit request must never overwrite somebody's unsubmitted form.
@@ -2171,7 +2171,7 @@ fn input_value(field: &Field, input: &Input) -> Option<Value> {
                     .iter()
                     .map(|p| match p {
                         Sel::Body { name } if names => json!(name),
-                        _ => serde_json::to_value(p).unwrap_or(Value::Null),
+                        _ => solidcraft_engine::doc::json_layout::to_value(p).unwrap_or(Value::Null),
                     })
                     .collect(),
             ))
@@ -2611,7 +2611,7 @@ fn keep_picks(app: &mut SolveApp, picker: &crate::dialogs::Dialog) {
         if selected != panel.previous {
             panel.previous = selected.clone();
             let value = selected
-                .and_then(|selected| serde_json::to_string(&selected).ok())
+                .and_then(|selected| solidcraft_engine::doc::json_layout::to_compact_json(&selected).ok())
                 .map(solidcraft_engine::plugin::ui::UiValue::GeometryRef)
                 .unwrap_or(solidcraft_engine::plugin::ui::UiValue::None);
             let mut event = panel.event.clone();
@@ -3348,7 +3348,7 @@ fn poll_dialog(app: &mut SolveApp, id: u64) {
     }
     if dialog.read {
         let result = reply.pointer("/result/result").cloned().unwrap_or(Value::Null);
-        dialog.result = Some(serde_json::to_string_pretty(&result).unwrap_or_default());
+        dialog.result = Some(solidcraft_engine::doc::json_layout::to_pretty_json(&result).unwrap_or_default());
         let reopen = reply.pointer("/result/forms").and_then(Value::as_array).is_some_and(|forms| {
             forms.iter().any(|f| {
                 f.get("plugin").and_then(Value::as_str) == Some(dialog.plugin.id.as_str())

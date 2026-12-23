@@ -273,11 +273,11 @@ impl ImportCache {
         let has_measures = measures.iter().any(|m| m.mass_bits.is_some() || m.bounds_bits.is_some());
         let mut binding_json = json!({"key": key, "reply": reply});
         if has_measures {
-            binding_json["measures"] = serde_json::to_value(&measures).map_err(invalid)?;
+            binding_json["measures"] = solidcraft_doc::json_layout::to_value(&measures).map_err(invalid)?;
         }
-        let mut binding = serde_json::to_vec(&binding_json).map_err(invalid)?;
+        let mut binding = solidcraft_doc::json_layout::to_compact_bytes(&binding_json).map_err(invalid)?;
         if binding.len() > MAX_BINDING && has_measures {
-            binding = serde_json::to_vec(&json!({"key": key, "reply": reply})).map_err(invalid)?;
+            binding = solidcraft_doc::json_layout::to_compact_bytes(&json!({"key": key, "reply": reply})).map_err(invalid)?;
         }
         if binding.len() > MAX_BINDING {
             return Err(invalid("import reply size"));

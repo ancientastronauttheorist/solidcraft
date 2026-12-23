@@ -274,7 +274,7 @@ fn bounded_json(v: &Value, limit: usize) -> Option<String> {
         }
     }
     let mut w = W(Vec::new(), limit);
-    serde_json::to_writer(&mut w, v).ok()?;
+    solidcraft_doc::json_layout::write_compact(&mut w, v).ok()?;
     String::from_utf8(w.0).ok()
 }
 
@@ -1543,7 +1543,7 @@ pub fn record_exit(dir: &Path, run: &crate::recovery::Run, status: std::process:
     };
     if let Some(exit) = exit
         && let Some(path) = journal_for_run(dir, run)
-        && let Ok(bytes) = serde_json::to_vec(&exit)
+        && let Ok(bytes) = solidcraft_doc::json_layout::to_compact_bytes(&exit)
     {
         let _ = solidcraft_io::write_atomic(&path.with_extension("exit.json"), &bytes, false);
     }
@@ -1844,7 +1844,7 @@ fn write_report(state: &State, kind: &str, p: Option<&Panic>, extra: Extra) -> O
             }
         }
         if let Some(r) = &extra.replay
-            && let Ok(b) = serde_json::to_vec_pretty(r)
+            && let Ok(b) = solidcraft_doc::json_layout::to_pretty_bytes(r)
             && solidcraft_io::write_atomic(&folder.join("replay.json"), &b, false).is_ok()
         {
             files.insert("replay".into(), json!("replay.json"));
@@ -1889,9 +1889,9 @@ fn write_report(state: &State, kind: &str, p: Option<&Panic>, extra: Extra) -> O
             }
             // Which kernel made the bodies (the crashed run's, from its journal, when it was an
             // earlier run), so triage replays on the route the report names.
-            r.entry("kernel").or_insert_with(|| serde_json::to_value(solidcraft_kernel::kernel_route()).unwrap_or(Value::Null));
+            r.entry("kernel").or_insert_with(|| solidcraft_doc::json_layout::to_value(solidcraft_kernel::kernel_route()).unwrap_or(Value::Null));
         }
-        let bytes = serde_json::to_vec_pretty(&report).ok()?;
+        let bytes = solidcraft_doc::json_layout::to_pretty_bytes(&report).ok()?;
         solidcraft_io::write_atomic(&folder.join("report.json"), &bytes, false).ok()?;
         prune(&state.dir, t);
         return Some(id);
@@ -1909,7 +1909,7 @@ fn bump(dir: &Path, id: &str, n: u64) {
     let count = v.get("count").and_then(Value::as_u64).unwrap_or(1).saturating_add(n);
     v["count"] = json!(count);
     v["last_seen"] = json!(utc(now()));
-    if let Ok(b) = serde_json::to_vec_pretty(&v) {
+    if let Ok(b) = solidcraft_doc::json_layout::to_pretty_bytes(&v) {
         let _ = solidcraft_io::write_atomic(&path, &b, false);
     }
 }

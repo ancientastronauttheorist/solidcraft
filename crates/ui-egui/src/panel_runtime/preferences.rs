@@ -67,7 +67,7 @@ impl UnreadEntry {
     }
     pub(super) fn size(&self) -> usize {
         // As stored: the entry written out, so the cap bounds the preferences it is kept in.
-        serde_json::to_vec(self).map_or(usize::MAX, |written| written.len())
+        solidcraft_engine::doc::json_layout::to_compact_bytes(self).map_or(usize::MAX, |written| written.len())
     }
 }
 
@@ -344,7 +344,8 @@ impl Write for CountBytes {
     }
 }
 fn bounded_record(value: &Value) -> PanelResult<()> {
-    serde_json::to_writer(CountBytes(0), value).map_err(|_| error(Rule::CollectionLimit, "panel preference record byte cap"))
+    let mut counter = CountBytes(0);
+    solidcraft_engine::doc::json_layout::write_compact(&mut counter, value).map_err(|_| error(Rule::CollectionLimit, "panel preference record byte cap"))
 }
 /// Restore-time repair of the record's own fields, so one that does not read costs only itself:
 /// an invalid legacy import snapshot is dropped (it only seeds a first layout), kept entries that
@@ -413,7 +414,8 @@ impl PreferenceRecord {
         }
         if let Some(rejected) = &record.rejected {
             let mut counter = CountBytes(0);
-            serde_json::to_writer(&mut counter, rejected).map_err(|_| error(Rule::CollectionLimit, "rejected panel preference byte cap"))?;
+            solidcraft_engine::doc::json_layout::write_compact(&mut counter, rejected)
+                .map_err(|_| error(Rule::CollectionLimit, "rejected panel preference byte cap"))?;
             if counter.0 > MAX_REJECTED_RECORD_BYTES {
                 return Err(error(Rule::CollectionLimit, "rejected panel preference byte cap"));
             }
@@ -719,7 +721,7 @@ pub(super) fn configure_preferences(
             Err(reason) => {
                 log::warn!("saved panel layouts could not be read ({:?}: {}); they are kept as they were", reason.rule, reason.detail);
                 let mut counter = CountBytes(0);
-                if serde_json::to_writer(&mut counter, raw).is_ok() && counter.0 <= MAX_REJECTED_RECORD_BYTES {
+                if solidcraft_engine::doc::json_layout::write_compact(&mut counter, raw).is_ok() && counter.0 <= MAX_REJECTED_RECORD_BYTES {
                     rejected = Some(raw.clone());
                 } else {
                     rejected = Some(Value::Null);

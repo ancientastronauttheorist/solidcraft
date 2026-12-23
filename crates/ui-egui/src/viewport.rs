@@ -2666,7 +2666,7 @@ fn face_appearance_hashes(doc: &solidcraft_engine::doc::Document) -> std::collec
     for f in &doc.appearances.faces {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         out.get(&f.body).hash(&mut h);
-        serde_json::to_string(f).ok().hash(&mut h);
+        solidcraft_engine::doc::json_layout::to_compact_json(f).ok().hash(&mut h);
         out.insert(f.body.clone(), h.finish());
     }
     out
@@ -15268,7 +15268,7 @@ fn box_select(app: &mut SolveApp, proj: &Proj, bx: BoxSel, add: bool, allow_togg
     if !add {
         app.tree.selected_weld = None;
     }
-    let items = serde_json::to_value(&out).unwrap_or_default();
+    let items = solidcraft_engine::doc::json_layout::to_value(&out).unwrap_or_default();
     if app.run("select.set", json!({"items": items, "add": add})).is_ok() {
         for (sketch, id, path) in ink_paths {
             crate::brush_3d::remember_ink_placement(app, sketch, &id, path);

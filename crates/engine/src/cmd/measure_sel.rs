@@ -1274,7 +1274,7 @@ pub(crate) fn measure_items(s: &Session, items: &Value) -> Result<Value> {
             out.angle_deg = Some(json!(angle));
         }
     }
-    serde_json::to_value(MeasureResult { measured: Measured::Items(Box::new(out)), param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(MeasureResult { measured: Measured::Items(Box::new(out)), param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
 }
 
 impl MeasuredItems {

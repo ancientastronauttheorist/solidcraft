@@ -218,7 +218,7 @@ fn environment(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn set(s: &mut Session, p: &Value, a: SurfaceAnalysis) -> Result<Value> {
     let analysis = turn_on(s, p, a);
-    serde_json::to_value(contract::AnalysisResult { analysis, param_warnings: Vec::new() }).map_err(|e| bad("surface analysis", e.to_string()))
+    solidcraft_doc::json_layout::to_value(contract::AnalysisResult { analysis, param_warnings: Vec::new() }).map_err(|e| bad("surface analysis", e.to_string()))
 }
 
 /// Turn analysis `a` on (`clear: true` in `p`: turn the analysis on now off), and say which is on.
@@ -360,7 +360,7 @@ fn overhang_report(s: &mut Session, p: &Value) -> Result<Value> {
         unchecked,
         param_warnings: Vec::new(),
     };
-    serde_json::to_value(report).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(report).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn accessibility(s: &mut Session, p: &Value) -> Result<Value> {
@@ -414,7 +414,7 @@ fn thickness(s: &mut Session, p: &Value) -> Result<Value> {
             thickest: None,
             param_warnings: Vec::new(),
         };
-        return serde_json::to_value(result).map_err(|e| bad(cmd, e.to_string()));
+        return solidcraft_doc::json_layout::to_value(result).map_err(|e| bad(cmd, e.to_string()));
     }
     let min = match p.get("min") {
         None | Some(Value::Null) => DEFAULT_THICKNESS,
@@ -486,7 +486,7 @@ fn thickness(s: &mut Session, p: &Value) -> Result<Value> {
         .filter_map(|b| b.thickest.as_ref().map(|t| (b, t)))
         .max_by(|(_, a), (_, b)| a.thickness.total_cmp(&b.thickness))
         .map(|(b, t)| contract::BodyPlace { body: b.body.clone(), thickness: t.thickness, point: t.point, face: t.face, center: t.center });
-    serde_json::to_value(contract::ThicknessResult { analysis, method, bodies, left_out, measuring, thinnest, thickest, param_warnings: Vec::new() })
+    solidcraft_doc::json_layout::to_value(contract::ThicknessResult { analysis, method, bodies, left_out, measuring, thinnest, thickest, param_warnings: Vec::new() })
         .map_err(|e| bad(cmd, e.to_string()))
 }
 
@@ -1506,7 +1506,7 @@ fn continuity(s: &mut Session, p: &Value) -> Result<Value> {
         s.continuity.clear();
         s.status_analysis_changed(None);
         s.refresh_display();
-        return serde_json::to_value(contract::ContinuityResult::Cleared {
+        return solidcraft_doc::json_layout::to_value(contract::ContinuityResult::Cleared {
             analysis: "continuity".into(),
             cleared: true,
             param_warnings: Vec::new(),
@@ -1634,7 +1634,7 @@ fn continuity(s: &mut Session, p: &Value) -> Result<Value> {
     }
     s.status_analysis_changed(Some(crate::status_items::StatusId::Continuity));
     s.refresh_display();
-    serde_json::to_value(contract::ContinuityResult::Measured {
+    solidcraft_doc::json_layout::to_value(contract::ContinuityResult::Measured {
         analysis: "continuity".into(),
         samples,
         tolerances: contract::Tolerances {

@@ -297,7 +297,7 @@ pub static COMMANDS: &[CommandSpec] = &[
 
 /// A reply made of a typed value, which is also what its output schema describes.
 fn reply<T: serde::Serialize>(value: T) -> Result<Value> {
-    serde_json::to_value(value).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(value).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// What a drawing command returns: the curves and constraints it made, and the sketch's solve.
@@ -1189,7 +1189,7 @@ fn spline_insert_point(s: &mut Session, p: &Value) -> Result<Value> {
         Ok((point, id.to_string()))
     })?;
     let reply = SplineInsertPointResult { point, curve, sketch: info, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// One point taken out of a spline (#10783).
@@ -1206,7 +1206,7 @@ fn spline_remove_point(s: &mut Session, p: &Value) -> Result<Value> {
         Ok((name, deleted))
     })?;
     let reply = SplineRemovePointResult { curve: id, point, deleted, sketch: info, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn spline_control_polygon(s: &mut Session, p: &Value) -> Result<Value> {
@@ -1237,7 +1237,7 @@ fn spline_handles(s: &mut Session, p: &Value) -> Result<Value> {
         })
     })?;
     let reply = SplineHandlesResult { curve: id, handles, sketch: info, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn spline_reset_handles(s: &mut Session, p: &Value) -> Result<Value> {
@@ -1272,7 +1272,7 @@ fn spline_reset_handles(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(removed)
     })?;
     let reply = SplineResetHandlesResult { curve: id, removed, sketch: info, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn spline_reverse(s: &mut Session, p: &Value) -> Result<Value> {
@@ -1283,7 +1283,7 @@ fn spline_reverse(s: &mut Session, p: &Value) -> Result<Value> {
         sk.reverse_spline(c).map_err(|e| bad(cmd, e.to_string()))
     })?;
     let reply = SplineReverseResult { curve: id, sketch: info, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn conic(s: &mut Session, p: &Value) -> Result<Value> {

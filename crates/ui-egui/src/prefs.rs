@@ -2348,7 +2348,7 @@ pub(crate) fn held_overlay(app: &SolveApp) -> Option<serde_json::Map<String, ser
         ("autosave_minutes", serde_json::json!(s.autosave)),
         ("ground_shadow", serde_json::json!(shadow)),
         ("agent_cursor", serde_json::json!(s.agent)),
-        ("preferences", serde_json::to_value(&prefs).unwrap_or_default()),
+        ("preferences", solidcraft_engine::doc::json_layout::to_value(&prefs).unwrap_or_default()),
     ] {
         m.insert(key.to_string(), value);
     }
@@ -2382,7 +2382,7 @@ fn theme_action(app: &mut SolveApp, ui: &mut egui::Ui, action: Option<&str>, act
             let system_dark = system_dark(app, ui.ctx()).unwrap_or_else(|| app.prefs_window.system_theme_dark.unwrap_or(app.ui.dark));
             let file = theme_file(app, action_theme.as_deref().unwrap_or(&app.preferences.theme), system_dark);
             let name = file.get("name").and_then(serde_json::Value::as_str).unwrap_or("Theme").to_string();
-            let text = serde_json::to_string_pretty(&file).unwrap_or_default();
+            let text = solidcraft_engine::doc::json_layout::to_pretty_json(&file).unwrap_or_default();
             app.pick_save(&format!("{name}.json"), &["json"], move |app, path| {
                 // Through `vfs`, like every other save: the web app hands it out as a download.
                 if let Some(path) = path
@@ -3236,7 +3236,7 @@ fn preferences_reply(p: &Prefs) -> Result<serde_json::Value, String> {
 
 /// [`preferences_reply`], with `windows_smooth_window_drag` listed only where it is `available`.
 fn preferences_reply_where(p: &Prefs, available: bool) -> Result<serde_json::Value, String> {
-    let mut out = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    let mut out = solidcraft_engine::doc::json_layout::to_value(p).map_err(|e| e.to_string())?;
     if !available && let Some(o) = out.as_object_mut() {
         o.remove("windows_smooth_window_drag");
     }
@@ -4156,7 +4156,7 @@ pub fn control(app: &mut SolveApp, p: &serde_json::Value) -> Result<serde_json::
         if !ignored.is_empty() {
             o.insert("ignored".into(), json!(ignored));
         }
-        if let serde_json::Value::Object(options) = serde_json::to_value(theme_options_reply(app)).map_err(|e| e.to_string())? {
+        if let serde_json::Value::Object(options) = solidcraft_engine::doc::json_layout::to_value(theme_options_reply(app)).map_err(|e| e.to_string())? {
             o.extend(options);
         }
         o.insert("dialog".into(), json!(app.prefs_window.shell.open.then(|| PAGES.get(app.prefs_window.shell.section).copied().unwrap_or_default())));
@@ -5264,7 +5264,7 @@ pub fn lenient(saved: &serde_json::Value) -> Prefs {
     if let Ok(p) = serde_json::from_value::<Prefs>(saved.clone()) {
         return limit_toolbar_tabs(limit_disabled_plugins(migrate(p)));
     }
-    let Ok(mut cur) = serde_json::to_value(Prefs::default()) else { return Prefs::default() };
+    let Ok(mut cur) = solidcraft_engine::doc::json_layout::to_value(Prefs::default()) else { return Prefs::default() };
     if let (Some(o), Some(src)) = (cur.as_object_mut(), saved.as_object()) {
         // Saved before the key existed, as the strict read takes it.
         o.insert("agent_chat_turn_limit_migrated".into(), serde_json::Value::Bool(false));
@@ -5310,7 +5310,7 @@ fn prepare_preferences(
         }
     }
     refuse_unavailable_preferences(p, WINDOWS_SMOOTH_WINDOW_DRAG_AVAILABLE)?;
-    let mut cur = serde_json::to_value(base).map_err(|e| e.to_string())?;
+    let mut cur = solidcraft_engine::doc::json_layout::to_value(base).map_err(|e| e.to_string())?;
     // The places asked for, read strictly: a saved file's reader (`places_that_read`) leaves out a row
     // it can't read and cuts a long list, which is right for a file, but a request is refused instead.
     let mut asked_places = None;
@@ -5339,7 +5339,7 @@ fn prepare_preferences(
                     .enumerate()
                     .map(|(i, value)| theme_from_preferences(value, true).map_err(|error| format!("`custom_themes[{i}]`: {error}")))
                     .collect::<Result<_, _>>()?;
-                o.insert(k.clone(), serde_json::to_value(themes).map_err(|e| e.to_string())?);
+                o.insert(k.clone(), solidcraft_engine::doc::json_layout::to_value(themes).map_err(|e| e.to_string())?);
             } else if k == "library_places" {
                 use solidcraft_engine::io::library::{MAX_PLACES, PlaceRow};
                 let rows = v

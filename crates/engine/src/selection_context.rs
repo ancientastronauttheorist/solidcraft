@@ -604,7 +604,7 @@ fn entry(session: &mut Session, sel: &Sel, listings: &mut HashMap<(&'static str,
         }
         other => {
             // Planes, axes and sketch geometry: named by their kind and whatever identifies them.
-            let value = serde_json::to_value(other).unwrap_or(Value::Null);
+            let value = solidcraft_doc::json_layout::to_value(other).unwrap_or(Value::Null);
             let kind = value["type"].as_str().unwrap_or("item").replace('_', " ");
             let id = ["name", "id", "index", "sketch"].iter().find_map(|k| match &value[k] {
                 Value::String(s) => Some(s.clone()),

@@ -244,7 +244,7 @@ pub(super) fn params(app: &SolveApp, state: &State) -> Result<serde_json::Value,
             caps: e.caps,
         };
         settings.validate().map_err(|_| tr!(app, "forms.prototype.invalid_number").to_owned())?;
-        let mut given = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
+        let mut given = solidcraft_engine::doc::json_layout::to_value(&settings).map_err(|e| e.to_string())?;
         given["regenerate"] = json!(p.regenerate);
         source(app, state, p, &mut given)?;
         return Ok(json!({"extrude":given}));

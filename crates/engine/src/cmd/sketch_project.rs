@@ -1373,7 +1373,7 @@ pub(super) fn construct_link(s: &mut Session, id: u64, link: &str) -> Result<()>
 /// A command's reply as JSON: they build their replies from the types their output schemas
 /// describe, so the two can't drift apart.
 fn reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// The ids of the curves and of the points that link `link` made.

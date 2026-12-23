@@ -177,7 +177,7 @@ fn lays_passes_itself(s: &solidcraft_doc::weld::WeldSettings) -> bool {
 
 /// A number as the JSON writes it, so both files show the same text; empty for none.
 fn number<T: Serialize>(value: Option<T>) -> String {
-    match value.map(serde_json::to_value) {
+    match value.map(solidcraft_doc::json_layout::to_value) {
         Some(Ok(number @ Value::Number(_))) => number.to_string(),
         _ => String::new(),
     }
@@ -320,7 +320,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         }
         WeldExportFormat::Json => {
             let list = List { format: FORMAT, version: VERSION, units: Units { length: "mm", ndt: "percent" }, welds: entries };
-            (serde_json::to_string_pretty(&list).map_err(|e| bad(CMD, e.to_string()))?, None)
+            (solidcraft_doc::json_layout::to_pretty_json(&list).map_err(|e| bad(CMD, e.to_string()))?, None)
         }
     };
     if request.bom {
@@ -338,7 +338,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         }
         None => reply.text = Some(text),
     }
-    serde_json::to_value(reply).map_err(|e| bad(CMD, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(CMD, e.to_string()))
 }
 
 #[cfg(test)]

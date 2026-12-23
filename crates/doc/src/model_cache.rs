@@ -211,9 +211,9 @@ fn has_legacy_names(doc: &Document) -> bool {
                     return true;
                 }
                 // The sketch plane can contain picks. Text and its outline cannot.
-                serde_json::to_string(plane)
+                crate::json_layout::to_compact_json(plane)
             }
-            kind => serde_json::to_string(kind),
+            kind => crate::json_layout::to_compact_json(kind),
         };
         let Ok(encoded) = encoded else { return true };
         if !encoded.contains(&name_prefix) {
@@ -468,7 +468,7 @@ impl Writer {
             r["split_from"] = json!(from);
         }
         if let Ok(data) = b.round_member() {
-            r["round_member"] = serde_json::to_value(data).ok()?;
+            r["round_member"] = crate::json_layout::to_value(data).ok()?;
         }
         if b.envelope {
             r["envelope"] = json!(true);
@@ -480,7 +480,7 @@ impl Writer {
         // The frame a sketch on each face is drawn in, where what built the body gives one (a
         // sheet's panel: the flat pattern's, #7990).
         if let Some(frames) = b.sketch_frames.as_deref() {
-            r["sketch_frames"] = serde_json::to_value(frames).ok()?;
+            r["sketch_frames"] = crate::json_layout::to_value(frames).ok()?;
         }
         // The faces built with Certify Geometry off and not proved: the application's to keep,
         // not the record's ([`kernel::rigor`]).
@@ -497,7 +497,7 @@ impl Writer {
             }
         }
         if let Some(issue) = &b.repair_issue {
-            r["repair_issue"] = serde_json::to_value(issue.as_ref()).ok()?;
+            r["repair_issue"] = crate::json_layout::to_value(issue.as_ref()).ok()?;
         }
         // The kernel body's own encoding keeps no colour names: the file's names for its paint.
         if let Some(paint) = b.body.paint() {
@@ -553,8 +553,8 @@ impl Writer {
             return Some(*i);
         }
         let r = json!({
-            "feature": s.feature, "name": s.name, "plane": serde_json::to_value(s.plane).ok()?,
-            "sketch": crate::json_layout::to_json_value(&s.sketch).ok()?, "report": serde_json::to_value(&s.report).ok()?,
+            "feature": s.feature, "name": s.name, "plane": crate::json_layout::to_value(s.plane).ok()?,
+            "sketch": crate::json_layout::to_json_value(&s.sketch).ok()?, "report": crate::json_layout::to_value(&s.report).ok()?,
         });
         self.sketches.push(r);
         self.sketch_index.insert(id, self.sketches.len() - 1);
@@ -611,11 +611,11 @@ impl Writer {
                 out.push(at);
                 continue;
             }
-            let key = serde_json::to_string(t).ok()?;
+            let key = crate::json_layout::to_compact_json(t).ok()?;
             let at = match self.thread_index.get(&key) {
                 Some(at) => *at,
                 None => {
-                    self.threads.push(serde_json::to_value(t).ok()?);
+                    self.threads.push(crate::json_layout::to_value(t).ok()?);
                     self.thread_index.insert(key, self.threads.len() - 1);
                     self.threads.len() - 1
                 }
@@ -650,7 +650,7 @@ impl Writer {
             .frame_members
             .iter()
             .map(|m| {
-                let mut record = serde_json::to_value(m).ok()?;
+                let mut record = crate::json_layout::to_value(m).ok()?;
                 record["unmodified"] =
                     json!(body_by_name.get(m.body.as_str()).is_some_and(|b| b.feature == m.feature && !b.transferred && m.is_unchanged(&b.body)));
                 Some(record)
@@ -659,14 +659,14 @@ impl Writer {
         let mut r = json!({
             "bodies": runs(&bodies), "sketches": runs(&sketches), "body_counter": st.body_counter,
             "reserved_body_names": st.reserved_body_names.iter().collect::<Vec<_>>(),
-            "surface_sheets": surface_sheets, "construct": serde_json::to_value(&st.construct).ok()?,
+            "surface_sheets": surface_sheets, "construct": crate::json_layout::to_value(&st.construct).ok()?,
             "threads": runs(&threads),
             "frame_members": members,
             "sketch_key_set": self.sketch_key_set(&st.sketch_keys),
             "named_faces": self.named_faces(&st.named_faces),
-            "blend_edges": serde_json::to_value(&st.blend_edges).ok()?, "fitted": serde_json::to_value(&st.fitted).ok()?,
-            "tapered": serde_json::to_value(&st.tapered).ok()?,
-            "pattern_left_out": serde_json::to_value(&st.pattern_left_out).ok()?,
+            "blend_edges": crate::json_layout::to_value(&st.blend_edges).ok()?, "fitted": crate::json_layout::to_value(&st.fitted).ok()?,
+            "tapered": crate::json_layout::to_value(&st.tapered).ok()?,
+            "pattern_left_out": crate::json_layout::to_value(&st.pattern_left_out).ok()?,
         });
         // Only record `feature_bodies` entries that are not already implied by `b.feature == fid`
         // (i.e. modifying features like Combine/Shell/Fillet/Move, or features whose bodies were
@@ -682,34 +682,34 @@ impl Writer {
             .map(|(fid, names)| (*fid, names))
             .collect();
         if !extra_feature_bodies.is_empty() {
-            r["feature_bodies"] = serde_json::to_value(&extra_feature_bodies).ok()?;
+            r["feature_bodies"] = crate::json_layout::to_value(&extra_feature_bodies).ok()?;
         }
         if !st.pattern_body_layouts.is_empty() {
-            r["pattern_body_layouts"] = serde_json::to_value(&st.pattern_body_layouts).ok()?;
+            r["pattern_body_layouts"] = crate::json_layout::to_value(&st.pattern_body_layouts).ok()?;
         }
         // Only a state after a Frame Member has ends to keep: the rest stay as small as before.
         if !st.member_ends.is_empty() {
-            r["member_ends"] = serde_json::to_value(&st.member_ends).ok()?;
+            r["member_ends"] = crate::json_layout::to_value(&st.member_ends).ok()?;
         }
         // The pieces a join split off, so a rename of one finds the join that names it (#30840).
         if !st.split_off.is_empty() {
-            r["split_off"] = serde_json::to_value(&st.split_off).ok()?;
+            r["split_off"] = crate::json_layout::to_value(&st.split_off).ok()?;
         }
         // A modelled thread is the body's groove, not a cosmetic marking: keep its record so
         // `model.threads` lists it after the design is opened again (#26387).
         if !st.modelled_threads.is_empty() {
-            r["modelled_threads"] = serde_json::to_value(&st.modelled_threads).ok()?;
+            r["modelled_threads"] = crate::json_layout::to_value(&st.modelled_threads).ok()?;
         }
         // Each Rebuild Surface's report, its faces' certified bounds with it: a reopened design
         // reads them as they were proved, not proved again.
         if !st.net_edits.is_empty() {
-            r["net_edits"] = serde_json::to_value(&st.net_edits).ok()?;
+            r["net_edits"] = crate::json_layout::to_value(&st.net_edits).ok()?;
         }
         // The in-place Moves so far, which carry later copies of earlier features (#32379). Kept
         // only when a copier reads them: a copier added later changes the Move's fingerprint, so
         // the Move is evaluated again and makes its record then.
         if self.keep_moved && !st.moved.is_empty() {
-            r["moved"] = serde_json::to_value(&st.moved).ok()?;
+            r["moved"] = crate::json_layout::to_value(&st.moved).ok()?;
         }
         self.states.push(r);
         self.state_index.insert(id, self.states.len() - 1);
@@ -861,13 +861,13 @@ impl Model {
                         f["state"] = json!(state);
                         f["error"] = json!(error);
                         if let Some(code) = &r.error_code {
-                            f["error_code"] = serde_json::to_value(code).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
+                            f["error_code"] = crate::json_layout::to_value(code).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
                         }
                         if let Some(w) = &r.warning {
                             f["warning"] = json!(w);
                         }
                         if let Some(report) = &r.import_report {
-                            f["import_report"] = serde_json::to_value(report.as_ref()).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
+                            f["import_report"] = crate::json_layout::to_value(report.as_ref()).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
                         }
                         if let Some(lost) = &r.lost_projections {
                             f["lost_projections"] = lost_records(lost);
@@ -897,7 +897,7 @@ impl Model {
                     f["warning"] = json!(w);
                 }
                 if let Some(report) = &r.import_report {
-                    f["import_report"] = serde_json::to_value(report.as_ref()).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
+                    f["import_report"] = crate::json_layout::to_value(report.as_ref()).map_err(|e| kernel::KernelError::Invalid(e.to_string()))?;
                 }
                 features.push(f);
             }
@@ -980,7 +980,7 @@ impl PendingChecks {
                 Some(w) => f.insert("warning".into(), json!(w)),
                 None => f.remove("warning"),
             };
-            match serde_json::to_value(&settled) {
+            match crate::json_layout::to_value(&settled) {
                 Ok(v) if !settled.issues.is_empty() => f.insert("import_report".into(), v),
                 _ => f.remove("import_report"),
             };
@@ -1176,7 +1176,7 @@ impl SavedModel {
         if records.get("surface_sheets").is_some() {
             for s in list("surface_sheets")? {
                 surface_sheets.push(Arc::new(decode::<crate::SurfaceSheet>(s).map_err(|_| bad("saved model: sheet"))?));
-                surface_weight.push(1usize.saturating_add(serde_json::to_vec(s).map_or(usize::MAX, |b| b.len()) / 64));
+                surface_weight.push(1usize.saturating_add(crate::json_layout::to_compact_bytes(s).map_or(usize::MAX, |b| b.len()) / 64));
             }
         }
         let mut threads = Vec::new();
@@ -1617,7 +1617,7 @@ impl SavedModel {
             out
         };
         // What each record takes in the file.
-        let bytes = |list: &[Json]| list.iter().map(|r| serde_json::to_vec(r).map_or(usize::MAX, |b| b.len().saturating_add(1))).collect::<Vec<_>>();
+        let bytes = |list: &[Json]| list.iter().map(|r| crate::json_layout::to_compact_bytes(r).map_or(usize::MAX, |b| b.len().saturating_add(1))).collect::<Vec<_>>();
         let (state_bytes, body_bytes) = (bytes(states.as_slice()), bytes(model_bodies.as_slice()));
         let (name_bytes, sketch_bytes) = (bytes(names.as_slice()), bytes(sketches.as_slice()));
         // What each state's feature took to evaluate, and the final state.
@@ -2384,7 +2384,7 @@ fn doc_evaluation_digest(
             }
         }
     }
-    serde_json::to_string(&doc.body_offsets).unwrap_or_default().hash(&mut h);
+    crate::json_layout::to_compact_json(&doc.body_offsets).unwrap_or_default().hash(&mut h);
     doc.features.len().hash(&mut h);
     let mut prev_static = 0u64;
     for (i, (f, saved_fp)) in doc.features.iter().zip(feature_fingerprints).enumerate() {

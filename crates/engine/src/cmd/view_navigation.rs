@@ -300,7 +300,7 @@ fn given_camera(s: &Session, p: &Value) -> Result<Option<Camera>> {
 
 /// The reply of a view command that turned the camera to `camera`.
 fn camera_reply(cmd: &str, camera: Camera) -> Result<Value> {
-    serde_json::to_value(CameraReply { camera, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(CameraReply { camera, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn turn_to(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
@@ -356,7 +356,7 @@ fn status_details(s: &mut Session, p: &Value) -> Result<Value> {
     let _: crate::schema::view_navigation::StatusItemsParams = serde_json::from_value(p).map_err(|e| bad("view.status_details", e.to_string()))?;
     let items =
         s.status_items().into_iter().map(|source| crate::status_details::StatusDetailItem { has_details: source.has_details(), source }).collect();
-    serde_json::to_value(crate::status_details::StatusDetails {
+    solidcraft_doc::json_layout::to_value(crate::status_details::StatusDetails {
         document_id: s.document_id.clone(),
         items,
         continuity: s.continuity_details(),
@@ -493,7 +493,7 @@ fn browser_tree(_s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(cmd, "parameters must be an object")),
     };
     let request: BrowserTreeParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
-    serde_json::to_value(BrowserTreeResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(BrowserTreeResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// `view.timeline`: the History timeline bar is a window setting, so the engine only checks the
@@ -506,7 +506,7 @@ fn timeline_panel(_s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(cmd, "parameters must be an object")),
     };
     let request: TimelinePanelParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
-    serde_json::to_value(TimelinePanelResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(TimelinePanelResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn ribbon_tabs_only(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -517,7 +517,7 @@ fn ribbon_tabs_only(_s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(cmd, "parameters must be an object")),
     };
     let request: RibbonTabsOnlyParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
-    serde_json::to_value(RibbonTabsOnly { on: request.on, param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(RibbonTabsOnly { on: request.on, param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 /// `view.toolbar_reset_all`: check that the call has no parameters. The window then resets its
@@ -530,7 +530,7 @@ fn toolbar_reset_all(_s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(cmd, "parameters must be an object")),
     };
     let _: ToolbarResetAllParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
-    serde_json::to_value(ToolbarResetAll { param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(ToolbarResetAll { param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 fn status_items(s: &mut Session, p: &Value) -> Result<Value> {
@@ -551,7 +551,7 @@ fn navigator(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad(cmd, format!("no body named `{name}`")));
     }
-    serde_json::to_value(request).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(request).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn render_focus(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -566,7 +566,7 @@ fn render_live(_s: &mut Session, p: &Value) -> Result<Value> {
 
 fn render_select(s: &mut Session, p: &Value) -> Result<Value> {
     let request: RenderSelect = serde_json::from_value(p.clone()).map_err(|e| bad("view.render_select", e.to_string()))?;
-    let result = serde_json::to_value(request).map_err(|e| bad("view.render_select", e.to_string()))?;
+    let result = solidcraft_doc::json_layout::to_value(request).map_err(|e| bad("view.render_select", e.to_string()))?;
     if s.has_selection() {
         s.clear_selection();
         s.refresh_display();
@@ -589,7 +589,7 @@ fn render_browser(_s: &mut Session, p: &Value) -> Result<Value> {
     if request.query.as_ref().is_some_and(|q| q.len() > 1024) {
         return Err(bad("query", "expected at most 1024 bytes"));
     }
-    serde_json::to_value(request).map_err(|e| bad("view.render_browser", e.to_string()))
+    solidcraft_doc::json_layout::to_value(request).map_err(|e| bad("view.render_browser", e.to_string()))
 }
 
 static RENDER_FRAME_CONTRACT: crate::schema::TypedContract<crate::schema::view_navigation::RenderFrame> = crate::schema::TypedContract::new();
@@ -600,7 +600,7 @@ fn render_frame(_s: &mut Session, p: &Value) -> Result<Value> {
     if request.aspect.is_none() && request.thirds.is_none() && request.safe_area.is_none() && request.centre_mark.is_none() {
         return Err(bad(cmd, "expected at least one frame control"));
     }
-    serde_json::to_value(request).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(request).map_err(|e| bad(cmd, e.to_string()))
 }
 
 const RENDER_STAGE_CONTRACT: TypedContract<RenderStageParams> = TypedContract::new();
@@ -623,7 +623,7 @@ const RENDER_DOCK_CONTRACT: crate::schema::TypedContract<crate::schema::view_nav
 fn render_dock(_s: &mut Session, p: &Value) -> Result<Value> {
     let request: crate::schema::view_navigation::RenderDock =
         serde_json::from_value(p.clone()).map_err(|e| bad("view.render_dock", e.to_string()))?;
-    serde_json::to_value(request).map_err(|e| bad("view.render_dock", e.to_string()))
+    solidcraft_doc::json_layout::to_value(request).map_err(|e| bad("view.render_dock", e.to_string()))
 }
 
 fn render_inspector(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -648,7 +648,7 @@ fn layout(_s: &mut Session, p: &Value) -> Result<Value> {
 
 /// A command's typed reply as the JSON it sends.
 fn typed_reply(cmd: &str, reply: impl serde::Serialize) -> Result<Value> {
-    serde_json::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| bad(cmd, e.to_string()))
 }
 
 fn history_layout(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -1651,7 +1651,7 @@ const ANGLE_READOUT_CONTRACT: crate::schema::TypedContract<crate::schema::view_n
 fn angle_readout(_s: &mut Session, p: &Value) -> Result<Value> {
     let enabled = p.get("enabled").and_then(Value::as_bool).ok_or_else(|| bad("view.angle_readout", "`enabled` must be a boolean"))?;
     let reply = crate::schema::view_navigation::AngleReadoutResult { enabled, param_warnings: Vec::new() };
-    serde_json::to_value(reply).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(reply).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 /// Origin-axis display is an application preference, not a design edit.
@@ -1678,7 +1678,7 @@ fn previous_tab(_s: &mut Session, _p: &Value) -> Result<Value> {
 
 /// The engine holds one design: the window, which holds the tabs, makes the step (#8565).
 fn tab_step(step: i8) -> Result<Value> {
-    serde_json::to_value(TabStep { step, param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::to_value(TabStep { step, param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 #[cfg(test)]

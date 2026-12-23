@@ -1566,7 +1566,7 @@ fn later_picks(doc: &crate::Document, f: &crate::Feature, names: &[String]) -> V
     let later = doc.features.iter().skip_while(|g| g.id != f.id).skip(1);
     let mut picks: Vec<Vec<Vec3>> = vec![Vec::new(); names.len()];
     for g in later {
-        let Ok(kind) = serde_json::to_value(&g.kind) else { continue };
+        let Ok(kind) = crate::json_layout::to_value(&g.kind) else { continue };
         let Some(k) = kind.get("body").and_then(|b| b.as_str()).and_then(|b| names.iter().position(|n| n == b)) else { continue };
         for key in ["edges", "faces", "face", "position"] {
             let point = |v: &serde_json::Value| -> Option<Vec3> {

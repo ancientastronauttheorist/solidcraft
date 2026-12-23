@@ -350,7 +350,7 @@ fn camera_fields(given: &Value) -> Result<Map<String, Value>, String> {
 }
 
 fn validate_camera_map(fields: &Map<String, Value>) -> Result<(), String> {
-    let mut v = serde_json::to_value(Camera::default()).map_err(|e| e.to_string())?;
+    let mut v = solidcraft_doc::json_layout::to_value(Camera::default()).map_err(|e| e.to_string())?;
     for (k, x) in fields {
         if !CAMERA_FIELDS.contains(&k.as_str()) {
             return Err(format!("unknown camera field `{k}` (it takes {})", CAMERA_FIELDS.join(", ")));

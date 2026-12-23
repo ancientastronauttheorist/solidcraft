@@ -1,5 +1,6 @@
 //! Bounded, explicitly enabled synthetic content in the real SolveApp host.
 //! This is an evidence seam, never a production registration or saved preference.
+use solidcraft_engine::geom::SliceSort as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -310,7 +311,7 @@ fn specimen_layout(name: &str) -> PanelResult<(Layout, PanelRegistry)> {
     }
     // Columns own contiguous section runs even when fixture creation interleaves
     // logical zones. This ordering is independent of instance identity.
-    layout.sections.sort_by_key(|section| {
+    layout.sections.sort_by_key_erased(|section| {
         section.column.as_ref().and_then(|id| layout.columns.iter().position(|column| column.id == *id)).unwrap_or(MAX_SECTIONS)
     });
     for (section_index, section) in layout.sections.iter().enumerate() {

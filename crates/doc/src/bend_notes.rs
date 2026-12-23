@@ -6,6 +6,7 @@
 //!
 //! When the face is gone the note is kept and reads lost (✕) where it last stood (§5.1).
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde::{Deserialize, Serialize};
 use solidcraft_feature_sheet_metal::flat::{round_axis, same_axis};
@@ -96,7 +97,7 @@ impl Document {
             .filter_map(|note| self.noted_bend(model, note, &bends).ok())
             .map(|(bend, _)| (bend.info.index, self.bend_text(sheet, &bend.info, scale, digits)))
             .collect();
-        texts.sort_by_key(|(index, _)| *index);
+        texts.sort_by_key_erased(|(index, _)| *index);
         texts.dedup_by_key(|(index, _)| *index);
         texts
     }

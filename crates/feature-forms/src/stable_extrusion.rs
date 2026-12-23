@@ -1,4 +1,5 @@
 //! Quad extrusion without compacting control IDs or changing surviving face slots.
+use solidcraft_geom::SliceSort as _;
 use super::{Cage, EdgeCrease, Result, VertexCrease, bad, key};
 use cad_values::Vec3;
 use solidcraft_kernel::form_services::form_cage::{self as kernel, ExtrusionSelection};
@@ -41,7 +42,7 @@ fn transfer_creases(source: &Cage, cage: &mut Cage, cap: &BTreeMap<usize, usize>
         let &vertex = cap.get(&c.vertex)?;
         (vertex != c.vertex).then_some(VertexCrease { vertex, sharpness: c.sharpness })
     }));
-    cage.vertex_creases.sort_by_key(|c| c.vertex);
+    cage.vertex_creases.sort_by_key_erased(|c| c.vertex);
 }
 
 /// Move selected quad slots to the cap and append walls. The original control

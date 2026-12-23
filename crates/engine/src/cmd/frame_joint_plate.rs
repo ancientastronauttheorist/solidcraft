@@ -1,4 +1,5 @@
 //! Joint plates over frame members meeting at joints, and their checks (#21885).
+use solidcraft_geom::SliceSort as _;
 use super::{CommandSpec, not_in_sketch};
 use crate::params::bad;
 use crate::schema::features::FeatureResult;
@@ -59,7 +60,7 @@ fn joint_plate_cmd(s: &mut Session, p: &Value) -> Result<Value> {
             members.push(joint_plate::JointMember { member, reach: m.reach.map(|r| r.0) });
         }
         let mut set: Vec<_> = members.iter().map(|m| (m.member.feature.0, m.member.line.clone())).collect();
-        set.sort();
+        set.sort_erased();
         if seen.contains(&set) {
             return Err(bad(cmd, "the same joint is listed twice"));
         }

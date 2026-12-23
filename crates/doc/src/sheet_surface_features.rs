@@ -15,6 +15,7 @@
 //!
 //! Not built yet: flanges on a curved edge or a roll's edge.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 pub(crate) use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
@@ -372,7 +373,7 @@ fn outline_corners(outline: &Loop2) -> Vec<Vec2> {
 fn hull_corners(pts: &[Vec2]) -> Vec<usize> {
     let at = |i: usize| pts.get(i).copied().unwrap_or_default();
     let mut order: Vec<usize> = (0..pts.len()).collect();
-    order.sort_by(|&i, &j| at(i).x.total_cmp(&at(j).x).then(at(i).y.total_cmp(&at(j).y)));
+    order.sort_by_erased(|&i, &j| at(i).x.total_cmp(&at(j).x).then(at(i).y.total_cmp(&at(j).y)));
     let mut hull: Vec<usize> = Vec::with_capacity(order.len() + 1);
     let turns_left = |hull: &[usize], i: usize| match hull {
         [.., o, a] => (at(*a) - at(*o)).cross(at(i) - at(*o)) > 0.0,

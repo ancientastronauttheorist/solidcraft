@@ -5,6 +5,7 @@
 //! agent gets them as a block of text. One implementation, for the chat, the app's control channel
 //! and the headless session.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::HashMap;
 
@@ -253,7 +254,7 @@ impl Context {
         );
         if placed {
             let mut groups = self.groups.clone();
-            groups.sort_by_key(|(n, _)| *n);
+            groups.sort_by_key_erased(|(n, _)| *n);
             for (n, label) in groups {
                 // The same mark as in the message (made safe the same way).
                 out.push('\n');

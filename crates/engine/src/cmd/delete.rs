@@ -5,6 +5,7 @@
 //! annotations. `dry_run` reports what would go and what would fail without changing anything, so the UI
 //! can ask first.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cad_values::Vec3;
@@ -513,7 +514,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     // The placements to delete, each found before anything goes: one that goes with an earlier
     // one's pattern below is then skipped, not taken for an unknown one.
     selected_occurrences.extend(keys(p, "occurrences"));
-    selected_occurrences.sort();
+    selected_occurrences.sort_erased();
     selected_occurrences.dedup();
     let mut placements: Vec<(u64, u64)> = Vec::with_capacity(selected_occurrences.len());
     for k in &selected_occurrences {

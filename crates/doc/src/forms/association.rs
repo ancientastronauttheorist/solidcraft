@@ -1,4 +1,5 @@
 //! Persistent Match references and recomputation; preview geometry is never stored here.
+use solidcraft_geom::SliceSort as _;
 use super::{
     Definition,
     support::{BoundaryBinding, BoundaryCoordinate, BoundarySupport},
@@ -386,8 +387,8 @@ impl Matching {
                 }
             }
         }
-        cage.vertex_creases.sort_by_key(|v| v.vertex);
-        cage.edge_creases.sort_by_key(|e| (e.edge[0].min(e.edge[1]), e.edge[0].max(e.edge[1])));
+        cage.vertex_creases.sort_by_key_erased(|v| v.vertex);
+        cage.edge_creases.sort_by_key_erased(|e| (e.edge[0].min(e.edge[1]), e.edge[0].max(e.edge[1])));
         cage.validate().map_err(|e| invalid(e.to_string()))?;
         install_evaluator(definition, cage)
     }
@@ -435,8 +436,8 @@ impl Matching {
         if vertices.len() > 256 || edges.len() > 256 {
             return Err(invalid("Match crease backups exceed their metadata budget"));
         }
-        vertices.sort_by_key(|backup| backup.vertex);
-        edges.sort_by_key(|backup| key(backup.edge));
+        vertices.sort_by_key_erased(|backup| backup.vertex);
+        edges.sort_by_key_erased(|backup| key(backup.edge));
         Ok((vertices, edges))
     }
     pub fn attach(definition: &Definition, state: &ModelState, request: MatchRequest, tolerance: f64) -> Result<(Definition, Report)> {

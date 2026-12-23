@@ -15,6 +15,7 @@
 //! notice until its picks are made again (Q24); the caller keeps that shape, this module builds
 //! nothing for it.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::BTreeMap;
 
 use cad_values::Vec3;
@@ -468,7 +469,7 @@ fn from_edges_at(part: &ModelBody, face: usize, p: Vec3) -> Option<FromEdges> {
             Some((far.distance, e, edge))
         })
         .collect();
-    edges.sort_by(|x, y| x.0.total_cmp(&y.0));
+    edges.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let (_, ea, a) = *edges.first()?;
     let (_, eb, b) = *edges.iter().skip(1).find(|(_, _, b)| edge_place::crossing(a, *b))?;
     let at = [p.x, p.y, p.z];

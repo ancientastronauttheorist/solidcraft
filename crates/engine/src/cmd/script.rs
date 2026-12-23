@@ -4,6 +4,7 @@
 //! exactly: same ids, names, parameter names and stored edge and face names. Trimming the
 //! script after a step gives the design as it was at that step.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
@@ -658,7 +659,7 @@ fn timeline_steps(
         }
     }
     if interleaved {
-        events.sort_by_key(|(id, _)| *id);
+        events.sort_by_key_erased(|(id, _)| *id);
     }
     let mut sim_occ: Vec<(u64, String)> = Vec::new();
 

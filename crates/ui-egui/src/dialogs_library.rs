@@ -1,4 +1,5 @@
 //! The first local appearance-library consumer, inside the existing Appearance panel.
+use solidcraft_engine::geom::SliceSort as _;
 use crate::dialogs::tool_body::ToolBody;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::dialogs_appearance::selected_params;
@@ -42,7 +43,7 @@ fn visible_entry(entry: &solidcraft_engine::io::catalog::Entry, materials: bool,
 }
 
 fn display_order(mut catalog: Catalog) -> Catalog {
-    catalog.entries.sort_by(|a, b| a.definition.name().cmp(b.definition.name()).then_with(|| a.id.cmp(&b.id)));
+    catalog.entries.sort_by_erased(|a, b| a.definition.name().cmp(b.definition.name()).then_with(|| a.id.cmp(&b.id)));
     catalog
 }
 

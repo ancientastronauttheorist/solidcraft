@@ -9,6 +9,7 @@
 //! until one of them opens or closes. The functions it replaced live on in the tests as the
 //! reference it is compared with.
 
+use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -306,7 +307,7 @@ impl RowPlan {
             }
         }
         for starting in &mut self.starting {
-            starting.sort_by(|a, b| paths.get(*a).cmp(&paths.get(*b)));
+            starting.sort_by_erased(|a, b| paths.get(*a).cmp(&paths.get(*b)));
         }
         for (index, id) in ids.iter().enumerate() {
             if self.hidden_groups.get(index).copied().unwrap_or(false) {
@@ -317,11 +318,11 @@ impl RowPlan {
             }
         }
         for ending in &mut self.ending {
-            ending.sort_by_key(|index| std::cmp::Reverse(self.depth.get(*index).copied()));
+            ending.sort_by_key_erased(|index| std::cmp::Reverse(self.depth.get(*index).copied()));
         }
         let mut trailing: Vec<usize> = (0..groups.len()).filter(|index| !self.hidden_groups.get(*index).copied().unwrap_or(false)).collect();
         let place = |at: usize| (self.position.get(at).copied().flatten().unwrap_or(usize::MAX), paths.get(at));
-        trailing.sort_by(|a, b| place(*a).cmp(&place(*b)));
+        trailing.sort_by_erased(|a, b| place(*a).cmp(&place(*b)));
         self.trailing = trailing;
     }
 

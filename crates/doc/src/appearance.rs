@@ -3,6 +3,7 @@
 //! a component's over the physical material's look; a body with none of these keeps the colour
 //! it was imported with.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -815,7 +816,7 @@ pub fn one_face_at(b: &crate::ModelBody, p: Vec3) -> Result<usize, Vec<usize>> {
         .filter_map(|face| b.body.closest_to_point(&[face], &[], at).ok().flatten().map(|c| (c.distance, face)))
         .filter(|&(d, _)| d <= reach)
         .collect();
-    near.sort_by(|x, y| x.0.total_cmp(&y.0));
+    near.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let Some(&(nearest, face)) = near.first() else { return Err(Vec::new()) };
     let mut tied: Vec<usize> = near.iter().take_while(|(d, _)| *d - nearest <= tolerance).map(|&(_, f)| f).collect();
     if tied.len() == 1 {

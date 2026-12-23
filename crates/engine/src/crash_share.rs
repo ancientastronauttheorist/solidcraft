@@ -4,6 +4,7 @@
 //! Numbers, booleans, units, command ids, plane names and the app's own default names stay.
 //! Another string becomes a numbered placeholder. The same text in one report keeps one number.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
@@ -68,7 +69,7 @@ impl Share {
                 homes.push(home);
             }
         }
-        homes.sort_by_key(|home| std::cmp::Reverse(home.len()));
+        homes.sort_by_key_erased(|home| std::cmp::Reverse(home.len()));
         homes.dedup();
         Self { homes, paths: 0, names: 0, texts: 0, params: 0, seen: BTreeMap::new(), remaining_values: 2048 }
     }

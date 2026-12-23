@@ -16,6 +16,7 @@
 //! axis), where the gap is no longer small. Every pair kept is of two points on the bodies, so a
 //! pair found this way can only bring the answer closer to the minimum.
 
+use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -428,7 +429,7 @@ fn distance_from_mesh(a: &DistanceShape, b: &DistanceShape, m: MeshClosest, sear
         }
     });
     let mut seeds: Vec<((u32, u32), MeshClosest)> = seeds.into_iter().collect();
-    seeds.sort_by(|x, y| x.1.distance.total_cmp(&y.1.distance).then(x.0.cmp(&y.0)));
+    seeds.sort_by_erased(|x, y| x.1.distance.total_cmp(&y.1.distance).then(x.0.cmp(&y.0)));
     seeds.truncate(MAX_FACE_PAIRS);
     let contact_tol = 1e-12 * a.body.size().max(b.body.size()).max(1.0);
     let best = guard("body distance", || {

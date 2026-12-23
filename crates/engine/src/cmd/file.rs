@@ -1,5 +1,6 @@
 //! Documents and files: new, open designs, CAD files and drawings, insert STEP, save, export.
 
+use solidcraft_geom::SliceSort as _;
 #[path = "file_easyprint.rs"]
 mod easyprint;
 
@@ -2327,7 +2328,7 @@ fn kicad_configured_variables() -> Vec<(String, String)> {
                 (version.0 != u32::MAX && entry.path().is_dir()).then(|| (version.0, version.1, entry.path()))
             })
             .collect();
-        versions.sort_by_key(|a| std::cmp::Reverse((a.0, a.1)));
+        versions.sort_by_key_erased(|a| std::cmp::Reverse((a.0, a.1)));
         versions.push((0, 0, root));
         let mut variables: Vec<(String, String)> = Vec::new();
         for (_, _, dir) in versions {
@@ -2455,7 +2456,7 @@ fn installed_kicad_3dmodel_dir() -> Option<std::path::PathBuf> {
         ((0, 0), std::path::PathBuf::from("/usr/share/kicad/3dmodels")),
         ((0, 0), std::path::PathBuf::from("/usr/local/share/kicad/3dmodels")),
     ]);
-    candidates.sort_by_key(|(version, _)| *version);
+    candidates.sort_by_key_erased(|(version, _)| *version);
     candidates.into_iter().rev().map(|(_, path)| path).find(|path| path.is_dir())
 }
 

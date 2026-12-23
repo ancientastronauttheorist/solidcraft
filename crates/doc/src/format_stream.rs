@@ -9,6 +9,7 @@
 //! the top-level record lists are the one exception: they are checked on the raw text before
 //! anything is built or upgraded, by [`crate::json_budget::peek_header`].
 
+use solidcraft_geom::SliceSort as _;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -3180,7 +3181,7 @@ fn parse_whole_loop(s: &str, total: &mut usize) -> Result<Vec<String>> {
             if ids.is_empty() {
                 return Err(de::Error::custom("empty loop"));
             }
-            ids.sort();
+            ids.sort_erased();
             if ids.windows(2).any(|pair| pair[0] == pair[1]) {
                 return Err(de::Error::custom("duplicate curve in loop"));
             }
@@ -3213,7 +3214,7 @@ fn validate_whole_profiles_str(s: &str) -> Result<()> {
                 }
                 holes.push(hole);
             }
-            holes.sort();
+            holes.sort_erased();
             if holes.windows(2).any(|pair| pair[0] == pair[1]) {
                 return Err(de::Error::custom("duplicate hole"));
             }

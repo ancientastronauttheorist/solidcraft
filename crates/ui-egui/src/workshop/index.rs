@@ -7,6 +7,7 @@
 //! expired snapshot is refused. Items that are delisted, or versions revoked with `block`, are
 //! refused with the Workshop's reason.
 
+use solidcraft_engine::geom::SliceSort as _;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -338,7 +339,7 @@ pub fn resolve(index: &Index, link: &Link, app: &semver::Version) -> Result<Reso
     }
     let mut versions: Vec<(semver::Version, &Version)> =
         item.versions.iter().filter_map(|v| crate::update::parse_version(&v.version).map(|parsed| (parsed, v))).collect();
-    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    versions.sort_by_erased(|a, b| b.0.cmp(&a.0));
     let (version, entry) = match &link.version {
         Some(wanted) => {
             if let Some(revoked) = revocation(index, &item.id, Some(wanted), "block") {

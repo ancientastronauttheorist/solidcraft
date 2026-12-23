@@ -6,6 +6,7 @@
 //! holds a whole group rigid (type rigid, its members as the occurrences, holding contents), so
 //! such a list can be filtered and counted the same way.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
@@ -219,7 +220,7 @@ pub(super) fn summary(doc: &Document, groups: &HashMap<u64, u64>) -> JointSummar
             members: members.len(),
         })
         .collect();
-    rigid_groups.sort_by(|a, b| b.joints.cmp(&a.joints).then(a.component.cmp(&b.component)));
+    rigid_groups.sort_by_erased(|a, b| b.joints.cmp(&a.joints).then(a.component.cmp(&b.component)));
     // An import wraps many parts in a component of their own: hundreds of rows of one joint.
     let rest = rigid_groups.split_off(rigid_groups.len().min(MAX_GROUP_ROWS));
     let more_rigid_groups = (!rest.is_empty()).then(|| MoreRigidGroups { groups: rest.len(), joints: rest.iter().map(|g| g.joints).sum() });

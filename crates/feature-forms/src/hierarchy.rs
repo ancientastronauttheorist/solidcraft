@@ -1,5 +1,6 @@
 //! Local rectangular leaves over nested uniform Catmull-Clark control levels.
 //! Logical T-junctions never become polygon faces in the subdivision evaluator.
+use solidcraft_geom::SliceSort as _;
 use super::{Cage, EdgeCrease, Result, SurfacePreview, VertexCrease, bad, key};
 use cad_values::Vec3;
 use serde::{Deserialize, Serialize};
@@ -337,7 +338,7 @@ impl Hierarchy {
         } else {
             self.sharpness.retain(|s| s.level != previous.level);
             self.sharpness.extend(edited.sharpness.into_iter().filter(|s| s.level == previous.level));
-            self.sharpness.sort_by_key(|s| s.level);
+            self.sharpness.sort_by_key_erased(|s| s.level);
         }
         Ok(())
     }
@@ -694,7 +695,7 @@ impl Hierarchy {
                         uv[fixed] == a[fixed] && uv[axis] >= a[axis].min(b[axis]) && uv[axis] <= a[axis].max(b[axis])
                     })
                     .collect();
-                nodes.sort_by_key(|&(s, t, _)| [s, t][axis]);
+                nodes.sort_by_key_erased(|&(s, t, _)| [s, t][axis]);
                 if a[axis] > b[axis] {
                     nodes.reverse();
                 }

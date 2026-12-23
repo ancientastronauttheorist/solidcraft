@@ -32,6 +32,7 @@
 //! about the newer format number and opens the design; its sheets find none of these names and
 //! take the edges at the picked points, saying so.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -451,7 +452,7 @@ impl Sheet<'_, '_> {
     fn renamed(&mut self, name: &str, at: usize) -> Result<Option<String>> {
         let Some((rim, cap)) = self.faces(name, at, 0)? else { return Ok(None) };
         let mut two = [rim, cap];
-        two.sort();
+        two.sort_erased();
         Ok(Some(two.join("|")))
     }
 }

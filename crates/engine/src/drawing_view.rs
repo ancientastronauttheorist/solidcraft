@@ -10,6 +10,7 @@
 //! A body placed through a reference occurrence is a reference part: it doesn't set the view's extents
 //! when model parts are there too ([`measure`]).
 
+use solidcraft_geom::SliceSort as _;
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -481,7 +482,7 @@ fn pose_key(pose: &Pose) -> (Vec<(u64, Vec<u64>)>, Option<StudyStep>) {
         Pose::Designed | Pose::Study(_) => Vec::new(),
         Pose::Joints(joints) => joints.iter().map(|j| (j.joint, j.values.iter().map(|v| (v + 0.0).to_bits()).collect())).collect(),
     };
-    joints.sort();
+    joints.sort_erased();
     let study = if let Pose::Study(at) = pose { Some(*at) } else { None };
     (joints, study)
 }

@@ -51,6 +51,7 @@
 //! dimensions, balloons, images and notes by id, then [`Drawing::validate`] and each image's file
 //! ([`Drawing::read_image_files`]); [`Drawing::from_value`] the same from the format check on.
 
+use solidcraft_geom::SliceSort as _;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -817,7 +818,7 @@ impl Drawing {
     }
 
     fn finish_decode(mut d: Drawing) -> Result<Drawing> {
-        d.sources.sort_by_key(|s| s.id);
+        d.sources.sort_by_key_erased(|s| s.id);
         let (views, dimensions) = (std::mem::take(&mut d.views), std::mem::take(&mut d.dimensions));
         d.add_views(views);
         d.add_dimensions(dimensions);
@@ -829,9 +830,9 @@ impl Drawing {
         d.centre_marks.put_in_order();
         d.centre_lines.put_in_order();
         d.centre_circles.put_in_order();
-        d.sketches.sort_by_key(|record| record.id);
-        d.fills.sort_by_key(|record| record.id);
-        d.patterns.sort_by_key(|record| record.id);
+        d.sketches.sort_by_key_erased(|record| record.id);
+        d.fills.sort_by_key_erased(|record| record.id);
+        d.patterns.sort_by_key_erased(|record| record.id);
         d.symbols.put_in_order();
         d.placed_symbols.put_in_order();
         d.feature_frames.put_in_order();
@@ -1263,7 +1264,7 @@ impl Serialize for InlineDocument<'_> {
 /// Put a design's drawings in their order: by name, then id. Nothing stores the order, so two
 /// people adding drawings have nothing to merge.
 pub fn sort(drawings: &mut [Arc<Drawing>]) {
-    drawings.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+    drawings.sort_by_erased(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
 }
 
 /// The rules for a design's drawings: at most [`MAX_DRAWINGS`], and no two with one id.
@@ -1297,7 +1298,7 @@ fn follows_at_once(updates: &Updates) -> bool {
 /// sheets keeps (the module's rule), whatever order they come in.
 fn add_by_id<T>(records: &mut Vec<Arc<T>>, more: impl IntoIterator<Item = Arc<T>>, id: impl Fn(&T) -> u64) {
     records.extend(more);
-    records.sort_by_key(|r| id(r));
+    records.sort_by_key_erased(|r| id(r));
 }
 
 /// Whether `records` are in the order [`add_by_id`] keeps.

@@ -3,6 +3,7 @@
 //! [`plan`] then decides what happens at each point (spec A4-A6): the corner, the ends cut to fit, the overrides.
 //! Pure geometry on straight members: points and directions only.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
@@ -58,7 +59,7 @@ fn laying(segments: &[(String, Vec3, Vec3)], planes: &[MemberPlane], drawn: &[us
     // Everything is worked in drawing order, so the pick order never matters.
     let key = |m: usize| (drawn.get(m).copied().unwrap_or(m), m);
     let mut order: Vec<usize> = (0..segments.len()).collect();
-    order.sort_by_key(|&m| key(m));
+    order.sort_by_key_erased(|&m| key(m));
     let length = |m: usize| segments.get(m).map(|(_, a, b)| a.dist(*b)).filter(|l| l.is_finite()).unwrap_or(0.0);
 
     let mut points = Points::default();

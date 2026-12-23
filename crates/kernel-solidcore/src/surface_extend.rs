@@ -80,6 +80,7 @@
 //! surface's bounds: a strip that leaves the surface has no point of them to stop at. See [`ExtendMode::Law`] and the
 //! notes at [`law_strip`].
 
+use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -701,7 +702,7 @@ fn join_along(r: &brep::Brep, piece: brep::Brep, kept: &[FaceProv], along: &[&Al
             .ok_or_else(|| failed("sew", format!("vertex {} is missing from the faces beside the extension", a.at)))?;
         sides.push((*a, v));
     }
-    sides.sort_by_key(|(a, _)| a.order);
+    sides.sort_by_key_erased(|(a, _)| a.order);
     let mut vertices: Vec<usize> = Vec::with_capacity(sides.len());
     for (_, v) in &sides {
         if !vertices.contains(v) {

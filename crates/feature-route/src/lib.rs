@@ -1,6 +1,7 @@
 //! Measurements on the anchors of SolidCraft cable and hose routes. The engine places the
 //! anchors and checks against parts; this crate computes only on the placed points.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 
 pub mod shape;
@@ -567,7 +568,7 @@ pub fn body_corners(pose: &[Vec3], own: &[(usize, f64)], radius: f64) -> Option<
         }
         corners.push((i, r));
     }
-    corners.sort_by_key(|&(i, _)| i);
+    corners.sort_by_key_erased(|&(i, _)| i);
     Some((corners, smaller))
 }
 /// The depth of a circular arc with chord `d` and arc length `length`. With a vanishing chord

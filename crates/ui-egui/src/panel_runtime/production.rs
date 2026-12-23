@@ -1,4 +1,5 @@
 //! Bind the shared host to existing application content, without owning that content.
+use solidcraft_engine::geom::SliceSort as _;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -1136,7 +1137,7 @@ pub(crate) fn sync_production_visibility(app: &mut crate::SolveApp) -> PanelResu
     }
     if !mutations.is_empty() {
         // Closes first: History and the 2D Timeline swap places in the one bottom row.
-        mutations.sort_by_key(|mutation| !matches!(mutation, Mutation::Close { .. }));
+        mutations.sort_by_key_erased(|mutation| !matches!(mutation, Mutation::Close { .. }));
         refresh_production(app)?;
         app.dispatch_panel_layout(LayoutAction::Apply { expected_revision: Some(revision), mutations })?;
     }

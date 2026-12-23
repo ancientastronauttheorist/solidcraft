@@ -30,6 +30,7 @@
 //! stand in a pose of their own. A rigid occurrence anywhere on the way shows what is below it
 //! as its linked design was saved.
 
+use solidcraft_geom::SliceSort as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -125,7 +126,7 @@ impl Assembly {
     /// Put the poses in order, by occurrence, then inner occurrence, then what the copy is
     /// under, one for each copy: lookups search them in that order.
     pub fn order_poses(&mut self) {
-        self.poses.sort_by(|a, b| copy_of(a).cmp(&copy_of(b)));
+        self.poses.sort_by_erased(|a, b| copy_of(a).cmp(&copy_of(b)));
         self.poses.dedup_by(|a, b| copy_of(a) == copy_of(b));
     }
 

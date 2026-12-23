@@ -7,6 +7,7 @@
 //! Files are untrusted: sizes, entity counts, references and recursion are bounded; anything
 //! that cannot be read becomes a warning.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_record::brep::{Curve, Frame};
 use std::collections::HashMap;
@@ -1594,7 +1595,7 @@ fn translate(bytes: &[u8], decode: &dyn Fn(&[u8]) -> String) -> std::result::Res
         "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{unc}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{mm},#{rad},#{sr}))REPRESENTATION_CONTEXT('',''))"
     ));
     let mut seqs: Vec<usize> = f.des.keys().copied().collect();
-    seqs.sort();
+    seqs.sort_erased();
     // Entities used by others (a B-rep's faces, a trimmed surface's curves) are not roots;
     // physically dependent entities have status digits 01 in columns 3–4, but files are lax:
     // collect references instead.

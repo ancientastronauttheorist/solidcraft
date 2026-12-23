@@ -18,6 +18,7 @@
 //! to the base feature's faces through the face correspondence kept for each face. A reference
 //! that still fails is reported, never dropped silently.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
@@ -304,7 +305,7 @@ fn remove_history(s: &mut Session, p: &Value) -> Result<Value> {
     // other bodies: those stay too.
     let last_kept = built.iter().filter(|id| shared.contains(id) || fixed(**id)).map(place).max();
     let mut removable: Vec<u64> = built.iter().copied().filter(|id| last_kept.is_none_or(|k| place(id) > k)).collect();
-    removable.sort_by_key(place);
+    removable.sort_by_key_erased(place);
     let in_place_import = removable
         .first()
         .copied()
@@ -470,7 +471,7 @@ fn trial(
         doc.features.retain(|f| f.id != base && Some(f.id) != remove);
         let at = doc.feature_index(last).map_or(doc.features.len(), |i| i + 1);
         let mut added = added;
-        added.sort_by_key(|f| f.id != remove.unwrap_or(u64::MAX));
+        added.sort_by_key_erased(|f| f.id != remove.unwrap_or(u64::MAX));
         for (k, f) in added.into_iter().enumerate() {
             doc.features.insert(at + k, f);
         }

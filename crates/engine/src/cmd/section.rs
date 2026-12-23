@@ -2,6 +2,7 @@
 //! what lies on its positive side, so the part kept is what every plane keeps: two square to
 //! each other keep a quarter. It changes no geometry; each change is an undo step of its own.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::{Plane, Vec3};
 use serde_json::{Value, json};
 use solidcraft_geom::prelude::*;
@@ -120,7 +121,7 @@ fn set_shown(s: &mut Session, ids: &[u64], shown: bool) {
     let (from, to) = if shown { (&mut s.section_hidden, &mut s.section) } else { (&mut s.section, &mut s.section_hidden) };
     to.extend(from.iter().filter(|c| ids.contains(&c.id)).copied());
     from.retain(|c| !ids.contains(&c.id));
-    to.sort_by_key(|c| c.id);
+    to.sort_by_key_erased(|c| c.id);
 }
 
 /// The change `p` asks for; the plane made, or null.
@@ -285,7 +286,7 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
             Some(c) => (c.origin, c.normal) = (origin, normal),
             None => {
                 s.section.push(SectionPlane { id, origin, normal });
-                s.section.sort_by_key(|c| c.id);
+                s.section.sort_by_key_erased(|c| c.id);
             }
         }
         id
@@ -295,7 +296,7 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let id = free_id(s);
         s.section.push(SectionPlane { id, origin, normal });
-        s.section.sort_by_key(|c| c.id);
+        s.section.sort_by_key_erased(|c| c.id);
         id
     } else {
         s.section.clear();
@@ -360,7 +361,7 @@ fn plane_ids(s: &Session, v: Option<&Value>, key: &str, cmd: &str) -> Result<Vec
 /// The reply: the plane made (or null) and every plane of the section, by id.
 fn reply(s: &Session, made: Value) -> Value {
     let mut all: Vec<(&SectionPlane, bool)> = s.section.iter().map(|c| (c, false)).chain(s.section_hidden.iter().map(|c| (c, true))).collect();
-    all.sort_by_key(|(c, _)| c.id);
+    all.sort_by_key_erased(|(c, _)| c.id);
     let planes: Vec<Value> = all
         .iter()
         .map(|(c, hidden)| {
@@ -434,7 +435,7 @@ fn arr(v: Vec3) -> [f64; 3] {
 /// Every plane of the section by id, hidden ones included.
 fn plane_states(s: &Session) -> Vec<contract::SectionPlaneState> {
     let mut all: Vec<(&SectionPlane, bool)> = s.section.iter().map(|c| (c, false)).chain(s.section_hidden.iter().map(|c| (c, true))).collect();
-    all.sort_by_key(|(c, _)| c.id);
+    all.sort_by_key_erased(|(c, _)| c.id);
     all.iter()
         .map(|(c, hidden)| contract::SectionPlaneState {
             id: c.id,
@@ -478,8 +479,8 @@ fn state_of(saved: &SavedSection) -> std::result::Result<crate::SectionState, St
         }
         if c.hidden { state.hidden.push(plane) } else { state.planes.push(plane) }
     }
-    state.planes.sort_by_key(|c| c.id);
-    state.hidden.sort_by_key(|c| c.id);
+    state.planes.sort_by_key_erased(|c| c.id);
+    state.hidden.sort_by_key_erased(|c| c.id);
     Ok(state)
 }
 
@@ -501,7 +502,7 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
         .chain(s.section_hidden.iter().map(|c| (c, !back.contains(&c.id))))
         .map(|(c, hidden)| SavedSectionPlane { id: c.id, origin: c.origin, normal: c.normal, hidden, slice: s.section_slices.get(&c.id).copied() })
         .collect();
-    planes.sort_by_key(|c| c.id);
+    planes.sort_by_key_erased(|c| c.id);
     // One plane of the section, kept as one on show.
     if let Some(v) = p.get("plane").filter(|v| !v.is_null()) {
         let id = v.as_u64().ok_or_else(|| bad(cmd, "`plane` must be the id of one of the section's planes"))?;
@@ -596,7 +597,7 @@ fn add_planes(s: &mut Session, state: &crate::SectionState, cmd: &str) -> Result
         }
         let id = free_id(s);
         s.section.push(SectionPlane { id, origin: c.origin, normal: c.normal });
-        s.section.sort_by_key(|c| c.id);
+        s.section.sort_by_key_erased(|c| c.id);
         if let Some(t) = slice {
             s.section_slices.insert(id, t);
         }

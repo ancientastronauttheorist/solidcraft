@@ -22,6 +22,7 @@
 //! their sample points, so the comparison stays near linear in the number of faces. Rounding that
 //! differs between builds and operating systems stays far inside the tolerances.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_doc::display_quality::DisplayQuality;
 use solidcraft_doc::{BodyName, Document, FeatureKind, ModelBody, ModelState, SavedModel};
@@ -195,7 +196,7 @@ impl<'a> Target<'a> {
                 break;
             }
         }
-        found.sort_by(|x, y| x.0.total_cmp(&y.0));
+        found.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         let mut out = Vec::new();
         for (_, m) in found {
             if !out.contains(&m) {

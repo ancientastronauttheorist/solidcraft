@@ -3,6 +3,7 @@
 //! joint values and a point's path with their velocities and accelerations; `motion.interference`
 //! answers the pairs of parts that pass through each other along the way.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -644,7 +645,7 @@ pub(super) fn interference_within(s: &mut Session, p: &Value, budget: usize, sec
         ));
     }
     let mut list: Vec<(&(MemberKey, MemberKey), &Collision)> = found.iter().collect();
-    list.sort_by_key(|(_, c)| c.samples.first().copied().unwrap_or(usize::MAX));
+    list.sort_by_key_erased(|(_, c)| c.samples.first().copied().unwrap_or(usize::MAX));
     let collisions: Vec<CollidingPair> = list
         .iter()
         .map(|(_, c)| {

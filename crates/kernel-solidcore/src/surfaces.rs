@@ -15,6 +15,7 @@
 //! wall comes from the profile segments its edges in the start plane lie along; a stitched or
 //! offset face carries the tag of the face it was made from through SMLib.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeSet;
@@ -1086,7 +1087,7 @@ fn round_groups(body: &Body, rounds: &[usize]) -> Result<Vec<Vec<usize>>> {
             None => groups.push((seam_of(face), vec![face])),
         }
     }
-    groups.sort_by_key(|(seam, _)| seam.unwrap_or(usize::MAX));
+    groups.sort_by_key_erased(|(seam, _)| seam.unwrap_or(usize::MAX));
     Ok(groups.into_iter().map(|(_, g)| g).collect())
 }
 

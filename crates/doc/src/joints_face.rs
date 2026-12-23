@@ -4,6 +4,7 @@
 //! A round origin's end is kept by the name of the face across the rim at that end, so it is the
 //! same end after the design changes; an x reference keeps the origin's turn about its axis.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::eval::{CurveEval as _, RecordEval as _};
@@ -1060,7 +1061,7 @@ pub fn round_ends_at(doc: &Document, st: &ModelState, component: u64, centre: Ve
             *slot = slot.min(off);
         }
     }
-    found.sort_by(|a, b| {
+    found.sort_by_erased(|a, b| {
         let near = |t: u8, o: f64| min_off.get(usize::from(t)).is_some_and(|&m| o <= m + 1e-9);
         let key = |(t, o, bevel, cone, _): &(u8, f64, bool, bool, Snap)| {
             let close = near(*t, *o);

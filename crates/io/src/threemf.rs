@@ -15,6 +15,7 @@
 //! `Metadata/model_settings.config`), and those names are used. Packages are untrusted: sizes,
 //! entry counts, model parts, mesh sizes and component nesting are capped.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -311,7 +312,7 @@ pub fn weld_tagged_lines(
                     })
                     .collect();
                 if !on.is_empty() {
-                    on.sort_by(|x, y| x.0.total_cmp(&y.0));
+                    on.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
                     splits.insert((a, b), on);
                 }
             }

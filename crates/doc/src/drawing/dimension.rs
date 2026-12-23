@@ -73,6 +73,7 @@
 //! turn what a command picks (a point, or an edge's or a face's index) into those names, and
 //! refuse a pick that doesn't name one thing.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -2564,7 +2565,7 @@ impl<'a> Lookup<'a> {
         let not_straight = || Status::Unmeasurable(format!("edge `{}` isn't straight", edge.name));
         if let Some((_, along)) = found.pieces.first().and_then(|(_, line)| as_line(line)) {
             let mut points: Vec<Vec3> = found.pieces.iter().flat_map(|(_, line)| line.iter().copied()).collect();
-            points.sort_by(|p, q| p.dot(along).total_cmp(&q.dot(along)));
+            points.sort_by_erased(|p, q| p.dot(along).total_cmp(&q.dot(along)));
             if let Some(ends) = straight(&points) {
                 return Ok((ends, found.exact));
             }
@@ -3299,7 +3300,7 @@ fn circle_on(
         .outline_cuts(faces, &contour, [0.0, TAU], sphere.center, seen.normal())
         .map_err(|why| Status::Unmeasurable(format!("the {noun}'s faces end at an edge that doesn't read ({why}): give a radius another way")))?;
     let mut cuts: Vec<f64> = crossed.into_iter().map(|t| t.rem_euclid(TAU)).collect();
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= SAME_ANGLE);
     // Each cut to the next round, the last back to the first; no cut leaves the whole contour.
     let arcs: Vec<(f64, f64)> = match cuts.as_slice() {
@@ -3369,7 +3370,7 @@ fn ray_on(
         .map_err(|why| Status::Unmeasurable(format!("the cone's faces end at an edge that doesn't read ({why}): give its angle another way")))?;
     let mut cuts = vec![0.0, reach];
     cuts.extend(crossed.into_iter().filter(|t| *t > 0.0 && *t < reach));
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= SAME_ANGLE * reach);
     let mut pieces = Vec::with_capacity(cuts.len());
     for pair in cuts.windows(2) {

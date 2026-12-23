@@ -1,6 +1,7 @@
 //! Importer plugins: a file of an extension an installed importer claims opens as a new, unsaved
 //! design made by that importer, with its loss report. The importer reads only that file (and,
 //! with the `input_folder` permission, the files beside it) and touches no open design.
+use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::schema::plugin::{ImportedDesign, ImporterInfo};
 
@@ -81,7 +82,7 @@ pub fn format_slots(session: &Session, kind: EntryKind) -> Vec<FormatSlot> {
             });
         }
     }
-    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found.sort_by_erased(|a, b| a.id.cmp(&b.id));
     found
 }
 

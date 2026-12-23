@@ -2,6 +2,7 @@
 //! case gives an error or a result, never a panic, within the time budget and the reader's own
 //! caps. The mutations and the check are `solidcraft_testkit`'s.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::{Vec2, Vec3};
 use solidcraft_geom::Mesh;
 use solidcraft_testkit::{mutations, survives};
@@ -280,7 +281,7 @@ fn designs_with_drawings_survive_mutation() {
         drawing.sources.push(Source { id, path: None });
         let id = drawing.allocate_id(&mut ids).unwrap();
         drawing.sources.push(Source { id, path: Some("../parts/plate.sc".into()) });
-        drawing.sources.sort_by_key(|s| s.id);
+        drawing.sources.sort_by_key_erased(|s| s.id);
         doc.drawings.push(drawing.into());
     }
     let container = crate::write_design_container(&doc).unwrap();

@@ -1,3 +1,4 @@
+use solidcraft_geom::SliceSort as _;
 use cad_values::{Plane, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use solidcraft_geom::prelude::*;
@@ -267,11 +268,11 @@ impl<'de> Deserialize<'de> for WholeProfileBoundary {
             holes: Vec<Vec<String>>,
         }
         let Written { mut outer, mut holes } = Written::deserialize(deserializer)?;
-        outer.sort();
+        outer.sort_erased();
         for hole in &mut holes {
-            hole.sort();
+            hole.sort_erased();
         }
-        holes.sort();
+        holes.sort_erased();
         Ok(Self { outer, holes })
     }
 }

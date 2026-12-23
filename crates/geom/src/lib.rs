@@ -84,6 +84,8 @@ pub use mesh::find_close_pair;
 pub use mesh::weld_distance;
 pub use solidcore_nurbs::Grid;
 pub use solidcraft_math::Aabb2;
+pub use solidcraft_math::SliceSort;
+pub use solidcraft_math::sort;
 pub use solidcraft_math::ArcMap;
 pub use solidcraft_math::Chain;
 pub use solidcraft_math::Closed;

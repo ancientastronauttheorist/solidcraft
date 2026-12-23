@@ -65,6 +65,7 @@
 //! comes later. A J or U face reads its arc from an end square to the joint: one whose
 //! ends are both cut at an angle gives no section.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
 use solidcraft_kernel::affine;
@@ -931,7 +932,7 @@ fn cut(picks: [&GroovePick<'_>; 2], parts: [JointPart; 2], through: bool, zone: 
 
     // the cuts: every span's ends, those within the zone tolerance of each other as one
     let mut cuts: Vec<f64> = reads.iter().flatten().flat_map(|r| r.span).collect();
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup_by(|later, earlier| *later - *earlier <= zone);
     let (Some(&start), Some(&end)) = (cuts.first(), cuts.last()) else {
         return Err(GrooveRefusal::Invalid("no groove face picked"));
@@ -1988,7 +1989,7 @@ fn face_read(pick: &GroovePick<'_>, part: JointPart, face: usize, frame: &Plane,
     // face's edge
     let mut whole: Vec<[End; 2]> = Vec::new();
     for mut run in runs {
-        run.sort_by(|a, b| a[0].0.total_cmp(&b[0].0));
+        run.sort_by_erased(|a, b| a[0].0.total_cmp(&b[0].0));
         let Some((&first, rest)) = run.split_first() else { continue };
         let mut joined = first;
         for r in rest {

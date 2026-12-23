@@ -5,6 +5,7 @@
 //! on paper. There, an edge that is a circle, or part of one, in a plane parallel to the view is
 //! drawn as its exact arc ([`exact_arcs`]), cut where the mesh says its visibility changes.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -258,7 +259,7 @@ fn lines_with(
         };
     }
     // Each body's lines together, in the shown set's order.
-    out.sort_by_key(|line| line.shown);
+    out.sort_by_key_erased(|line| line.shown);
     let threads = threads(shown, frame, &out, model_chord_mm);
     let pieces = out.iter().map(|line| line.pieces.len()).chain(threads.iter().map(|thread| thread.pieces.len()));
     if pieces.fold(0usize, usize::saturating_add) > MAX_RECORDS {

@@ -1,6 +1,7 @@
 //! Sketch modify tools: trim, extend, break, fillet, chamfer, offset, mirror, circular and
 //! rectangular patterns, move/copy and scale.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -764,7 +765,7 @@ fn trim_cuts(sk: &Sketch, ci: usize, cmd: &str) -> Result<TrimCuts> {
         }
     }
     drop_end_cuts(&sh, &mut cuts);
-    cuts.sort_by(|a, b| a.parameter.total_cmp(&b.parameter));
+    cuts.sort_by_erased(|a, b| a.parameter.total_cmp(&b.parameter));
     Ok(TrimCuts { cuts, full })
 }
 
@@ -782,7 +783,7 @@ fn drop_end_cuts(sh: &Shape, cuts: &mut Vec<Boundary>) {
 impl TrimCuts {
     fn around(&self, tq: f64) -> (Vec<Boundary>, bool) {
         let mut cuts: Vec<_> = Boundary::around(&self.cuts, tq, self.full).into_iter().flatten().collect();
-        cuts.sort_by(|a, b| a.parameter.total_cmp(&b.parameter));
+        cuts.sort_by_erased(|a, b| a.parameter.total_cmp(&b.parameter));
         (cuts, self.full)
     }
 }
@@ -1150,7 +1151,7 @@ fn release_trim_offsets(sk: &mut Sketch, doc: &mut TrimDoc<'_>, ci: usize, at: V
         released.extend(freeform_released);
     }
     if released_family(&kind).is_none() {
-        released.sort();
+        released.sort_erased();
         released.dedup();
         return Ok(released);
     }
@@ -1238,7 +1239,7 @@ fn release_trim_offsets(sk: &mut Sketch, doc: &mut TrimDoc<'_>, ci: usize, at: V
         })
         .collect();
     released.extend(release_offsets(sk, doc.as_ref(), affected, cmd)?);
-    released.sort();
+    released.sort_erased();
     released.dedup();
     Ok(released)
 }
@@ -1345,7 +1346,7 @@ fn release_offsets(sk: &mut Sketch, doc: &solidcraft_doc::Document, mut affected
         }
         released.extend(record.outputs);
     }
-    released.sort();
+    released.sort_erased();
     Ok(released)
 }
 

@@ -1,6 +1,7 @@
 //! More sketch constraints (curvature, polygon), constraint glyph anchors and snapping
 //! inference for interactive tools.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::Vec2;
 use serde_json::Value;
@@ -812,7 +813,7 @@ fn snap(s: &mut Session, p: &Value) -> Result<Value> {
             out.push((d.x.abs() + r, Snap::Vertical { at: [f.x, at.y] }));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     let snaps: Vec<Snap> = out.into_iter().take(8).map(|x| x.1).collect();
     reply(cmd, SnapResult { snaps, param_warnings: Vec::new() })
 }

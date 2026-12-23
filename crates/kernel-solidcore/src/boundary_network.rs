@@ -11,6 +11,7 @@
 //! The two-curve bridge with G0–G3 against a sketch's plane is [`crate::boundary`]; this is the
 //! general case: three or four sides, interior curves, 3D curves and edges.
 
+use solidcraft_math::SliceSort as _;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_ops::network::{
     self as ops_net, Beside, BoundaryCurve as OpsCurve, CurveId, EdgePiece, Family, Fitted, NetworkSurfaceRefusal, SourceRefusal,
@@ -826,7 +827,7 @@ fn cuts_on(c: &ExactCurve, [t0, t1]: [f64; 2], corners: &[Vec3]) -> Vec<(f64, Ve
             (t > t0 + margin && t < t1 - margin && d(t) <= CROSS_TOLERANCE).then(|| (t, c.point(t).unwrap_or(*p)))
         })
         .collect();
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     cuts.dedup_by(|x, y| (x.0 - y.0).abs() <= margin);
     cuts
 }

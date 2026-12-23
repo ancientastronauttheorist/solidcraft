@@ -3,6 +3,7 @@
 //! Pure state: nothing here draws. A tab is `None` (no mark) while its Assistant is idle, so a
 //! quiet strip stays quiet. [`AgentChat::unread_done`] is what makes a finished turn a
 //! [`TabStatus::Done`] until the user looks.
+use solidcraft_engine::geom::SliceSort as _;
 use super::{AgentChat, State, shown};
 use crate::SolveApp;
 use crate::i18n::LocaleNames as _;
@@ -152,7 +153,7 @@ pub(crate) fn assistant_overview(app: &SolveApp) -> AssistantOverview {
             stage: chat.current_stage().map(str::to_string),
         });
     }
-    overview.entries.sort_by_key(|e| (urgency(e.status), e.index));
+    overview.entries.sort_by_key_erased(|e| (urgency(e.status), e.index));
     overview
 }
 

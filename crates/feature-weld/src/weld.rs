@@ -1,4 +1,5 @@
 //! Saved weld graphics: manufacturing settings and optional symbols, never features or bodies.
+use solidcraft_math::SliceSort as _;
 use crate::symbol_drawing::{MAX_DIMENSION_MM, MIN_DIMENSION_MM, Weld};
 use crate::weld_tolerance::{Band, Deviation, Family, Joint, Level, Sizes, tolerance};
 use cad_geom::det::DetMath;
@@ -1315,7 +1316,7 @@ pub fn next_number(welds: &[WeldRecord]) -> Option<u32> {
 /// W1..Wn in creation order (ids grow with creation); labels stay.
 pub fn renumber(welds: &mut [WeldRecord]) {
     let mut order: Vec<usize> = (0..welds.len()).collect();
-    order.sort_by_key(|&i| welds[i].id);
+    order.sort_by_key_erased(|&i| welds[i].id);
     for (n, i) in (1..).zip(order) {
         welds[i].number = n;
     }

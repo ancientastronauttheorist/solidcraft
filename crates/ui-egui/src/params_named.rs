@@ -1,4 +1,5 @@
 //! Presentation of Dimension → Named → Key. All document edits use existing commands.
+use solidcraft_engine::geom::SliceSort as _;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -98,7 +99,7 @@ pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> 
         let (mut rows, mut groups) = read_rows(app, true);
         let tree = app.session.doc.user_parameter_groups.tree().unwrap_or_default();
         let order: BTreeMap<_, _> = tree.iter().enumerate().map(|(index, (g, ..))| (g.id, index)).collect();
-        groups.sort_by_key(|g| order.get(&g.id).copied());
+        groups.sort_by_key_erased(|g| order.get(&g.id).copied());
         d.group_paths = tree.into_iter().map(|(g, path, _)| (g.id, path)).collect();
         d.user_groups = groups;
         if d.new_group.is_some_and(|id| !d.user_groups.iter().any(|group| group.id == id)) {
@@ -115,7 +116,7 @@ pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> 
         let owners: BTreeMap<_, _> = rows.iter().filter(|r| !r.group.is_empty()).map(|r| (r.name.clone(), r.group.clone())).collect();
         for row in &mut rows {
             row.readers.extend(readers.remove(&row.name).unwrap_or_default());
-            row.readers.sort();
+            row.readers.sort_erased();
             row.readers.dedup();
             row.reader_features = row
                 .readers

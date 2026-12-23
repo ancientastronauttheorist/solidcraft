@@ -2,6 +2,7 @@
 //! expression, feature or joint suppression, body material, or body/component/face appearance.
 //! Activating a row sets those values in the design atomically, which then rebuilds as usual.
 
+use solidcraft_geom::SliceSort as _;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -775,7 +776,7 @@ impl Document {
                     .unwrap_or(usize::MAX)
             };
             let mut order: Vec<usize> = (0..table.columns.len()).collect();
-            order.sort_by_key(|&i| table.columns.get(i).map_or(usize::MAX, rank));
+            order.sort_by_key_erased(|&i| table.columns.get(i).map_or(usize::MAX, rank));
             table.columns = order.iter().filter_map(|&i| table.columns.get(i).cloned()).collect();
             for row in &mut table.rows {
                 let row = std::sync::Arc::make_mut(row);
@@ -789,7 +790,7 @@ impl Document {
             }
         }
         if restored {
-            table.rules.sort_by_key(|rule| rule_order.iter().position(|id| *id == rule.id).unwrap_or(usize::MAX));
+            table.rules.sort_by_key_erased(|rule| rule_order.iter().position(|id| *id == rule.id).unwrap_or(usize::MAX));
         }
     }
 

@@ -69,6 +69,7 @@
 //! Holes made by other features, and the copies a pattern or a mirror makes of a hole's body, are
 //! not supported yet: a hole whose body is copied reads as failed, not supported yet.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1571,7 +1572,7 @@ fn seen_holes(st: &ModelState, id: u64) -> std::result::Result<Vec<Seen>, String
                     _ => None,
                 })
                 .collect();
-            cylinders.sort_by(|p, q| p.3.total_cmp(&q.3));
+            cylinders.sort_by_erased(|p, q| p.3.total_cmp(&q.3));
             // The bore is the smallest cylinder; the others on its axis are recesses (a counterbore).
             let Some(&(_, on, dir, radius)) = cylinders.first() else {
                 return Err("a bore has no wall of its own: a copy joined it to another bore".into());
@@ -1614,7 +1615,7 @@ fn seen_holes(st: &ModelState, id: u64) -> std::result::Result<Vec<Seen>, String
                     _ => None,
                 })
                 .collect();
-            floors.sort_by(|p, q| p.0.total_cmp(&q.0));
+            floors.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
             let group: Vec<usize> = faces.iter().map(|(i, _, _)| *i).collect();
             let reach = if floors.is_empty() {
                 Reach::Through

@@ -32,6 +32,7 @@
 //! under the weld's width (the nearest web's distance), a web too far down for the zone to reach,
 //! a web through the sheet, a path off the picked face or past its edges.
 
+use solidcraft_math::SliceSort as _;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use cad_values::{Seg2, Vec2, Vec3};
@@ -628,7 +629,7 @@ fn through(skin: &Body, face: usize, p: [f64; 3], normal: [f64; 3], tol: f64) ->
 fn web_across(web: &Body, m: [f64; 3], s: [f64; 3], tol: f64) -> Result<Vec<(f64, f64)>> {
     let mut at: Vec<f64> = web.face_hits_by_ray(m, scale(s, -1.0))?.iter().map(|h| -h.distance).collect();
     at.extend(web.face_hits_by_ray(m, s)?.iter().map(|h| h.distance));
-    at.sort_by(f64::total_cmp);
+    at.sort_by_erased(f64::total_cmp);
     at.dedup_by(|later, earlier| (*later - *earlier).abs() <= tol);
     let middles: Vec<Vec3> = at.windows(2).map(|w| Vec3::from(add(m, scale(s, w.iter().sum::<f64>() / 2.0)))).collect();
     let classes = web.classify_points(&middles)?;

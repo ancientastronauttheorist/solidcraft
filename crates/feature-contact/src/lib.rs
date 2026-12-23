@@ -16,6 +16,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::axis_geom::{cone_radius_within, direction_in_plane, is_square_to, points_to_axis, span_along_axis, winding_turn};
 use cad_geom::det::DetMath;
 
@@ -221,7 +222,7 @@ pub fn outlines(body: &Body) -> Vec<Outline> {
     }
     let mut read: Vec<Outline> = axes.into_iter().filter_map(|n| outline_along(body, &surfaces, n)).collect();
     // Those that are the part all the way through before those with holes across them.
-    read.sort_by_key(|o| (o.layers.iter().any(|l| l.least.is_some()), o.layers.len()));
+    read.sort_by_key_erased(|o| (o.layers.iter().any(|l| l.least.is_some()), o.layers.len()));
     read
 }
 
@@ -322,7 +323,7 @@ fn outline_along(body: &Body, surfaces: &[FaceSurface], n: Vec3) -> Option<Outli
     // a boss lost between them could be deeper than a touch.
     let same = 1e-9 * body.size().max(1.0);
     let near = same.min(READ);
-    levels.sort_by(f64::total_cmp);
+    levels.sort_by_erased(f64::total_cmp);
     levels.dedup_by(|x, y| (*x - *y).abs() <= near);
     if levels.len() > MAX_LEVELS || levels.windows(2).any(|w| matches!(w, [lo, hi] if hi - lo <= same)) {
         return None;

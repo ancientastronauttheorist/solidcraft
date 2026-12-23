@@ -21,6 +21,7 @@
 //! Not upstream (SolidCraft's sheet-metal bead, moved into the kernel, docs/layers.md §1).
 //!
 //! Deviations: none (no upstream counterpart).
+use solidcraft_math::SliceSort as _;
 use crate::data::{Bead, BeadFace, BeadForm, BeadOutline, BeadPart, FormEdge, FormFace, FormSurface};
 use cad_geom::det::DetMath;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -494,7 +495,7 @@ fn skin_faces(g: &BeadGeom, skin: usize, left: bool) -> Result<Vec<LocalFace>, B
     let outward = if skin == 0 { 1.0 } else { -1.0 };
     // The heights where either profile changes piece, from the base to the top.
     let mut hs: Vec<f64> = p.breaks().iter().chain(q.breaks().iter()).copied().collect();
-    hs.sort_by(f64::total_cmp);
+    hs.sort_by_erased(f64::total_cmp);
     hs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     let (Some(&lowest), Some(&highest)) = (hs.first(), hs.last()) else {
         return Err(BeadRefusal::NotPositive);

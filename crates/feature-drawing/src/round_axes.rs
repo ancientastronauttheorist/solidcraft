@@ -4,6 +4,7 @@
 //! a fillet's quarter round, a bend or a slot's end has none. Read from the body record's analytic
 //! labels and its edges' own curves, so no mesh decides it. The caller names the rims and draws.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -244,7 +245,7 @@ fn hull(curve: &Curve) -> Vec<Vec3> {
 /// the turn less the widest gap between neighbours. Points inside every arc are among them, so a
 /// part of a turn is never read as more than it is, and more than half a turn always reads as more.
 fn past_half_turn(angles: &mut [f64]) -> bool {
-    angles.sort_by(f64::total_cmp);
+    angles.sort_by_erased(f64::total_cmp);
     let (Some(first), Some(last)) = (angles.first(), angles.last()) else { return false };
     let wrap = first + TAU - last;
     let widest = angles.windows(2).filter_map(|w| if let [a, b] = w { Some(b - a) } else { None }).fold(wrap, f64::max);

@@ -1,5 +1,6 @@
 //! Context-menu actions for camera navigation, visibility, and section views.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::SolveApp;
 use crate::context_menu::{RenameWhat, body_feature, id_of, start_rename};
 use crate::ui_kit::Item;
@@ -75,7 +76,7 @@ pub(crate) fn run(app: &mut SolveApp, item: &Item, p: &Value, bodies: &[String],
                 let others: Vec<u64> = listed.into_iter().filter(|id| *id != f && app.session.doc.feature(*id).is_some()).collect();
                 let mut all = others.clone();
                 all.push(f);
-                all.sort_by_key(|id| app.session.doc.feature_index(*id));
+                all.sort_by_key_erased(|id| app.session.doc.feature_index(*id));
                 for other in &others {
                     if app.preferences.history_in_browser {
                         crate::browser::reveal_in_history(app, *other);
@@ -317,7 +318,7 @@ fn transfer_sources(app: &SolveApp, transfer: u64) -> Vec<u64> {
         .copied()
         .filter(|id| !matches!(doc.feature(*id).map(|f| &f.kind), Some(FeatureKind::BodyTransfer { .. })))
         .collect();
-    out.sort_by_key(|id| doc.feature_index(*id));
+    out.sort_by_key_erased(|id| doc.feature_index(*id));
     out.dedup();
     out
 }

@@ -3,6 +3,7 @@
 //! (`FaceNamer::part`, a [`SheetPart`]), and the model names the face from that, as it names
 //! every feature's faces (#7990, see `lineage::sheet_lineage`).
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::{Loop2, Seg2, Vec2};
 use solidcraft_geom::prelude::*;
 
@@ -79,7 +80,7 @@ impl<'a> FaceNamer<'a> {
             .filter(|c| matches!(c.relief, CornerRelief::Round | CornerRelief::Square))
             .filter_map(|c| {
                 let mut bends = [(key(c.joints[0])?, c.joints[0]), (key(c.joints[1])?, c.joints[1])];
-                bends.sort();
+                bends.sort_erased();
                 let [(ka, ja), (kb, jb)] = bends;
                 Some((corner_center(dev, c.joints)?, [ka, kb], [ja, jb]))
             })
@@ -293,7 +294,7 @@ pub(crate) fn ranked(made: Vec<Option<(SheetPart, Option<f64>)>>) -> Vec<Option<
         }
     }
     for v in starts.values_mut() {
-        v.sort_by(f64::total_cmp);
+        v.sort_by_erased(f64::total_cmp);
         v.dedup();
     }
     made.into_iter()

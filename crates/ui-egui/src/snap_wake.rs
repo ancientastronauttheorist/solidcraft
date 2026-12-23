@@ -9,6 +9,7 @@
 //! face's points), or when the input stops taking them. An explicit face-pivot pick instead
 //! shows just the selected face's points from the start, independent of hover and that preference.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_values::Vec3;
 use egui::{Painter, Pos2, Stroke};
 use solidcraft_engine::Sel;
@@ -415,7 +416,7 @@ pub fn hits(app: &SolveApp, proj: &Proj, pos: Pos2) -> Vec<(f32, Hit, SnapKind)>
             (d < REACH).then(|| (d, Hit::Vertex { body: p.body.clone(), point: at }, p.kind))
         })
         .collect();
-    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     v
 }
 

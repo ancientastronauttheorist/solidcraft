@@ -1,5 +1,6 @@
 //! Inspection: measure bodies, describe the document, sketches and model topology.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
@@ -1369,7 +1370,7 @@ fn model_threads(s: &mut Session, _p: &Value) -> Result<Value> {
     // Timeline order is the feature's place in the design, not its id (a reordered feature keeps
     // its id): a feature's own rows keep their order.
     let order: std::collections::HashMap<u64, usize> = s.doc.features.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
-    threads.sort_by_key(|t| order.get(&t.feature).copied().unwrap_or(usize::MAX));
+    threads.sort_by_key_erased(|t| order.get(&t.feature).copied().unwrap_or(usize::MAX));
     reply("model.threads", ModelThreads { threads, param_warnings: Vec::new() })
 }
 

@@ -1,4 +1,5 @@
 //! Headless test fixtures. Callers retain frame counts, input and command parameters.
+use solidcraft_engine::geom::SliceSort as _;
 use crate::{Services, SolveApp, scenario::Harness};
 use serde_json::{Value, json};
 use solidcraft_engine::Sel;
@@ -61,7 +62,7 @@ pub(crate) fn kit_files() -> Vec<(std::path::PathBuf, String)> {
     let root = kit_src();
     let mut files = Vec::new();
     walk(&root, &mut files);
-    files.sort();
+    files.sort_erased();
     files
         .into_iter()
         .map(|path| {

@@ -1,4 +1,5 @@
 //! Certificates are producer identities, never a nearest-surface selection.
+use solidcraft_geom::SliceSort as _;
 use crate::{DocError, Document, FeatureKind, ModelBody, Result, SolvedSketch};
 use serde::{Deserialize, Serialize};
 use solidcraft_geom::prelude::*;
@@ -75,13 +76,13 @@ fn exact_region_signature(curves: &ExactSketchCurves, region: &cad_values::Regio
     }
     let signature = |outline: &cad_values::Loop2| {
         let mut ids = outline.segs.iter().map(|segment| curves.find(segment)).collect::<Option<Vec<_>>>()?;
-        ids.sort();
+        ids.sort_erased();
         ids.dedup();
         Some(ids)
     };
     let outer = signature(&region.outer)?;
     let mut holes = region.holes.iter().map(signature).collect::<Option<Vec<_>>>()?;
-    holes.sort();
+    holes.sort_erased();
     valid_signature(&outer, &holes).then_some((outer, holes))
 }
 
@@ -159,7 +160,7 @@ pub(crate) fn extrude_cap_bindings(sketch: &SolvedSketch, bodies: &[solidcraft_k
 pub(crate) fn thin_extrude_cap_bindings(curves: &[String], regions: usize, bodies: &[solidcraft_kernel::Body]) -> CapBindings {
     use solidcraft_kernel::FaceSource;
     let mut outer = curves.to_vec();
-    outer.sort();
+    outer.sort_erased();
     outer.dedup();
     let signed = regions == 1 && bodies.len() == 1 && valid_signature(&outer, &[]);
     bodies

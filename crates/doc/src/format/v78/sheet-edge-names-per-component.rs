@@ -16,6 +16,7 @@
 //! release opens a design saved with this change with its notice that a newer SolidCraft saved it,
 //! reads all features as usual, and preserves any unknown fields (`crates/doc/src/newer_file.rs`).
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -1030,7 +1031,7 @@ impl Sheet<'_, '_> {
                     return Ok(Some(None));
                 }
                 let mut two = [rim, cap];
-                two.sort();
+                two.sort_erased();
                 Ok(Some(Some(two.join("|"))))
             }
             FacesOutcome::None => Ok(Some(None)),

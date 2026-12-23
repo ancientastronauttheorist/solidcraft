@@ -5,6 +5,7 @@
 //! Deviations: none (no upstream counterpart). No recursion: the pieces are laid out by a
 //! breadth-first walk over the joints, each joint followed once, and every subdivision
 //! ([`roots`], [`span_crossings`]) runs on an explicit stack with a budget.
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -794,7 +795,7 @@ fn cut_by_rips(flat: &FlatPanel, sides: &[RipSide]) -> Result<FlatPanel, Refusal
         if rips.is_empty() {
             continue;
         }
-        rips.sort_by(|x, y| x.0.total_cmp(&y.0));
+        rips.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         let mut stretches: Vec<Stretch> = Vec::new();
         for (i, (_, e, joint, cut)) in rips.iter().enumerate() {
             stretches.push(cut.iter().map(|c| (*c, EdgeFrom::Rip(*joint))).collect());

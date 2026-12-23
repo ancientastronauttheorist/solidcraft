@@ -28,6 +28,7 @@
 //! `solder_mask`, `silkscreen`, `holes`, `color`, `representation`, `component_bodies`) are `doc.open`'s, and only a
 //! board reads them.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -799,7 +800,7 @@ impl Edge {
                 // bottom; each lies on one side of the centre, which says where it meets the ray.
                 let mut cuts: Vec<f64> =
                     [FRAC_PI_2, 3.0 * FRAC_PI_2].iter().map(|k| (k - from).rem_euclid(TAU)).filter(|t| *t > 0.0 && *t < sweep).collect();
-                cuts.sort_by(f64::total_cmp);
+                cuts.sort_by_erased(f64::total_cmp);
                 let mut stops = vec![0.0];
                 stops.extend(cuts);
                 stops.push(sweep);

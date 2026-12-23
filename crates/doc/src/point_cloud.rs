@@ -6,6 +6,7 @@
 //! cloud's own `origin` (double precision), so a scan far from the design's origin keeps its
 //! detail.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::sync::Arc;
 
@@ -369,7 +370,7 @@ impl PointCloud {
         }
         let step = n.div_ceil(HEIGHT_SAMPLES).max(1);
         let mut z: Vec<f64> = (0..n).step_by(step).filter_map(|i| self.points.get(i)).map(|p| self.world_z(p)).collect();
-        z.sort_by(f64::total_cmp);
+        z.sort_by_erased(f64::total_cmp);
         let last = z.len().checked_sub(1)?;
         let at = |q: f64| z.get((last as f64 * q).round() as usize).copied();
         let (lo, hi) = (at(HEIGHT_TAIL)?, at(1.0 - HEIGHT_TAIL)?);

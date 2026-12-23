@@ -25,6 +25,7 @@
 //! came from apart: its name lists the faces around it, not the qualifiers of the pieces
 //! before it, so a name does not grow with every split.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
@@ -575,7 +576,7 @@ impl<'a> OperandNames<'a> {
                     // (as `edge_names` writes an edge), inside its own name as a blend's edge is.
                     (Some(on), Some(across)) => {
                         let mut sides = [on.name, across.name];
-                        sides.sort();
+                        sides.sort_erased();
                         let [a, b] = sides;
                         let edge = if a == b { a } else { format!("{a}|{b}") };
                         (format!("F{feature}:{}({edge})", grown.role), on.verified && across.verified)

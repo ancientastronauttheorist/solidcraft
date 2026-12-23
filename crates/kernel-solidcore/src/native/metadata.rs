@@ -1,4 +1,5 @@
 //! Explicit conversions between runtime metadata and the versioned wire records.
+use solidcraft_math::SliceSort as _;
 use super::{Result, invalid};
 use crate::{Body, FaceSource, history as h};
 use solidcore_record::brep::envelope as w;
@@ -173,10 +174,10 @@ fn edge_origin(o: &h::EdgeOrigin) -> Result<w::EdgeOrigin> {
                 b.origins().iter().copied().map(origin).collect::<Result<Vec<_>>>()?,
             ];
             for side in &mut sides {
-                side.sort();
+                side.sort_erased();
                 side.dedup();
             }
-            sides.sort();
+            sides.sort_erased();
             w::EdgeOrigin::Meeting { sides }
         }
     })

@@ -9,6 +9,7 @@
 //! References also stores that geometry in the sketch, so a source lost later leaves the last
 //! geometry it had.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec2;
 use serde_json::{Value, json};
 use solidcraft_geom::prelude::*;
@@ -299,7 +300,7 @@ fn covers_turn(spans: &[(f64, f64)], slack: f64) -> bool {
             on_turn.push((start, end));
         }
     }
-    on_turn.sort_by(|x, y| x.0.total_cmp(&y.0));
+    on_turn.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let mut reach = 0.0_f64;
     for (start, end) in on_turn {
         if start > reach + slack {

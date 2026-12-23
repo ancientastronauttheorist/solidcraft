@@ -5,6 +5,7 @@
 //! by name, a sketch or construction plane by feature id. Expand All / Collapse All return the
 //! tree keys the UI opens or closes; they do not change the design.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeSet, HashSet};
 
 use std::collections::BTreeMap;
@@ -1209,7 +1210,7 @@ fn swap_visibility(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The outermost placements to hide whole: each draws something and all of it shows now.
     let mut placements: Vec<Vec<u64>> = s.doc.placements().into_iter().map(|(_, path, _)| path).filter(|path| !path.is_empty()).collect();
-    placements.sort_by_key(Vec::len);
+    placements.sort_by_key_erased(Vec::len);
     placements.dedup();
     let mut hidden: HashSet<Vec<u64>> = HashSet::new();
     let mut hidden_occurrences: Vec<Vec<u64>> = Vec::new();

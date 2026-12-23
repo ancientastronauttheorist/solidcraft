@@ -28,6 +28,7 @@
 //! Relink Source. What the linked design still has keeps its component and placements here, so
 //! what refers to them (a joint to a part of the subassembly, a hidden placement) stays.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use solidcraft_doc::joints::{Coupling, Joint, JointOrigin, MotionLink, Size};
@@ -189,7 +190,7 @@ impl SourceTree {
         for (at, o) in doc.occurrences.iter().enumerate() {
             order.entry(o.id).or_insert(at);
         }
-        tree.occurrences.sort_by_key(|o| order.get(&o.id).copied().unwrap_or(usize::MAX));
+        tree.occurrences.sort_by_key_erased(|o| order.get(&o.id).copied().unwrap_or(usize::MAX));
         // The linking design has none of these parameters.
         doc.settle_part_properties(tree.components.iter_mut().map(|c| &mut c.metadata));
         tree.poses = doc

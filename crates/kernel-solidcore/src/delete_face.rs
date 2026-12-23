@@ -26,6 +26,7 @@
 //! where it closes along one of those planes it meets it in that plane's section of it, an exact
 //! conic ([`cone`]).
 
+use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -286,7 +287,7 @@ impl Shared {
         let on = |pl: &(Vec3, f64)| on_plane(x, *pl, tol) && on_plane(y, *pl, tol);
         let mut candidates: Vec<(Vec3, f64)> = plane.filter(on).into_iter().collect();
         let mut others: Vec<(usize, (Vec3, f64))> = planes.iter().map(|(f, p)| (*f, *p)).filter(|(_, p)| on(p)).collect();
-        others.sort_by_key(|(f, _)| *f);
+        others.sort_by_key_erased(|(f, _)| *f);
         candidates.extend(others.into_iter().map(|(_, p)| p));
         for c in cones.values() {
             if !(c.on_wall(x, tol) && c.on_wall(y, tol)) || c.ruling(x, y, tol) {

@@ -1,4 +1,5 @@
 //! Two flat parts where they stand: whether they share volume, and how far apart they are.
+use solidcraft_math::SliceSort as _;
 use std::borrow::Cow;
 
 use cad_values::{Loop2, Region2, Seg2, Vec2, Vec3};
@@ -318,7 +319,7 @@ fn enters(from: &[Boxed], into: &[Boxed], beside: f64) -> Option<bool> {
                 cuts.extend(meetings(s, t).map(|p| s.closest_param(p)));
             }
         }
-        cuts.sort_by(f64::total_cmp);
+        cuts.sort_by_erased(f64::total_cmp);
         for piece in cuts.windows(2) {
             let [start, end] = *piece else { continue };
             let long = (end - start) * s.length();

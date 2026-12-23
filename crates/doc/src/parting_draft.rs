@@ -30,6 +30,7 @@
 //!   times tan(angle). Each side's neutral plane is `H` from the parting plane on its side: the
 //!   taller side's far end, and for the shorter side a plane beyond its end. The taller side's
 //!   far end keeps its size; the shorter side's end comes out oversize. There is never a step.
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
@@ -315,7 +316,7 @@ fn some_later(doc: &Document, mb: &ModelBody, names: &[String]) -> (Vec<String>,
             _ => others = true,
         }
     }
-    later.sort();
+    later.sort_erased();
     (later.into_iter().map(|(_, f)| f).collect(), others)
 }
 
@@ -364,7 +365,7 @@ pub(crate) fn rounds_advice(doc: &Document, mb: &ModelBody, faces: &[(String, bo
         }
     }
     let names = |mut l: Vec<(usize, String)>| -> Vec<String> {
-        l.sort();
+        l.sort_erased();
         l.into_iter().map(|(_, f)| f).collect()
     };
     RoundsAdvice { later: names(later), square: names(square), full: names(full), unnamed }

@@ -1,6 +1,7 @@
 //! Sheet metal: rules, Flange (base, edge, contour), Path Flange, Tab, Hem, Unfold/Refold, Convert to Sheet Metal,
 //! the flat pattern (outline, bend lines, bend table) and its DXF export.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Vec2, Vec3};
 use serde_json::{Value, json};
@@ -1702,7 +1703,7 @@ fn rule_from_body(s: &mut Session, cmd: &str, name: &str, body: &str, face: Opti
     let skip: Vec<Vec3> = skip.iter().map(|f| f.0).collect();
     let m = measure(s, cmd, body, face.map(|f| f.0), &skip)?;
     let mut radii: Vec<f64> = m.radii.iter().map(|r| (r * 1e9).round() / 1e9).collect();
-    radii.sort_by(f64::total_cmp);
+    radii.sort_by_erased(f64::total_cmp);
     let smaller = |x: &[f64], y: &[f64]| match (x.first(), y.first()) {
         (Some(a), Some(b)) => b.total_cmp(a),
         _ => std::cmp::Ordering::Equal,

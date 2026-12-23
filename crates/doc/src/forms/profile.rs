@@ -1,4 +1,5 @@
 //! A CAD face's fixed rim and an editable grid of interior guide positions.
+use solidcraft_geom::SliceSort as _;
 use super::{
     Definition, Placement, SupportRef,
     support::{BoundaryBinding, BoundaryCoordinate, BoundarySupport},
@@ -585,7 +586,7 @@ impl QuiltRim {
                     stations.push(t);
                 }
             }
-            stations.sort_by(f64::total_cmp);
+            stations.sort_by_erased(f64::total_cmp);
             stations.dedup();
         }
         Ok(stations)

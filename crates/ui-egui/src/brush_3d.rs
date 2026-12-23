@@ -1,3 +1,4 @@
+use solidcraft_engine::geom::SliceSort as _;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::RangeInclusive,
@@ -747,7 +748,7 @@ pub(crate) fn nearby_inks(
 ) -> Vec<Hit> {
     let mut hits = Vec::new();
     scan_nearby_ink(app, world, proj, InkProbe { pos, tolerance, only: None }, true, visible, |rank, hit| hits.push((rank, hit)));
-    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by_erased(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     hits.into_iter().map(|(_, hit)| hit).collect()
 }
 

@@ -7,6 +7,7 @@
 //! leaves the Extrude window open to adjust and confirm with OK. A press that goes any other
 //! way stays a box selection.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::Vec3;
 use egui::Pos2;
@@ -72,7 +73,7 @@ fn grid_step_ladder(ladder: GridLadder, scale: f64, drawn_mm: f64) -> Vec<f64> {
             }
         }
     }
-    out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by_erased(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     out
 }
 

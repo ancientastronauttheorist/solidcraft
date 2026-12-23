@@ -33,6 +33,7 @@
 //! placements, the copies joining the part, is that many parts: each whole copy of its bodies counts
 //! as one more wherever the part is placed, and one of it weighs one part (`copied_parts`).
 
+use solidcraft_geom::SliceSort as _;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -533,7 +534,7 @@ fn same_copy_as_seed<'a>(
                     HardwareCount::add(&mut out, &one, 1);
                 }
             }
-            out.sort_by(HardwareCount::order);
+            out.sort_by_erased(HardwareCount::order);
             out
         };
         if hardware(&copy.name) != hardware(&seed.name) {
@@ -840,7 +841,7 @@ impl<'a> Tree<'a> {
                 }
             }
         }
-        found.sort_by(HardwareCount::order);
+        found.sort_by_erased(HardwareCount::order);
         found
     }
 
@@ -882,7 +883,7 @@ impl<'a> Tree<'a> {
             grouped.entry(GroupKey { part, bom_type: entry.member.bom_type, kit }).or_default().push(i);
         }
         let mut rows: Vec<Row> = grouped.values().filter_map(|members| self.row(listing, paths, members, under, parents, per)).collect();
-        rows.sort_by(list_order);
+        rows.sort_by_erased(list_order);
         for (item, row) in (1..).zip(&mut rows) {
             row.item = item;
         }

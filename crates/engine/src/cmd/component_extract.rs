@@ -16,6 +16,7 @@
 //! sketches, one of its sketches on a body outside it, bodies moved out, a joint to one of its
 //! subcomponents) is refused.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -420,7 +421,7 @@ fn linked_rename(old: &ModelState, old_bodies: &[&ModelBody], new: &[&ModelBody]
     if mapped == 0 {
         return None;
     }
-    faces.sort();
+    faces.sort_erased();
     let tie = edge.tie.map(|k| format!("~{k}")).unwrap_or_default();
     Some(format!("{}{tie}", faces.join("|")))
 }

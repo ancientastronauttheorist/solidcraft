@@ -6,6 +6,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::Vec3;
 use solidcraft_kernel::api::record::brep::{MAX_SPLINE_DEGREE, Surface};
@@ -1245,7 +1246,7 @@ pub fn entry_lump_reentry(body: &mut dyn BodyProbe, origin: [f64; 3], normal: [f
             }
         }
         zs.push(top);
-        zs.sort_by(f64::total_cmp);
+        zs.sort_by_erased(f64::total_cmp);
         let mut dedup: Vec<f64> = Vec::new();
         for z in zs {
             if let Some(&last) = dedup.last()

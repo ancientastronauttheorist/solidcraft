@@ -1,4 +1,5 @@
 //! Exact profile references through analytic offset topology transitions.
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeSet;
 
@@ -104,8 +105,8 @@ fn same_ids(a: &[String], b: &[String]) -> bool {
         return false;
     }
     let (mut a, mut b) = (a.iter().collect::<Vec<_>>(), b.iter().collect::<Vec<_>>());
-    a.sort();
-    b.sort();
+    a.sort_erased();
+    b.sort_erased();
     a == b
 }
 
@@ -158,7 +159,7 @@ fn reserved_boundaries(ss: &SolvedSketch) -> Result<std::collections::BTreeMap<V
     for offset in &ss.sketch.offsets {
         let Some(topology) = &offset.topology else { continue };
         let mut reserved = topology.roles.iter().map(|role| role.output.clone()).collect::<Vec<_>>();
-        reserved.sort();
+        reserved.sort_erased();
         if found.insert(reserved, topology.id.clone()).is_some() {
             return Err(DocError::Invalid("profile role set belongs to multiple offset associations".into()));
         }
@@ -660,7 +661,7 @@ fn selection_indices_in(
                     continue;
                 }
                 let mut key = curves.clone();
-                key.sort();
+                key.sort_erased();
                 if let Some(id) = boundaries.get(&key) {
                     if curves.len() > 512 || curves.iter().collect::<BTreeSet<_>>().len() != curves.len() {
                         return Err(DocError::Invalid("offset profile has repeated or excessive curve roles".into()));

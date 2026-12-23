@@ -3,6 +3,7 @@
 //! Sheet Metal Rules (the rule manager) and Create Flat Pattern (a flat view of the part with
 //! its bend lines, the bend table and DXF export).
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::dialogs::put;
 use crate::dialogs::tool_body::{ToolBody, render};
 use crate::tool_form::{Accessory, Content, Control, Field, Report};
@@ -1046,7 +1047,7 @@ fn corner_rows(app: &SolveApp, corners: &[FlangeCorner], discovered: &[[SheetEdg
             CornerRow {
                 id: {
                     let mut key = sources.each_ref().map(ToString::to_string);
-                    key.sort();
+                    key.sort_erased();
                     format!("corner:{}:{}", key[0], key[1])
                 },
                 label: format!("{} {}", tr!(app, "ui.surface_corner"), index + 1),

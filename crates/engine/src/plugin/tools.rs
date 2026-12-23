@@ -2,6 +2,7 @@
 //! listed with their declared inputs (`plugin.tools`), and the refusals a tool call can meet put
 //! in words an agent can act on: which plugin, which grant and how to approve it, or which host
 //! import a `read` entry was refused. A refusal is an error, never a prompt.
+use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::schema::plugin::{PluginTool, PluginToolKind, RunParams};
 
@@ -52,7 +53,7 @@ pub fn tools(session: &mut Session, name: Option<&str>) -> Vec<PluginTool> {
         }
     }
     found.retain(|t| name.is_none_or(|n| t.name == n));
-    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found.sort_by_erased(|a, b| a.name.cmp(&b.name));
     found
 }
 

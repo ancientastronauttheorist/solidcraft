@@ -42,6 +42,7 @@
 //! round the same corner, with their [`FoundJoint::arc`]); tubes and pipes are not yet, and a mesh
 //! part has no joints.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::run;
 use cad_values::Vec3;
 use solidcraft_kernel::{Body, Contact, ContactKind, Result, RunArc, open_stretches_among};
@@ -309,7 +310,7 @@ pub fn welds_on_joints(template: &WeldSettings, joints: &[PickedJoint], parts: &
             continue;
         }
         let mut faces = picked.joint.faces;
-        faces.sort_by_key(|f| f.part);
+        faces.sort_by_key_erased(|f| f.part);
         let named = picked.parts.map(|at| parts.get(at).zip(names.get(at)));
         let [Some(first), Some(second)] = named else {
             out.not_applied.push((i, NotApplied::NoPartName));
@@ -589,7 +590,7 @@ pub fn joined_runs(joints: &[PickedJoint], tol: f64) -> Vec<Vec<(usize, bool)>> 
         }
     }
     // In the order of each run's lowest joint.
-    out.sort_by_key(|(first, _)| *first);
+    out.sort_by_key_erased(|(first, _)| *first);
     out.into_iter().map(|(_, chain)| chain).collect()
 }
 

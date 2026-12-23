@@ -10,6 +10,7 @@
 //! - The kept side is a region of the parent's plane ([`CuttingLine::kept`]), the shape a cutting
 //!   tool is extruded from.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2};
 use serde::{Deserialize, Serialize};
@@ -349,7 +350,7 @@ fn corners_between(from: f64, to: f64, centre: Vec2, half: f64) -> Vec<Vec2> {
     // The corners anticlockwise from the upper right, how far round each is.
     let corners = [(2.0, Vec2::new(half, half)), (4.0, Vec2::new(-half, half)), (6.0, Vec2::new(-half, -half)), (8.0, Vec2::new(half, -half))];
     let mut passed: Vec<(f64, Vec2)> = corners.iter().map(|(at, c)| (ahead(at * half), centre + *c)).filter(|(d, _)| *d > 0.0 && *d < span).collect();
-    passed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    passed.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     passed.into_iter().map(|(_, c)| c).collect()
 }
 

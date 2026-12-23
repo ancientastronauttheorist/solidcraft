@@ -32,6 +32,7 @@
 //!   each other: its radii are listed with the next larger cutter in the list and the radius
 //!   (half its diameter) that would let that cutter in.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::BTreeMap;
 
 use serde_json::Value;
@@ -149,7 +150,7 @@ fn machinability(s: &mut Session, p: &Value) -> Result<Value> {
             for d in list {
                 tools.push(limit(cmd, "tool_diameters_mm", Some(d), 0.0, true)?);
             }
-            tools.sort_by(f64::total_cmp);
+            tools.sort_by_erased(f64::total_cmp);
             tools.dedup_by(|a, b| (*a - *b).abs() <= FIT);
         }
         Some(_) => return Err(bad(cmd, format!("`tool_diameters_mm` takes at most {MAX_TOOLS} diameters"))),
@@ -418,7 +419,7 @@ fn machinability(s: &mut Session, p: &Value) -> Result<Value> {
     let rounds_of = |tool: f64| -> usize { internal_radii.iter().filter(|g| g.matched_tool_mm == Some(tool)).map(|g| g.count).sum() };
     let gaps_of = |tool: f64| -> usize { gap_tools.iter().filter(|t| **t == tool).count() };
     let mut required: Vec<f64> = internal_radii.iter().filter_map(|g| g.matched_tool_mm).chain(gap_tools.iter().copied()).collect();
-    required.sort_by(f64::total_cmp);
+    required.sort_by_erased(f64::total_cmp);
     required.dedup();
     let mut orphan_radii: Vec<OrphanRadius> = Vec::new();
     if let [smallest, others @ ..] = required.as_slice() {

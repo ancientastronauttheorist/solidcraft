@@ -1,4 +1,5 @@
 //! Resolve persistent segment identities and apply their source-specific overrides.
+use solidcraft_geom::SliceSort as _;
 use crate::kernel::{self, api::Vec3};
 use solidcraft_feature_forms::pipe_network as forms_pipe;
 use solidcraft_feature_forms::{
@@ -41,7 +42,7 @@ impl Network {
         {
             return Err(bad("a pipe needs 1..128 named source edges and bounded curve samples"));
         }
-        edges.sort_by(|a, b| a.key.cmp(&b.key));
+        edges.sort_by_erased(|a, b| a.key.cmp(&b.key));
         if edges.windows(2).any(|pair| matches!(pair, [first, second] if first.key == second.key)) {
             return Err(bad("pipe source edge identities must be distinct"));
         }
@@ -59,7 +60,7 @@ impl Network {
             let key = identities.iter().map(|id| format!("{}:{id}", id.len())).collect::<Vec<_>>().join("|");
             named.push((index, Chain { key, edges: chain.edges.clone(), nodes: chain.nodes, closed: chain.closed }));
         }
-        named.sort_by(|(_, a), (_, b)| a.key.cmp(&b.key));
+        named.sort_by_erased(|(_, a), (_, b)| a.key.cmp(&b.key));
         let (order, chains) = named.into_iter().unzip();
         Ok(Self { source, chains, order })
     }

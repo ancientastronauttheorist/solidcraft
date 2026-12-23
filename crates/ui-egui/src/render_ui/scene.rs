@@ -1,4 +1,5 @@
 //! Render scene content in the shared Browser host and row painter.
+use solidcraft_engine::geom::SliceSort as _;
 use super::{ImageMethod, RenderSelection, cpu, hdr, inspector, setups, studio};
 use crate::{
     SolveApp,
@@ -365,7 +366,7 @@ pub(crate) fn groups(app: &SolveApp) -> Vec<LookGroup> {
             }
         }
     }
-    groups.sort_by_key(|g| look_name(app, g.look.as_ref()));
+    groups.sort_by_key_erased(|g| look_name(app, g.look.as_ref()));
     groups
 }
 

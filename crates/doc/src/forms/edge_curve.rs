@@ -1,4 +1,5 @@
 //! Exact points on the fitted CAD representation, with source chart provenance.
+use solidcraft_geom::SliceSort as _;
 use super::*;
 use solidcraft_feature_forms::fitting::{EdgeChart, PatchChart};
 use solidcraft_geom::bspline::CurveN;
@@ -325,7 +326,7 @@ pub(super) fn assemble(
     let bounds = hull.into_iter().collect();
     let curve = EdgeCurve { edge: [edge[0].min(edge[1]), edge[0].max(edge[1])], pieces, placement: placement.clone(), bounds };
     let mut spans: Vec<_> = curve.pieces.iter().map(|p| p.active).collect();
-    spans.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    spans.sort_by_erased(|a, b| a[0].total_cmp(&b[0]));
     let mut end = 0.0_f64;
     for [a, b] in spans {
         if a > end + 1e-12 {

@@ -2,6 +2,7 @@
 //! piece. The remaining intervals of a spline each form one editable control spline, and those of
 //! an ellipse one conic (inside one quarter) or one rational control spline.
 
+use solidcraft_geom::SliceSort as _;
 use serde_json::{Value, json};
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::brep::{Curve as RecordCurve, Frame};
@@ -306,7 +307,7 @@ fn trim_cuts(sk: &Sketch, ci: usize, geo: &Geometry, closed: bool, cmd: &str) ->
         }
     }
     bounds.retain(|cut| closed || (cut.parameter > 1e-9 && cut.parameter < n - 1e-9));
-    bounds.sort_by(|a, b| a.parameter.total_cmp(&b.parameter));
+    bounds.sort_by_erased(|a, b| a.parameter.total_cmp(&b.parameter));
     Ok(bounds)
 }
 
@@ -468,21 +469,21 @@ fn modify(sk: &mut Sketch, ci: usize, at: Vec2, remove: bool, points: Option<&[V
             });
         }
         // Entries on a held point go first, so a free entry a hair from one gives way to it.
-        positions.sort_by_key(|b| b.point.is_none());
+        positions.sort_by_key_erased(|b| b.point.is_none());
         let mut kept: Vec<Boundary> = Vec::new();
         for b in positions {
             if !kept.iter().any(|k| (k.parameter - b.parameter).abs() <= 1e-9) {
                 kept.push(b);
             }
         }
-        kept.sort_by(|a, b| a.parameter.total_cmp(&b.parameter));
+        kept.sort_by_erased(|a, b| a.parameter.total_cmp(&b.parameter));
         kept
     } else {
         let cuts = trim_cuts(sk, ci, &geo, closed, cmd)?;
         let (pair, interval) = picked(&cuts, geo.project(at, cmd)?.0, closed, n);
         removed_interval = remove.then_some(interval);
         let mut pair: Vec<_> = pair.into_iter().flatten().collect();
-        pair.sort_by(|a, b| a.parameter.total_cmp(&b.parameter));
+        pair.sort_by_erased(|a, b| a.parameter.total_cmp(&b.parameter));
         pair
     };
     if cs.is_empty() {

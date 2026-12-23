@@ -1,6 +1,7 @@
 //! Export-only mesh instances. Keep one geometry buffer per unambiguous definition, while
 //! retaining the current placed body's edge choices (tangent classification can vary after
 //! placement). Never modify the document, fuse parts, or share across separate exports.
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -46,7 +47,7 @@ pub(crate) fn every_core() -> usize {
 pub(crate) fn heaviest_first(weights: impl Iterator<Item = usize>) -> Vec<usize> {
     let weights: Vec<usize> = weights.collect();
     let mut order: Vec<usize> = (0..weights.len()).collect();
-    order.sort_by_key(|&k| std::cmp::Reverse(weights.get(k).copied().unwrap_or(0)));
+    order.sort_by_key_erased(|&k| std::cmp::Reverse(weights.get(k).copied().unwrap_or(0)));
     order
 }
 const MESH_MIB: usize = 512;

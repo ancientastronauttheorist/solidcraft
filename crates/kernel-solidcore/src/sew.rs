@@ -10,6 +10,7 @@
 //! body from. No tolerance stitching is involved: two sheets of material meeting along one
 //! geometric edge keep an edge each.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::cmp::Reverse;
@@ -582,7 +583,7 @@ fn edge_sheets(faces: &[FaceSpec], group: &[(EdgeUse, Vec3, Vec3)]) -> Result<[[
         let angle = r.cross(into).dot(t).det_atan2(r.dot(into)).rem_euclid(std::f64::consts::TAU);
         rays.push((*u, key(*a), turn, ccw, if angle > std::f64::consts::TAU - SAME_WAY { 0.0 } else { angle }));
     }
-    rays.sort_by(|p, q| p.4.total_cmp(&q.4));
+    rays.sort_by_erased(|p, q| p.4.total_cmp(&q.4));
     // Faces leaving the same way, by their turn (a total order on each, which a comparison with
     // a tolerance is not).
     for i in 1..rays.len() {

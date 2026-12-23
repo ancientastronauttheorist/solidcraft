@@ -1,4 +1,5 @@
 //! Independent copies of a component definition graph, assembled and evaluated atomically.
+use solidcraft_geom::SliceSort as _;
 use solidcraft_doc::BodyName;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1908,14 +1909,14 @@ fn build_to(
         // What the copy points at outside itself isn't in this design.
         let mut outside = outside_references(notices.get(assembly_notices..).unwrap_or_default(), &scoped_feats, &bodies);
         if !outside.is_empty() {
-            outside.sort();
+            outside.sort_erased();
             outside.dedup();
             let name = definition_records.get(&component).map_or_else(|| source.name.clone(), |c| c.name.clone());
             return Err(bad(CMD, format!("{name} uses what isn't in it, so it can't be pasted into another design: {}", outside.join("; "))));
         }
     }
     notices.extend(fold_notices);
-    notices.sort();
+    notices.sort_erased();
     notices.dedup();
     seed_cloned_capture_bases(&mut scratch, source, &occurrences, &cloned_feature_ids, into.map(|_| root_occurrence))?;
     scratch.refresh();
@@ -2030,7 +2031,7 @@ fn build_to(
             }
             notices.push(format!("a face appearance on {old} was left out because its face is no longer on the body"));
         }
-        notices.sort();
+        notices.sort_erased();
         notices.dedup();
     }
     for id in &new_ids {

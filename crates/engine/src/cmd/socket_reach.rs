@@ -4,6 +4,7 @@
 //! body whose box meets it is intersected with it on the exact faces; a body taking more than a
 //! contact's volume blocks the socket. Nothing is added to the design.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Value, json};
 use solidcraft_geom::prelude::*;
@@ -139,7 +140,7 @@ fn socket_reach(s: &mut Session, p: &Value) -> Result<Value> {
         let from = affine::span_along(lo.into(), hi.into(), origin.into(), direction.into()).map_or(0.0, |[near, _]| near).clamp(0.0, length);
         blocked.push(Blocker { body: b.name.clone(), volume_mm3: m.volume, from_mm: from, bbox: [[lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]] });
     }
-    blocked.sort_by(|a, b| b.volume_mm3.total_cmp(&a.volume_mm3));
+    blocked.sort_by_erased(|a, b| b.volume_mm3.total_cmp(&a.volume_mm3));
     let reply = SocketReach {
         origin: [origin.x, origin.y, origin.z],
         direction: [direction.x, direction.y, direction.z],

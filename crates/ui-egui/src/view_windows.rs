@@ -1,5 +1,6 @@
 //! Views-only hosts for the same live design. View ownership stays in the design's ViewSet.
 
+use solidcraft_engine::geom::SliceSort as _;
 use egui::{Context, Ui, ViewportClass, ViewportCommand, ViewportId};
 use serde_json::{Value, json};
 use solidcraft_views::{DesignView, PopOut, TopBar, ViewKind, ViewSet, WindowId, WindowLevel, WindowOptions, WindowPlacement, WindowTarget};
@@ -306,7 +307,7 @@ pub(crate) fn strip_views(app: &SolveApp) -> Vec<(WindowId, &DesignView)> {
     if app.preferences.clear_view_tabs
         && let Some(order) = order
     {
-        views.sort_by_key(|(_, view)| order.iter().position(|id| *id == view.id).unwrap_or(usize::MAX));
+        views.sort_by_key_erased(|(_, view)| order.iter().position(|id| *id == view.id).unwrap_or(usize::MAX));
     }
     views
 }

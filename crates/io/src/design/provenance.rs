@@ -41,6 +41,7 @@
 //! the report is [`ProvenanceStatus::NotCovered`]. A report this build cannot verify keeps no
 //! chain, so the next save starts a new log instead of appending to records it cannot check.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Seek};
 use std::marker::PhantomData;
@@ -463,7 +464,7 @@ pub(super) fn write(
     if parts.len() > MAX_PARTS {
         return Err(invalid("too many parts to sign"));
     }
-    parts.sort_by(|a, b| a.name.cmp(&b.name));
+    parts.sort_by_erased(|a, b| a.name.cmp(&b.name));
     if parts.iter().any(|part| part.name.is_empty() || part.name.len() > MAX_PART_NAME_BYTES) {
         return Err(invalid("a part name is empty or too long to sign"));
     }

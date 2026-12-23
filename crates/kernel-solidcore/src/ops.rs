@@ -1,6 +1,7 @@
 //! Operations on bodies: booleans, placements and splits by a plane, through SMLib. Bodies apart
 //! from each other join without any intersection work, their records side by side.
 
+use solidcraft_math::SliceSort as _;
 use crate::placement::Rigid;
 use cad_geom::det::DetMath;
 use solidcore_record::Vec3;
@@ -398,7 +399,7 @@ fn grown_inner_box(x: &Body) -> Option<solidcraft_geom::Aabb3> {
 /// Whether any two of `boxes` meet, swept along x: only boxes whose x ranges overlap are compared.
 fn any_two_meet(boxes: &[solidcraft_geom::Aabb3]) -> bool {
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&i, &j| boxes.get(i).map(|b| b.min.x).unwrap_or(0.0).total_cmp(&boxes.get(j).map(|b| b.min.x).unwrap_or(0.0)));
+    order.sort_by_erased(|&i, &j| boxes.get(i).map(|b| b.min.x).unwrap_or(0.0).total_cmp(&boxes.get(j).map(|b| b.min.x).unwrap_or(0.0)));
     for (k, &i) in order.iter().enumerate() {
         let Some(a) = boxes.get(i) else { continue };
         for &j in order.iter().skip(k + 1) {
@@ -419,7 +420,7 @@ fn any_two_meet(boxes: &[solidcraft_geom::Aabb3]) -> bool {
 /// `non_exact_pairs` and returns `false`.
 fn any_two_meet_pairs(entries: &[(solidcraft_geom::Aabb3, bool)], non_exact_pairs: &mut Vec<(usize, usize)>) -> bool {
     let mut order: Vec<usize> = (0..entries.len()).collect();
-    order.sort_by(|&i, &j| entries.get(i).map(|e| e.0.min.x).unwrap_or(0.0).total_cmp(&entries.get(j).map(|e| e.0.min.x).unwrap_or(0.0)));
+    order.sort_by_erased(|&i, &j| entries.get(i).map(|e| e.0.min.x).unwrap_or(0.0).total_cmp(&entries.get(j).map(|e| e.0.min.x).unwrap_or(0.0)));
     for (k, &i) in order.iter().enumerate() {
         let Some(&(a, exact_a)) = entries.get(i) else { continue };
         for &j in order.iter().skip(k + 1) {
@@ -452,7 +453,7 @@ pub fn overlapping_piece_pairs(pieces: &[Body]) -> Vec<[usize; 2]> {
             _ => unboxed.push(i),
         }
     }
-    boxed.sort_by(|(_, a), (_, b)| a.min.x.total_cmp(&b.min.x));
+    boxed.sort_by_erased(|(_, a), (_, b)| a.min.x.total_cmp(&b.min.x));
     let mut candidates: Vec<[usize; 2]> = Vec::new();
     for (k, &(i, ba)) in boxed.iter().enumerate() {
         for &(j, bb) in boxed.iter().skip(k + 1) {

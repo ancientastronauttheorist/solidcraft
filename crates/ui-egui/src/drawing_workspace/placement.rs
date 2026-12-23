@@ -1,3 +1,4 @@
+use solidcraft_engine::geom::SliceSort as _;
 use cad_values::Vec2;
 use egui::{Stroke, vec2};
 use serde_json::{Value, json};
@@ -131,7 +132,7 @@ pub(super) fn apply_orientation(app: &mut SolveApp, view: u64, named: NamedView,
 pub(super) fn sources(doc: &Document) -> Vec<(String, Option<Vec<u64>>)> {
     let mut found: Vec<(Vec<u64>, String)> =
         doc.occurrences.iter().filter_map(|occurrence| Some((doc.occurrence_path(occurrence.id)?, occurrence.name.clone()))).collect();
-    found.sort();
+    found.sort_erased();
     let mut list = vec![(doc.name.clone(), None)];
     list.extend(found.into_iter().map(|(path, name)| (name, Some(path))));
     list

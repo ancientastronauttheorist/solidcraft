@@ -43,6 +43,7 @@
 //!
 //! The same files drive the live app over the control channel for screenshots.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_engine::geom::prelude::*;
 use std::cell::RefCell;
@@ -142,7 +143,7 @@ fn widget_centres(nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], te
     if !exact.is_empty() {
         // AccessKit node order is not paint order. A tooltip can repeat its button's text;
         // prefer the click target, but retain plain labels for row and visibility lookups.
-        exact.sort_by_key(|(passive, _)| *passive);
+        exact.sort_by_key_erased(|(passive, _)| *passive);
         return exact.into_iter().map(|(_, at)| at).collect();
     }
     // A menu button's label ends with its shortcut ("Save Ctrl+S").

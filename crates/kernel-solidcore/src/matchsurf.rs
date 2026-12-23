@@ -22,6 +22,7 @@
 //! between its two ends (a notch cut into it, [`keep_side_trims`]): it is cut again where it was
 //! when the rebuilt side still runs through its ends, and refused otherwise.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_ops::eval_surface::ExactSurface;
@@ -821,7 +822,7 @@ fn support_faces(target: &Body, chain: &Chain, poly: &[Vec3], leave: Vec3) -> Re
                 .into(),
         ));
     }
-    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out.sort_by_erased(|a, b| b.1.total_cmp(&a.1));
     Ok(out)
 }
 

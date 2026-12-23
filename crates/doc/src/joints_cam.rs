@@ -12,6 +12,7 @@
 //! oscillating one from its arm pointing away from the cam's axis) and stops where it first
 //! touches the profile: the follower stays in contact, as a spring would hold it.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::f64::consts::TAU;
@@ -209,7 +210,7 @@ fn touches_turning(poly: &Ring<Vec2>, pivot: Vec2, arm: f64, r: f64, start: f64,
             }
         }
     }
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out
 }
 

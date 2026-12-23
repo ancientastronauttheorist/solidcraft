@@ -1,6 +1,7 @@
 //! Copies of features (timeline Copy / Paste): references to sketches and features inside the
 //! copied set are moved to the copies.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::persistent_name::{Base, EdgeName, FaceName, FeatureId, Rounds, Suffix};
@@ -25,7 +26,7 @@ pub fn remap_topology(name: &str, ids: &BTreeMap<u64, u64>, bodies: &BTreeMap<St
         && edge.to_string() == name
     {
         let mut faces: Vec<String> = edge.faces.iter().map(|face| remap_topology(&face.to_string(), ids, bodies)).collect();
-        faces.sort();
+        faces.sort_erased();
         let tie = edge.tie.map(|k| format!("~{k}")).unwrap_or_default();
         return format!("{}{tie}", faces.join("|"));
     }

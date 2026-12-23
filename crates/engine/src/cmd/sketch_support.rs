@@ -1,5 +1,6 @@
 //! Bounded roots on exact curve pieces against an infinite line or complete circle.
 //! Rational pieces are intersected in homogeneous coordinates, without sampled chords.
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::{Seg2, Vec2};
@@ -49,7 +50,7 @@ fn roots(c: &[f64], budget: &mut usize, cmd: &str) -> Result<Vec<f64>> {
     let d: Vec<f64> = c.windows(2).map(|w| (w[1] - w[0]) * (c.len() - 1) as f64).collect();
     let mut knots = roots(&d, budget, cmd)?;
     knots.extend([0.0, 1.0]);
-    knots.sort_by(f64::total_cmp);
+    knots.sort_by_erased(f64::total_cmp);
     knots.dedup_by(|a, b| (*a - *b).abs() < 1e-13);
     let mut found: Vec<f64> = knots.iter().copied().filter(|t| evaluate(c, *t).abs() <= eps).collect();
     for pair in knots.windows(2) {
@@ -77,7 +78,7 @@ fn roots(c: &[f64], budget: &mut usize, cmd: &str) -> Result<Vec<f64>> {
         }
         found.push((lo + hi) * 0.5);
     }
-    found.sort_by(f64::total_cmp);
+    found.sort_by_erased(f64::total_cmp);
     found.dedup_by(|a, b| (*a - *b).abs() < 1e-10);
     Ok(found)
 }

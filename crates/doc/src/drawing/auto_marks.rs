@@ -1,6 +1,7 @@
 //! Candidate geometry for automatic centre marks. This does not draw marks or decide which
 //! features belong together: callers must first establish that the arcs are on the same rim.
 
+use solidcraft_geom::SliceSort as _;
 use std::f64::consts::TAU;
 
 use crate::kernel::PlanarPiece;
@@ -40,7 +41,7 @@ pub fn full_rim(spans: &[(f64, f64)], tolerance: f64) -> bool {
             intervals.push((0.0, end - TAU));
         }
     }
-    intervals.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    intervals.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let Some(&(first, mut end)) = intervals.first() else { return false };
     for &(start, next_end) in intervals.iter().skip(1) {
         if start - end > tolerance {
@@ -745,7 +746,7 @@ pub fn group_candidates(edges: &[CircularEdge]) -> Result<Vec<MarkCandidate>> {
         edge.faces.sort_unstable();
         edge.faces.dedup();
     }
-    ordered.sort_by(|a, b| source_order(&a.edge, &b.edge).then(a.index.cmp(&b.index)));
+    ordered.sort_by_erased(|a, b| source_order(&a.edge, &b.edge).then(a.index.cmp(&b.index)));
     let mut parents: Vec<usize> = (0..ordered.len()).collect();
     join_rim_edges(&ordered, &mut parents);
     let components = group_by_root(&ordered, &mut parents);
@@ -765,7 +766,7 @@ pub fn group_candidates(edges: &[CircularEdge]) -> Result<Vec<MarkCandidate>> {
             continue;
         }
         let mut sources: Vec<_> = members.iter().map(|edge| edge.edge.clone()).collect();
-        sources.sort_by(source_order);
+        sources.sort_by_erased(source_order);
         sources.dedup();
         let mut faces: Vec<_> = members.iter().flat_map(|edge| edge.faces.iter().copied()).collect();
         faces.sort_unstable();
@@ -788,11 +789,11 @@ pub fn group_candidates(edges: &[CircularEdge]) -> Result<Vec<MarkCandidate>> {
             continue;
         };
         let mut sources: Vec<_> = members.iter().flat_map(|rim| rim.sources.iter().cloned()).collect();
-        sources.sort_by(source_order);
+        sources.sort_by_erased(source_order);
         sources.dedup();
         marks.push(MarkCandidate { center: largest.center, radius: largest.radius, sources, exact: members.iter().all(|rim| rim.exact) });
     }
-    marks.sort_by(|a, b| {
+    marks.sort_by_erased(|a, b| {
         a.sources
             .first()
             .zip(b.sources.first())
@@ -921,7 +922,7 @@ pub fn bolt_circles(marks: &[MarkCandidate], basis: &Plane) -> Result<BoltCircle
         }
         // The proposers: each size's hole centres, then all of them.
         let mut sized: Vec<&Centre> = centres.iter().collect();
-        sized.sort_by(|a, b| a.radius.total_cmp(&b.radius));
+        sized.sort_by_erased(|a, b| a.radius.total_cmp(&b.radius));
         let mut proposers: Vec<Vec<&Centre>> = Vec::new();
         for c in sized {
             match proposers.last_mut() {
@@ -969,7 +970,7 @@ pub fn bolt_circles(marks: &[MarkCandidate], basis: &Plane) -> Result<BoltCircle
             let mut holes: Vec<usize> = on.iter().flat_map(|c| c.marks.iter().copied()).collect();
             holes.sort_unstable();
             let mut sources: Vec<_> = holes.iter().filter_map(|i| marks.get(*i)).flat_map(|m| m.sources.iter().cloned()).collect();
-            sources.sort_by(source_order);
+            sources.sort_by_erased(source_order);
             sources.dedup();
             drawn = true;
             // Bodies with this circle in the view (two plates bolted together) share it.
@@ -983,7 +984,7 @@ pub fn bolt_circles(marks: &[MarkCandidate], basis: &Plane) -> Result<BoltCircle
                     c.holes.sort_unstable();
                     c.holes.dedup();
                     c.sources.extend(sources);
-                    c.sources.sort_by(source_order);
+                    c.sources.sort_by_erased(source_order);
                     c.sources.dedup();
                 }
                 None => out.circles.push(BoltCircle { center, diameter, holes, sources }),

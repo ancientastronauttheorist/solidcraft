@@ -2,6 +2,7 @@
 //! splits, found over the display mesh the viewport shows, so hover, click, box select and the
 //! selection an agent is told about agree (picking, not modelling: see `xtask/src/mesh_decisions.rs`).
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_kernel::api::record::Vec3;
 
 use crate::Sel;
@@ -87,7 +88,7 @@ fn grouped_with(
                 // The picked piece first, then the others in order, as a face pick keeps its
                 // own: Measure takes the first piece of an edge a click selected.
                 let mut pieces = edge_pieces_from(table, &m, *index);
-                pieces.sort_by_key(|i| usize::from(i != index));
+                pieces.sort_by_key_erased(|i| usize::from(i != index));
                 return pieces
                     .into_iter()
                     .filter_map(|i| m.edges.get(i).map(|e| Sel::Edge { body: body.clone(), index: i, point: polyline_mid(e) }))
@@ -98,7 +99,7 @@ fn grouped_with(
             if let Some(b) = st.body(body) {
                 let m = b.mesh();
                 let mut patch = m.surface_patch(*index);
-                patch.sort_by_key(|i| usize::from(i != index));
+                patch.sort_by_key_erased(|i| usize::from(i != index));
                 return patch
                     .into_iter()
                     .filter_map(|i| {

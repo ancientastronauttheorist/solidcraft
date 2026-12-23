@@ -7,6 +7,7 @@
 //! single-loop projection are unchanged. The last release asks for an update instead of meeting
 //! a format it cannot read: it warns about the newer format number, opens what it can read and
 //! keeps unknown fields untouched when saving (`crates/doc/src/newer_file.rs`).
+use solidcraft_geom::SliceSort as _;
 use serde_json::Value;
 use solidcraft_sketch::{CurveKind, LinkKind, LinkSource, Sketch};
 
@@ -68,7 +69,7 @@ pub fn step(v: &mut Value) -> crate::Result<()> {
                 continue;
             }
             let mut ids: Vec<_> = output.iter().map(|curve| curve.id.clone()).collect();
-            ids.sort();
+            ids.sort_erased();
             if ids.windows(2).any(|pair| pair[0] == pair[1]) {
                 continue;
             }

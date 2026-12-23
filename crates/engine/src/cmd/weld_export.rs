@@ -7,6 +7,7 @@
 //! `null` in JSON and an empty cell in CSV, so it never reads as zero. The format is the one agreed
 //! on the weld tracker: one JSON object a weld with its sides nested, one CSV row a side, fixed
 //! column order, a new column only at the end.
+use solidcraft_geom::SliceSort as _;
 use super::CommandSpec;
 use crate::params::bad;
 use crate::schema::weld::{WeldExportFormat, WeldExportParams, WeldExported, WeldStatusEntry};
@@ -264,7 +265,7 @@ fn chosen<'a>(welds: &'a [WeldRecord], request: &WeldExportParams) -> Result<Vec
             && request.weld_type.as_ref().is_none_or(|types| types.contains(&weld.settings.weld_type))
     };
     let mut chosen: Vec<&WeldRecord> = welds.iter().filter(kept).collect();
-    chosen.sort_by_key(|weld| (weld.number, weld.id));
+    chosen.sort_by_key_erased(|weld| (weld.number, weld.id));
     Ok(chosen)
 }
 

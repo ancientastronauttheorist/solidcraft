@@ -1,5 +1,6 @@
 //! Undo/redo, the timeline, deletion and selection.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -1078,7 +1079,7 @@ fn sort_group_features(doc: &mut solidcraft_doc::Document) {
 fn sort_folder_features(features: &[Feature], folders: &mut [solidcraft_doc::TimelineGroup]) {
     let positions: std::collections::BTreeMap<u64, usize> = features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect();
     for group in folders {
-        group.features.sort_by_key(|feature| positions.get(feature).copied().unwrap_or(usize::MAX));
+        group.features.sort_by_key_erased(|feature| positions.get(feature).copied().unwrap_or(usize::MAX));
     }
 }
 

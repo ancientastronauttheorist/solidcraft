@@ -3,6 +3,7 @@
 //! when the complete outer-plus-holes boundary no longer resolves it is drawn
 //! with lost status, and exports refuse it until the association is repaired.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -251,13 +252,13 @@ pub(super) fn check_drawing(drawing: &Drawing) -> Result<()> {
 
 pub(super) fn serialize_fills<S: Serializer>(records: &[Arc<SketchFill>], serializer: S) -> std::result::Result<S::Ok, S::Error> {
     let mut ordered: Vec<_> = records.iter().collect();
-    ordered.sort_by_key(|record| record.id);
+    ordered.sort_by_key_erased(|record| record.id);
     ordered.serialize(serializer)
 }
 
 pub(super) fn serialize_patterns<S: Serializer>(records: &[Arc<PatternSnapshot>], serializer: S) -> std::result::Result<S::Ok, S::Error> {
     let mut ordered: Vec<_> = records.iter().collect();
-    ordered.sort_by_key(|record| record.id);
+    ordered.sort_by_key_erased(|record| record.id);
     ordered.serialize(serializer)
 }
 

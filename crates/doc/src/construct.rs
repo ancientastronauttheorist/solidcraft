@@ -6,6 +6,7 @@
 //! vertex the names of the edges that meet there, so they follow the model when earlier features
 //! change; the picked point is the fallback.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::eval::{CurveEval as _, RecordEval as _};
@@ -565,7 +566,7 @@ fn supporting_edge<'a>(st: &'a ModelState, at: Vec3, name: &Option<String>) -> R
 
 fn named_edge<'a>(st: &'a ModelState, at: Vec3, name: &str) -> Option<(&'a ModelBody, crate::name_lookup::EdgeHit)> {
     let mut candidates: Vec<_> = bodies(st).filter_map(|body| crate::name_lookup::locate_edge(body, name, at).ok().map(|hit| (body, hit))).collect();
-    candidates.sort_by(|(_, a), (_, b)| a.point.dist(at).total_cmp(&b.point.dist(at)));
+    candidates.sort_by_erased(|(_, a), (_, b)| a.point.dist(at).total_cmp(&b.point.dist(at)));
     let mut named = candidates.into_iter();
     let nearest = named.next()?;
     // Older references have only a world point to distinguish placements of the same edge.
@@ -813,7 +814,7 @@ fn face_axis_ends(st: &ModelState, of: &GeoRef) -> Option<Vec<Vec3>> {
         .filter(|c| (c.center - origin).cross(axis).len() <= tol)
         .map(|c| ((c.center - origin).dot(axis), c.center))
         .collect();
-    ends.sort_by(|p, q| p.0.total_cmp(&q.0));
+    ends.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
     ends.dedup_by(|p, q| (p.0 - q.0).abs() <= tol);
     match ends.as_slice() {
         [] => None,
@@ -2029,7 +2030,7 @@ fn curve_plane(pieces: &[solidcraft_sketch::WireCurve], circle: Option<(Vec3, Ve
         && let Ok((from, along)) = kernel::datum::planes_meet(&own, p)
     {
         let place = |q: &Vec3| kernel::affine::distance_along(from.into(), along.into(), (*q).into());
-        points.sort_by(|a, b| place(a).total_cmp(&place(b)));
+        points.sort_by_erased(|a, b| place(a).total_cmp(&place(b)));
     }
     Ok(points)
 }
@@ -2295,7 +2296,7 @@ impl GeoRef {
                     if meet.is_empty() {
                         continue;
                     }
-                    meet.sort();
+                    meet.sort_erased();
                     meet.dedup();
                     if (2..=MAX_VERTEX_EDGES).contains(&meet.len()) {
                         *edges = Some(meet);

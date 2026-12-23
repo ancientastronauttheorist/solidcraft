@@ -5,6 +5,7 @@
 //! and joined by. The flat pattern is made of these pieces, and the folded solid of the same
 //! pieces carried back onto the panels' surfaces, edge for edge.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Loop2, Region2, Seg2, Vec2};
 use solidcraft_feature_sheet_metal::{Development, Zone, crossings, overlap_across, shared_edge_ways, zone_middle, zones_cross};
@@ -150,7 +151,7 @@ where
     for tag in tags {
         all.extend(tag.as_ref().filter(|s| !s.is_empty())?.iter().copied());
     }
-    all.sort();
+    all.sort_erased();
     all.dedup();
     (!all.is_empty()).then_some(all)
 }
@@ -257,7 +258,7 @@ pub(crate) fn compose_regions(
                 };
                 all.extend(lp.get(s.segment)?.as_ref().filter(|s| !s.is_empty())?.iter().copied());
             }
-            all.sort();
+            all.sort_erased();
             all.dedup();
             (!all.is_empty()).then_some(all)
         };

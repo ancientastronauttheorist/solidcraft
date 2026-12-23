@@ -3,6 +3,7 @@
 //! continuity seams, isocurves and curvature combs) are one group: one at a time is on, and
 //! `inspect.analysis` says which or turns it off.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Value, json};
 use solidcraft_feature_fabrication::overhang::{Settings, report_body};
@@ -559,7 +560,7 @@ impl ThicknessBudget {
     pub(crate) fn shares(needs: &[usize]) -> Vec<ThicknessBudget> {
         let even = ThicknessBudget::share(needs.len());
         let mut order: Vec<usize> = (0..needs.len()).collect();
-        order.sort_by_key(|&k| needs.get(k).copied().unwrap_or(0));
+        order.sort_by_key_erased(|&k| needs.get(k).copied().unwrap_or(0));
         let mut face_tests = vec![0; needs.len()];
         let mut left = THICKNESS_FACE_TESTS;
         for (taken, &k) in order.iter().enumerate() {

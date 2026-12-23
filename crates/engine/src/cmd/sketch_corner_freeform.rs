@@ -8,6 +8,7 @@
 //! spline is first made the control point spline it is, exactly, and cut the same way. Each side
 //! keeps its id.
 
+use solidcraft_geom::SliceSort as _;
 use serde_json::Value;
 use solidcraft_geom::bspline::{self, HPoint};
 use solidcraft_geom::prelude::*;
@@ -203,7 +204,7 @@ fn setback(side: &Side, pc: Vec2, d: f64, id: &str, cmd: &str) -> Result<f64> {
             .map(|h| i as f64 + seg.closest_param(h))
             .filter(|u| (u - side.corner_u()).abs() > NEAR)
             .collect();
-        found.sort_by(|a, b| (a - side.corner_u()).abs().total_cmp(&(b - side.corner_u()).abs()));
+        found.sort_by_erased(|a, b| (a - side.corner_u()).abs().total_cmp(&(b - side.corner_u()).abs()));
         if let Some(u) = found.first().copied() {
             if side.at(u).dist(side.far) <= NEAR {
                 break;

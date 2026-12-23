@@ -9,6 +9,7 @@
 //! that was saved did. A file without room for every state keeps fewer
 //! ([`SavedModel::thinned`]); opening evaluates the features whose state it left out again.
 
+use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::history_names::{FaceInfo, Names};
 use serde_json::{Value as Json, json};
@@ -921,7 +922,7 @@ impl Model {
                 && let Some(out) = records.as_object_mut()
             {
                 let mut heals: Vec<(u64, String)> = self.import_digests.heals.iter().map(|(&id, (_, h))| (id, hex(h.digest()))).collect();
-                heals.sort_by_key(|(id, _)| *id);
+                heals.sort_by_key_erased(|(id, _)| *id);
                 out.insert("import_heals".into(), json!(heals));
             }
             if doc.features.iter().any(|f| matches!(f.kind, FeatureKind::FrameMember { .. } | FeatureKind::FrameCope { .. })) {
@@ -1638,7 +1639,7 @@ impl SavedModel {
         let last = last?;
         let time = |s: &usize| ms.get(*s).copied().unwrap_or(0.0);
         let mut order: Vec<usize> = (0..states.len()).filter(|s| *s != last).collect();
-        order.sort_by(|a, b| time(b).total_cmp(&time(a)).then(b.cmp(a)));
+        order.sort_by_erased(|a, b| time(b).total_cmp(&time(a)).then(b.cmp(a)));
         let mut keep = vec![false; states.len()];
         // The records and pieces kept so far, and their bytes.
         let mut kept_bodies = vec![false; model_bodies.len()];

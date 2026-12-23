@@ -9,6 +9,7 @@
 //! size. The shared panel host owns its title, close, collapse and placement. Built from kit pieces
 //! only (#8206).
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -245,14 +246,14 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>, String> {
             break;
         }
     }
-    out.sort_by(|a, b| (a.kind != Kind::Folder).cmp(&(b.kind != Kind::Folder)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    out.sort_by_erased(|a, b| (a.kind != Kind::Folder).cmp(&(b.kind != Kind::Folder)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     Ok(out)
 }
 
 /// `entries` in the library's sort order (#23334): folders first, then by name or by date
 /// modified, ascending or descending as the preference says. Name order ignores case.
 pub fn sorted(mut entries: Vec<Entry>, sort: LibrarySort) -> Vec<Entry> {
-    entries.sort_by(|a, b| {
+    entries.sort_by_erased(|a, b| {
         let folders_first = (a.kind != Kind::Folder).cmp(&(b.kind != Kind::Folder));
         let order = match sort {
             LibrarySort::NameAscending | LibrarySort::NameDescending => a.name.to_lowercase().cmp(&b.name.to_lowercase()),

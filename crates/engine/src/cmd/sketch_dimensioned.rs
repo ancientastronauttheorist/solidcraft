@@ -10,6 +10,7 @@
 //! 3D sketches: their curves (`sketch.line3d`…) take no constraints yet. Once they do, a 3D
 //! creator joins [`dimension_roles`] with its roles and entities, and `locate` gets a frame with a
 //! Z direction; the UI routes the 3D tools through `tools::draw`, which asks `dimension_roles`.
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Map, Value, json};
 use solidcraft_doc::expr::{Kind, definition};
@@ -327,7 +328,7 @@ const PLANE: OriginFrame = OriginFrame {
 fn place_from_origin(scratch: &mut Session, out: &Value, params: &Value, mut dof: Option<u64>) -> Vec<Value> {
     let frame = &PLANE;
     let mut points: Vec<String> = out["created"]["points"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)).collect();
-    points.sort_by_key(|p| !p.ends_with(".center"));
+    points.sort_by_key_erased(|p| !p.ends_with(".center"));
     let mut placed = Vec::new();
     for point in points.iter().take(MAX_LOCATED_POINTS) {
         for direction in frame.directions {

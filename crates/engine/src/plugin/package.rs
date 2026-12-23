@@ -1,4 +1,5 @@
 //! Validation and storage of approved grants, and native plugin removal.
+use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::schema::plugin::RemoveResult;
 
@@ -75,7 +76,7 @@ pub fn store_grants(s: &mut Session, package: &install::Unpacked, mut grants: Gr
     if !s.plugin_state.grants.contains_key(&manifest.id) && s.plugin_state.grants.len() >= 256 {
         return Err(invalid("at most 256 stored plugin grants"));
     }
-    grants.folders.sort_by(|a, b| a.name.cmp(&b.name));
+    grants.folders.sort_by_erased(|a, b| a.name.cmp(&b.name));
     grants.package_hash = Some(package.approval.clone());
     s.plugin_state.grants.insert(manifest.id.clone(), grants);
     Ok(())

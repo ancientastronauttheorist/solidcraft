@@ -3,6 +3,7 @@
 //! tests/unit/schema/ (the same path there) build this one file. Each build uses only some of them.
 #![allow(dead_code)]
 
+use solidcraft_geom::SliceSort as _;
 use schemars::Schema;
 use serde_json::Value;
 use solidcraft_derive::json;
@@ -171,14 +172,14 @@ pub(crate) fn closed_list(schema: &Schema, def: &str) -> Vec<String> {
     }
     let mut out = Vec::new();
     walk(&schema.as_value()["$defs"][def], &mut out);
-    out.sort();
+    out.sort_erased();
     out
 }
 
 /// The names `values` serialize to, sorted: a closed list's `ALL`, for [`closed_list`].
 pub(crate) fn names_of<T: serde::Serialize>(values: &[T]) -> Vec<String> {
     let mut out: Vec<String> = values.iter().filter_map(|v| serde_json::to_value(v).ok()?.as_str().map(str::to_string)).collect();
-    out.sort();
+    out.sort_erased();
     out
 }
 

@@ -1,4 +1,5 @@
 //! Compositions of kit controls using the weld board's spacing, expressed in theme metrics.
+use solidcraft_engine::geom::SliceSort as _;
 use super::*;
 use crate::dialogs::tool_body::{FieldsSink, ToolBody};
 use crate::tool_form::{Content, Control, Field, Numeric, Report};
@@ -867,7 +868,7 @@ fn notices(host: &mut impl ToolBody, state: &WeldPanelState, event: &mut WeldPan
     group(host, "notices", |sink| {
         // Stable sort retains source order among notices of equal severity.
         let mut order: Vec<_> = state.notices.iter().enumerate().collect();
-        order.sort_by_key(|(_, n)| match n.kind {
+        order.sort_by_key_erased(|(_, n)| match n.kind {
             NoticeKind::Refusal | NoticeKind::Lost => 0,
             NoticeKind::Clash => 1,
             NoticeKind::Warn => 2,

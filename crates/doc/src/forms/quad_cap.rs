@@ -1,4 +1,5 @@
 //! A new exact-rim cap candidate, prepared without changing the editable Form.
+use solidcraft_geom::SliceSort as _;
 use super::{Definition, FittedSource, Placement, convert_source, edge_curve};
 use crate::kernel::history::{EdgeOrigin, FaceOrigin};
 use crate::{DocError, Result, kernel};
@@ -74,7 +75,7 @@ impl FittedQuadCap {
             .zip(&edges)
             .map(|(curve, &[a, b])| -> Result<Vec<QuadCapPiece>> {
                 let mut pieces = curve.with_placement(&Placement::default())?.rational_pieces_bounded(&mut remaining)?;
-                pieces.sort_by(|(a, _), (b, _)| a[0].total_cmp(&b[0]));
+                pieces.sort_by_erased(|(a, _), (b, _)| a[0].total_cmp(&b[0]));
                 if a > b {
                     pieces.reverse();
                     for (range, curve) in &mut pieces {

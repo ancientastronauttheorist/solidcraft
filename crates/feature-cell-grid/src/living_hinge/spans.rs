@@ -11,6 +11,7 @@
 //! touches: the parity stays right. Neighbouring edges must share their end points exactly (the
 //! caller snaps an arc's ends to the lines it meets).
 
+use solidcraft_math::SliceSort as _;
 use super::near::{NearEdge, clean_crossing, merge, near_set, near_union};
 use super::rows::RowSpan;
 use super::{G1_TOL, ON_EDGE};
@@ -75,7 +76,7 @@ pub fn row_crossings(loops: &[Vec<NearEdge>], v: f64) -> Vec<f64> {
     for edge in loops.iter().flatten() {
         edge_crossings(edge, v, &mut out);
     }
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out
 }
 
@@ -152,7 +153,7 @@ fn chain_crossings(loops: &[Vec<NearEdge>], ids: &[Vec<usize>], v: f64) -> Vec<(
             out.extend(one.iter().map(|&x| (x, id)));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     out
 }
 
@@ -170,7 +171,7 @@ pub fn row_spans(field: &[Vec<NearEdge>], plate: &[Vec<NearEdge>], v: f64) -> Ve
     let mc = chain_crossings(plate, &ids, v);
     let m: Vec<f64> = mc.iter().map(|c| c.0).collect();
     let mut cuts: Vec<f64> = f.iter().chain(&m).copied().collect();
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup();
     // The plate crossing an end lies on (within ON_EDGE), the nearest one, with its chain.
     let on_plate_edge = |x: f64| mc.iter().filter(|c| (c.0 - x).abs() <= ON_EDGE).min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs())).copied();

@@ -17,6 +17,7 @@
 //! A modeled thread can split a wall into strips. Its surviving flanks identify those strips,
 //! and the rim arcs on them give the bore's extent. The wall's face name traces it to its feature.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -269,7 +270,7 @@ fn body_holes(doc: &Document, b: &ModelBody, threads: &[(&ThreadInfo, bool)], to
     let runs: Vec<Run> = coaxial_groups(&bores).iter().filter_map(|members| Run::of(&bores, members)).collect();
     let classes = EndClasses::of(&b.body, &faces, &runs);
     let mut found: Vec<Found> = runs.iter().filter_map(|run| one_hole(doc, b, &faces, run, &classes, threads, tolerance, &mut sources)).collect();
-    found.sort_by(|a, c| {
+    found.sort_by_erased(|a, c| {
         let (p, q) = (a.hole.center, c.hole.center);
         p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])).then(p[2].total_cmp(&q[2]))
     });
@@ -542,7 +543,7 @@ fn one_hole(
     // counterbore as wide as the countersink's rim: it is looked for at the floors of the wider
     // parts of the hole too, the nearest the entry first, starting right at that floor.
     let mut floors: Vec<f64> = segments.iter().filter(wider).map(|s| run(s)[1]).collect();
-    floors.sort_by(f64::total_cmp);
+    floors.sort_by_erased(f64::total_cmp);
     let countersink = countersink_at(b, faces, entry, into, entry_r, false)
         .or_else(|| floors.iter().find_map(|&floor| countersink_at(b, faces, entry + into * floor, into, dmin * 0.5, true)))
         .map(|(diameter, angle)| Countersink { diameter: round(diameter), angle_deg: round(angle) });

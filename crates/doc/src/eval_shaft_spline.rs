@@ -25,6 +25,7 @@
 //! point, direction, length and angle of it (the seat on the round face, the outlines as profiles, the sections of
 //! the tools) is the kernel's ([`crate::shaft_spline`]); this file sequences the steps and names the faces.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -338,7 +339,7 @@ fn built(body: Body, segment: &dyn Fn(usize) -> Option<String>, caps: [&str; 2])
                         None => return Vec::new(),
                     }
                 }
-                roles.sort();
+                roles.sort_erased();
                 roles
             })
             .collect()

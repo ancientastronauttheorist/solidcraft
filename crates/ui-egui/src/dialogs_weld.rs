@@ -1,4 +1,5 @@
 //! Adapter from the local weld editor to saved, undoable weld graphic commands.
+use solidcraft_engine::geom::SliceSort as _;
 use crate::weld_panel::WeldType;
 use crate::{
     SolveApp,
@@ -1621,7 +1622,7 @@ fn opened_on(app: &SolveApp, id: u64) -> Option<Dialog> {
     // the groups in the order the builder reads them, so a stud's stud and a butt's plates come first
     let order = ["ring", "groove", "line", "hole", "point", "area", "backing"];
     let mut groups: Vec<_> = s.picks.iter().filter(|(g, _)| g.as_str() != "start").collect();
-    groups.sort_by_key(|(g, _)| order.iter().position(|o| *o == g.as_str()).unwrap_or(order.len()));
+    groups.sort_by_key_erased(|(g, _)| order.iter().position(|o| *o == g.as_str()).unwrap_or(order.len()));
     let mut items: Vec<Sel> = groups
         .into_iter()
         .flat_map(|(_, list)| list)

@@ -26,6 +26,7 @@
 //! its key. Most tools keep their place as the face item of one input ([`PlaceSource::Input`]): the
 //! marker reads it from there and moves it by replacing the item, as a click on the input does.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 mod boss;
@@ -471,7 +472,7 @@ pub(crate) fn show(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painte
     let mut order: Vec<(Place, u64, Pos2)> =
         before.into_iter().zip(ids).filter_map(|(pl, marker)| proj.to_screen(pl.base).map(|bs| (pl, marker, bs))).collect();
     if let Some(p) = pointer {
-        order.sort_by(|a, b| b.2.distance(p).total_cmp(&a.2.distance(p)));
+        order.sort_by_erased(|a, b| b.2.distance(p).total_cmp(&a.2.distance(p)));
     }
     for (pl, marker, bs) in order {
         if arms(proj, pl.base, pl.n, bs, freedom_of(app, pl.key)).is_empty() {

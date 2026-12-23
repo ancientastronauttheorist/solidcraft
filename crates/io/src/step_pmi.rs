@@ -22,6 +22,7 @@
 //!   an angle from the sketch's own axes, arc sweeps and other dimension kinds, distances from a circle's centre, counts
 //!   of like features, a basic dimension with a tolerance, and a fit between two classes.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_doc::ModelBody;
 use solidcraft_doc::annotations::{AnnotationPlane, Annotations, ModelControls, annotated_face};
 use solidcraft_doc::model_ref::{ModelEdge, ModelFace};
@@ -149,7 +150,7 @@ fn circle_faces(bodies: &[&ModelBody], sketch: &Sketch, curve: usize) -> Result<
         .filter(|f| !matches!(solidcraft_kernel::face_surface(&b.body, **f), Some(FaceSurface::Plane { .. })))
         .map(|face| PmiFace { body: index, face: *face })
         .collect();
-    faces.sort();
+    faces.sort_erased();
     faces.dedup();
     if faces.is_empty() {
         let on = name.map_or_else(|| "at its saved point".to_owned(), |n| format!("on edge `{n}`"));

@@ -602,6 +602,28 @@ pub(super) fn edit_solved<T>(
     analysis: Analysis,
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<(T, Left)>,
 ) -> Result<(T, Option<SolveReport>)> {
+    let mut f = Some(f);
+    let mut out = None;
+    let rep = edit_solved_impl(s, id, strict, analysis, &mut |sk, doc| {
+        let Some(run) = f.take() else {
+            return Err(EngineError::Other("sketch edit closure ran twice".into()));
+        };
+        let (value, left) = run(sk, doc)?;
+        out = Some(value);
+        Ok(left)
+    })?;
+    let out = out.ok_or_else(|| EngineError::Other("sketch edit produced no result".into()))?;
+    Ok((out, rep))
+}
+
+#[inline(never)]
+fn edit_solved_impl(
+    s: &mut Session,
+    id: u64,
+    strict: bool,
+    analysis: Analysis,
+    f: &mut dyn FnMut(&mut Sketch, &mut solidcraft_doc::Document) -> Result<Left>,
+) -> Result<Option<SolveReport>> {
     #[cfg(test)]
     design_copies::record();
     let mut doc = (*s.doc).clone();
@@ -612,11 +634,11 @@ pub(super) fn edit_solved<T>(
         .as_ref()
         .is_some_and(|(sketch, after, revision)| *sketch == id && std::sync::Arc::ptr_eq(after, &s.doc) && *revision == s.revision);
     let (mut sk, steps) = EditSteps::start(s, &doc, id, strict, fresh)?;
-    let (out, left) = f(&mut sk, &mut doc)?;
+    let left = f(&mut sk, &mut doc)?;
     let rep = steps.finish(&doc, &mut sk, left, analysis)?;
     sketch_store::write(&mut doc, id, sk)?;
     s.set_doc(doc);
-    Ok((out, rep))
+    Ok(rep)
 }
 
 /// What [`edit`] (not strict) of a design sketch would reply, without copying the design or
@@ -631,12 +653,35 @@ pub(super) fn preview_edit<T>(
     cmd: &str,
     f: impl FnOnce(&mut Sketch, &solidcraft_doc::Document) -> Result<Option<T>>,
 ) -> Result<Option<(T, Value)>> {
+    let mut f = Some(f);
+    let mut out = None;
+    let Some(report) = preview_edit_impl(s, p, cmd, &mut |sk, doc| {
+        if let Some(run) = f.take() {
+            out = run(sk, doc)?;
+        }
+        Ok(out.is_some())
+    })?
+    else {
+        return Ok(None);
+    };
+    Ok(out.map(|value| (value, report)))
+}
+
+#[inline(never)]
+fn preview_edit_impl(
+    s: &Session,
+    p: &Value,
+    cmd: &str,
+    f: &mut dyn FnMut(&mut Sketch, &solidcraft_doc::Document) -> Result<bool>,
+) -> Result<Option<Value>> {
     let doc = &*s.doc;
     let id = sketch_store::target(s, p, cmd)?;
     let (mut sk, steps) = EditSteps::start(s, doc, id, false, false)?;
-    let Some(out) = f(&mut sk, doc)? else { return Ok(None) };
+    if !f(&mut sk, doc)? {
+        return Ok(None);
+    }
     let rep = steps.finish(doc, &mut sk, Left::Unsolved, Analysis::Freedom)?;
-    Ok(Some((out, rep.as_ref().map_or(Value::Null, report_json))))
+    Ok(Some(rep.as_ref().map_or(Value::Null, report_json)))
 }
 
 /// The steps of an edit of design sketch `id` around the change itself, shared by

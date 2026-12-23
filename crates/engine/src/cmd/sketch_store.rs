@@ -143,12 +143,31 @@ pub(super) fn edit_sheet<T>(
     cmd: &str,
     change: impl FnOnce(&mut Sketch, &mut Document) -> Result<T>,
 ) -> Result<(T, Option<crate::schema::frame::SketchSolve>)> {
+    let mut change = Some(change);
+    let mut out = None;
+    let solve = edit_sheet_impl(s, p, cmd, &mut |candidate, source| {
+        if let Some(f) = change.take() {
+            out = Some(f(candidate, source)?);
+        }
+        Ok(())
+    })?;
+    let out = out.ok_or_else(|| bad(cmd, "sheet sketch edit did not run"))?;
+    Ok((out, solve))
+}
+
+#[inline(never)]
+fn edit_sheet_impl(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    change: &mut dyn FnMut(&mut Sketch, &mut Document) -> Result<()>,
+) -> Result<Option<crate::schema::frame::SketchSolve>> {
     let entry = sheet_target(s, p, cmd)?;
     let design = s.doc.clone();
     let mut candidate = s.drawing(cmd)?.solve_sheet_sketch(&design, entry.sketch)?.sketch;
     let mut source = (*design).clone();
     let guard = super::sketch_group::GroupGuard::new(&candidate);
-    let out = change(&mut candidate, &mut source)?;
+    change(&mut candidate, &mut source)?;
     if let Some(guard) = &guard {
         guard.check(&candidate, cmd)?;
     }
@@ -166,7 +185,7 @@ pub(super) fn edit_sheet<T>(
         }
         Ok(solved)
     })?;
-    Ok((out, Some(super::sketch::solve_info(&solved.report))))
+    Ok(Some(super::sketch::solve_info(&solved.report)))
 }
 
 #[cfg(test)]

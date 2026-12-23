@@ -73,6 +73,24 @@ impl<'de> PathState<'de> {
         out
     }
 
+    #[inline(never)]
+    fn push_key(&mut self, key: &'de str) {
+        self.stack.push(Seg::Key(key));
+    }
+
+    #[inline(never)]
+    fn push_seq(&mut self, index: usize) {
+        self.stack.push(Seg::Seq(index));
+    }
+
+    #[inline(never)]
+    fn pop_seg(&mut self, failed: bool) {
+        if failed {
+            self.record();
+        }
+        self.stack.pop();
+    }
+
     #[cold]
     #[inline(never)]
     fn record(&mut self) {
@@ -162,6 +180,26 @@ fn visit_number<'de, V: Visitor<'de>>(n: &Number, visitor: V, state: &mut PathSt
     res
 }
 
+#[inline(never)]
+fn check_remaining(remaining: usize, total: usize, expected: &'static str, state: &mut PathState<'_>) -> Result<(), Error> {
+    if remaining == 0 { Ok(()) } else { Err(invalid_length_err(total, expected, state)) }
+}
+
+#[inline(never)]
+fn enter_enum<'de>(value: &'de Value, state: &mut PathState<'de>) -> Result<(&'de str, Option<&'de Value>), Error> {
+    match value {
+        Value::Object(map) => {
+            let mut iter = map.iter();
+            match (iter.next(), iter.next()) {
+                (Some((variant, val)), None) => Ok((variant.as_str(), Some(val))),
+                _ => Err(invalid_enum_map_err(state)),
+            }
+        }
+        Value::String(variant) => Ok((variant.as_str(), None)),
+        other => Err(invalid_type_err(other, &"string or map", state)),
+    }
+}
+
 fn visit_array_path<'de, V: Visitor<'de>>(array: &'de [Value], state: &mut PathState<'de>, visitor: V) -> Result<V::Value, Error> {
     let len = array.len();
     let mut seq = SeqPathAccess { iter: array.iter(), index: 0, state };
@@ -172,7 +210,8 @@ fn visit_array_path<'de, V: Visitor<'de>>(array: &'de [Value], state: &mut PathS
             return Err(err);
         }
     };
-    if seq.iter.len() == 0 { Ok(out) } else { Err(invalid_length_err(len, "fewer elements in array", seq.state)) }
+    check_remaining(seq.iter.len(), len, "fewer elements in array", seq.state)?;
+    Ok(out)
 }
 
 fn visit_map_path<'de, V: Visitor<'de>>(map: &'de Map<String, Value>, state: &mut PathState<'de>, visitor: V) -> Result<V::Value, Error> {
@@ -185,7 +224,8 @@ fn visit_map_path<'de, V: Visitor<'de>>(map: &'de Map<String, Value>, state: &mu
             return Err(err);
         }
     };
-    if access.iter.len() == 0 { Ok(out) } else { Err(invalid_length_err(len, "fewer elements in map", access.state)) }
+    check_remaining(access.iter.len(), len, "fewer elements in map", access.state)?;
+    Ok(out)
 }
 
 struct ValuePathDeserializer<'de, 'p> {
@@ -330,17 +370,8 @@ impl<'de> Deserializer<'de> for ValuePathDeserializer<'de, '_> {
 
     fn deserialize_enum<V: Visitor<'de>>(self, _name: &'static str, _variants: &'static [&'static str], visitor: V) -> Result<V::Value, Error> {
         let ValuePathDeserializer { value, state } = self;
-        let res = match value {
-            Value::Object(map) => {
-                let mut iter = map.iter();
-                match (iter.next(), iter.next()) {
-                    (Some((variant, val)), None) => visitor.visit_enum(EnumPathAccess { variant: variant.as_str(), value: Some(val), state }),
-                    _ => return Err(invalid_enum_map_err(state)),
-                }
-            }
-            Value::String(variant) => visitor.visit_enum(EnumPathAccess { variant: variant.as_str(), value: None, state }),
-            other => return Err(invalid_type_err(other, &"string or map", state)),
-        };
+        let (variant, payload) = enter_enum(value, state)?;
+        let res = visitor.visit_enum(EnumPathAccess { variant, value: payload, state });
         if res.is_err() {
             state.record();
         }
@@ -362,21 +393,26 @@ struct SeqPathAccess<'de, 'p> {
     state: &'p mut PathState<'de>,
 }
 
+impl<'de> SeqPathAccess<'de, '_> {
+    #[inline(never)]
+    fn next_value(&mut self) -> Option<&'de Value> {
+        let value = self.iter.next()?;
+        let index = self.index;
+        self.index += 1;
+        self.state.push_seq(index);
+        Some(value)
+    }
+}
+
 impl<'de> SeqAccess<'de> for SeqPathAccess<'de, '_> {
     type Error = Error;
 
     fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Error> {
-        let Some(value) = self.iter.next() else {
+        let Some(value) = self.next_value() else {
             return Ok(None);
         };
-        let index = self.index;
-        self.index += 1;
-        self.state.stack.push(Seg::Seq(index));
         let res = seed.deserialize(ValuePathDeserializer { value, state: self.state });
-        if res.is_err() {
-            self.state.record();
-        }
-        self.state.stack.pop();
+        self.state.pop_seg(res.is_err());
         res.map(Some)
     }
 
@@ -394,30 +430,41 @@ struct MapPathAccess<'de, 'p> {
     state: &'p mut PathState<'de>,
 }
 
+impl<'de> MapPathAccess<'de, '_> {
+    #[inline(never)]
+    fn next_key(&mut self) -> Option<&'de str> {
+        let (key, value) = self.iter.next()?;
+        let key_str = key.as_str();
+        self.value = Some((key_str, value));
+        Some(key_str)
+    }
+
+    #[inline(never)]
+    fn take_value(&mut self) -> Result<&'de Value, Error> {
+        let Some((key, value)) = self.value.take() else {
+            return Err(missing_map_value_err(self.state));
+        };
+        self.state.push_key(key);
+        Ok(value)
+    }
+}
+
 impl<'de> MapAccess<'de> for MapPathAccess<'de, '_> {
     type Error = Error;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Error> {
-        let Some((key, value)) = self.iter.next() else {
+        let Some(key_str) = self.next_key() else {
             return Ok(None);
         };
-        let key_str = key.as_str();
-        self.value = Some((key_str, value));
         seed.deserialize(MapKeyDeserializer { key: key_str }).map(Some).inspect_err(|_| {
             self.state.record_with(Seg::Key(key_str));
         })
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Error> {
-        let Some((key, value)) = self.value.take() else {
-            return Err(missing_map_value_err(self.state));
-        };
-        self.state.stack.push(Seg::Key(key));
+        let value = self.take_value()?;
         let res = seed.deserialize(ValuePathDeserializer { value, state: self.state });
-        if res.is_err() {
-            self.state.record();
-        }
-        self.state.stack.pop();
+        self.state.pop_seg(res.is_err());
         res
     }
 
@@ -464,29 +511,26 @@ impl<'de> VariantAccess<'de> for VariantPathAccess<'de, '_> {
         match self.value {
             None | Some(Value::Null) => Ok(()),
             Some(other) => {
-                self.state.stack.push(Seg::Key(self.variant));
+                self.state.push_key(self.variant);
                 let err = invalid_type_err(other, &"unit", self.state);
-                self.state.stack.pop();
+                self.state.pop_seg(false);
                 Err(err)
             }
         }
     }
 
     fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, Error> {
-        self.state.stack.push(Seg::Key(self.variant));
+        self.state.push_key(self.variant);
         let res = match self.value {
             Some(value) => seed.deserialize(ValuePathDeserializer { value, state: self.state }),
             None => Err(invalid_unit_variant_err("newtype variant", self.state)),
         };
-        if res.is_err() {
-            self.state.record();
-        }
-        self.state.stack.pop();
+        self.state.pop_seg(res.is_err());
         res
     }
 
     fn tuple_variant<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, Error> {
-        self.state.stack.push(Seg::Key(self.variant));
+        self.state.push_key(self.variant);
         let res = match self.value {
             Some(Value::Array(v)) => {
                 if v.is_empty() {
@@ -498,18 +542,18 @@ impl<'de> VariantAccess<'de> for VariantPathAccess<'de, '_> {
             Some(other) => Err(invalid_type_err(other, &"tuple variant", self.state)),
             None => Err(invalid_unit_variant_err("tuple variant", self.state)),
         };
-        self.state.stack.pop();
+        self.state.pop_seg(false);
         res
     }
 
     fn struct_variant<V: Visitor<'de>>(self, _fields: &'static [&'static str], visitor: V) -> Result<V::Value, Error> {
-        self.state.stack.push(Seg::Key(self.variant));
+        self.state.push_key(self.variant);
         let res = match self.value {
             Some(Value::Object(v)) => visit_map_path(v, self.state, visitor),
             Some(other) => Err(invalid_type_err(other, &"struct variant", self.state)),
             None => Err(invalid_unit_variant_err("struct variant", self.state)),
         };
-        self.state.stack.pop();
+        self.state.pop_seg(false);
         res
     }
 }

@@ -388,11 +388,8 @@ opt-level = "z"
 
 # Hot geometry, sketch solver and rendering crates kept at opt-level = 3.
 # `solidcore`, `solidcraft-kernel`, `solidcraft-sketch`, and `solidcraft-render` are verified by
-# `xtask/src/web_offline.rs`; `solidcore-kernel` is verified by the 361-case `solidcraft_bench`
-# suite (dropping it to `"s"` regressed median case time by +33.9%).
+# `xtask/src/web_offline.rs`.
 [profile.web-release.package.solidcore]
-opt-level = 3
-[profile.web-release.package.solidcore-kernel]
 opt-level = 3
 [profile.web-release.package.solidcraft-kernel]
 opt-level = 3
@@ -400,6 +397,14 @@ opt-level = 3
 opt-level = 3
 [profile.web-release.package.solidcraft-render]
 opt-level = 3
+
+# `solidcore-kernel` at opt-level = 2 keeps full vectorization/GVN/LICM while cutting -O3 loop
+# unrolling and over-inlining: on the 361-case `solidcraft_bench` oracle (with outer `solidcore-*`
+# at `"z"`), opt-level = 2 cut ELF `.text` by 10.86 MB (53.95 -> 43.09 MB, -20.1%) while running
+# faster than opt-level = 3 (+2.97% total / +3.08% median vs all-O3, 0/361 bit-exact mismatches;
+# dropping to `"s"` regressed median by +33.9%).
+[profile.web-release.package.solidcore-kernel]
+opt-level = 2
 
 # Medium-hot geometry helpers and core data structures kept at `"s"`.
 # Outer solidcore modelling crates (`solidcore-blend`, `solidcore-offset`, `solidcore-sweep`,
@@ -487,7 +492,31 @@ opt-level = "z"
 opt-level = "z"
 [profile.web-release.package.craft-plugin]
 opt-level = "z"
+[profile.web-release.package.craft-plugin-wasm]
+opt-level = "z"
+[profile.web-release.package.solidcraft-dynamics]
+opt-level = "z"
+[profile.web-release.package.solidcraft-gpu]
+opt-level = "z"
+[profile.web-release.package.solidcraft-image-orientation]
+opt-level = "z"
+[profile.web-release.package.solidcraft-kernel-api]
+opt-level = "z"
+[profile.web-release.package.solidcraft-kernel-services]
+opt-level = "z"
+[profile.web-release.package.solidcraft-profile]
+opt-level = "z"
 [profile.web-release.package.solidcraft-smlib]
+opt-level = "z"
+[profile.web-release.package.solidcraft-weld-curved]
+opt-level = "z"
+[profile.web-release.package.solidcraft-feature-cam]
+opt-level = "z"
+[profile.web-release.package.solidcraft-feature-cell-grid]
+opt-level = "z"
+[profile.web-release.package.solidcraft-feature-contact]
+opt-level = "z"
+[profile.web-release.package.solidcraft-feature-sheet-metal]
 opt-level = "z"
 [profile.web-release.package.solidcraft-feature-weld]
 opt-level = "z"

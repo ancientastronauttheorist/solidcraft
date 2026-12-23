@@ -49,7 +49,6 @@ use crate::error::{ignore_status, ignored, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::SolverOperation;
-use crate::geom::solution_array::{ObjectKind, SolutionObject};
 use crate::geom::solution_array::{Solution, SolutionType};
 use crate::geom::tol::{
     are_parallel, are_perpendicular, eff_zero_param, xsect_tol_3d_from_zones, zone_tol_3d,
@@ -75,33 +74,14 @@ use crate::surface::volume::{Discontinuities3d, Volume};
 /// plane; with the natural interval of the curve or the natural UV domain of the
 /// plane (upstream's objects are the curves and the plane, whose parameter intervals
 /// `IdenticalSolutions` reads).
-#[derive(Clone, Copy, PartialEq)]
-struct BoundaryObject(u8, Extent1d, Extent2d);
-impl BoundaryObject {
-    /// Curve `tag` with natural interval `ivl`.
-    fn curve(tag: u8, ivl: Extent1d) -> Self {
-        Self(tag, ivl, Extent2d::new())
-    }
+type BoundaryObject = crate::geom::solution_array::OperandObject;
 
-    /// The boundary plane with natural UV domain `domain`.
-    fn plane(domain: Extent2d) -> Self {
-        Self(PLANE_TAG, Extent1d::new(), domain)
-    }
+const fn boundary_curve(tag: u8, ivl: Extent1d) -> BoundaryObject {
+    crate::geom::solution_array::OperandObject::Curve(tag, ivl)
 }
-impl SolutionObject for BoundaryObject {
-    fn kind(&self) -> ObjectKind {
-        if self.0 == PLANE_TAG {
-            ObjectKind::Surface
-        } else {
-            ObjectKind::Curve
-        }
-    }
-    fn natural_interval(&self) -> Option<Extent1d> {
-        (self.0 != PLANE_TAG).then_some(self.1)
-    }
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        (self.0 == PLANE_TAG).then_some(self.2)
-    }
+
+const fn boundary_plane(domain: Extent2d) -> BoundaryObject {
+    crate::geom::solution_array::OperandObject::Surface(PLANE_TAG, domain)
 }
 
 const PLANE_TAG: u8 = 4;
@@ -214,7 +194,7 @@ fn insert_solutions<O: ClassObject>(
             num_objects: s.num_objects,
             objects: s.objects.map(|o| {
                 o.and_then(|b| {
-                    if b.0 == 0 || b.0 == 2 {
+                    if b.tag() == 0 || b.tag() == 2 {
                         curve
                     } else {
                         Some(target)
@@ -251,8 +231,8 @@ fn plane_intersections(
         .global_curve_intersect(
             k,
             [
-                BoundaryObject::curve(0, natural),
-                BoundaryObject::plane(plane.natural_uv_domain_with_nurb(k)?),
+                boundary_curve(0, natural),
+                boundary_plane(plane.natural_uv_domain_with_nurb(k)?),
             ],
             &plane.natural_uv_domain_with_nurb(k)?,
             curve,
@@ -323,8 +303,10 @@ fn intersections(
     tol: f64,
     fast: bool,
 ) -> Result<Vec<Solution<BoundaryObject>>> {
-    let this = BoundaryObject::curve(0, curve.natural_interval());
-    let other = BoundaryObject::curve(1, boundary.natural_interval());
+    let this_ivl = curve.natural_interval();
+    let other_ivl = boundary.natural_interval();
+    let this = boundary_curve(0, this_ivl);
+    let other = boundary_curve(1, other_ivl);
     if fast {
         if let CurveKind::Line(line) = boundary.kind() {
             let r =
@@ -360,8 +342,8 @@ fn intersections(
             &CurveIntersectOptions {
                 handles: [Some(this), Some(other)],
                 analytic_handles: [
-                    Some(BoundaryObject::curve(2, this.1)),
-                    Some(BoundaryObject::curve(3, other.1)),
+                    Some(boundary_curve(2, this_ivl)),
+                    Some(boundary_curve(3, other_ivl)),
                 ],
                 ..Default::default()
             },

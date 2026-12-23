@@ -546,92 +546,119 @@ pub struct OwnDomains;
 impl<O: SolutionObject> ParameterDomains<O> for OwnDomains {}
 
 /// The solution object a solve names internally when its caller gives no handle
-/// (`None`): upstream's solutions always name the solve's operands (`this` curve or
-/// surface, the other curve, ...), and `IdenticalSolutions` / `IsEqual` merge
-/// solutions within 1/10000th of their natural interval or domain, so the stand-in
-/// reports the operand's natural interval ([`OperandObject::Curve`]) or natural UV
-/// domain ([`OperandObject::Surface`]). The `u8` tells the operands apart. The
-/// caller gets the solutions back without objects
-/// ([`SolutionArray::without_objects`]).
+/// (`None`) or when a generic solver erases caller handles to a single concrete
+/// instantiation: carries the caller-defined tag, [`ObjectKind`], and optional
+/// parameter interval/domain so `IdenticalSolutions` / `IsEqual` preserve exact
+/// equality and domain scaling across every handle type.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum OperandObject {
+pub enum OperandObject {
     /// A curve operand and its natural interval.
     Curve(u8, Extent1d),
     /// A surface operand and its natural UV domain.
     Surface(u8, crate::geom::extent2d::Extent2d),
+    /// A curve operand keyed by a 64-bit caller tag (e.g. pointer identity or index).
+    CurveTag(u64, Extent1d),
+    /// A surface operand keyed by a 64-bit caller tag (e.g. pointer identity or index).
+    SurfaceTag(u64, crate::geom::extent2d::Extent2d),
+    /// A handle carrying only a caller tag and [`ObjectKind`] (no parameter domain).
+    Tagged(u64, ObjectKind),
+}
+
+impl OperandObject {
+    /// A curve handle with optional natural interval.
+    #[must_use]
+    pub const fn curve(tag: u64, ivl: Option<Extent1d>) -> Self {
+        match ivl {
+            Some(ivl) => Self::CurveTag(tag, ivl),
+            None => Self::Tagged(tag, ObjectKind::Curve),
+        }
+    }
+
+    /// A surface handle with optional natural UV domain.
+    #[must_use]
+    pub const fn surface(tag: u64, domain: Option<crate::geom::extent2d::Extent2d>) -> Self {
+        match domain {
+            Some(domain) => Self::SurfaceTag(tag, domain),
+            None => Self::Tagged(tag, ObjectKind::Surface),
+        }
+    }
+
+    /// A zero-tag placeholder handle of the given [`ObjectKind`].
+    #[must_use]
+    pub const fn none(kind: ObjectKind) -> Self {
+        Self::Tagged(0, kind)
+    }
+
+    /// The caller-defined tag stored in this handle.
+    #[must_use]
+    pub const fn tag(self) -> u64 {
+        match self {
+            Self::Curve(id, _) | Self::Surface(id, _) => id as u64,
+            Self::CurveTag(tag, _) | Self::SurfaceTag(tag, _) | Self::Tagged(tag, _) => tag,
+        }
+    }
+
+    /// Erases a single caller handle under `tag`, preserving its [`ObjectKind`],
+    /// [`SolutionObject::natural_interval`], and [`SolutionObject::natural_uv_domain`].
+    pub fn erase<O: SolutionObject>(tag: u64, object: O) -> Self {
+        match object.kind() {
+            ObjectKind::Curve => Self::curve(tag, object.natural_interval()),
+            ObjectKind::Surface => Self::surface(tag, object.natural_uv_domain()),
+            kind => Self::Tagged(tag, kind),
+        }
+    }
+
+    /// Erases an optional caller handle under `tag`.
+    pub fn erase_opt<O: SolutionObject>(tag: u64, object: Option<O>) -> Option<Self> {
+        object.map(|o| Self::erase(tag, o))
+    }
+
+    /// Erases a fixed array of optional caller handles while preserving pairwise equality
+    /// (`handles[i] == handles[j]` iff `erased[i] == erased[j]`), [`ObjectKind`], and
+    /// natural parameter intervals/domains. Each distinct handle receives the index of its
+    /// first occurrence as its tag so [`Self::restore`] maps solutions back to `O`.
+    pub fn erase_handles<O: SolutionObject, const N: usize>(
+        handles: [Option<O>; N],
+    ) -> [Option<Self>; N] {
+        core::array::from_fn(|i| {
+            let h = handles.get(i).copied().flatten()?;
+            let tag = handles
+                .iter()
+                .take(i)
+                .position(|prev| *prev == Some(h))
+                .unwrap_or(i) as u64;
+            Some(Self::erase(tag, h))
+        })
+    }
+
+    /// Maps an erased handle produced by [`Self::erase_handles`] back to its caller handle.
+    #[must_use]
+    pub fn restore<O: Copy, const N: usize>(self, orig: &[Option<O>; N]) -> Option<O> {
+        orig.get(self.tag() as usize).copied().flatten()
+    }
 }
 
 impl SolutionObject for OperandObject {
     fn kind(&self) -> ObjectKind {
         match self {
-            Self::Curve(..) => ObjectKind::Curve,
-            Self::Surface(..) => ObjectKind::Surface,
+            Self::Curve(..) | Self::CurveTag(..) => ObjectKind::Curve,
+            Self::Surface(..) | Self::SurfaceTag(..) => ObjectKind::Surface,
+            Self::Tagged(_, kind) => *kind,
         }
     }
 
     fn natural_interval(&self) -> Option<Extent1d> {
         match self {
-            Self::Curve(_, ivl) => Some(*ivl),
-            Self::Surface(..) => None,
+            Self::Curve(_, ivl) | Self::CurveTag(_, ivl) => Some(*ivl),
+            Self::Surface(..) | Self::SurfaceTag(..) | Self::Tagged(..) => None,
         }
     }
 
     fn natural_uv_domain(&self) -> Option<crate::geom::extent2d::Extent2d> {
         match self {
-            Self::Curve(..) => None,
-            Self::Surface(_, domain) => Some(*domain),
+            Self::Surface(_, domain) | Self::SurfaceTag(_, domain) => Some(*domain),
+            Self::Curve(..) | Self::CurveTag(..) | Self::Tagged(..) => None,
         }
-    }
-}
-
-/// Zero-sized placeholder [`SolutionObject`] for concrete internal solvers that attach no
-/// caller handles and return solutions retyped via [`SolutionArray::without_objects`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct NoSolutionObject;
-
-impl SolutionObject for NoSolutionObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Other
-    }
-}
-
-/// Type-erased [`SolutionObject`] carrying the identity tag, kind, and optional natural
-/// interval of a caller handle so curve-pair helpers compile once instead of per `O`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ErasedHandle {
-    pub(crate) id: u8,
-    pub(crate) kind: ObjectKind,
-    pub(crate) natural_interval: Option<Extent1d>,
-}
-
-impl ErasedHandle {
-    /// Erases a pair of optional caller handles while preserving their equality,
-    /// [`ObjectKind`], and [`SolutionObject::natural_interval`].
-    pub(crate) fn pair<O: SolutionObject>(objects: [Option<O>; 2]) -> [Option<Self>; 2] {
-        let first = objects[0].map(|o| Self {
-            id: 0,
-            kind: o.kind(),
-            natural_interval: o.natural_interval(),
-        });
-        let second = objects[1].map(|o| {
-            let id = u8::from(objects[0] != Some(o));
-            Self {
-                id,
-                kind: o.kind(),
-                natural_interval: o.natural_interval(),
-            }
-        });
-        [first, second]
-    }
-}
-
-impl SolutionObject for ErasedHandle {
-    fn kind(&self) -> ObjectKind {
-        self.kind
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        self.natural_interval
     }
 }
 
@@ -1750,25 +1777,40 @@ impl<O: SolutionObject> SolutionArray<O> {
     /// [`OperandObject`]s internally.
     #[must_use]
     pub(crate) fn without_objects<P: SolutionObject>(&self) -> SolutionArray<P> {
+        self.map_objects(|_| None)
+    }
+
+    /// Maps every solution's object handles into another handle type `P`, preserving
+    /// every numeric field and [`Self::side_record`].
+    #[must_use]
+    pub(crate) fn map_objects<P: SolutionObject>(
+        &self,
+        mut map: impl FnMut(O) -> Option<P>,
+    ) -> SolutionArray<P> {
         let mut out = SolutionArray::new();
+        out.data.reserve(self.data.len());
         for s in &self.data {
-            out.data.push(Solution {
-                solution_type: s.solution_type,
-                num_variables: s.num_variables,
-                start: s.start,
-                end: s.end,
-                num_objects: s.num_objects,
-                objects: [None; MAX_TREES],
-                nodes: s.nodes,
-                contact: s.contact,
-                unique: s.unique,
-                shared_contact: s.shared_contact,
-                limit_root: s.limit_root,
-            });
+            out.data.push(s.map_objects(&mut map));
         }
-        // (the same solve's: the record names no object)
         out.side_record = self.side_record.clone();
         out
+    }
+
+    /// Appends every solution of `source` after mapping its object handles into `O`.
+    pub(crate) fn append_mapped<P: SolutionObject>(
+        &mut self,
+        source: &SolutionArray<P>,
+        mut map: impl FnMut(P) -> Option<O>,
+    ) {
+        self.data.reserve(source.data.len());
+        for s in &source.data {
+            self.data.push(s.map_objects(&mut map));
+        }
+        if matches!(self.side_record, SideRecord::NotRun)
+            && !matches!(source.side_record, SideRecord::NotRun)
+        {
+            self.side_record = source.side_record.clone();
+        }
     }
 
     /// Appends `solution`; returns its index (`Add`).

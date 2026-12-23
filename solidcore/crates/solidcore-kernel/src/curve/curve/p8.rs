@@ -901,20 +901,34 @@ impl Curve {
                 .global_curve_intersect(k, interval, other, other_interval, dist_tol, &inner)?
                 .without_objects());
         }
-        self.global_curve_intersect_body(
-            k,
-            interval,
-            other,
-            other_interval,
-            dist_tol,
-            opts,
-            &mut None,
-            &mut None,
-            [None, None],
-            0.0,
-            true,
-            [false; 2],
-        )
+        let orig = [
+            opts.handles[0],
+            opts.handles[1],
+            opts.analytic_handles[0],
+            opts.analytic_handles[1],
+        ];
+        let erased = OperandObject::erase_handles(orig);
+        let inner = CurveIntersectOptions {
+            skip_global_coincidence_check: opts.skip_global_coincidence_check,
+            handles: [erased[0], erased[1]],
+            analytic_handles: [erased[2], erased[3]],
+        };
+        Ok(self
+            .global_curve_intersect_body(
+                k,
+                interval,
+                other,
+                other_interval,
+                dist_tol,
+                &inner,
+                &mut None,
+                &mut None,
+                [None, None],
+                0.0,
+                true,
+                [false; 2],
+            )?
+            .map_objects(|e| e.restore(&orig)))
     }
 
     /// Not upstream (#15049): [`Curve::global_curve_intersect`] with a contact tolerance:
@@ -955,20 +969,34 @@ impl Curve {
                 )?
                 .without_objects());
         }
-        self.global_curve_intersect_body(
-            k,
-            interval,
-            other,
-            other_interval,
-            dist_tol,
-            opts,
-            &mut None,
-            &mut None,
-            [None, None],
-            contact_tol,
-            true,
-            [false; 2],
-        )
+        let orig = [
+            opts.handles[0],
+            opts.handles[1],
+            opts.analytic_handles[0],
+            opts.analytic_handles[1],
+        ];
+        let erased = OperandObject::erase_handles(orig);
+        let inner = CurveIntersectOptions {
+            skip_global_coincidence_check: opts.skip_global_coincidence_check,
+            handles: [erased[0], erased[1]],
+            analytic_handles: [erased[2], erased[3]],
+        };
+        Ok(self
+            .global_curve_intersect_body(
+                k,
+                interval,
+                other,
+                other_interval,
+                dist_tol,
+                &inner,
+                &mut None,
+                &mut None,
+                [None, None],
+                contact_tol,
+                true,
+                [false; 2],
+            )?
+            .map_objects(|e| e.restore(&orig)))
     }
 
     /// [`Curve::global_curve_intersect`] keeping the curves' caches in `cache1` (this
@@ -2633,8 +2661,7 @@ impl Curve {
         {
             return Ok(());
         }
-        let raw: SolutionArray<crate::geom::solution_array::NoSolutionObject> =
-            sols.without_objects();
+        let raw: SolutionArray<OperandObject> = sols.without_objects();
         let edits = self.contacts_seen_through_tolerance_inner(
             k,
             &raw,
@@ -2662,7 +2689,7 @@ impl Curve {
     fn contacts_seen_through_tolerance_inner(
         &self,
         k: &Kernel,
-        sols: &SolutionArray<crate::geom::solution_array::NoSolutionObject>,
+        sols: &SolutionArray<OperandObject>,
         other: &Self,
         interval: &Extent1d,
         other_interval: &Extent1d,

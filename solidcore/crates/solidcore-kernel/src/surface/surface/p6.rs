@@ -2458,8 +2458,8 @@ fn sc_local_solve_inner(
     op: SolverOperation,
     skip_normalize: bool,
     process_boundary_curves: bool,
-) -> Result<SolutionArray<crate::geom::solution_array::NoSolutionObject>> {
-    type NoObj = crate::geom::solution_array::NoSolutionObject;
+) -> Result<SolutionArray<crate::geom::solution_array::OperandObject>> {
+    type NoObj = crate::geom::solution_array::OperandObject;
     use SolverOperation as S;
 
     // check input

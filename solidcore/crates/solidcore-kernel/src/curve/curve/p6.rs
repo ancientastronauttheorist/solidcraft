@@ -118,7 +118,7 @@ use crate::geom::object::ObjectRef;
 use crate::geom::polar_box::{PolarBox, PolarBoxState};
 use crate::geom::pseudo_box::{Planar, PseudoBox};
 use crate::geom::solution_array::{
-    ObjectKind, ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    ParameterDomains, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
 use crate::geom::tol::{approx_tol_3d, are_same, is_zero, SmallTopoType, ZONE_TOL_3D};
 use crate::geom::vector3d::{Point3, Vec3};
@@ -151,29 +151,25 @@ const NUM_SPANS: u64 = 12;
 
 /// The handle of a curve inside this unit's own solves (upstream `this`): a curve with
 /// its natural interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CurveHandle(Extent1d);
+pub(crate) type CurveHandle = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for CurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.0)
-    }
+fn curve_handle(ivl: Extent1d) -> CurveHandle {
+    crate::geom::solution_array::OperandObject::Curve(0, ivl)
 }
 
 /// The two curves of [`Curve::global_coincidence_checker`] as its merged solutions name
 /// them (upstream's `this` and `crOtherCurve`): each handle's natural interval is its
 /// curve's (a handle's own answer first).
 struct CurvePair {
-    objects: [Option<crate::geom::solution_array::ErasedHandle>; 2],
+    objects: [Option<crate::geom::solution_array::OperandObject>; 2],
     intervals: [Extent1d; 2],
 }
 
-impl ParameterDomains<crate::geom::solution_array::ErasedHandle> for CurvePair {
-    fn natural_interval(&self, curve: &crate::geom::solution_array::ErasedHandle) -> Option<Extent1d> {
+impl ParameterDomains<crate::geom::solution_array::OperandObject> for CurvePair {
+    fn natural_interval(
+        &self,
+        curve: &crate::geom::solution_array::OperandObject,
+    ) -> Option<Extent1d> {
         curve.natural_interval().or_else(|| {
             self.objects
                 .iter()
@@ -186,23 +182,23 @@ impl ParameterDomains<crate::geom::solution_array::ErasedHandle> for CurvePair {
 /// The `SmGlobalSolver` merging the split parts' solutions, its `IdenticalSolutions`
 /// (not overridden upstream) reading the curves' natural intervals ([`CurvePair`]).
 struct MergeSolver<'t> {
-    base: GlobalSolver<'t, crate::geom::solution_array::ErasedHandle>,
+    base: GlobalSolver<'t, crate::geom::solution_array::OperandObject>,
     domains: CurvePair,
 }
 
-impl<'t> GlobalSolve<'t, crate::geom::solution_array::ErasedHandle> for MergeSolver<'t> {
-    fn solver(&self) -> &GlobalSolver<'t, crate::geom::solution_array::ErasedHandle> {
+impl<'t> GlobalSolve<'t, crate::geom::solution_array::OperandObject> for MergeSolver<'t> {
+    fn solver(&self) -> &GlobalSolver<'t, crate::geom::solution_array::OperandObject> {
         &self.base
     }
 
-    fn solver_mut(&mut self) -> &mut GlobalSolver<'t, crate::geom::solution_array::ErasedHandle> {
+    fn solver_mut(&mut self) -> &mut GlobalSolver<'t, crate::geom::solution_array::OperandObject> {
         &mut self.base
     }
 
     fn identical_solutions(
         &self,
-        sol1: &Solution<crate::geom::solution_array::ErasedHandle>,
-        sol2: &Solution<crate::geom::solution_array::ErasedHandle>,
+        sol1: &Solution<crate::geom::solution_array::OperandObject>,
+        sol2: &Solution<crate::geom::solution_array::OperandObject>,
     ) -> Result<(SolutionPairType, Option<PreferredSolution>)> {
         self.base.identical_solutions_in(sol1, sol2, &self.domains)
     }
@@ -508,7 +504,7 @@ pub struct Coincidence<O> {
 /// A two-curve solution of `objects` at `start` (and, for a range, `end`): `(t1, t2,
 /// value)` each.
 fn restore_coincidence<O: Copy>(
-    raw: &Coincidence<crate::geom::solution_array::ErasedHandle>,
+    raw: &Coincidence<crate::geom::solution_array::OperandObject>,
     objects: [Option<O>; 2],
 ) -> Coincidence<O> {
     Coincidence {
@@ -516,7 +512,7 @@ fn restore_coincidence<O: Copy>(
         solutions: raw
             .solutions
             .iter()
-            .map(|s| s.map_objects(|h| if h.id == 0 { objects[0] } else { objects[1] }))
+            .map(|s| s.map_objects(|h| h.restore(&objects)))
             .collect(),
     }
 }
@@ -1028,7 +1024,7 @@ impl Curve {
             || (op == SolverOperation::Intersect && solution.start.solution_value > xsect_tol)
         {
             let opts = GlobalPointSolveOptions {
-                handle: Some(CurveHandle(self.natural_interval())),
+                handle: Some(curve_handle(self.natural_interval())),
                 ..GlobalPointSolveOptions::default()
             };
             let solutions = self.global_point_solve_cached(
@@ -1091,6 +1087,41 @@ impl Curve {
         this: Option<O>,
         analytic: Option<O>,
     ) -> Result<Vec<Solution<O>>> {
+        let orig = [this, analytic];
+        let erased = crate::geom::solution_array::OperandObject::erase_handles(orig);
+        let raw = self.global_point_solve_step_erased(
+            k,
+            step_interval,
+            op,
+            test_point,
+            dist_tol,
+            target_distance,
+            vectors,
+            requested,
+            erased[0],
+            erased[1],
+        )?;
+        Ok(raw
+            .iter()
+            .map(|s| s.map_objects(|e| e.restore(&orig)))
+            .collect())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn global_point_solve_step_erased(
+        &mut self,
+        k: &Kernel,
+        step_interval: &Extent1d,
+        op: SolverOperation,
+        test_point: Point3,
+        dist_tol: f64,
+        target_distance: Option<f64>,
+        vectors: Option<&[Vec3]>,
+        requested: SolutionRequested,
+        this: Option<crate::geom::solution_array::OperandObject>,
+        analytic: Option<crate::geom::solution_array::OperandObject>,
+    ) -> Result<Vec<Solution<crate::geom::solution_array::OperandObject>>> {
+        type O = crate::geom::solution_array::OperandObject;
         let owner = self.owner();
         match self.kind_mut() {
             CurveKind::Line(l) => {
@@ -1364,7 +1395,7 @@ impl Curve {
                     // look for ThisCurve nearest Point to sOtherCurvePoint using GlobalPoint solution
                     let opts = GlobalPointSolveOptions {
                         target_distance: max_needed,
-                        handle: Some(CurveHandle(self.natural_interval())),
+                        handle: Some(curve_handle(self.natural_interval())),
                         ..GlobalPointSolveOptions::default()
                     };
                     let solutions = self.global_point_solve(
@@ -1782,7 +1813,7 @@ impl Curve {
         // curves, which do not change here)
         let mut caches = [None, None];
         let mut calls = 0;
-        let erased = crate::geom::solution_array::ErasedHandle::pair(objects);
+        let erased = crate::geom::solution_array::OperandObject::erase_handles(objects);
         let raw = self.global_coincidence_checker_at(
             k,
             interval,
@@ -1814,7 +1845,7 @@ impl Curve {
     ) -> (Coincidence<O>, Result<()>) {
         let mut caches = [None, None];
         let mut calls = 0;
-        let erased = crate::geom::solution_array::ErasedHandle::pair(objects);
+        let erased = crate::geom::solution_array::OperandObject::erase_handles(objects);
         let mut out = Coincidence {
             additional_work_needed: false,
             solutions: Vec::new(),
@@ -1845,11 +1876,11 @@ impl Curve {
         other_interval: &Extent1d,
         tol: f64,
         snap_to_ends: bool,
-        objects: [Option<crate::geom::solution_array::ErasedHandle>; 2],
+        objects: [Option<crate::geom::solution_array::OperandObject>; 2],
         depth: usize,
         caches: &mut [Option<CurveCache<CurveHandle>>; 2],
         calls: &mut usize,
-    ) -> Result<Coincidence<crate::geom::solution_array::ErasedHandle>> {
+    ) -> Result<Coincidence<crate::geom::solution_array::OperandObject>> {
         let mut out = Coincidence {
             additional_work_needed: false,
             solutions: Vec::new(),
@@ -1881,11 +1912,11 @@ impl Curve {
         other_interval: &Extent1d,
         tol: f64,
         snap_to_ends: bool,
-        objects: [Option<crate::geom::solution_array::ErasedHandle>; 2],
+        objects: [Option<crate::geom::solution_array::OperandObject>; 2],
         depth: usize,
         caches: &mut [Option<CurveCache<CurveHandle>>; 2],
         calls: &mut usize,
-        out: &mut Coincidence<crate::geom::solution_array::ErasedHandle>,
+        out: &mut Coincidence<crate::geom::solution_array::OperandObject>,
     ) -> Result<()> {
         *calls += 1;
         if (*calls & 15) == 1 {
@@ -2276,15 +2307,15 @@ impl Curve {
     fn merge_split_solutions(
         &self,
         k: &Kernel,
-        parts: &[Vec<Solution<crate::geom::solution_array::ErasedHandle>>],
+        parts: &[Vec<Solution<crate::geom::solution_array::OperandObject>>],
         interval: &Extent1d,
         other: &Self,
         other_interval: &Extent1d,
         split_this: bool,
-        objects: [Option<crate::geom::solution_array::ErasedHandle>; 2],
-    ) -> Result<Coincidence<crate::geom::solution_array::ErasedHandle>> {
+        objects: [Option<crate::geom::solution_array::OperandObject>; 2],
+    ) -> Result<Coincidence<crate::geom::solution_array::OperandObject>> {
         // Now Combine the solutions if there are any
-        let mut base: GlobalSolver<'_, crate::geom::solution_array::ErasedHandle> =
+        let mut base: GlobalSolver<'_, crate::geom::solution_array::OperandObject> =
             GlobalSolver::new();
         base.num_trees = 2;
         base.num_variables = 2;

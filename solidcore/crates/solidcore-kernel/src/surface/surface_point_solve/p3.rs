@@ -898,6 +898,40 @@ impl Surface {
         requested: SolutionRequested,
         surface_object: Option<O>,
     ) -> Result<(SolutionArray<O>, EmptyAnswer, Option<Solution<O>>)> {
+        let erased = crate::geom::solution_array::OperandObject::erase_opt(0, surface_object);
+        let (found, answer, omitted) = self.global_point_solve_1_outcome_erased(
+            k,
+            domain,
+            op,
+            point,
+            distance_tolerance,
+            target_distance,
+            requested,
+            erased,
+        )?;
+        Ok((
+            found.map_objects(|_| surface_object),
+            answer,
+            omitted.map(|s| s.map_objects(|_| surface_object)),
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn global_point_solve_1_outcome_erased(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        op: SolverOperation,
+        point: Point3,
+        distance_tolerance: f64,
+        target_distance: Option<f64>,
+        requested: SolutionRequested,
+        surface_object: Option<crate::geom::solution_array::OperandObject>,
+    ) -> Result<(
+        SolutionArray<crate::geom::solution_array::OperandObject>,
+        EmptyAnswer,
+        Option<Solution<crate::geom::solution_array::OperandObject>>,
+    )> {
         let mut solver = SurfPtGlobalSolver::new(
             k,
             self,
@@ -951,7 +985,42 @@ impl Surface {
         requested: SolutionRequested,
         surface_object: Option<O>,
     ) -> Result<(BoundedPointSolve<O>, EmptyAnswer)> {
-        let (mut solutions, answer, omitted) = self.global_point_solve_1_outcome(
+        let erased = crate::geom::solution_array::OperandObject::erase_opt(0, surface_object);
+        let (bounded, answer) = self.global_point_solve_1_bounded_erased(
+            k,
+            domain,
+            op,
+            point,
+            distance_tolerance,
+            target_distance,
+            requested,
+            erased,
+        )?;
+        Ok((
+            BoundedPointSolve {
+                solutions: bounded.solutions.map_objects(|_| surface_object),
+                dropped_lower_bound: bounded.dropped_lower_bound,
+            },
+            answer,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn global_point_solve_1_bounded_erased(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        op: SolverOperation,
+        point: Point3,
+        distance_tolerance: f64,
+        target_distance: Option<f64>,
+        requested: SolutionRequested,
+        surface_object: Option<crate::geom::solution_array::OperandObject>,
+    ) -> Result<(
+        BoundedPointSolve<crate::geom::solution_array::OperandObject>,
+        EmptyAnswer,
+    )> {
+        let (mut solutions, answer, omitted) = self.global_point_solve_1_outcome_erased(
             k,
             domain,
             op,

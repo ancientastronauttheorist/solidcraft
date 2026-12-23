@@ -1991,9 +1991,26 @@ impl Curve {
                 )?
                 .without_objects());
         }
-        self.global_point_solve_cached(
-            k, interval, op, test_point, dist_tol, requested, opts, &mut None,
-        )
+        let orig = [opts.handle, opts.analytic_handle];
+        let erased = OperandObject::erase_handles(orig);
+        let wrapped = |e: OperandObject| -> Result<f64> {
+            match (opts.zone_tol_3d, e.restore(&orig)) {
+                (Some(z), Some(o)) => z.get(o),
+                _ => Ok(crate::geom::tol::ZONE_TOL_3D),
+            }
+        };
+        let inner = GlobalPointSolveOptions {
+            target_distance: opts.target_distance,
+            opt_vectors: opts.opt_vectors,
+            handle: erased[0],
+            analytic_handle: erased[1],
+            zone_tol_3d: opts.zone_tol_3d.map(|_| ObjectZoneTol(&wrapped)),
+        };
+        Ok(self
+            .global_point_solve_cached(
+                k, interval, op, test_point, dist_tol, requested, &inner, &mut None,
+            )?
+            .map_objects(|e| e.restore(&orig)))
     }
 
     /// [`Curve::global_point_solve`] for a caller that names no handles, keeping the

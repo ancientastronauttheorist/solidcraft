@@ -1701,19 +1701,22 @@ impl Surface {
         opt_target_distance: Option<f64>,
         requested: SolutionRequested,
     ) -> Result<SolutionArray<O>> {
-        self.global_point_solve_0_in(
-            k,
-            surface,
-            None,
-            None,
-            false,
-            uv_domain,
-            op,
-            test_point,
-            distance_tolerance,
-            opt_target_distance,
-            requested,
-        )
+        let erased = crate::geom::solution_array::OperandObject::erase(0, surface);
+        Ok(self
+            .global_point_solve_0_in(
+                k,
+                erased,
+                None,
+                None,
+                false,
+                uv_domain,
+                op,
+                test_point,
+                distance_tolerance,
+                opt_target_distance,
+                requested,
+            )?
+            .map_objects(|_| Some(surface)))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1863,19 +1866,22 @@ impl Surface {
         requested: SolutionRequested,
         handles: [Option<O>; 2],
     ) -> Result<SolutionArray<O>> {
-        self.global_curve_solve_in(
-            k,
-            uv_domain,
-            curve,
-            interval,
-            op,
-            distance_tolerance,
-            opt_target_distance,
-            opt_vectors,
-            requested,
-            handles,
-            None,
-        )
+        let erased = crate::geom::solution_array::OperandObject::erase_handles(handles);
+        Ok(self
+            .global_curve_solve_in(
+                k,
+                uv_domain,
+                curve,
+                interval,
+                op,
+                distance_tolerance,
+                opt_target_distance,
+                opt_vectors,
+                requested,
+                erased,
+                None,
+            )?
+            .map_objects(|e| e.restore(&handles)))
     }
 
     /// [`Surface::global_curve_solve`] of a face's surface by a caller that holds the
@@ -2066,7 +2072,8 @@ impl Surface {
         requested: SolutionRequested,
         handles: [Option<O>; 2],
     ) -> Result<(SolutionArray<O>, Vec<SolutionNodes>)> {
-        self.global_surface_solve_in(
+        let erased = crate::geom::solution_array::OperandObject::erase_handles(handles);
+        let (sols, nodes) = self.global_surface_solve_in(
             k,
             uv_domain,
             other,
@@ -2076,9 +2083,10 @@ impl Surface {
             opt_target_distance,
             opt_vectors,
             requested,
-            handles,
+            erased,
             None,
-        )
+        )?;
+        Ok((sols.map_objects(|e| e.restore(&handles)), nodes))
     }
 
     /// [`Surface::global_surface_solve`] of face surfaces by a caller that holds the

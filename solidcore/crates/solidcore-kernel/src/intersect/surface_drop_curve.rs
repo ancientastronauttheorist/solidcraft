@@ -175,14 +175,10 @@ const fn side(from_left: bool) -> Side {
 }
 
 /// The objects of the curve solves (no solution keeps one).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct NoObject;
+type NoObject = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-}
+const NO_OBJECT: NoObject =
+    crate::geom::solution_array::OperandObject::none(ObjectKind::Curve);
 
 // ---- callees that dispatch on the surface kind ------------------------------------------
 
@@ -254,7 +250,7 @@ fn surface_global_point_solve(
 ) -> Result<Vec<Point2>> {
     let sols = surface.global_point_solve_point_test_off::<NoObject>(
         k,
-        Some(NoObject),
+        Some(NO_OBJECT),
         uv_domain,
         op,
         point,
@@ -280,7 +276,7 @@ fn surface_global_point_solve_answer(
 ) -> Result<(Vec<Point2>, EmptyAnswer)> {
     let (sols, answer) = surface.global_point_solve_point_test_off_answer::<NoObject>(
         k,
-        Some(NoObject),
+        Some(NO_OBJECT),
         uv_domain,
         op,
         point,

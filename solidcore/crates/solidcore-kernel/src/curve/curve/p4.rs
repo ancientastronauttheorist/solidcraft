@@ -95,7 +95,6 @@ use crate::error::{ignored, Result, SolidError};
 use crate::geom::a_object;
 use crate::geom::assert_array::{labels, AssertArray, AssertReport, ObjectKey, ReportSpec};
 use crate::geom::extent1d::{Extent1d, ExtentNd};
-use crate::geom::extent2d::Extent2d;
 use crate::geom::geom_utility::p1::line_line_closest_point;
 use crate::geom::geom_utility::p2::ContinuityType;
 use crate::geom::global_solver::SolverOperation;
@@ -105,7 +104,7 @@ use crate::geom::matrix::Matrix;
 use crate::geom::object::ObjectRef;
 use crate::geom::polar_box::PolarBox;
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType,
+    Solution, SolutionEnd, SolutionType,
 };
 use crate::geom::tol::{are_same, is_zero, tol3d};
 use crate::geom::vector3d::{sqrt, Point3, Vec3};
@@ -1061,35 +1060,6 @@ pub fn has_plane_crossings(k: &Kernel, curve: &Curve, planes: &[Plane]) -> Resul
 /// their natural interval and UV domain (upstream's objects are the curve and the
 /// plane, whose parameter intervals `IdenticalSolutions` reads; nothing else reads
 /// them).
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum PlaneHandle {
-    Curve(Extent1d),
-    Plane(Extent2d),
-}
-
-impl SolutionObject for PlaneHandle {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(_) => ObjectKind::Curve,
-            Self::Plane(_) => ObjectKind::Surface,
-        }
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Curve(ivl) => Some(*ivl),
-            Self::Plane(_) => None,
-        }
-    }
-
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        match self {
-            Self::Curve(_) => None,
-            Self::Plane(domain) => Some(*domain),
-        }
-    }
-}
-
 /// `pPlane->GlobalCurveIntersect(pPlane->GetNaturalUVDomain(), curve, ivl, tol)`:
 /// the solutions' types, starts and ends.
 pub(crate) fn plane_global_curve_intersect(
@@ -1100,13 +1070,14 @@ pub(crate) fn plane_global_curve_intersect(
     tol: f64,
 ) -> Result<Vec<(SolutionType, SolutionEnd, SolutionEnd)>> {
     let surface = Surface::from(plane.clone());
-    let sols = surface.global_curve_intersect::<PlaneHandle>(
+    let domain = surface.natural_uv_domain_with_nurb(k)?;
+    let sols = surface.global_curve_intersect::<crate::geom::solution_array::OperandObject>(
         k,
         [
-            PlaneHandle::Curve(curve.natural_interval()),
-            PlaneHandle::Plane(surface.natural_uv_domain_with_nurb(k)?),
+            crate::geom::solution_array::OperandObject::Curve(0, curve.natural_interval()),
+            crate::geom::solution_array::OperandObject::Surface(0, domain),
         ],
-        &surface.natural_uv_domain_with_nurb(k)?,
+        &domain,
         curve,
         ivl,
         tol,

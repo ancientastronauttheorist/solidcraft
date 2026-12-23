@@ -1918,8 +1918,8 @@ impl FilletBrep {
         let solutions = fillet_surface.global_curve_intersect(
             k,
             [
-                CliffHandle::Curve(curve_3d),
-                CliffHandle::Surface(fillet_surface),
+                cliff_curve_handle(curve_3d),
+                cliff_surface_handle(fillet_surface),
             ],
             &fillet_surface.natural_uv_domain_with_nurb(k)?,
             curve_3d,
@@ -2681,44 +2681,19 @@ impl FilletBrep {
 /// The solution handles of `SmFilletVertex::CalcCliffRailIntEdge`'s intersection:
 /// upstream's solutions point at the target curve and the fillet surface, whose
 /// natural domains the solver reads back (`SmSolution::GetParameterInterval`).
-#[derive(Clone, Copy)]
-pub(crate) enum CliffHandle<'a> {
-    Curve(&'a Curve),
-    Surface(&'a Surface),
+pub(crate) fn cliff_curve_handle(c: &Curve) -> crate::geom::solution_array::OperandObject {
+    crate::geom::solution_array::OperandObject::CurveTag(
+        std::ptr::from_ref(c) as usize as u64,
+        c.natural_interval(),
+    )
 }
 
-impl PartialEq for CliffHandle<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Curve(a), Self::Curve(b)) => std::ptr::eq(*a, *b),
-            (Self::Surface(a), Self::Surface(b)) => std::ptr::eq(*a, *b),
-            _ => false,
-        }
-    }
-}
-
-impl SolutionObject for CliffHandle<'_> {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(_) => ObjectKind::Curve,
-            Self::Surface(_) => ObjectKind::Surface,
-        }
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Curve(c) => Some(c.natural_interval()),
-            Self::Surface(_) => None,
-        }
-    }
-
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        match self {
-            Self::Curve(_) => None,
-            // (kernel-free: a lazy analytic answers its NURB-less base's empty domain)
-            Self::Surface(s) => Some(s.natural_uv_domain_if_built()),
-        }
-    }
+pub(crate) fn cliff_surface_handle(s: &Surface) -> crate::geom::solution_array::OperandObject {
+    // (kernel-free: a lazy analytic answers its NURB-less base's empty domain)
+    crate::geom::solution_array::OperandObject::SurfaceTag(
+        std::ptr::from_ref(s) as usize as u64,
+        s.natural_uv_domain_if_built(),
+    )
 }
 
 /// The surface the point solves of `sm_SurfaceDropPoint` (and so of

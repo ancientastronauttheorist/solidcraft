@@ -972,7 +972,7 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
         if bigger {
             let point = eval_surface.evaluate_point(k, uv)?;
             let (found, solution) =
-                curve.local_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                curve.local_point_solve::<crate::geom::solution_array::OperandObject>(
                     k,
                     &interval,
                     SolverOperation::Minimize,
@@ -989,7 +989,7 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
             if bigger {
                 uv = domain.clamp_point(uv);
                 let (found, solution) =
-                    curve.local_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                    curve.local_point_solve::<crate::geom::solution_array::OperandObject>(
                         k,
                         &interval,
                         SolverOperation::Minimize,
@@ -1117,7 +1117,7 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
                 let point = curve.evaluate_point(k, t)?;
                 if pseudo_box.distance_to_point(point) < EFF_ZERO {
                     let (found, solution) =
-                        surface_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                        surface_point_solve::<crate::geom::solution_array::OperandObject>(
                             self.kernel,
                             parent_surface,
                             &natural_domain,

@@ -1533,10 +1533,10 @@ impl Surface {
         opt_target_distance: Option<f64>,
         requested: SolutionRequested,
     ) -> Result<SolutionArray<O>> {
-        let mut solutions = SolutionArray::new();
+        let mut erased = SolutionArray::new();
         self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1545,12 +1545,12 @@ impl Surface {
             src_zone_tol_3d,
             opt_target_distance,
             requested,
-            &mut solutions,
+            &mut erased,
             None,
             true,
             PointSolveOutput::Solutions,
         )?;
-        Ok(solutions)
+        Ok(erased.map_objects(|_| surface))
     }
 
     /// A point-test-off minimum requesting one answer, with a certified lower bound
@@ -1572,10 +1572,10 @@ impl Surface {
         src_zone_tol_3d: f64,
         target_distance: f64,
     ) -> Result<BoundedPointSolve<O>> {
-        let mut solutions = SolutionArray::new();
+        let mut erased = SolutionArray::new();
         let (_, dropped_lower_bound) = self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1584,13 +1584,13 @@ impl Surface {
             src_zone_tol_3d,
             Some(target_distance),
             SolutionRequested::Single,
-            &mut solutions,
+            &mut erased,
             None,
             true,
             PointSolveOutput::CertifiedOmissions,
         )?;
         Ok(BoundedPointSolve {
-            solutions,
+            solutions: erased.map_objects(|_| surface),
             dropped_lower_bound,
         })
     }
@@ -1615,10 +1615,10 @@ impl Surface {
         opt_target_distance: Option<f64>,
         requested: SolutionRequested,
     ) -> Result<(SolutionArray<O>, EmptyAnswer)> {
-        let mut solutions = SolutionArray::new();
+        let mut erased = SolutionArray::new();
         let answer = self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1627,12 +1627,12 @@ impl Surface {
             src_zone_tol_3d,
             opt_target_distance,
             requested,
-            &mut solutions,
+            &mut erased,
             None,
             true,
             PointSolveOutput::Solutions,
         )?;
-        Ok((solutions, answer.0))
+        Ok((erased.map_objects(|_| surface), answer.0))
     }
 
     /// [`Surface::global_point_solve_point_test_off`] with upstream's out-parameter, as
@@ -1654,9 +1654,10 @@ impl Surface {
         requested: SolutionRequested,
         solutions: &mut SolutionArray<O>,
     ) -> Result<()> {
-        self.global_point_solve_in(
+        let mut erased = SolutionArray::new();
+        let res = self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1665,12 +1666,13 @@ impl Surface {
             src_zone_tol_3d,
             opt_target_distance,
             requested,
-            solutions,
+            &mut erased,
             None,
             true,
             PointSolveOutput::Solutions,
-        )
-        .map(|_| ())
+        );
+        solutions.append_mapped(&erased, |_| surface);
+        res.map(|_| ())
     }
 
     /// [`Surface::global_point_solve`] with upstream's out-parameter: `solutions` keeps
@@ -1692,9 +1694,10 @@ impl Surface {
         requested: SolutionRequested,
         solutions: &mut SolutionArray<O>,
     ) -> Result<()> {
-        self.global_point_solve_in(
+        let mut erased = SolutionArray::new();
+        let res = self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1703,12 +1706,13 @@ impl Surface {
             src_zone_tol_3d,
             opt_target_distance,
             requested,
-            solutions,
+            &mut erased,
             None,
             false,
             PointSolveOutput::Solutions,
-        )
-        .map(|_| ())
+        );
+        solutions.append_mapped(&erased, |_| surface);
+        res.map(|_| ())
     }
 
     /// [`Surface::global_point_solve_into`] with lazy owning-face topology for
@@ -1815,10 +1819,10 @@ impl Surface {
         requested: SolutionRequested,
         classify: FaceTest<'_>,
     ) -> Result<SolutionArray<O>> {
-        let mut solutions = SolutionArray::new();
+        let mut erased = SolutionArray::new();
         self.global_point_solve_in(
             k,
-            surface,
+            OperandObject::erase_opt(0, surface),
             None,
             None,
             uv_domain,
@@ -1827,12 +1831,12 @@ impl Surface {
             src_zone_tol_3d,
             opt_target_distance,
             requested,
-            &mut solutions,
+            &mut erased,
             Some(classify),
             false,
             PointSolveOutput::Solutions,
         )?;
-        Ok(solutions)
+        Ok(erased.map_objects(|_| surface))
     }
 
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -2729,9 +2733,9 @@ pub fn global_point_solve_starts(
     zone_tol_3d: f64,
     requested: SolutionRequested,
 ) -> Result<Vec<SolutionEnd>> {
-    let solutions = surface.global_point_solve::<NoObject>(
+    let solutions = surface.global_point_solve::<OperandObject>(
         k,
-        Some(NoObject),
+        Some(OperandObject::none(ObjectKind::Surface)),
         uv_domain,
         op,
         point,

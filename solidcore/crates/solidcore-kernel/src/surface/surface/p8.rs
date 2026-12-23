@@ -1887,6 +1887,25 @@ impl Surface {
         fire_ray: bool,
         distance_tolerance: f64,
     ) -> Result<SolutionArray<O>> {
+        if cache.is_none() {
+            let erased = OperandObject::erase_opt(0, surface);
+            return Ok(self
+                .global_line_intersect_under::<OperandObject>(
+                    k,
+                    erased,
+                    None,
+                    None,
+                    None,
+                    uv_domain,
+                    line_point,
+                    line_vector,
+                    line_interval,
+                    fire_ray,
+                    distance_tolerance,
+                    None,
+                )?
+                .map_objects(|_| surface));
+        }
         self.global_line_intersect_under(
             k,
             surface,
@@ -2936,6 +2955,22 @@ impl Surface {
         interval: &Extent1d,
         distance_tolerance: f64,
     ) -> Result<SolutionArray<O>> {
+        if cache.is_none() {
+            let erased = OperandObject::erase_handles(handles);
+            return Ok(self
+                .global_curve_intersect_from::<OperandObject>(
+                    k,
+                    erased,
+                    None,
+                    None,
+                    None,
+                    uv_domain,
+                    curve,
+                    interval,
+                    distance_tolerance,
+                )?
+                .map_objects(|e| e.restore(&handles)));
+        }
         self.global_curve_intersect_from(
             k,
             handles,

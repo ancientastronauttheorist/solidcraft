@@ -1143,7 +1143,16 @@ impl Surface {
         domain: &Extent2d,
         opts: &DropPointOptions,
     ) -> Result<DropPoint<O>> {
-        self.drop_point_from(k, pt_to_drop, domain, opts, None, None)
+        let raw = self.drop_point_from::<crate::geom::solution_array::OperandObject>(
+            k, pt_to_drop, domain, opts, None, None,
+        )?;
+        Ok(DropPoint {
+            success: raw.success,
+            result_uv: raw.result_uv,
+            gap: raw.gap,
+            is_multivalued: raw.is_multivalued,
+            solutions: raw.solutions.without_objects(),
+        })
     }
 
     /// `DropPoint` with lazy cache preparation on the surface's owning face.
@@ -2142,8 +2151,8 @@ pub(super) fn sp_local_solve_inner(
     op: SolverOperation,
     solve_for_surface: bool,
     process_boundary_curves: bool,
-) -> Result<SolutionArray<crate::geom::solution_array::NoSolutionObject>> {
-    type NoObj = crate::geom::solution_array::NoSolutionObject;
+) -> Result<SolutionArray<crate::geom::solution_array::OperandObject>> {
+    type NoObj = crate::geom::solution_array::OperandObject;
     if !matches!(
         op,
         SolverOperation::Minimize
@@ -2577,7 +2586,7 @@ fn curve_leaves_surface_between(
             guess_uv: Some(uv1 + (uv2 - uv1) * f),
             ..DropPointOptions::default()
         };
-        let Some(drop) = ignored(surface.drop_point::<crate::geom::solution_array::NoSolutionObject>(
+        let Some(drop) = ignored(surface.drop_point::<crate::geom::solution_array::OperandObject>(
             k, on_curve, &domain, &opts,
         ))? else {
             return Ok(false);

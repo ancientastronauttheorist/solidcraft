@@ -32,7 +32,7 @@ use super::{
 use crate::blend::fillet_classification::FilletClassObject;
 use crate::blend::fillet_custom_solver::{OffsetSurface, SurfaceId};
 use crate::blend::fillet_geom::p1::{
-    CliffHandle, FilStatus, FilletEdgeType, FilletVertex, FilletVertexType,
+    cliff_curve_handle, FilStatus, FilletEdgeType, FilletVertex, FilletVertexType,
 };
 use crate::blend::fillet_geom::p1::{CornerLookup, FilletSolverId};
 use crate::blend::fillet_geom::p3::SplitCorners;
@@ -1454,7 +1454,7 @@ impl Recovery<'_> {
                     EFF_ZERO_SQRT,
                     SolutionRequested::Single,
                     &GlobalPointSolveOptions {
-                        handle: Some(CliffHandle::Curve(original_curve)),
+                        handle: Some(cliff_curve_handle(original_curve)),
                         ..GlobalPointSolveOptions::default()
                     },
                 )?;

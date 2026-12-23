@@ -129,7 +129,7 @@ use crate::error::{EntityRef, Failure, Result, SolidError, SM_ERR, SM_ERR_NULL_P
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
-use crate::geom::solution_array::{ObjectKind, SolutionArray, SolutionObject};
+use crate::geom::solution_array::{SolutionArray, SolutionObject};
 use crate::geom::tol::zone_tol3d;
 use crate::geom::vector2d::{Point2, Vec2};
 use crate::kernel::Kernel;
@@ -252,8 +252,8 @@ pub(crate) fn rail_crossing_nearest(
     let solutions = surface.global_curve_intersect(
         k,
         [
-            super::p1::CliffHandle::Curve(rail),
-            super::p1::CliffHandle::Surface(surface),
+            super::p1::cliff_curve_handle(rail),
+            super::p1::cliff_surface_handle(surface),
         ],
         &surface.natural_uv_domain_with_nurb(k)?,
         rail,
@@ -281,20 +281,11 @@ const fn p3(uv: Point2) -> Point3 {
 
 /// The surface `sm_CreateUVCurve`'s point solves name (upstream `pSurface`, `this` of
 /// `SmSurface::GlobalPointSolve`), with the natural UV domain
-/// `SmSolution::GetParameterInterval` reads back from it:
-/// `SmGlobalSolver::IdenticalSolutions` (SmGlobalSolver.cpp:1910-1931) merges two
-/// solutions whose parameters differ by less than `1e-4` of that domain's sides.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct UvSurfaceHandle(Extent2d);
+/// `SmSolution::GetParameterInterval` reads back from it.
+type UvSurfaceHandle = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for UvSurfaceHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        Some(self.0)
-    }
+const fn uv_surface_handle(domain: Extent2d) -> UvSurfaceHandle {
+    crate::geom::solution_array::OperandObject::Surface(0, domain)
 }
 
 /// The UV parameters (`m_vStart[0]`, `m_vStart[1]`) of solution `i`.
@@ -966,7 +957,7 @@ pub fn create_uv_curve_on_face(
     let param_tol = (uv_domain.size().max_dimension() + 1.0) * EFF_ZERO;
 
     // the solutions name pSurface (SmFilletGeom.cpp:4461-4504), see UvSurfaceHandle
-    let handle = UvSurfaceHandle(surface.natural_uv_domain_with_nurb(k)?);
+    let handle = uv_surface_handle(surface.natural_uv_domain_with_nurb(k)?);
     let mut solve = |pnt: Point3, op: SolverOperation, tol: f64, req: SolutionRequested| {
         if let Some((b, f)) = on_face.as_mut() {
             let f = *f;

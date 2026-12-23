@@ -90,7 +90,7 @@ use crate::geom::global_solver::{
 use crate::geom::local_solve_nd::{BoundaryHandler, LocalSolveNd, TerminationReason};
 use crate::geom::pseudo_box::{Projection, PseudoBox};
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
 use crate::geom::tol::are_same;
 use crate::geom::tree::{NodeData, NodeId, Tree};
@@ -1734,17 +1734,10 @@ pub struct BoundaryIntersections {
 }
 
 /// The handles of the boundary curves in their curve/curve intersection.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct BoundaryCurveHandle(u8, Extent1d);
+type BoundaryCurveHandle = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for BoundaryCurveHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.1)
-    }
+const fn boundary_curve_handle(id: u8, ivl: Extent1d) -> BoundaryCurveHandle {
+    crate::geom::solution_array::OperandObject::Curve(id, ivl)
 }
 
 /// `CreateIsoBoundaries` in `U` and `V`: the boundary curves `[u min, v min, u max,
@@ -1826,12 +1819,12 @@ impl Surface {
                 let opts = CurveIntersectOptions {
                     skip_global_coincidence_check: true,
                     handles: [
-                        Some(BoundaryCurveHandle(0, domain0)),
-                        Some(BoundaryCurveHandle(1, domain1)),
+                        Some(boundary_curve_handle(0, domain0)),
+                        Some(boundary_curve_handle(1, domain1)),
                     ],
                     analytic_handles: [
-                        Some(BoundaryCurveHandle(2, domain0)),
-                        Some(BoundaryCurveHandle(3, domain1)),
+                        Some(boundary_curve_handle(2, domain0)),
+                        Some(boundary_curve_handle(3, domain1)),
                     ],
                 };
                 // (SE: status ignored; a failed intersection adds no parameters)
@@ -2122,7 +2115,7 @@ impl Surface {
 
                 // the solutions of sm_IntersectAndSplit name crUVCurveToLift (the
                 // curve tree's owner), whose natural interval IdenticalSolutions reads
-                let lift_handle = BoundaryCurveHandle(0, uv_curve.natural_interval());
+                let lift_handle = boundary_curve_handle(0, uv_curve.natural_interval());
 
                 // for every U knot (SER: checked)
                 let (knots, _) = self.knots_with_nurb(k, SurfParamType::U, None)?;

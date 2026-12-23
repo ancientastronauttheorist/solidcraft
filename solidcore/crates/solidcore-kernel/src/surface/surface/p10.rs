@@ -1842,13 +1842,13 @@ fn absorbed_marks(marks: &[bool], absorbed: &[(usize, usize)]) -> Vec<bool> {
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct CombineSlot(u32);
+type CombineSlot = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for CombineSlot {
-    fn kind(&self) -> crate::geom::solution_array::ObjectKind {
-        crate::geom::solution_array::ObjectKind::Other
-    }
+const fn combine_slot(id: u32) -> CombineSlot {
+    crate::geom::solution_array::OperandObject::Tagged(
+        id as u64,
+        crate::geom::solution_array::ObjectKind::Other,
+    )
 }
 
 type NodeSpansFn<'a> =
@@ -1882,7 +1882,7 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
     let mut erased = SolutionArray::<CombineSlot>::new();
     for (idx, s) in solutions.as_slice().iter().enumerate() {
         let mut tagged: Solution<CombineSlot> = s.map_objects(|_| None);
-        tagged.objects[0] = Some(CombineSlot(u32::try_from(idx).unwrap_or(u32::MAX - 1)));
+        tagged.objects[0] = Some(combine_slot(u32::try_from(idx).unwrap_or(u32::MAX - 1)));
         erased.add(&tagged);
     }
     let mut node_spans = |nodes: &[Option<NodeId>; MAX_TREES]| ctx.node_spans(nodes);
@@ -1912,9 +1912,11 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
     solutions.reset();
     for s in erased.as_slice() {
         let mut restored: Solution<O> = s.map_objects(|_| None);
-        restored.objects = match s.objects[0] {
-            Some(CombineSlot(u32::MAX)) => [ctx.curve_handle, ctx.surface_handle, None, None, None],
-            Some(CombineSlot(i)) => orig_objects
+        restored.objects = match s.objects[0].map(CombineSlot::tag) {
+            Some(tag) if tag == u64::from(u32::MAX) => {
+                [ctx.curve_handle, ctx.surface_handle, None, None, None]
+            }
+            Some(i) => orig_objects
                 .get(i as usize)
                 .copied()
                 .unwrap_or([None; MAX_TREES]),
@@ -2505,7 +2507,7 @@ fn global_curve_intersect_combine_solutions_inner(
             let mut sol = Solution::<CombineSlot>::new();
             sol.num_variables = 3;
             sol.num_objects = 2;
-            sol.objects[0] = Some(CombineSlot(u32::MAX));
+            sol.objects[0] = Some(combine_slot(u32::MAX));
             sol.solution_type = SolutionType::RangeOfValues;
             let start = uv_curve.evaluate_point(k, ivl.min())?;
             sol.start.solution_value = dropped.dist_to_surface;

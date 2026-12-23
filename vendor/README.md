@@ -152,6 +152,10 @@ SolidCraft changes to egui and eframe:
   for selection highlights and underlines. Tests:
   `fallback_glyphs_share_the_family_baseline` (`epaint`) and
   `fallback_faces_with_different_vertical_metrics_share_a_baseline` (`crates/ui-egui`).
+- `Cargo.toml`: drop the unused `f32_pipeline` feature from `vello_cpu`. `epaint` constructs
+  `vello_cpu::RenderContext::new` (`RenderMode::OptimizeSpeed`), which only ever runs the
+  `u8_pipeline`; disabling `f32_pipeline` avoids compiling and linking the unreachable `highp`
+  SIMD pipeline in wasm32 builds.
 
 The SolidCraft 3D view uses `repaint_on_pointer_move` to skip frames for pointer motion that
 changes nothing it draws (`viewport::follow_pointer_without_frame` in `crates/ui-egui`). The

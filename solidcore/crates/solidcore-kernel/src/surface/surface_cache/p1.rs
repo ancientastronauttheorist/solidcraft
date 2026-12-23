@@ -3542,48 +3542,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             .ok_or_else(|| invalid(OP_POLAR, "node has no surface data"))?;
         let surface = self.node_surface(fields.surface)?;
         let domain = self.aux(node)?.uv_domain;
-        let req = BoundingBoxRequest {
-            normal: false,
-            pseudo: false,
-            polar: true,
-            pseudo_guess: None,
-            polar_guess: guess,
-            expand_by_zone_tol: true,
-            expand_tolerance: None,
-        };
-        // (not upstream: the box built before for this surface value, domain and guess,
-        // [`PolarMemo`]; the memo off: built each time)
-        let memo = polar_memo_kind(surface)
-            .then(|| crate::curve::curve::p5::CurveMemoKey::of_kernel(k))
-            .flatten()
-            .map(|key| {
-                let inputs: LazyPolarInputs =
-                    (key, k.blend_net_tolerance.get().to_bits(), k.uncertified());
-                let at: PolarMemoKey = (
-                    [
-                        domain.min().x.to_bits(),
-                        domain.min().y.to_bits(),
-                        domain.max().x.to_bits(),
-                        domain.max().y.to_bits(),
-                    ],
-                    guess.map(PolarBox::bits),
-                );
-                (inputs, at)
-            });
-        if let Some(hit) = memo
-            .as_ref()
-            .and_then(|(inputs, at)| surface.polar_memo().get(inputs, at))
-        {
-            return Ok(Some(hit));
-        }
-        POLAR_BOXES_BUILT.with(|n| n.set(n.get().saturating_add(1)));
-        let boxes = ignored(calculate_bounding_box(k, surface, &domain, &req))?;
-        let polar = boxes.and_then(|b| b.polar);
-        // (a failure, whose status upstream ignores, is built again each time)
-        if let (Some((inputs, at)), Some(b)) = (memo, polar) {
-            surface.polar_memo().put(inputs, at, b);
-        }
-        Ok(polar)
+        compute_polar_box_surface(k, surface, &domain, guess)
     }
 
     // ---- tree queries -------------------------------------------------------------
@@ -4129,20 +4088,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         u1v1: Point3,
         u0v1: Point3,
     ) -> SizeTolerances {
-        let bot_dist = (u0v0 - u1v0).length();
-        let top_dist = (u0v1 - u1v1).length();
-        let left_dist = (u0v0 - u0v1).length();
-        let right_dist = (u1v0 - u1v1).length();
-
-        let max_u = max2(bot_dist, top_dist);
-        let max_v = max2(left_dist, right_dist);
-        let min_u = min2(bot_dist, top_dist);
-        let min_v = min2(left_dist, right_dist);
-
-        // Scaled Zero
-        let scaled_zero = EFF_ZERO * (1.0 + u0v0.max_dimension() + u1v1.max_dimension());
-
-        size_output(max_u, max_v, min_u, min_v, scaled_zero)
+        size_tolerances_from_corners_impl(u0v0, u1v0, u1v1, u0v1)
     }
 
     /// Side lengths and aspect ratios of `surface` over `domain` from the lengths of
@@ -4158,44 +4104,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         surface: &Surface,
         domain: &Extent2d,
     ) -> Result<SizeTolerances> {
-        let u_domain = domain.u_interval();
-        let v_domain = domain.v_interval();
-
-        // UVPoints
-        let uv_bot = domain.evaluate(0.0, 0.0);
-        let uv_mid = domain.evaluate(0.5, 0.5);
-        let uv_top = domain.evaluate(1.0, 1.0);
-
-        // IsoParamCurves
-        let d = Some(*domain);
-        let bot_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_bot.x, 0.0, d)?;
-        let bot_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_bot.y, 0.0, d)?;
-        let mid_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_mid.x, 0.0, d)?;
-        let mid_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_mid.y, 0.0, d)?;
-        let top_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_top.x, 0.0, d)?;
-        let top_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_top.y, 0.0, d)?;
-
-        // 3D Udir and Vdir IsoParamCurve lengths
-        let len = |c: &Curve, ivl: &Extent1d| -> Result<f64> {
-            Ok(c.approximate_length(k, ivl, 8, false)?.0)
-        };
-        let bot_v_size = len(&bot_u, &v_domain)?;
-        let bot_u_size = len(&bot_v, &u_domain)?;
-        let mid_v_size = len(&mid_u, &v_domain)?;
-        let mid_u_size = len(&mid_v, &u_domain)?;
-        let top_v_size = len(&top_u, &v_domain)?;
-        let top_u_size = len(&top_v, &u_domain)?;
-
-        // Max / Min IsoParamCurve lengths
-        let max_u = max3(bot_u_size, mid_u_size, top_u_size);
-        let max_v = max3(bot_v_size, mid_v_size, top_v_size);
-        let min_u = min3(bot_u_size, mid_u_size, top_u_size);
-        let min_v = min3(bot_v_size, mid_v_size, top_v_size);
-
-        // Scaled Zero
-        let scaled_zero = EFF_ZERO * (1.0 + max_u + max_v);
-
-        Ok(size_output(max_u, max_v, min_u, min_v, scaled_zero))
+        size_tolerances_from_surface_impl(k, surface, domain)
     }
 
     /// The corner points of a patch (`GetCorners`): of the Bezier `bezier` when given
@@ -4211,53 +4120,172 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         bezier: Option<&NurbSurface>,
         patch_domain: &Extent2d,
     ) -> Result<Corners> {
-        // the cache is built on blends' nets (the fork's 729f893; `SmBlendNetScope`)
-        let _net = crate::surface::procedural_blend::NetScope::new(k);
-        if let Some(sur) = bezier {
-            let (n, m) = (sur.n(), sur.m());
-            let u = sur.u_knots();
-            let v = sur.v_knots();
-            let mut domain = Extent2d::new();
-            let ok = match (u.first(), v.first(), u.last(), v.last()) {
-                (Some(&u0), Some(&v0), Some(&u1), Some(&v1)) => {
-                    domain.set_min_max_coords(u0, v0, u1, v1).is_ok()
-                }
-                _ => false,
-            };
-            Ok(Corners {
-                u0v0: to_euclid(sur.cpt(0, 0)?),
-                u1v0: to_euclid(sur.cpt(n, 0)?),
-                u1v1: to_euclid(sur.cpt(n, m)?),
-                u0v1: to_euclid(sur.cpt(0, m)?),
-                domain: ok.then_some(domain),
-            })
-        } else {
-            // no gw_SURFACE available
-            let u0v0 = self
-                .surface
-                .evaluate_point(k, patch_domain.evaluate(0.0, 0.0))?;
-            let u1v0 = self
-                .surface
-                .evaluate_point(k, patch_domain.evaluate(1.0, 0.0))?;
-            let u0v1 = self
-                .surface
-                .evaluate_point(k, patch_domain.evaluate(0.0, 1.0))?;
-            let u1v1 = self
-                .surface
-                .evaluate_point(k, patch_domain.evaluate(1.0, 1.0))?;
-            Ok(Corners {
-                u0v0,
-                u1v0,
-                u1v1,
-                u0v1,
-                domain: Some(*patch_domain),
-            })
-        }
+        surface_corners_impl(k, &self.surface, bezier, patch_domain)
     }
 }
 
 /// `SM_PC_FACE` (`SmPointClassificationType`).
 pub const POINT_CLASS_FACE: i32 = 102;
+
+/// Non-generic polar-box computation shared by every `SurfaceCache<O>`.
+fn compute_polar_box_surface(
+    k: &Kernel,
+    surface: &Surface,
+    domain: &Extent2d,
+    guess: Option<&PolarBox>,
+) -> Result<Option<PolarBox>> {
+    let req = BoundingBoxRequest {
+        normal: false,
+        pseudo: false,
+        polar: true,
+        pseudo_guess: None,
+        polar_guess: guess,
+        expand_by_zone_tol: true,
+        expand_tolerance: None,
+    };
+    // (not upstream: the box built before for this surface value, domain and guess,
+    // [`PolarMemo`]; the memo off: built each time)
+    let memo = polar_memo_kind(surface)
+        .then(|| crate::curve::curve::p5::CurveMemoKey::of_kernel(k))
+        .flatten()
+        .map(|key| {
+            let inputs: LazyPolarInputs =
+                (key, k.blend_net_tolerance.get().to_bits(), k.uncertified());
+            let at: PolarMemoKey = (
+                [
+                    domain.min().x.to_bits(),
+                    domain.min().y.to_bits(),
+                    domain.max().x.to_bits(),
+                    domain.max().y.to_bits(),
+                ],
+                guess.map(PolarBox::bits),
+            );
+            (inputs, at)
+        });
+    if let Some(hit) = memo
+        .as_ref()
+        .and_then(|(inputs, at)| surface.polar_memo().get(inputs, at))
+    {
+        return Ok(Some(hit));
+    }
+    POLAR_BOXES_BUILT.with(|n| n.set(n.get().saturating_add(1)));
+    let boxes = ignored(calculate_bounding_box(k, surface, domain, &req))?;
+    let polar = boxes.and_then(|b| b.polar);
+    // (a failure, whose status upstream ignores, is built again each time)
+    if let (Some((inputs, at)), Some(b)) = (memo, polar) {
+        surface.polar_memo().put(inputs, at, b);
+    }
+    Ok(polar)
+}
+
+pub(super) fn size_tolerances_from_corners_impl(
+    u0v0: Point3,
+    u1v0: Point3,
+    u1v1: Point3,
+    u0v1: Point3,
+) -> SizeTolerances {
+    let bot_dist = (u0v0 - u1v0).length();
+    let top_dist = (u0v1 - u1v1).length();
+    let left_dist = (u0v0 - u0v1).length();
+    let right_dist = (u1v0 - u1v1).length();
+
+    let max_u = max2(bot_dist, top_dist);
+    let max_v = max2(left_dist, right_dist);
+    let min_u = min2(bot_dist, top_dist);
+    let min_v = min2(left_dist, right_dist);
+
+    // Scaled Zero
+    let scaled_zero = EFF_ZERO * (1.0 + u0v0.max_dimension() + u1v1.max_dimension());
+
+    size_output(max_u, max_v, min_u, min_v, scaled_zero)
+}
+
+pub(super) fn size_tolerances_from_surface_impl(
+    k: &Kernel,
+    surface: &Surface,
+    domain: &Extent2d,
+) -> Result<SizeTolerances> {
+    let u_domain = domain.u_interval();
+    let v_domain = domain.v_interval();
+
+    // UVPoints
+    let uv_bot = domain.evaluate(0.0, 0.0);
+    let uv_mid = domain.evaluate(0.5, 0.5);
+    let uv_top = domain.evaluate(1.0, 1.0);
+
+    // IsoParamCurves
+    let d = Some(*domain);
+    let bot_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_bot.x, 0.0, d)?;
+    let bot_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_bot.y, 0.0, d)?;
+    let mid_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_mid.x, 0.0, d)?;
+    let mid_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_mid.y, 0.0, d)?;
+    let top_u = create_iso_parametric_curve(k, surface, SurfParamType::U, uv_top.x, 0.0, d)?;
+    let top_v = create_iso_parametric_curve(k, surface, SurfParamType::V, uv_top.y, 0.0, d)?;
+
+    // 3D Udir and Vdir IsoParamCurve lengths
+    let len = |c: &Curve, ivl: &Extent1d| -> Result<f64> {
+        Ok(c.approximate_length(k, ivl, 8, false)?.0)
+    };
+    let bot_v_size = len(&bot_u, &v_domain)?;
+    let bot_u_size = len(&bot_v, &u_domain)?;
+    let mid_v_size = len(&mid_u, &v_domain)?;
+    let mid_u_size = len(&mid_v, &u_domain)?;
+    let top_v_size = len(&top_u, &v_domain)?;
+    let top_u_size = len(&top_v, &u_domain)?;
+
+    // Max / Min IsoParamCurve lengths
+    let max_u = max3(bot_u_size, mid_u_size, top_u_size);
+    let max_v = max3(bot_v_size, mid_v_size, top_v_size);
+    let min_u = min3(bot_u_size, mid_u_size, top_u_size);
+    let min_v = min3(bot_v_size, mid_v_size, top_v_size);
+
+    // Scaled Zero
+    let scaled_zero = EFF_ZERO * (1.0 + max_u + max_v);
+
+    Ok(size_output(max_u, max_v, min_u, min_v, scaled_zero))
+}
+
+pub(super) fn surface_corners_impl(
+    k: &Kernel,
+    surface: &Surface,
+    bezier: Option<&NurbSurface>,
+    patch_domain: &Extent2d,
+) -> Result<Corners> {
+    // the cache is built on blends' nets (the fork's 729f893; `SmBlendNetScope`)
+    let _net = crate::surface::procedural_blend::NetScope::new(k);
+    if let Some(sur) = bezier {
+        let (n, m) = (sur.n(), sur.m());
+        let u = sur.u_knots();
+        let v = sur.v_knots();
+        let mut domain = Extent2d::new();
+        let ok = match (u.first(), v.first(), u.last(), v.last()) {
+            (Some(&u0), Some(&v0), Some(&u1), Some(&v1)) => {
+                domain.set_min_max_coords(u0, v0, u1, v1).is_ok()
+            }
+            _ => false,
+        };
+        Ok(Corners {
+            u0v0: to_euclid(sur.cpt(0, 0)?),
+            u1v0: to_euclid(sur.cpt(n, 0)?),
+            u1v1: to_euclid(sur.cpt(n, m)?),
+            u0v1: to_euclid(sur.cpt(0, m)?),
+            domain: ok.then_some(domain),
+        })
+    } else {
+        // no gw_SURFACE available
+        let u0v0 = surface.evaluate_point(k, patch_domain.evaluate(0.0, 0.0))?;
+        let u1v0 = surface.evaluate_point(k, patch_domain.evaluate(1.0, 0.0))?;
+        let u0v1 = surface.evaluate_point(k, patch_domain.evaluate(0.0, 1.0))?;
+        let u1v1 = surface.evaluate_point(k, patch_domain.evaluate(1.0, 1.0))?;
+        Ok(Corners {
+            u0v0,
+            u1v0,
+            u1v1,
+            u0v1,
+            domain: Some(*patch_domain),
+        })
+    }
+}
 
 /// The shared tail of the `ComputeSizeTolerances` versions.
 fn size_output(max_u: f64, max_v: f64, min_u: f64, min_v: f64, scaled_zero: f64) -> SizeTolerances {

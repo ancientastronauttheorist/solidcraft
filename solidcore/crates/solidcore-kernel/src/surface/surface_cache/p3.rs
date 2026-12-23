@@ -615,45 +615,28 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 .bezier
                 .clone()
                 .ok_or_else(|| invalid(OP_NODE, "patch node without its Bezier"))?;
-            let (bez1, bez2) = if bspline_of(self.surface()).is_some() {
-                // build child Beziers = split parent Bezier patch; upstream's `GW_ERR` only
-                // logs a failed split, whose checks (`N_KnotVectorIsEndParam`, span and
-                // multiplicity) fail before it writes, so the children keep their
-                // zero-filled block memory (sized like the parent by
-                // `sm_InitNurbSurfaceMemory`)
-                if let Some(children) = ignore(split_srf(&parent_bezier, split_param, dir))? {
-                    children
-                } else {
-                    // (not upstream, #27545) zero-filled children's boxes hold nothing of the
-                    // surface
-                    self.tree_mut_or(OP_NODE)?.set_boxes_hold_pieces(false);
-                    (zeroed_like(&parent_bezier)?, zeroed_like(&parent_bezier)?)
-                }
-            } else {
-                // let child Bezier patches = Bezier approximations to the parent surface
-                // subdomain (coarse for all but the final leaf nodes)
-                // (zero-filled memory with the parent patch's sizes)
-                let mut b1 = zeroed_like(&parent_bezier)?;
-                let mut b2 = zeroed_like(&parent_bezier)?;
-                let d1 = self.aux(node1)?.uv_domain;
-                let d2 = self.aux(node2)?.uv_domain;
-                let (surface, mut memo) = self.surface_and_pole_memo();
-                ignore(compute_bezier_approximation_memo(
-                    k,
-                    surface,
-                    &d1,
-                    &mut b1,
-                    memo.as_deref_mut(),
-                ))?;
-                ignore(compute_bezier_approximation_memo(
-                    k, surface, &d2, &mut b2, memo,
-                ))?;
-                (b1, b2)
-            };
-
-            // get and store child 1 and 2 bounding and pseudo boxes
-            for (child, slot, bez) in [(node1, slot1, bez1), (node2, slot2, bez2)] {
-                let (bbox, pseudo) = patch_boxes(k, &bss_of(&bez), Some(&parent_pseudo), OP_NODE)?;
+            let d1 = self.aux(node1)?.uv_domain;
+            let d2 = self.aux(node2)?.uv_domain;
+            let (surface, memo) = self.surface_and_pole_memo();
+            let SplitPatchResult {
+                children,
+                boxes_hold_pieces,
+            } = split_patch_beziers_and_boxes(
+                k,
+                surface,
+                &parent_bezier,
+                parent_pseudo,
+                split_param,
+                dir,
+                [d1, d2],
+                memo,
+            )?;
+            if !boxes_hold_pieces {
+                self.tree_mut_or(OP_NODE)?.set_boxes_hold_pieces(false);
+            }
+            for ((child, slot), (bez, bbox, pseudo)) in
+                [(node1, slot1), (node2, slot2)].into_iter().zip(children)
+            {
                 self.tree_mut_or(OP_NODE)?.node_mut(child)?.bbox = bbox;
                 let p = self.patch_mut_slot(slot)?;
                 p.pseudo_box = pseudo;
@@ -691,83 +674,33 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         uv_max: Point2,
     ) -> Result<f64> {
         let sub = self.node_surface(Some(handle))?.clone();
-        let (orig, snap_dist) = if direction == SurfParamType::U {
-            (
-                Point2::new(split_param, uv_min.y),
-                (uv_max.x - uv_min.x) / 4.0,
-            )
-        } else {
-            (
-                Point2::new(uv_min.x, split_param),
-                (uv_max.y - uv_min.y) / 4.0,
-            )
-        };
-        let snapped = sub.snap_to_knots(k, orig, snap_dist)?;
-        let split_param = if direction == SurfParamType::U {
-            snapped.x
-        } else {
-            snapped.y
-        };
-
-        // build two new split child surfaces from the original - don't modify the original
-        let (half1, half2) = sub.split_at(k, split_param, direction)?;
+        let grow = definition_bound(self.surface());
+        let SplitSubdivisionOut {
+            split_param,
+            halves,
+            domains,
+            boxes,
+        } = split_subdivision_surface_impl(k, &sub, direction, split_param, uv_min, uv_max)?;
 
         // store the child surfaces in the subdivision surface list and on the nodes
         let mut handles = [None, None];
-        for (slot, half) in handles.iter_mut().zip([half1, half2]) {
+        for (slot, (half, is_bspline)) in handles.iter_mut().zip(halves) {
             let h = self
                 .new_subdivision_handle()
                 .ok_or_else(|| invalid(OP_NODE, "cache cannot name new subdivision surfaces"))?;
-            // (SM_CAST_PTR(SmBSplineSurface, ..): the fork's SmProceduralBlend halves too)
-            let is_bspline = matches!(
-                half.kind(),
-                SurfaceKind::BSpline(_)
-                    | SurfaceKind::ProceduralBlend(_)
-                    | SurfaceKind::BallPatch(_)
-            );
             self.subdivision_surfaces_mut().push((h, half));
             *slot = is_bspline.then_some(h);
         }
         self.surface_aux_mut(node1, OP_NODE)?.surface = handles[0];
         self.surface_aux_mut(node2, OP_NODE)?.surface = handles[1];
 
-        // set child domains
-        let (d1, d2) = if direction == SurfParamType::U {
-            (
-                Extent2d::from_points(uv_min, Point2::new(split_param, uv_max.y)),
-                Extent2d::from_points(Point2::new(split_param, uv_min.y), uv_max),
-            )
-        } else {
-            (
-                Extent2d::from_points(uv_min, Point2::new(uv_max.x, split_param)),
-                Extent2d::from_points(Point2::new(uv_min.x, split_param), uv_max),
-            )
-        };
-        self.aux_mut(node1)?.uv_domain = d1;
-        self.aux_mut(node2)?.uv_domain = d2;
+        self.aux_mut(node1)?.uv_domain = domains[0];
+        self.aux_mut(node2)?.uv_domain = domains[1];
 
-        // set the node bounding boxes from the halves
-        let n = self.subdivision_surfaces_mut().len();
-        for (child, domain, half_index) in [(node1, d1, n - 2), (node2, d2, n - 1)] {
-            let r = {
-                let half = &self
-                    .subdivision_surfaces_mut()
-                    .get(half_index)
-                    .ok_or_else(|| invalid(OP_NODE, "subdivision surface missing"))?
-                    .1;
-                half_box(k, half, &domain)
-            };
-            let bbox = if direction == SurfParamType::U {
-                ignore(r)?
-            } else {
-                Some(r?)
-            };
+        for (child, bbox) in [(node1, boxes[0]), (node2, boxes[1])] {
             if let Some(b) = bbox {
                 self.tree_mut_or(OP_NODE)?.node_mut(child)?.bbox = b;
             }
-            // (the fork's 729f893: a blend by its definition lies within its net's bound of
-            // the net)
-            let grow = definition_bound(self.surface());
             if grow > 0.0 {
                 self.tree_mut_or(OP_NODE)?
                     .node_mut(child)?
@@ -1332,6 +1265,144 @@ fn zeroed_like(like: &NurbSurface) -> Result<NurbSurface> {
         knu.last_index(),
         knv.last_index(),
     )
+}
+
+struct SplitPatchResult {
+    children: [(NurbSurface, crate::geom::extent3d::Extent3d, crate::geom::pseudo_box::PseudoBox); 2],
+    boxes_hold_pieces: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn split_patch_beziers_and_boxes(
+    k: &Kernel,
+    surface: &Surface,
+    parent_bezier: &NurbSurface,
+    parent_pseudo: crate::geom::pseudo_box::PseudoBox,
+    split_param: f64,
+    dir: Direction,
+    domains: [Extent2d; 2],
+    mut memo: Option<&mut super::p1::PoleMemo>,
+) -> Result<SplitPatchResult> {
+    let mut boxes_hold_pieces = true;
+    let (bez1, bez2) = if bspline_of(surface).is_some() {
+        // build child Beziers = split parent Bezier patch; upstream's `GW_ERR` only
+        // logs a failed split, whose checks (`N_KnotVectorIsEndParam`, span and
+        // multiplicity) fail before it writes, so the children keep their
+        // zero-filled block memory (sized like the parent by
+        // `sm_InitNurbSurfaceMemory`)
+        if let Some(children) = ignore(split_srf(parent_bezier, split_param, dir))? {
+            children
+        } else {
+            // (not upstream, #27545) zero-filled children's boxes hold nothing of the
+            // surface
+            boxes_hold_pieces = false;
+            (zeroed_like(parent_bezier)?, zeroed_like(parent_bezier)?)
+        }
+    } else {
+        // let child Bezier patches = Bezier approximations to the parent surface
+        // subdomain (coarse for all but the final leaf nodes)
+        // (zero-filled memory with the parent patch's sizes)
+        let mut b1 = zeroed_like(parent_bezier)?;
+        let mut b2 = zeroed_like(parent_bezier)?;
+        ignore(compute_bezier_approximation_memo(
+            k,
+            surface,
+            &domains[0],
+            &mut b1,
+            memo.as_deref_mut(),
+        ))?;
+        ignore(compute_bezier_approximation_memo(
+            k,
+            surface,
+            &domains[1],
+            &mut b2,
+            memo,
+        ))?;
+        (b1, b2)
+    };
+
+    let (bbox1, pseudo1) = patch_boxes(k, &bss_of(&bez1), Some(&parent_pseudo), OP_NODE)?;
+    let (bbox2, pseudo2) = patch_boxes(k, &bss_of(&bez2), Some(&parent_pseudo), OP_NODE)?;
+    Ok(SplitPatchResult {
+        children: [(bez1, bbox1, pseudo1), (bez2, bbox2, pseudo2)],
+        boxes_hold_pieces,
+    })
+}
+
+struct SplitSubdivisionOut {
+    split_param: f64,
+    halves: [(Surface, bool); 2],
+    domains: [Extent2d; 2],
+    boxes: [Option<crate::geom::extent3d::Extent3d>; 2],
+}
+
+fn split_subdivision_surface_impl(
+    k: &Kernel,
+    sub: &Surface,
+    direction: SurfParamType,
+    split_param: f64,
+    uv_min: Point2,
+    uv_max: Point2,
+) -> Result<SplitSubdivisionOut> {
+    let (orig, snap_dist) = if direction == SurfParamType::U {
+        (
+            Point2::new(split_param, uv_min.y),
+            (uv_max.x - uv_min.x) / 4.0,
+        )
+    } else {
+        (
+            Point2::new(uv_min.x, split_param),
+            (uv_max.y - uv_min.y) / 4.0,
+        )
+    };
+    let snapped = sub.snap_to_knots(k, orig, snap_dist)?;
+    let split_param = if direction == SurfParamType::U {
+        snapped.x
+    } else {
+        snapped.y
+    };
+
+    // build two new split child surfaces from the original - don't modify the original
+    let (half1, half2) = sub.split_at(k, split_param, direction)?;
+    let is_bsp = |half: &Surface| {
+        matches!(
+            half.kind(),
+            SurfaceKind::BSpline(_) | SurfaceKind::ProceduralBlend(_) | SurfaceKind::BallPatch(_)
+        )
+    };
+    let bsp1 = is_bsp(&half1);
+    let bsp2 = is_bsp(&half2);
+
+    // set child domains
+    let (d1, d2) = if direction == SurfParamType::U {
+        (
+            Extent2d::from_points(uv_min, Point2::new(split_param, uv_max.y)),
+            Extent2d::from_points(Point2::new(split_param, uv_min.y), uv_max),
+        )
+    } else {
+        (
+            Extent2d::from_points(uv_min, Point2::new(uv_max.x, split_param)),
+            Extent2d::from_points(Point2::new(uv_min.x, split_param), uv_max),
+        )
+    };
+
+    let box_for = |half: &Surface, domain: &Extent2d| -> Result<Option<crate::geom::extent3d::Extent3d>> {
+        let r = half_box(k, half, domain);
+        if direction == SurfParamType::U {
+            ignore(r)
+        } else {
+            Ok(Some(r?))
+        }
+    };
+    let box1 = box_for(&half1, &d1)?;
+    let box2 = box_for(&half2, &d2)?;
+
+    Ok(SplitSubdivisionOut {
+        split_param,
+        halves: [(half1, bsp1), (half2, bsp2)],
+        domains: [d1, d2],
+        boxes: [box1, box2],
+    })
 }
 
 /// Ignores the status of a call, except [`SolidError::Unported`].

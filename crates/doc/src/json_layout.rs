@@ -18,46 +18,75 @@ use std::cell::Cell;
 use std::io::{self, Write};
 use std::ops::Range;
 
+struct CountingWriter<'a> {
+    inner: &'a mut dyn Write,
+    written: &'a Cell<usize>,
+}
+
+impl Write for CountingWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let n = self.inner.write(bytes)?;
+        self.written.set(self.written.get().saturating_add(n));
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+struct Fragments<'a> {
+    written: &'a Cell<usize>,
+    spans: Option<&'a mut Vec<Range<usize>>>,
+}
+
+impl serde_json::ser::Formatter for Fragments<'_> {
+    fn write_raw_fragment<W: ?Sized + Write>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()> {
+        let start = self.written.get();
+        writer.write_all(fragment.as_bytes())?;
+        if let Some(spans) = self.spans.as_deref_mut() {
+            spans.push(start..self.written.get());
+        }
+        Ok(())
+    }
+}
+
+/// Stream compact JSON into `writer` through the document crate's single canonical serializer type.
+pub(crate) fn write_compact(writer: &mut dyn Write, value: &impl serde::Serialize) -> serde_json::Result<()> {
+    let written = Cell::new(0);
+    let mut serializer = serde_json::Serializer::with_formatter(
+        CountingWriter { inner: writer, written: &written },
+        Fragments { written: &written, spans: None },
+    );
+    value.serialize(&mut serializer)
+}
+
+/// Serialize `value` to compact JSON text through the document crate's canonical serializer.
+pub fn to_compact_json(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    let mut bytes = Vec::new();
+    write_compact(&mut bytes, value)?;
+    String::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))
+}
+
+/// Serialize `value` into a `serde_json::Value` through the canonical compact serializer instead
+/// of monomorphizing `serde_json::value::Serializer` for large document types.
+pub fn to_json_value(value: &impl serde::Serialize) -> serde_json::Result<serde_json::Value> {
+    let mut bytes = Vec::new();
+    write_compact(&mut bytes, value)?;
+    serde_json::from_slice(&bytes)
+}
+
 /// Lay out a serialized design without reformatting values supplied as raw JSON.
 pub(crate) fn pretty_serialized(value: &impl serde::Serialize) -> serde_json::Result<String> {
-    struct Output<'a> {
-        bytes: Vec<u8>,
-        written: &'a Cell<usize>,
-    }
-
-    impl Write for Output<'_> {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.bytes.extend_from_slice(bytes);
-            self.written.set(self.bytes.len());
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    struct Fragments<'a> {
-        written: &'a Cell<usize>,
-        spans: &'a mut Vec<Range<usize>>,
-    }
-
-    impl serde_json::ser::Formatter for Fragments<'_> {
-        fn write_raw_fragment<W: ?Sized + Write>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()> {
-            let start = self.written.get();
-            writer.write_all(fragment.as_bytes())?;
-            self.spans.push(start..self.written.get());
-            Ok(())
-        }
-    }
-
     let written = Cell::new(0);
     let mut spans = Vec::new();
-    let output = Output { bytes: Vec::new(), written: &written };
-    let mut serializer = serde_json::Serializer::with_formatter(output, Fragments { written: &written, spans: &mut spans });
+    let mut bytes = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(
+        CountingWriter { inner: &mut bytes, written: &written },
+        Fragments { written: &written, spans: Some(&mut spans) },
+    );
     value.serialize(&mut serializer)?;
-    let output = serializer.into_inner();
-    let compact = std::str::from_utf8(&output.bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))?;
+    let compact = std::str::from_utf8(&bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))?;
     Ok(layout(compact, usize::MAX, &spans).unwrap_or_default())
 }
 

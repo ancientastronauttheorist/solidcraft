@@ -889,7 +889,7 @@ impl Drawing {
     }
 
     fn saved_record(&self) -> Result<newer::SavedValue<'_>> {
-        let mut value = serde_json::to_value(self).map_err(|e| DocError::Invalid(format!("drawing not saved: {e}")))?;
+        let mut value = crate::json_layout::to_json_value(self).map_err(|e| DocError::Invalid(format!("drawing not saved: {e}")))?;
         image::set_aside(&mut value);
         match &self.newer_file {
             Some(file) => file.saved_record(value),

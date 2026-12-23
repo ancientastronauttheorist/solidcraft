@@ -66,7 +66,7 @@ impl<'de> Deserialize<'de> for ProfileParam {
         if frame::size_with_dimensions(&v) {
             return Err(D::Error::custom(keyed(frame::SIZE_ALONE)));
         }
-        serde_json::from_value::<ProfileSpec>(v).map(ProfileParam).map_err(|e| D::Error::custom(keyed(e)))
+        crate::schema::path_de::from_value::<ProfileSpec>(v).map(ProfileParam).map_err(|e| D::Error::custom(keyed(e)))
     }
 }
 
@@ -147,7 +147,7 @@ pub struct AnchorParam(pub Anchor);
 
 impl<'de> Deserialize<'de> for AnchorParam {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        serde_json::from_value::<Anchor>(Value::deserialize(d)?).map(AnchorParam).map_err(|_| {
+        crate::schema::path_de::from_value::<Anchor>(Value::deserialize(d)?).map(AnchorParam).map_err(|_| {
             D::Error::custom(whole(
                 "`anchor` must be origin, center, centroid, top_left, top, top_right, left, right, bottom_left, bottom or bottom_right",
             ))
@@ -177,7 +177,7 @@ pub struct UpParam(pub UpAxis);
 
 impl<'de> Deserialize<'de> for UpParam {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        serde_json::from_value::<UpAxis>(Value::deserialize(d)?).map(UpParam).map_err(|_| D::Error::custom(whole(UP_MESSAGE)))
+        crate::schema::path_de::from_value::<UpAxis>(Value::deserialize(d)?).map(UpParam).map_err(|_| D::Error::custom(whole(UP_MESSAGE)))
     }
 }
 
@@ -478,7 +478,7 @@ pub fn trim_members(v: Option<&Value>) -> Result<Vec<MemberRef>, String> {
             .iter()
             .map(|m| match m {
                 Value::String(line) => Some(MemberRef { feature: None, line: line.clone() }),
-                Value::Object(_) => serde_json::from_value(m.clone()).ok(),
+                Value::Object(_) => crate::schema::path_de::from_value(m.clone()).ok(),
                 _ => None,
             })
             .collect::<Option<_>>()
@@ -518,7 +518,7 @@ pub const TRIM_KIND: &str = "`kind` must be auto, none, mitre or butt";
 
 /// `kind` as `frame.multi_trim` reads it (`coped_butt` is not taken: Coped is the frame's).
 pub fn trim_kind(v: &Value) -> Option<CornerType> {
-    serde_json::from_value(v.clone()).ok().filter(|k| *k != CornerType::CopedButt)
+    crate::schema::path_de::from_value(v.clone()).ok().filter(|k| *k != CornerType::CopedButt)
 }
 
 /// `kind`, read by [`trim_kind`].
@@ -713,7 +713,7 @@ pub struct CornerParam(pub CornerType);
 
 impl<'de> Deserialize<'de> for CornerParam {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        serde_json::from_value::<CornerType>(Value::deserialize(d)?)
+        crate::schema::path_de::from_value::<CornerType>(Value::deserialize(d)?)
             .map(CornerParam)
             .map_err(|_| D::Error::custom(whole("`corner` must be auto, none, mitre or butt")))
     }
@@ -754,7 +754,7 @@ pub fn corner_entry(v: &Value) -> Option<(CornerOverride, Option<bool>)> {
     };
     let mut v = v.clone();
     v.as_object_mut()?.remove("gap");
-    let entry: CornerOverride = serde_json::from_value(v).ok()?;
+    let entry: CornerOverride = crate::schema::path_de::from_value(v).ok()?;
     Some((CornerOverride { gap, ..entry }, flip))
 }
 
@@ -1128,7 +1128,7 @@ impl<'de> Deserialize<'de> for MemberPairs {
         let fail = || D::Error::custom(whole(format!("`pairs` must list one pair of points or more, at most {MAX_MEMBERS}: [{{a, b}}]")));
         match Value::deserialize(d)? {
             Value::Array(a) if !a.is_empty() && a.len() <= MAX_MEMBERS => {
-                serde_json::from_value(Value::Array(a)).map(MemberPairs).map_err(|e| D::Error::custom(whole(format!("`pairs`: {e}"))))
+                crate::schema::path_de::from_value(Value::Array(a)).map(MemberPairs).map_err(|e| D::Error::custom(whole(format!("`pairs`: {e}"))))
             }
             _ => Err(fail()),
         }

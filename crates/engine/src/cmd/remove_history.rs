@@ -229,7 +229,7 @@ fn renames_or_fails(text: &str, map: &BTreeMap<String, Option<String>>) -> bool 
 pub(super) fn moved<T: serde::Serialize + serde::de::DeserializeOwned>(item: &mut T, rename: &dyn Fn(&str) -> Option<String>) -> Result<()> {
     let mut value = solidcraft_doc::json_layout::to_value(&*item).map_err(|e| bad(CMD, e.to_string()))?;
     if rewrite_strings(&mut value, rename) {
-        *item = serde_json::from_value(value).map_err(|e| bad(CMD, e.to_string()))?;
+        *item = crate::schema::path_de::from_value(value).map_err(|e| bad(CMD, e.to_string()))?;
     }
     Ok(())
 }

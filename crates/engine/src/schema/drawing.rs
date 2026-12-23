@@ -247,7 +247,7 @@ fn units_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// `projection` as given: first or third angle.
 fn projection<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Projection>, D::Error> {
-    serde_json::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`projection` is first or third (angle)")))
+    crate::schema::path_de::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`projection` is first or third (angle)")))
 }
 
 fn projection_schema(_: &mut SchemaGenerator) -> Schema {
@@ -256,7 +256,7 @@ fn projection_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// `updates` as given: when the views follow a changed model.
 fn updates<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Updates>, D::Error> {
-    serde_json::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`updates` is automatic or deferred")))
+    crate::schema::path_de::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`updates` is automatic or deferred")))
 }
 
 fn updates_schema(_: &mut SchemaGenerator) -> Schema {
@@ -269,7 +269,7 @@ fn updates_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// How new revisions are to be numbered. A start the record's rules refuse is refused with them.
 fn revision_numbering<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Numbering>, D::Error> {
-    serde_json::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`revision_numbering` is {start: 0 or 1}")))
+    crate::schema::path_de::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole("`revision_numbering` is {start: 0 or 1}")))
 }
 
 fn revision_numbering_schema(_: &mut SchemaGenerator) -> Schema {

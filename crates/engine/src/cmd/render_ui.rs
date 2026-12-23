@@ -23,7 +23,7 @@ fn solo(_: &mut crate::Session, params: &serde_json::Value) -> crate::Result<ser
     if !params.is_object() {
         return Err(crate::params::bad(command, "expected an object"));
     }
-    let input: SoloParams = serde_json::from_value(params.clone()).map_err(|e| crate::params::bad(command, e.to_string()))?;
+    let input: SoloParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| crate::params::bad(command, e.to_string()))?;
     if input.solo && input.id.is_none() {
         return Err(crate::params::bad(command, "solo requires a light id"));
     }
@@ -38,7 +38,7 @@ fn mute(_: &mut crate::Session, params: &serde_json::Value) -> crate::Result<ser
     if !params.is_object() {
         return Err(crate::params::bad(command, "expected an object"));
     }
-    let input: MuteParams = serde_json::from_value(params.clone()).map_err(|e| crate::params::bad(command, e.to_string()))?;
+    let input: MuteParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| crate::params::bad(command, e.to_string()))?;
     crate::render_lights::parse_id(&input.id).map_err(|e| crate::params::bad(command, e))?;
     solidcraft_doc::json_layout::to_value(input).map_err(|e| crate::params::bad(command, e.to_string()))
 }
@@ -132,7 +132,7 @@ pub static COMMANDS: &[CommandSpec] = &[
 ];
 
 fn copy_check(_: &mut Session, params: &Value) -> Result<Value> {
-    let report: CheckReport = serde_json::from_value(params.clone()).map_err(|e| bad("render.preflight.copy", e.to_string()))?;
+    let report: CheckReport = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.preflight.copy", e.to_string()))?;
     if report.text.is_empty() || report.text.len() > 65536 {
         return Err(bad("render.preflight.copy", "report must contain 1..65536 bytes"));
     }
@@ -140,7 +140,7 @@ fn copy_check(_: &mut Session, params: &Value) -> Result<Value> {
 }
 
 fn compare(s: &mut Session, params: &Value) -> Result<Value> {
-    let input: CompareParams = serde_json::from_value(params.clone()).map_err(|e| bad("render.compare", e.to_string()))?;
+    let input: CompareParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.compare", e.to_string()))?;
     match input {
         CompareParams::Off(off) if off.off => {
             s.render_jobs.set_comparison(None);
@@ -170,7 +170,7 @@ fn compare(s: &mut Session, params: &Value) -> Result<Value> {
 }
 
 fn divider(_: &mut Session, params: &Value) -> Result<Value> {
-    let input: CompareDivider = serde_json::from_value(params.clone()).map_err(|e| bad("render.compare.divider", e.to_string()))?;
+    let input: CompareDivider = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.compare.divider", e.to_string()))?;
     if !input.position.is_finite() {
         return Err(bad("render.compare.divider", "position must be finite"));
     }
@@ -178,7 +178,7 @@ fn divider(_: &mut Session, params: &Value) -> Result<Value> {
 }
 
 pub(crate) fn batch_request(s: &Session, params: &Value) -> Result<Value> {
-    let input: BatchParams = serde_json::from_value(params.clone()).map_err(|e| bad("render.batch", e.to_string()))?;
+    let input: BatchParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.batch", e.to_string()))?;
     s.render_batch_ready().map_err(|reason| bad("render.batch", reason))?;
     if s.model.is_stale() {
         return Err(bad("render.batch", "finish the modelling gesture before rendering shots"));
@@ -200,7 +200,7 @@ pub(crate) fn batch_request(s: &Session, params: &Value) -> Result<Value> {
         }
         s.doc.render.setups.get(name).cloned().ok_or_else(|| bad("render.batch", "unknown saved setup"))?
     } else if let Some(settings) = request.get("settings") {
-        serde_json::from_value(settings.clone()).map_err(|e| bad("render.batch", e.to_string()))?
+        crate::schema::path_de::from_value(settings.clone()).map_err(|e| bad("render.batch", e.to_string()))?
     } else {
         s.doc.render.setups.values().next().cloned().ok_or_else(|| bad("render.batch", "no saved shots"))?
     };
@@ -231,7 +231,7 @@ fn results_ready(s: &Session) -> std::result::Result<(), String> {
 }
 
 fn indexed_result(s: &mut Session, params: &Value, command: &str, discard: bool) -> Result<Value> {
-    let input: ResultIndex = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: ResultIndex = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if input.index > 7 {
         return Err(bad(command, "index must be in 0..7"));
     }
@@ -273,14 +273,14 @@ fn render_lights_remaining_planned_commands_refuse_without_mutation() {
 }
 
 fn output_size(_: &mut Session, params: &Value) -> Result<Value> {
-    let input: OutputSize = serde_json::from_value(params.clone()).map_err(|e| bad("render.output.size", e.to_string()))?;
+    let input: OutputSize = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.output.size", e.to_string()))?;
     if !(1..=16384).contains(&input.width) || !(1..=16384).contains(&input.height) {
         return Err(bad("render.output.size", "dimensions must be in 1..16384"));
     }
     solidcraft_doc::json_layout::to_value(input).map_err(|e| bad("render.output.size", e.to_string()))
 }
 fn result_view(s: &mut Session, params: &Value) -> Result<Value> {
-    let input: ResultViewParams = serde_json::from_value(params.clone()).map_err(|e| bad("render.result.view", e.to_string()))?;
+    let input: ResultViewParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad("render.result.view", e.to_string()))?;
     let view = ResultViewName::parse(&input.view).ok_or_else(|| bad("render.result.view", RESULT_VIEW_FORMS))?;
     if view == ResultViewName::DenoiseMask {
         s.render_jobs.collect().map_err(crate::render_jobs::job_error)?;

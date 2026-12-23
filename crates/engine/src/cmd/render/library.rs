@@ -152,7 +152,7 @@ pub(super) fn list(_s: &mut Session, params: &Value) -> Result<Value> {
         return super::physical_library::list(params);
     }
     let command = "render.library.list";
-    let input: Query = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: Query = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if input.query.len() > 256 || input.query.chars().any(char::is_control) || input.limit == 0 || input.limit > 128 || input.offset > 4096 {
         return Err(bad(command, "query is bounded to 256 bytes, page size to 1..128 and offset to 4096"));
     }
@@ -226,7 +226,7 @@ struct Listed {
 
 pub(super) fn targets(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.targets";
-    let input: LibraryTargetsParams = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: LibraryTargetsParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     // A query may be a whole body name, which is up to `MAX_BODY_NAME_BYTES`.
     if input.query.len() > solidcraft_render::job::MAX_BODY_NAME_BYTES
         || input.query.chars().any(char::is_control)
@@ -279,7 +279,7 @@ pub(super) fn targets(s: &mut Session, params: &Value) -> Result<Value> {
 
 pub(super) fn describe(_s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.describe";
-    let input: LibraryDescribeParams = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: LibraryDescribeParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if input.kind == "physical_profiles" {
         return super::physical_library::describe(&input.id);
     }
@@ -302,7 +302,7 @@ pub(super) fn describe(_s: &mut Session, params: &Value) -> Result<Value> {
 
 pub(super) fn preview(_s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.preview";
-    let input: LibraryPreviewParams = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: LibraryPreviewParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     let (bytes, fidelity) = if input.id.starts_with("HDR-") {
         item("hdr", &input.id, command)?;
         let bytes = asset_bytes(&input.id, solidcraft_render::lighting::MAX_HDR_BYTES as u64, command)?;
@@ -381,7 +381,7 @@ fn hdr_catalog_preview_is_bounded_distinct_and_read_only() {
         assert_eq!(v["fidelity"], "fixed_exposure_hdr_source_panorama_not_a_render");
         assert_eq!(v["document_changed"], false);
         assert_eq!(v["mime"], "image/png");
-        let bytes: Vec<u8> = serde_json::from_value(v["bytes"].clone()).unwrap();
+        let bytes: Vec<u8> = crate::schema::path_de::from_value(v["bytes"].clone()).unwrap();
         assert!(bytes.len() < 128 * 1024);
         assert_eq!(v["sha256"], HdrId::of(&bytes).to_string());
         assert_eq!(image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap().dimensions(), (256, 128));
@@ -461,7 +461,7 @@ struct Appearance {
 }
 
 fn triple(value: &Value, command: &str) -> Result<[f64; 3]> {
-    let v: [f64; 3] = serde_json::from_value(value.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let v: [f64; 3] = crate::schema::path_de::from_value(value.clone()).map_err(|e| bad(command, e.to_string()))?;
     if v.iter().any(|x| !x.is_finite()) {
         return Err(bad(command, "nonfinite authored vector"));
     }
@@ -472,7 +472,7 @@ fn number(value: &Value, command: &str) -> Result<f64> {
 }
 pub(super) fn apply_appearance(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.appearance.apply";
-    let input: Appearance = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: Appearance = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if input.variant != "uniform_opaque" || input.bodies.is_empty() || input.bodies.len() > 256 {
         return Err(bad(command, "explicit uniform_opaque variant and 1..256 body targets are required"));
     }
@@ -557,7 +557,7 @@ fn has_environment(setup: &solidcraft_doc::render_settings::RenderSetup) -> bool
 }
 pub(super) fn apply_environment(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.environment.apply";
-    let input: EnvironmentApply = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: EnvironmentApply = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     // Consent is checked against the existing authority, not merely a patch that
     // can replace the entire job object and thereby hide its previous environment.
     if !input.replace_environment && s.doc.render.setups.get(&input.name).is_some_and(has_environment) {
@@ -651,7 +651,7 @@ enum Plane {
 
 pub(super) fn prepare_surface(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.surface.prepare";
-    let input: SurfacePrepare = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: SurfacePrepare = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     let value = item("surfaces", &input.id, command)?;
     if !input.scale.is_finite() || !(0.001..=1000.0).contains(&input.scale) {
         return Err(bad(command, "surface repeat scale must be finite in 0.001..1000"));
@@ -659,7 +659,7 @@ pub(super) fn prepare_surface(s: &mut Session, params: &Value) -> Result<Value> 
     if !input.rotation_rad.is_finite() || input.rotation_rad.abs() > 1e6 {
         return Err(bad(command, "surface grain rotation must be finite and within one million radians"));
     }
-    let tile: [f64; 2] = serde_json::from_value(value["tile_mm"].clone()).map_err(|e| bad(command, e.to_string()))?;
+    let tile: [f64; 2] = crate::schema::path_de::from_value(value["tile_mm"].clone()).map_err(|e| bad(command, e.to_string()))?;
     let (u, v) = (tile[0] * input.scale, tile[1] * input.scale);
     let (sin, cos) = input.rotation_rad.det_sin_cos();
     // Rotate the unit directions before applying the two physical repeat lengths.
@@ -932,7 +932,7 @@ struct StudioPrepare {
 }
 pub(super) fn prepare_studio(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.studio.prepare";
-    let input: StudioPrepare = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: StudioPrepare = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     let rig = RigInput { id: input.id, variant: input.variant, center_mm: input.center_mm, subject_extent_mm: input.subject_extent_mm };
     let (lighting, projection) = rig_projection(&rig, command)?;
     let stage = rig_stage(&rig, command)?;
@@ -993,7 +993,7 @@ struct StudioApply {
 }
 pub(super) fn apply_studio(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.studio.apply";
-    let input: StudioApply = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: StudioApply = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if !input.replace_lighting_and_environment {
         return Err(bad(command, "confirm replacing lighting and environment explicitly to preserve a single energy owner"));
     }

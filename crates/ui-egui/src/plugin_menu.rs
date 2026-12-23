@@ -760,7 +760,7 @@ fn default_input(field: &Field, value: &Value) -> Option<Input> {
             .as_array()?
             .iter()
             .map(|value| {
-                let pick = if *names { Sel::Body { name: value.as_str()?.to_owned() } } else { serde_json::from_value::<Sel>(value.clone()).ok()? };
+                let pick = if *names { Sel::Body { name: value.as_str()?.to_owned() } } else { solidcraft_engine::schema::path_de::from_value::<Sel>(value.clone()).ok()? };
                 crate::dialogs::fits(*accept, &pick).then_some(pick)
             })
             .collect::<Option<Vec<_>>>()
@@ -2132,7 +2132,7 @@ fn stored_input(field: &Field, value: &Value) -> Option<Input> {
         let items = value
             .as_array()?
             .iter()
-            .map(|v| if names { Some(Sel::Body { name: v.as_str()?.into() }) } else { serde_json::from_value(v.clone()).ok() })
+            .map(|v| if names { Some(Sel::Body { name: v.as_str()?.into() }) } else { solidcraft_engine::schema::path_de::from_value(v.clone()).ok() })
             .collect::<Option<Vec<_>>>()?;
         return Some(Input::Selection(items));
     }

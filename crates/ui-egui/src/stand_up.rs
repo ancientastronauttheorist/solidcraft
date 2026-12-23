@@ -77,7 +77,7 @@ impl<'de> serde::Deserialize<'de> for Answers {
         let mut answers = Self::default();
         if let Some(entries) = saved.as_array() {
             for entry in entries {
-                if let Ok(entry) = serde_json::from_value::<Remembered>(entry.clone()) {
+                if let Ok(entry) = solidcraft_engine::schema::path_de::from_value::<Remembered>(entry.clone()) {
                     answers.remember(entry.digest, entry.answer);
                 }
             }

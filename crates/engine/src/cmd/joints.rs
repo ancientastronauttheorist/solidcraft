@@ -1297,7 +1297,7 @@ fn plane_origin(s: &Session, v: &Value, cmd: &str) -> Result<JointOrigin> {
 
     let plane_ref = match p_val {
         Value::String(name) => plane_side(s, name, occurrence, cmd)?,
-        Value::Object(_) => serde_json::from_value(p_val.clone()).map_err(|e| bad(cmd, format!("invalid plane definition: {e}")))?,
+        Value::Object(_) => crate::schema::path_de::from_value(p_val.clone()).map_err(|e| bad(cmd, format!("invalid plane definition: {e}")))?,
         _ => return Err(bad(cmd, "`plane` must be a plane name (e.g. \"XY\", \"o:2/origin/XY\", \"Plane1\") or a plane definition object")),
     };
 
@@ -1391,7 +1391,7 @@ fn axis_origin(s: &Session, v: &Value, cmd: &str) -> Result<JointOrigin> {
             let name = o.get("name").and_then(Value::as_str).ok_or_else(|| bad(cmd, "a construction axis needs its `feature` id"))?;
             axis_side(s, name, occurrence, cmd)?
         }
-        Value::Object(_) => serde_json::from_value(a_val.clone()).map_err(|e| bad(cmd, format!("invalid axis definition: {e}")))?,
+        Value::Object(_) => crate::schema::path_de::from_value(a_val.clone()).map_err(|e| bad(cmd, format!("invalid axis definition: {e}")))?,
         _ => return Err(bad(cmd, "`axis` must be an axis name (e.g. \"Z\", \"o:2/origin/X\", \"Axis1\") or an axis definition object")),
     };
 
@@ -2064,7 +2064,7 @@ fn x_param(s: &Session, v: &Value, component: u64, inv: &solidcraft_doc::Mat, cm
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(name)) if !name.is_empty() && name.len() <= MAX_FACE_NAME => named(name),
         Some(o @ Value::Object(_)) if o.get("reference").is_some() || o.get("planar_face").is_some() => {
-            let x = serde_json::from_value::<XRef>(o.clone()).map_err(|e| bad(cmd, format!("`x`: {e}")))?;
+            let x = crate::schema::path_de::from_value::<XRef>(o.clone()).map_err(|e| bad(cmd, format!("`x`: {e}")))?;
             if !x.is_finite() {
                 return Err(bad(cmd, "invalid secondary alignment reference"));
             }
@@ -2651,7 +2651,7 @@ pub(crate) fn alignment_param(s: &Session, mut origin: JointOrigin, alignment: O
             if v.get("face").is_some() {
                 return Err(bad(cmd, "select one alignment reference"));
             }
-            let reference = serde_json::from_value::<joints::AlignmentRef>(reference.clone()).map_err(|e| bad(cmd, e.to_string()))?;
+            let reference = crate::schema::path_de::from_value::<joints::AlignmentRef>(reference.clone()).map_err(|e| bad(cmd, e.to_string()))?;
             Some(XRef::Reference { reference, reverse })
         } else {
             let name = v
@@ -3036,9 +3036,9 @@ fn solve_drive(s: &mut Session, p: &Value) -> Result<Value> {
     // How motion stopped, as `motion::drive_with_contact` says: an object, or null.
     let stop = |key: &str| r.get(key).filter(|v| v.is_object()).cloned();
     let stopped_by_contact =
-        stop("stopped_by_contact").map(serde_json::from_value::<ContactStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
-    let stopped_by_loop = stop("stopped_by_loop").map(serde_json::from_value::<LoopStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
-    let stopped_by_budget = stop("stopped_by_budget").map(serde_json::from_value::<BudgetStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
+        stop("stopped_by_contact").map(crate::schema::path_de::from_value::<ContactStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
+    let stopped_by_loop = stop("stopped_by_loop").map(crate::schema::path_de::from_value::<LoopStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
+    let stopped_by_budget = stop("stopped_by_budget").map(crate::schema::path_de::from_value::<BudgetStop>).transpose().map_err(|e| bad(cmd, e.to_string()))?;
     let mut out = DriveJointResult {
         solved: solve_report(&sol, p),
         joint: id,
@@ -3215,7 +3215,7 @@ fn drive_rest(s: &mut Session, x: &joints::Reached, cmd: &str, frame: &FrameChec
 /// How a drive stopped, as `motion::drive_with_contact` says under `key`: an object, or left out or
 /// null.
 fn stop_in<T: serde::de::DeserializeOwned>(out: &Value, key: &str, cmd: &str) -> Result<Option<T>> {
-    out.get(key).filter(|v| v.is_object()).cloned().map(serde_json::from_value::<T>).transpose().map_err(|e| bad(cmd, e.to_string()))
+    out.get(key).filter(|v| v.is_object()).cloned().map(crate::schema::path_de::from_value::<T>).transpose().map_err(|e| bad(cmd, e.to_string()))
 }
 
 /// `joint.reach`: moves the joints on an occurrence's chain so that a point of it comes as near

@@ -824,7 +824,7 @@ pub(crate) fn step_key_hold(app: &mut SolveApp, ctx: &egui::Context) {
     }
     let params = json!({"camera": app.cam, "action": hold.action, "degrees": degrees});
     if let Ok(v) = app.session.execute("view.navigate", &params)
-        && let Some(cam) = v.get("camera").and_then(|c| serde_json::from_value::<Camera>(c.clone()).ok())
+        && let Some(cam) = v.get("camera").and_then(|c| solidcraft_engine::schema::path_de::from_value::<Camera>(c.clone()).ok())
         && cam.is_valid()
     {
         app.cancel_view_animation();

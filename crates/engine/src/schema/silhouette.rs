@@ -61,7 +61,7 @@ pub struct SilhouetteCamera(pub NamedView);
 
 impl<'de> Deserialize<'de> for SilhouetteCamera {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let named: NamedView = serde_json::from_value(Value::deserialize(d)?).map_err(|e| D::Error::custom(whole(format!("bad camera: {e}"))))?;
+        let named: NamedView = crate::schema::path_de::from_value(Value::deserialize(d)?).map_err(|e| D::Error::custom(whole(format!("bad camera: {e}"))))?;
         let camera =
             Camera { target: named.target, yaw: named.yaw, pitch: named.pitch, distance: named.distance, fov: named.fov, ..Default::default() };
         if !camera.is_valid() || !camera.fov.is_finite() || camera.fov < 0.0 {

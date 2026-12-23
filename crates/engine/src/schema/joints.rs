@@ -84,7 +84,7 @@ impl AlignmentArg {
             return Err("unknown alignment field".into());
         }
         if let Some(o) = m.get("occurrence") {
-            serde_json::from_value::<IdOrName>(o.clone()).map_err(|e| e.to_string())?;
+            crate::schema::path_de::from_value::<IdOrName>(o.clone()).map_err(|e| e.to_string())?;
         }
         let reverse = match m.get("reverse") {
             None => false,
@@ -94,7 +94,7 @@ impl AlignmentArg {
         let x = match (m.get("face"), m.get("reference")) {
             (Some(Value::String(face)), None) => solidcraft_doc::joints::XRef::Planar { planar_face: face.clone(), reverse },
             (None, Some(r)) => {
-                solidcraft_doc::joints::XRef::Reference { reference: serde_json::from_value(r.clone()).map_err(|e| e.to_string())?, reverse }
+                solidcraft_doc::joints::XRef::Reference { reference: crate::schema::path_de::from_value(r.clone()).map_err(|e| e.to_string())?, reverse }
             }
             _ => return Err("select one named face or typed alignment reference".into()),
         };
@@ -2807,7 +2807,7 @@ fn origin_x(m: &Map<String, Value>) -> Result<(), String> {
         None | Some(Value::Null) => Ok(()),
         Some(v) if face_name(v) => Ok(()),
         Some(Value::Object(o)) if o.contains_key("reference") || o.contains_key("planar_face") => {
-            let r: solidcraft_doc::joints::XRef = serde_json::from_value(Value::Object(o.clone())).map_err(|e| format!("`x`: {e}"))?;
+            let r: solidcraft_doc::joints::XRef = crate::schema::path_de::from_value(Value::Object(o.clone())).map_err(|e| format!("`x`: {e}"))?;
             if r.is_finite() { Ok(()) } else { Err("invalid secondary reference".into()) }
         }
         Some(Value::Object(o)) => match o.get("face") {

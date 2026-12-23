@@ -40,6 +40,17 @@ pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathEr
     }
 }
 
+/// Drop-in replacement for `serde_json::from_value` routed through [`ValuePathDeserializer`] so
+/// command and UI deserialization shares one concrete `Value` deserializer across the binary.
+pub fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, Error> {
+    deserialize_value(&value).map_err(|e| e.inner)
+}
+
+/// Deserialize `T` from `&serde_json::Value` through [`ValuePathDeserializer`].
+pub fn from_value_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
+    deserialize_value(value).map_err(|e| e.inner)
+}
+
 #[derive(Clone, Copy)]
 enum Seg<'de> {
     Seq(usize),

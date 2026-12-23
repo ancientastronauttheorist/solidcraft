@@ -4294,7 +4294,7 @@ mod tests {
                 "huge": 1.0e22,
             }
         });
-        let parsed: crate::Metadata = serde_json::from_value(meta.clone()).unwrap();
+        let parsed: crate::Metadata = crate::json_budget::from_value_bounded(meta.clone()).unwrap();
         d.components.iter_mut().find(|c| c.id == comp).unwrap().metadata = parsed.clone();
         d.links.insert(comp, crate::DesignLink { path: "part.sc".into(), feature: 0, inherited_metadata: parsed.clone(), ..Default::default() });
 

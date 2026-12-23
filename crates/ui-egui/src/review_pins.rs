@@ -416,7 +416,7 @@ pub(crate) fn poll(app: &mut SolveApp, ctx: &egui::Context) {
 /// message each time it is asked.
 fn list(app: &mut SolveApp) {
     match app.session.execute("markup.list", &json!({})) {
-        Ok(v) => match serde_json::from_value::<Listing>(v) {
+        Ok(v) => match solidcraft_engine::schema::path_de::from_value::<Listing>(v) {
             Ok(mut l) => {
                 l.markups.sort_by_key_erased(|m| std::cmp::Reverse(m.id));
                 if app.review.chosen.is_some_and(|id| !l.markups.iter().any(|m| m.id == id)) {
@@ -491,7 +491,7 @@ fn body_of<'a>(
 ) -> Option<&'a solidcraft_engine::doc::ModelBody> {
     let text = |k| row.anchor.get(k).and_then(Value::as_str);
     let maker = row.anchor.get("maker").and_then(Value::as_u64).unwrap_or_default();
-    let at = row.anchor.get("at").and_then(|a| serde_json::from_value(a.clone()).ok());
+    let at = row.anchor.get("at").and_then(|a| solidcraft_engine::schema::path_de::from_value(a.clone()).ok());
     solidcraft_engine::marked_body(doc, st, &row.text_of("body"), maker, text("face"), text("edge"), at)
 }
 

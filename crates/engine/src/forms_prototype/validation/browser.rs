@@ -94,7 +94,7 @@ impl BrowserCheck {
             let tolerance = check_tolerance(Some(self.tolerance))?;
             Ok(serde_json::json!(check_fit(initial_reply(tolerance, self.staged), source, None)))
         })?;
-        serde_json::from_value(value).map_err(|e| error(&e.to_string()))
+        crate::schema::path_de::from_value(value).map_err(|e| error(&e.to_string()))
     }
 }
 

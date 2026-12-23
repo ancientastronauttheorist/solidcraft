@@ -626,7 +626,7 @@ pub fn admit_card(value: &Value) -> Result<MaterialCard> {
             return Err(invalid("material card exceeds 256 KiB admission budget"));
         }
     }
-    let card: MaterialCard = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("material card: {e}")))?;
+    let card: MaterialCard = crate::json_budget::from_value_bounded(value.clone()).map_err(|e| invalid(format!("material card: {e}")))?;
     Ok(card)
 }
 

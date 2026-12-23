@@ -1545,7 +1545,7 @@ mod cpu_celestial_saved_tests {
 
 #[test]
 fn render_quality_saved_intent_preserves_output_size_and_validates_the_internal_grid() {
-    let gpu: RenderSetup = serde_json::from_value(serde_json::json!({
+    let gpu: RenderSetup = crate::json_budget::from_value_bounded(serde_json::json!({
         "width":7680,"height":4320,"job":{"method":"gpu_path","options":{
             "samples":128,"supersampling":2,"denoise":true,"denoise_diagnostics":true,
             "denoise_settings":{"passes":2,"strength":0.5,"firefly_suppression":false}
@@ -1553,10 +1553,10 @@ fn render_quality_saved_intent_preserves_output_size_and_validates_the_internal_
     }))
     .unwrap();
     gpu.validate().unwrap();
-    let reopened: RenderSetup = serde_json::from_value(crate::json_layout::to_value(&gpu).unwrap()).unwrap();
+    let reopened: RenderSetup = crate::json_budget::from_value_bounded(crate::json_layout::to_value(&gpu).unwrap()).unwrap();
     assert_eq!(reopened, gpu);
     assert_eq!((reopened.width, reopened.height), (7680, 4320));
-    let mut cpu: RenderSetup = serde_json::from_value(serde_json::json!({
+    let mut cpu: RenderSetup = crate::json_budget::from_value_bounded(serde_json::json!({
         "width":7680,"height":4320,"job":{"method":"cpu_raytrace","options":{
             "threads":4,"budget":"workstation","progressive":{"samples_per_pixel":128},"supersampling":2
         }}

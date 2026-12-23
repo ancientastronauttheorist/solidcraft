@@ -391,7 +391,7 @@ pub(super) fn over_text(app: &mut SolveApp, id: u64, point: Vec2, band: f64) -> 
         let texts = boxes
             .filter_map(|corners| {
                 let corners: Vec<Vec2> =
-                    corners.as_array()?.iter().filter_map(|p| serde_json::from_value::<[f64; 2]>(p.clone()).ok().map(Vec2::from)).collect();
+                    corners.as_array()?.iter().filter_map(|p| solidcraft_engine::schema::path_de::from_value::<[f64; 2]>(p.clone()).ok().map(Vec2::from)).collect();
                 (corners.len() == 4).then(|| corners.iter().fold(Aabb2::EMPTY, |all, p| all.union(&Aabb2 { min: *p, max: *p })))
             })
             .collect();

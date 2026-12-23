@@ -32,7 +32,7 @@ pub(super) fn transform(frame: PlanarFrame, m: &solidcraft_doc::Mat, command: &s
 fn source(id: &str, command: &str) -> Result<BuiltinSurfaceSource> {
     let item = super::library::item("surface_manifest", id, command)?;
     let digest =
-        |role: &str| -> Result<HdrId> { serde_json::from_value(item["maps"][role]["sha256"].clone()).map_err(|e| bad(command, e.to_string())) };
+        |role: &str| -> Result<HdrId> { crate::schema::path_de::from_value(item["maps"][role]["sha256"].clone()).map_err(|e| bad(command, e.to_string())) };
     let result = BuiltinSurfaceSource {
         id: id.into(),
         version: item["resource_version"].as_str().ok_or_else(|| bad(command, "surface resource version missing"))?.into(),
@@ -129,7 +129,7 @@ pub(super) fn resolve(s: &Session, scene: &ProductScene, bindings: &SurfaceBindi
                 }
             }
         }
-        result.push(serde_json::from_value(wire).map_err(|e| bad(command, e.to_string()))?);
+        result.push(crate::schema::path_de::from_value(wire).map_err(|e| bad(command, e.to_string()))?);
     }
     Ok(result)
 }
@@ -158,7 +158,7 @@ fn publish(s: &mut Session, name: String, setup: RenderSetup, command: &str) -> 
 pub(super) fn bind(s: &mut Session, params: &Value) -> Result<Value> {
     super::library::require_bundled("render.library.surface.bind")?;
     let command = "render.library.surface.bind";
-    let input: SurfaceBindParams = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: SurfaceBindParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     let mut setup = super::patched_settings(s, &input.name, &input.set, command)?;
     if s.doc.render.setups.get(&input.name).is_some_and(|old| old.surfaces != setup.surfaces) {
         return Err(bad(command, "setup patch cannot erase or replace saved surface bindings; use explicit bind/unbind commands"));
@@ -187,7 +187,7 @@ pub(super) fn bind(s: &mut Session, params: &Value) -> Result<Value> {
     let world = s.world_state()?;
     let body = world.body(name).ok_or_else(|| bad(command, "surface target disappeared"))?;
     let inverse = solidcraft_doc::mat_inverse(&body.source_transform).ok_or_else(|| bad(command, "surface mapping transform is singular"))?;
-    let frame: PlanarFrame = serde_json::from_value(prepared["texture"]["frame"].clone()).map_err(|e| bad(command, e.to_string()))?;
+    let frame: PlanarFrame = crate::schema::path_de::from_value(prepared["texture"]["frame"].clone()).map_err(|e| bad(command, e.to_string()))?;
     setup
         .surfaces
         .set(
@@ -203,7 +203,7 @@ pub(super) fn bind(s: &mut Session, params: &Value) -> Result<Value> {
 }
 pub(super) fn unbind(s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.surface.unbind";
-    let input: SurfaceUnbindParams = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: SurfaceUnbindParams = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     input.target.validate().map_err(|e| bad(command, e.to_string()))?;
     let mut setup = super::patched_settings(s, &input.name, &input.set, command)?;
     setup.surfaces.remove(&input.target);

@@ -1326,7 +1326,7 @@ pub(crate) fn deserialize_user_parameter_groups<'de, D: Deserializer<'de>>(d: D)
         match groups_val.as_array() {
             Some(items) => {
                 for item in items {
-                    match serde_json::from_value::<UserParameterGroup>(item.clone()) {
+                    match crate::json_budget::from_value_bounded::<UserParameterGroup>(item.clone()) {
                         Ok(group) => out.groups.push(group),
                         Err(_) => out.malformed_groups = out.malformed_groups.saturating_add(1),
                     }

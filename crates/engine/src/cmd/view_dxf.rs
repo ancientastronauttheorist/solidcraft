@@ -35,7 +35,7 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Export Current Vi
 
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let cam: Camera =
-        serde_json::from_value(p.get("camera").cloned().ok_or_else(|| bad(CMD, "camera is required"))?).map_err(|_| bad(CMD, "invalid camera"))?;
+        crate::schema::path_de::from_value(p.get("camera").cloned().ok_or_else(|| bad(CMD, "camera is required"))?).map_err(|_| bad(CMD, "invalid camera"))?;
     if !cam.is_valid()
         || !(0.0..std::f64::consts::PI).contains(&cam.fov)
         || cam.pitch.abs() > std::f64::consts::FRAC_PI_2
@@ -204,7 +204,7 @@ fn section_planes(s: &Session, p: &Value) -> Result<Vec<Plane>> {
         None => s.section.iter().map(|plane| (plane.origin, plane.normal)).collect(),
         Some(v) => {
             let planes: Vec<DxfSectionPlane> =
-                serde_json::from_value(v.clone()).map_err(|_| bad(CMD, "section must be a list of planes, each with an origin and a normal"))?;
+                crate::schema::path_de::from_value(v.clone()).map_err(|_| bad(CMD, "section must be a list of planes, each with an origin and a normal"))?;
             if planes.len() > solidcraft_viewport::MAX_SECTION_PLANES {
                 return Err(bad(CMD, format!("a section cuts with at most {} planes", solidcraft_viewport::MAX_SECTION_PLANES)));
             }

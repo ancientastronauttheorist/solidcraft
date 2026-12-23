@@ -105,7 +105,7 @@ impl Default for Query {
 }
 pub(super) fn list(params: &Value) -> Result<Value> {
     let command = "render.library.list";
-    let input: Query = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: Query = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if input.kind != "physical_profiles"
         || input.query.len() > 256
         || input.query.chars().any(char::is_control)
@@ -194,7 +194,7 @@ struct Prepare {
 }
 pub(super) fn prepare(_s: &mut Session, params: &Value) -> Result<Value> {
     let command = "render.library.physical.prepare";
-    let input: Prepare = serde_json::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
+    let input: Prepare = crate::schema::path_de::from_value(params.clone()).map_err(|e| bad(command, e.to_string()))?;
     if !input.acknowledge_reference
         || input.name.trim() != input.name
         || input.name.is_empty()

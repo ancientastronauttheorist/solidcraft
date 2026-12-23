@@ -196,8 +196,8 @@ pub fn appearance_cell(value: &str) -> Result<Option<crate::appearance::Look>> {
     if let Some(look) = crate::appearance::library(value) {
         return Ok(Some(look));
     }
-    let look: crate::appearance::Look =
-        serde_json::from_str(value).map_err(|_| DocError::Invalid(format!("unknown configuration appearance `{value}`")))?;
+    let look: crate::appearance::Look = crate::json_budget::from_str_bounded_typed(value, crate::json_budget::MAX_SMALL_VALUE_BYTES)
+        .map_err(|_| DocError::Invalid(format!("unknown configuration appearance `{value}`")))?;
     if look.name.chars().count() > 128 || !look.opacity.is_finite() || !(0.0..=1.0).contains(&look.opacity) {
         return Err(DocError::Invalid("appearance requires a name up to 128 characters and opacity in 0..1".into()));
     }

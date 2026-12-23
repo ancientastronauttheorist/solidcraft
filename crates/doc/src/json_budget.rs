@@ -87,6 +87,19 @@ pub fn from_str_bounded_typed<'de, T: de::Deserialize<'de>>(s: &'de str, budget:
     Ok(value)
 }
 
+/// Deserialize a typed value from a `serde_json::Value` through [`from_str_bounded_typed`] so
+/// document types reuse the single canonical `BudgetedDeserializer` monomorphization instead of
+/// compiling duplicate `serde_json::value::de` or `ValuePathDeserializer` trees.
+pub fn from_value_bounded_typed<T: de::DeserializeOwned>(value: &Value, budget: usize) -> std::result::Result<T, serde_json::Error> {
+    let text = crate::json_layout::to_compact_json(value)?;
+    from_str_bounded_typed(&text, budget)
+}
+
+/// Drop-in replacement for `serde_json::from_value` routed through [`from_value_bounded_typed`].
+pub fn from_value_bounded<T: de::DeserializeOwned>(value: Value) -> std::result::Result<T, serde_json::Error> {
+    from_value_bounded_typed(&value, MAX_VALUE_MEMORY_BYTES)
+}
+
 /// Serde `deserialize_with` helper for [`crate::LinkImporter::options`].
 pub(crate) fn deserialize_options_value<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Value, D::Error> {
     deserialize_bounded_value(deserializer, MAX_OPTIONS_VALUE_BYTES)

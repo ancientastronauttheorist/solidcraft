@@ -344,7 +344,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         // Any items named beside the scope go too.
         if let Some(Value::Array(a)) = p.get("items") {
             for v in a.iter().take(10_000) {
-                let x: Sel = serde_json::from_value(v.clone()).map_err(|e| bad(cmd, format!("bad item {v}: {e}")))?;
+                let x: Sel = crate::schema::path_de::from_value(v.clone()).map_err(|e| bad(cmd, format!("bad item {v}: {e}")))?;
                 if !items.contains(&x) {
                     items.push(x);
                 }
@@ -355,7 +355,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         match p.get("items") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(a)) if a.len() <= 10_000 => {
-                a.iter().map(|v| serde_json::from_value(v.clone()).map_err(|e| bad(cmd, format!("bad item {v}: {e}")))).collect::<Result<_>>()?
+                a.iter().map(|v| crate::schema::path_de::from_value(v.clone()).map_err(|e| bad(cmd, format!("bad item {v}: {e}")))).collect::<Result<_>>()?
             }
             Some(_) => return Err(bad(cmd, "`items` must be a list of selection items")),
         }

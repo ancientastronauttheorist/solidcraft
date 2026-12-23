@@ -417,7 +417,7 @@ const DIMENSIONS_ON_CLICK_CONTRACT: TypedContract<DimensionsOnClickParams> = Typ
 const PLAY_CONTRACT: crate::schema::TypedContract<crate::schema::edit::TimelinePlayParams> = crate::schema::TypedContract::new();
 
 fn play(_s: &mut Session, p: &Value) -> Result<Value> {
-    let request: crate::schema::edit::TimelinePlayParams = serde_json::from_value(p.clone()).map_err(|e| bad("timeline.play", e.to_string()))?;
+    let request: crate::schema::edit::TimelinePlayParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad("timeline.play", e.to_string()))?;
     solidcraft_doc::json_layout::to_value(crate::schema::edit::TimelinePlayResult { action: request.action }).map_err(|e| EngineError::Other(e.to_string()))
 }
 
@@ -1686,7 +1686,7 @@ fn reads_field(merged: &Value, path: &[Step]) -> bool {
             },
             _ => return false,
         }
-        serde_json::from_value::<Feature>(v).is_err()
+        solidcraft_doc::json_budget::from_value_bounded_typed::<Feature>(&v, solidcraft_doc::json_budget::MAX_VALUE_MEMORY_BYTES).is_err()
     })
 }
 
@@ -1880,7 +1880,7 @@ fn numbers_as_expressions(mut set: Value, before: &Value) -> Value {
         }
         let mut v = before.clone();
         merge(&mut v, &marked, 0);
-        let f: Feature = serde_json::from_value(v).ok()?;
+        let f: Feature = solidcraft_doc::json_budget::from_value_bounded_typed(&v, solidcraft_doc::json_budget::MAX_VALUE_MEMORY_BYTES).ok()?;
         Some(f.kind.expressions().into_iter().filter(|e| e.starts_with('\u{1}')).map(str::to_string).collect())
     };
     let all: Vec<usize> = (0..found.len()).collect();
@@ -2444,7 +2444,8 @@ fn edit_feature(s: &mut Session, p: &Value) -> Result<Value> {
         object.remove("mirror_outward");
     }
     resolve_feature_names(&mut v, &s.doc, f.component, cmd)?;
-    let mut nf: Feature = serde_json::from_value(v.clone()).map_err(|e| bad(cmd, format!("invalid feature: {e}")))?;
+    let mut nf: Feature = solidcraft_doc::json_budget::from_value_bounded_typed(&v, solidcraft_doc::json_budget::MAX_VALUE_MEMORY_BYTES)
+        .map_err(|e| bad(cmd, format!("invalid feature: {e}")))?;
     nf.id = f.id;
     // The default pick stays with the features whose default it is, also across an edit that
     // turns an extrude thin (#33362).
@@ -3367,13 +3368,13 @@ fn select_filter(_s: &mut Session, p: &Value) -> Result<Value> {
     struct Request {
         mode: String,
     }
-    let request: Request = serde_json::from_value(p.clone()).map_err(|e| bad("select.filter", e.to_string()))?;
+    let request: Request = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad("select.filter", e.to_string()))?;
     let mode = SelectMode::parse(&request.mode).ok_or_else(|| bad("select.filter", "mode must be body, face or component"))?;
     reply("select.filter", SelectFilterResult { mode, param_warnings: Vec::new() })
 }
 
 fn select_same_look(s: &mut Session, p: &Value) -> Result<Value> {
-    let request: SameLookParams = serde_json::from_value(p.clone()).map_err(|e| bad("select.same_look", e.to_string()))?;
+    let request: SameLookParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad("select.same_look", e.to_string()))?;
     let selected = s.selection.last();
     let name = request
         .body
@@ -3416,7 +3417,7 @@ fn select_sharp_edges(s: &mut Session, p: &Value) -> Result<Value> {
     if !p.is_object() {
         return Err(bad(CMD, "the parameters must be an object"));
     }
-    let request: SharpEdgesParams = serde_json::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
+    let request: SharpEdgesParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
     let angle = request.angle_deg.unwrap_or(SHARP_DEG);
     if !(TANGENT_DEG..=179.0).contains(&angle) {
         return Err(bad(CMD, "`angle_deg` must be 1…179 degrees"));
@@ -3468,7 +3469,7 @@ fn select_sharp_edges(s: &mut Session, p: &Value) -> Result<Value> {
 /// topology (#18094). See [`EdgeLoopParams`] for which face gives the loop.
 fn select_edge_loop(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "select.edge_loop";
-    let request: EdgeLoopParams = serde_json::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
+    let request: EdgeLoopParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
     let (name, edge) = match (request.body, request.edge) {
         (Some(body), Some(edge)) => (body, edge),
         (None, None) => s
@@ -3619,7 +3620,7 @@ fn dimensions_on_click(_s: &mut Session, p: &Value) -> Result<Value> {
         Value::Object(_) => p.clone(),
         _ => return Err(bad(CMD, "parameters must be an object")),
     };
-    let request: DimensionsOnClickParams = serde_json::from_value(p).map_err(|e| bad(CMD, e.to_string()))?;
+    let request: DimensionsOnClickParams = crate::schema::path_de::from_value(p).map_err(|e| bad(CMD, e.to_string()))?;
     reply(CMD, DimensionsOnClick { on: request.on, param_warnings: Vec::new() })
 }
 
@@ -3633,7 +3634,7 @@ fn select_parallel_edges(s: &mut Session, p: &Value) -> Result<Value> {
     if !p.is_object() {
         return Err(bad(CMD, "the parameters must be an object"));
     }
-    let request: ParallelEdgesParams = serde_json::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
+    let request: ParallelEdgesParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
     let selected = s.selection.iter().rev().find_map(|sel| match sel {
         Sel::Edge { body, index, .. } if request.body.as_ref().is_none_or(|b| b == body) => Some((body.clone(), *index)),
         _ => None,
@@ -3752,7 +3753,7 @@ fn select_clear(s: &mut Session, _p: &Value) -> Result<Value> {
 fn select_boundary(s: &mut Session, p: &Value) -> Result<Value> {
     use std::collections::BTreeSet;
     const CMD: &str = "select.boundary";
-    let request: crate::schema::select::BoundaryParams = serde_json::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
+    let request: crate::schema::select::BoundaryParams = crate::schema::path_de::from_value(p.clone()).map_err(|e| bad(CMD, e.to_string()))?;
     // The body and its face set (None: every face of the body).
     let (name, faces): (String, Option<BTreeSet<usize>>) = match (request.body, request.faces) {
         (Some(body), faces) => (body, faces.map(|f| f.into_iter().collect())),
@@ -6131,7 +6132,7 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
         warning,
         note,
         // The ends an Endplate Connector's constructor left out, and why.
-        left_out: r.get("left_out").and_then(|l| serde_json::from_value(l.clone()).ok()).unwrap_or_default(),
+        left_out: r.get("left_out").and_then(|l| crate::schema::path_de::from_value(l.clone()).ok()).unwrap_or_default(),
         param_warnings: Vec::new(),
     };
     let mut result = reply(cmd, out)?;

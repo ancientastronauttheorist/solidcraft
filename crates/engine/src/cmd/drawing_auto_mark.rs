@@ -131,7 +131,7 @@ fn exclude(s: &mut Session, p: &Value) -> Result<Value> {
 fn include(s: &mut Session, p: &Value) -> Result<Value> {
     let request: IncludeParams = crate::schema::read(INCLUDE, p)?;
     let id = request.view.0;
-    let reference: ModelEdge = serde_json::from_value(request.reference).map_err(|e| bad(INCLUDE, e.to_string()))?;
+    let reference: ModelEdge = crate::schema::path_de::from_value(request.reference).map_err(|e| bad(INCLUDE, e.to_string()))?;
     let changed = s.edit_drawing(INCLUDE, |d| {
         let i = d.view_index(id).ok_or_else(|| bad(INCLUDE, "the drawing has no such view"))?;
         let view = d.views.get_mut(i).map(Arc::make_mut).ok_or_else(|| bad(INCLUDE, "the view no longer exists"))?;

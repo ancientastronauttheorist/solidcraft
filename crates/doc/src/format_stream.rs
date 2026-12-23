@@ -2192,7 +2192,7 @@ impl<'de> Visitor<'de> for SketchLinksSeed<'_, 'de> {
                             self.summary.versioned_err = Some(invalid());
                             continue;
                         }
-                        match serde_json::from_str::<solidcraft_sketch::Link>(raw.get()) {
+                        match crate::json_budget::from_str_bounded_typed::<solidcraft_sketch::Link>(raw.get(), MAX_SMALL_VALUE_BYTES) {
                             Ok(link) => {
                                 if let Err(err) = crate::project::validate_link_sketch_placements(&link) {
                                     self.summary.versioned_err = Some(err);

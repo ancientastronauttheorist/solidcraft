@@ -1633,13 +1633,13 @@ pub struct FilletResult {
 /// A pattern's alignment under `key`, as `cmd::alignment_param` reads it, with its message.
 /// `null` is refused, as the reader refuses it.
 fn alignment_at<'de, D: Deserializer<'de>>(d: D, key: &str) -> Result<Option<solidcraft_sketch::PatternAlignment>, D::Error> {
-    serde_json::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole(format!("`{key}` must be left, center or right"))))
+    crate::schema::path_de::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole(format!("`{key}` must be left, center or right"))))
 }
 
 /// A reversal flag under `key`, as `cmd::reversed_param` reads it, with its message. `null` is
 /// refused, as the reader refuses it.
 fn reversed_at<'de, D: Deserializer<'de>>(d: D, key: &str) -> Result<Option<bool>, D::Error> {
-    serde_json::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole(format!("`{key}` must be true or false"))))
+    crate::schema::path_de::from_value(Value::deserialize(d)?).map(Some).map_err(|_| D::Error::custom(whole(format!("`{key}` must be true or false"))))
 }
 
 // serde's `deserialize_with` takes a path, not a closure, so each key has its own reader.
@@ -2111,7 +2111,7 @@ pub enum PatternDistanceParam {
 fn distance_at<'de, D: Deserializer<'de>>(d: D, key: &str) -> Result<Option<PatternDistanceParam>, D::Error> {
     match Value::deserialize(d)? {
         Value::Null => Ok(None),
-        v => serde_json::from_value(v)
+        v => crate::schema::path_de::from_value(v)
             .map(Some)
             .map_err(|_| D::Error::custom(whole(format!("`{key}` must be count_spacing, count_extent, spacing_extent, count_list or count_total")))),
     }
@@ -2146,7 +2146,7 @@ fn copy_at_end2<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Erro
 fn spacing_list_at<'de, D: Deserializer<'de>>(d: D, key: &str) -> Result<Option<Vec<LengthExpr>>, D::Error> {
     match Value::deserialize(d)? {
         Value::Null => Ok(None),
-        v => serde_json::from_value(v)
+        v => crate::schema::path_de::from_value(v)
             .map(Some)
             .map_err(|_| D::Error::custom(whole(format!("`{key}` must be a list of spacings, each a number or an expression")))),
     }

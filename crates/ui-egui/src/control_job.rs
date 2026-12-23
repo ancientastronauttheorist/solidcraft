@@ -315,7 +315,7 @@ fn compute_validation(
 ) -> Value {
     let result = solidcraft_engine::schema::run_read_query_checked(level, params, FORM_VALIDATION, || {
         let args: solidcraft_engine::schema::forms_prototype::Validate =
-            serde_json::from_value(params.clone()).map_err(|error| solidcraft_engine::EngineError::Other(error.to_string()))?;
+            solidcraft_engine::schema::path_de::from_value(params.clone()).map_err(|error| solidcraft_engine::EngineError::Other(error.to_string()))?;
         let input = input.ok_or_else(|| solidcraft_engine::EngineError::Other("create a Form first".into()))?;
         Ok(json!(input.check(&args)?))
     });
@@ -2857,7 +2857,7 @@ impl SolveApp {
             }
             "camera" => {
                 let Some(value) = reply.pointer("/view/camera").filter(|value| !value.is_null()) else { return };
-                let Ok(camera) = serde_json::from_value::<solidcraft_viewport::Camera>(value.clone()) else { return };
+                let Ok(camera) = solidcraft_engine::schema::path_de::from_value::<solidcraft_viewport::Camera>(value.clone()) else { return };
                 self.session.camera = Some(camera);
                 self.follow_view_request(true);
             }
@@ -2944,7 +2944,7 @@ fn apply_background_plugin_view(session: &mut solidcraft_engine::Session, cam: &
         },
         "camera" => {
             let Some(value) = reply.pointer("/view/camera").filter(|value| !value.is_null()) else { return };
-            let Ok(mut camera) = serde_json::from_value::<solidcraft_viewport::Camera>(value.clone()) else { return };
+            let Ok(mut camera) = solidcraft_engine::schema::path_de::from_value::<solidcraft_viewport::Camera>(value.clone()) else { return };
             if camera.is_valid() {
                 camera.up = cam.up;
                 *cam = camera;

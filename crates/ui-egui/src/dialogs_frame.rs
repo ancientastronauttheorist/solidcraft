@@ -1210,7 +1210,7 @@ fn kept_corner_text(o: &Value, crossing: bool) -> &str {
 
 /// A corner override as the dialog keeps or sends it, read in either shape (`frame.member`'s).
 fn read_override(o: &Value) -> Option<frame::CornerOverride> {
-    serde_json::from_value(o.clone()).ok()
+    solidcraft_engine::schema::path_de::from_value(o.clone()).ok()
 }
 
 fn corner_label(n: usize) -> String {

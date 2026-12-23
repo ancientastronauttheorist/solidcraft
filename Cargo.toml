@@ -401,17 +401,11 @@ opt-level = 3
 [profile.web-release.package.solidcraft-render]
 opt-level = 3
 
-# Medium-hot geometry helpers, outer solidcore modelling ops, and UI core kept at `"s"` (matching
-# the base `web-release` profile; outer solidcore-* at `"s"` stayed within <3.5% on cool-CPU A/B
-# and 0/361 bit-exact mismatches across `solidcraft_bench`).
-[profile.web-release.package.solidcore-blend]
-opt-level = "s"
-[profile.web-release.package.solidcore-offset]
-opt-level = "s"
-[profile.web-release.package.solidcore-sweep]
-opt-level = "s"
-[profile.web-release.package.solidcore-tess]
-opt-level = "s"
+# Medium-hot geometry helpers and core data structures kept at `"s"`.
+# Outer solidcore modelling crates (`solidcore-blend`, `solidcore-offset`, `solidcore-sweep`,
+# `solidcore-tess`) and UI crates (`egui`, `epaint`, `emath`) inherit `package."*": "z"`
+# (361-case `solidcraft_bench` with `solidcore-kernel = 3` and all outer `solidcore-* = "z"`
+# measured +4.94% median / +6.48% total vs all-O3 with 0/361 bit-exact mismatches).
 [profile.web-release.package.solidcore-nurbs]
 opt-level = "s"
 [profile.web-release.package.solidcore-numerics]
@@ -427,12 +421,6 @@ opt-level = "s"
 [profile.web-release.package.smallvec]
 opt-level = "s"
 [profile.web-release.package.spade]
-opt-level = "s"
-[profile.web-release.package.egui]
-opt-level = "s"
-[profile.web-release.package.epaint]
-opt-level = "s"
-[profile.web-release.package.emath]
 opt-level = "s"
 
 # Cold workspace crates (command dispatch, serialization, UI chrome, IO, adapter glue, non-inner-loop

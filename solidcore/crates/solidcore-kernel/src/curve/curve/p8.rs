@@ -200,6 +200,12 @@ fn is_between(c: f64, a: f64, b: f64) -> bool {
 }
 
 /// Solution `i` (a copy), `InvalidInput` past the size.
+struct ContactEdits {
+    replaced: Vec<(usize, [f64; 3])>,
+    gone: Vec<usize>,
+}
+
+/// The range/point replacements of [`Curve::contacts_seen_through_tolerance`].
 fn sol_at<O: SolutionObject>(sols: &SolutionArray<O>, i: usize) -> Result<Solution<O>> {
     sols.get_at(i)
 }
@@ -2620,6 +2626,49 @@ impl Curve {
         dist_tol: f64,
         itself: bool,
     ) -> Result<()> {
+        if !sols
+            .as_slice()
+            .iter()
+            .any(|s| s.solution_type == SolutionType::RangeOfValues)
+        {
+            return Ok(());
+        }
+        let raw: SolutionArray<crate::geom::solution_array::NoSolutionObject> =
+            sols.without_objects();
+        let edits = self.contacts_seen_through_tolerance_inner(
+            k,
+            &raw,
+            other,
+            interval,
+            other_interval,
+            dist_tol,
+            itself,
+        )?;
+        for (index, params) in edits.replaced {
+            let mut sol = sol_at(sols, index)?;
+            sol.start.parameters[0] = params[0];
+            sol.start.parameters[1] = params[1];
+            sol.start.solution_value = params[2];
+            sol.solution_type = SolutionType::SingleValue;
+            put_at(sols, index, &sol)?;
+        }
+        for &i in edits.gone.iter().rev() {
+            sols.remove_at(i, 1);
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn contacts_seen_through_tolerance_inner(
+        &self,
+        k: &Kernel,
+        sols: &SolutionArray<crate::geom::solution_array::NoSolutionObject>,
+        other: &Self,
+        interval: &Extent1d,
+        other_interval: &Extent1d,
+        dist_tol: f64,
+        itself: bool,
+    ) -> Result<ContactEdits> {
         let ranges: Vec<usize> = (0..sols.len())
             .filter(|&i| {
                 sols.get(i)
@@ -2627,8 +2676,12 @@ impl Curve {
             })
             .collect();
         if ranges.is_empty() {
-            return Ok(());
+            return Ok(ContactEdits {
+                replaced: Vec::new(),
+                gone: Vec::new(),
+            });
         }
+        let mut replaced: Vec<(usize, [f64; 3])> = Vec::new();
         // each range's ends on this curve: parameters and points
         let mut ends = Vec::new();
         for &i in &ranges {
@@ -2965,8 +3018,14 @@ impl Curve {
                 // whose tolerance-scale separation passes the tolerance here and there
                 continue;
             }
-            sol.solution_type = SolutionType::SingleValue;
-            put_at(sols, first_index, &sol)?;
+            replaced.push((
+                first_index,
+                [
+                    sol.start.parameters[0],
+                    sol.start.parameters[1],
+                    sol.start.solution_value,
+                ],
+            ));
             gone.extend(
                 members
                     .iter()
@@ -2975,10 +3034,7 @@ impl Curve {
             );
         }
         gone.sort_unstable();
-        for &i in gone.iter().rev() {
-            sols.remove_at(i, 1);
-        }
-        Ok(())
+        Ok(ContactEdits { replaced, gone })
     }
 
     /// Not upstream (#18828): replaces two consecutive point solutions of a line and an

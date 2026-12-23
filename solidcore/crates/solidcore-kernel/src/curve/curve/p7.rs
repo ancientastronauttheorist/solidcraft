@@ -78,7 +78,7 @@ use crate::geom::global_solver::{
 };
 use crate::geom::pseudo_box::{Projection, PseudoBox};
 use crate::geom::solution_array::{
-    OperandObject, Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
+    Solution, SolutionArray, SolutionObject, SolutionType, SortKey,
 };
 use crate::geom::tol::{are_same, is_zero, ANG_TOL_DEG};
 use crate::geom::tree::{NodeData, Tree, TreeNode};
@@ -1094,31 +1094,61 @@ impl Curve {
         opts: &PropertyAnalysisOptions<'_, O>,
         out: &mut PropertyAnalysis<O>,
     ) -> Result<()> {
-        type P = CurvePropertyType;
+        let handle = opts.handle;
+        let erased_handle = match handle {
+            Some(h) => crate::geom::solution_array::ErasedHandle {
+                id: 0,
+                kind: h.kind(),
+                natural_interval: h.natural_interval(),
+            },
+            None => crate::geom::solution_array::ErasedHandle {
+                id: 0,
+                kind: crate::geom::solution_array::ObjectKind::Curve,
+                natural_interval: Some(self.natural_interval()),
+            },
+        };
+        let inner = PropertyAnalysisOptions {
+            property_value: opts.property_value,
+            opt_vectors: opts.opt_vectors,
+            want_comb: opts.want_comb,
+            handle: Some(erased_handle),
+        };
+        let mut own = PropertyAnalysis {
+            solutions: SolutionArray::new(),
+            comb_points: Vec::new(),
+            comb_vecs: Vec::new(),
+        };
+        let r = self
+            .global_property_analysis_erased(k, interval, property, dist_tol, &inner, &mut own);
+        let solutions = if let Some(h) = handle {
+            let mut mapped = SolutionArray::new();
+            for s in own.solutions.as_slice() {
+                mapped.add(&s.map_objects(|_| Some(h)));
+            }
+            mapped
+        } else {
+            own.solutions.without_objects()
+        };
+        *out = PropertyAnalysis {
+            solutions,
+            comb_points: own.comb_points,
+            comb_vecs: own.comb_vecs,
+        };
+        r
+    }
 
-        // no handle: upstream's solutions still name this curve (whose natural
-        // interval IdenticalSolutions reads); the caller gets them without objects
-        if opts.handle.is_none() {
-            let inner = PropertyAnalysisOptions {
-                property_value: opts.property_value,
-                opt_vectors: opts.opt_vectors,
-                want_comb: opts.want_comb,
-                handle: Some(OperandObject::Curve(0, self.natural_interval())),
-            };
-            let mut own = PropertyAnalysis {
-                solutions: SolutionArray::new(),
-                comb_points: Vec::new(),
-                comb_vecs: Vec::new(),
-            };
-            let r = self
-                .global_property_analysis_into(k, interval, property, dist_tol, &inner, &mut own);
-            *out = PropertyAnalysis {
-                solutions: own.solutions.without_objects(),
-                comb_points: own.comb_points,
-                comb_vecs: own.comb_vecs,
-            };
-            return r;
-        }
+    #[allow(clippy::too_many_lines)]
+    fn global_property_analysis_erased(
+        &self,
+        k: &Kernel,
+        interval: &Extent1d,
+        property: CurvePropertyType,
+        dist_tol: f64,
+        opts: &PropertyAnalysisOptions<'_, crate::geom::solution_array::ErasedHandle>,
+        out: &mut PropertyAnalysis<crate::geom::solution_array::ErasedHandle>,
+    ) -> Result<()> {
+        type P = CurvePropertyType;
+        type H = crate::geom::solution_array::ErasedHandle;
 
         // init output
         *out = PropertyAnalysis {
@@ -1138,7 +1168,7 @@ impl Curve {
         };
 
         // make sure curve has a cache and get its decomposition tree
-        let cache = match make_curve_cache::<O>(k, self, opts.handle) {
+        let cache = match make_curve_cache::<H>(k, self, opts.handle) {
             Ok(c) => c,
             Err(e) if e.is_unported_or_cancelled() => return Err(e),
             Err(e) => {
@@ -1212,7 +1242,7 @@ impl Curve {
                 let mid_pnt = self.evaluate_point(k, t_mid)?;
                 let val = mid_pnt.dot(plane_abc) + plane_d;
                 if val > dist_tol {
-                    let mut sol: Solution<O> = Solution::new();
+                    let mut sol: Solution<H> = Solution::new();
                     sol.solution_type = SolutionType::RangeOfValues;
                     set_param(&mut sol.start, 0, t1)?;
                     set_param(&mut sol.end, 0, t2)?;

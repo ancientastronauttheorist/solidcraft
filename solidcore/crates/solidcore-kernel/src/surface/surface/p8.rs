@@ -135,7 +135,6 @@ use crate::nurbs::math::{gamma, CPoint, NOW, NOZ};
 use crate::surface::plane::Coincidence;
 use crate::surface::surface::p7::SpGlobalSolver;
 use crate::surface::surface_cache::p1::{SolveModes, SurfaceCache};
-use crate::surface::surface_cache::BezierPatch;
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
@@ -255,35 +254,104 @@ fn surface_local_point_solve<O: SolutionObject>(
     Ok((r.found, r.solution))
 }
 
-/// `sm_SpLocalSolve(pSurfaceNode, pBezPatch, uvDomain, uConts, vConts, testPnt, tol,
-/// op, bSolveForSurface, bProcessBoundaryCurves, sSolutions)`: the solutions `[u, v]`
-/// of the leaf. `eval_surface` is `sm_GetSurfaceToEvaluate(node, patch surface)`, the
-/// original surface of the node's cache (the patch itself is not read by the port).
-fn sp_local_solve<O: SolutionObject>(
-    k: &Kernel,
-    _patch: &BezierPatch<O>,
-    eval_surface: &Surface,
-    domain: &Extent2d,
+struct SpPreparedBranch {
+    uv_domain: Extent2d,
     u_conts: [ContinuityType; 2],
     v_conts: [ContinuityType; 2],
-    point: Point3,
-    tol_3d: f64,
-    operation: SolverOperation,
     solve_for_surface: bool,
-    process_boundary_curves: bool,
-) -> Result<SolutionArray<O>> {
-    super::p5::sp_local_solve::<O>(
-        k,
-        eval_surface,
-        domain,
+    sliver_skipped: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sp_prepare_branch(
+    mut uv_domain: Extent2d,
+    limit_domain: &Extent2d,
+    mut u_conts: [ContinuityType; 2],
+    mut v_conts: [ContinuityType; 2],
+    pseudo_box: &crate::geom::pseudo_box::PseudoBox,
+    test_pnt: Point3,
+    op: SolverOperation,
+    tol: f64,
+    cull_tol: f64,
+    best_answer_so_far_sq: f64,
+    get_polar: &mut dyn FnMut() -> Result<PolarBox>,
+) -> Result<Option<SpPreparedBranch>> {
+    if uv_domain.are_disjoint(limit_domain, 0.0) {
+        return Ok(None);
+    }
+
+    if limit_domain.min().x >= uv_domain.min().x {
+        u_conts[0] = ContinuityType::Discontinuous;
+    }
+    if limit_domain.max().x <= uv_domain.max().x {
+        u_conts[1] = ContinuityType::Discontinuous;
+    }
+    if limit_domain.min().y >= uv_domain.min().y {
+        v_conts[0] = ContinuityType::Discontinuous;
+    }
+    if limit_domain.max().y <= uv_domain.max().y {
+        v_conts[1] = ContinuityType::Discontinuous;
+    }
+
+    if !uv_domain.is_contained_by(limit_domain, EFF_ZERO) {
+        match ignored(uv_domain.intersect(limit_domain))? {
+            Some(d) => uv_domain = d,
+            None => return Ok(None),
+        }
+        if are_same(uv_domain.max().x, uv_domain.min().x)
+            || are_same(uv_domain.max().y, uv_domain.min().y)
+        {
+            return Ok(Some(SpPreparedBranch {
+                uv_domain,
+                u_conts,
+                v_conts,
+                solve_for_surface: false,
+                sliver_skipped: true,
+            }));
+        }
+    }
+
+    if op == SolverOperation::Minimize || op == SolverOperation::Normalize {
+        let mut dist = pseudo_box.distance_to_point(test_pnt) - cull_tol;
+        if dist < 0.0 {
+            dist = 0.0;
+        }
+        if dist * dist > best_answer_so_far_sq {
+            return Ok(None);
+        }
+    }
+
+    if op == SolverOperation::Intersect && !pseudo_box.contains_point(test_pnt, tol) {
+        return Ok(None);
+    }
+
+    let mut solve_for_surface = true;
+    if (op == SolverOperation::Minimize
+        || op == SolverOperation::Maximize
+        || op == SolverOperation::Normalize)
+        && !pseudo_box.contains_point(test_pnt, tol)
+    {
+        let corners = pseudo_box.corners();
+        let mut tmp_polar = PolarBox::default();
+        for corner in corners {
+            if tmp_polar.state() == PolarBoxState::Unbounded {
+                break;
+            }
+            tmp_polar.add_vector(corner - test_pnt, None);
+        }
+
+        if tmp_polar.state() != PolarBoxState::Unbounded && tmp_polar.are_disjoint(&get_polar()?) {
+            solve_for_surface = false;
+        }
+    }
+
+    Ok(Some(SpPreparedBranch {
+        uv_domain,
         u_conts,
         v_conts,
-        point,
-        tol_3d,
-        operation,
         solve_for_surface,
-        process_boundary_curves,
-    )
+        sliver_skipped: false,
+    }))
 }
 
 /// `SmSurface::DropCurve(ctx, domain, curve, interval, tol, .., keepAll, NULL, FALSE)`
@@ -3228,12 +3296,24 @@ impl Surface {
 
         // the combining below wants the solutions in curve parameter order (one gap
         // and no range is the solver's own order, kept as it was)
-        if gaps.len() != 1 || !sols.is_empty() {
-            found.sort_by(|a, b| a.start.parameters[0].total_cmp(&b.start.parameters[0]));
-        }
+        let sols_was_empty = sols.is_empty();
         sols.reset();
-        for sol in &found {
-            sols.add(sol);
+        if gaps.len() != 1 || !sols_was_empty {
+            let mut order: Vec<(f64, usize)> = found
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.start.parameters[0], i))
+                .collect();
+            order.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, i) in order {
+                if let Some(sol) = found.get(i) {
+                    sols.add(sol);
+                }
+            }
+        } else {
+            for sol in &found {
+                sols.add(sol);
+            }
         }
 
         // combine duplicate solutions - find coincident regions (the call is not
@@ -3740,100 +3820,36 @@ impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
                 "surface cache does not own the tree's surface",
             ));
         }
-        let mut uv_domain = patch.aux.uv_domain;
-
-        // skip nodes whose domains are not in the Solver domain limit
-        if uv_domain.are_disjoint(&self.uv_domain, 0.0) {
-            return Ok(false);
-        }
-
-        // copy patch decomposition continuities, set problem boundaries to
-        // DISCONTINUOUS
-        let mut u_conts = patch.u_curve_conts;
-        let mut v_conts = patch.v_curve_conts;
-        if self.uv_domain.min().x >= uv_domain.min().x {
-            u_conts[0] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.max().x <= uv_domain.max().x {
-            u_conts[1] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.min().y >= uv_domain.min().y {
-            v_conts[0] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.max().y <= uv_domain.max().y {
-            v_conts[1] = ContinuityType::Discontinuous;
-        }
-
-        // Do interval tests and reject if disjoint or adjust if sUVDomain is not
-        // completely inside of m_crUVDomain
-        if !uv_domain.is_contained_by(&self.uv_domain, EFF_ZERO) {
-            // Need to adjust continuities (the status is ignored upstream; as the fork, a
-            // branch outside the domain of interest has no answers, WR-663,
-            // tangency-labs/smlib 21dcf69)
-            match ignored(uv_domain.intersect(&self.uv_domain))? {
-                Some(d) => uv_domain = d,
-                None => return Ok(false),
-            }
-            // Check for zero in either domain bound
-            if are_same(uv_domain.max().x, uv_domain.min().x)
-                || are_same(uv_domain.max().y, uv_domain.min().y)
-            {
-                // not upstream (#23057): a sliver of the patch is skipped unsolved,
-                // not excluded by its enclosure
-                self.leaves_solved += 1;
-                return Ok(false);
-            }
-        }
-
         let op = self.base.operation;
         let tol = self.base.tolerance_3d;
-
-        // skip solving for points too far away to generate a solution (not upstream: a single
-        // best minimum culls with at most the margin within which a solution merges into the
-        // best, [`GlobalSolver::cull_tolerance`])
-        if op == SolverOperation::Minimize || op == SolverOperation::Normalize {
-            let mut dist =
-                patch.pseudo_box.distance_to_point(test_pnt) - self.base.cull_tolerance();
-            if dist < 0.0 {
-                dist = 0.0;
-            }
-            if dist * dist > self.base.best_answer_so_far_sq {
-                return Ok(false);
-            }
-        }
-
-        // skip solving for points too far away for an intersection
-        if op == SolverOperation::Intersect && !patch.pseudo_box.contains_point(test_pnt, tol) {
+        let cull_tol = self.base.cull_tolerance();
+        let best_sq = self.base.best_answer_so_far_sq;
+        let mut get_polar = || cache.polar_box_unstored(k, surface_id);
+        let Some(SpPreparedBranch {
+            uv_domain,
+            u_conts,
+            v_conts,
+            solve_for_surface,
+            sliver_skipped,
+        }) = sp_prepare_branch(
+            patch.aux.uv_domain,
+            &self.uv_domain,
+            patch.u_curve_conts,
+            patch.v_curve_conts,
+            &patch.pseudo_box,
+            test_pnt,
+            op,
+            tol,
+            cull_tol,
+            best_sq,
+            &mut get_polar,
+        )?
+        else {
             return Ok(false);
-        }
-
-        // assume that we will be solving for SurfacePoints
-        let mut solve_for_surface = true;
-
-        // skip solving for SurfacePoints that can't project to surface along surface
-        // normals (we can still solve for surfaceBoundary CurvePoints)
-        if (op == SolverOperation::Minimize
-            || op == SolverOperation::Maximize
-            || op == SolverOperation::Normalize)
-            && !patch.pseudo_box.contains_point(test_pnt, tol)
-        {
-            // build a polar box of TestPoint/PseudoBox Vector directions
-            let corners = patch.pseudo_box.corners();
-            let mut tmp_polar = PolarBox::default();
-            for corner in corners {
-                if tmp_polar.state() == PolarBoxState::Unbounded {
-                    break;
-                }
-                tmp_polar.add_vector(corner - test_pnt, None);
-            }
-
-            // when SurfacePatch/Temp PolarBoxes are disjoint
-            if tmp_polar.state() != PolarBoxState::Unbounded
-                && tmp_polar.are_disjoint(&cache.polar_box_unstored(k, surface_id)?)
-            {
-                // no solution possible based on polar box check
-                solve_for_surface = false;
-            }
+        };
+        if sliver_skipped {
+            self.leaves_solved += 1;
+            return Ok(false);
         }
 
         // not upstream (#23057): no enclosure excluded this leaf, and its solve may find
@@ -3841,9 +3857,8 @@ impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
         self.leaves_solved += 1;
 
         // solve
-        let solutions = sp_local_solve::<O>(
+        let solutions = super::p5::sp_local_solve_inner(
             k,
-            &patch,
             cache.surface(),
             &uv_domain,
             u_conts,
@@ -3860,7 +3875,7 @@ impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
         // (i.e., the surface's Face boundaries), if the surface is trimmed.
         let owner0 = self.base.tree(0)?.owner_object()?;
         for found in solutions.as_slice() {
-            let mut solution = *found;
+            let mut solution: Solution<O> = found.map_objects(|_| None);
             let uv_found = Point2::new(solution.start.param(0)?, solution.start.param(1)?);
 
             // set solution parameters

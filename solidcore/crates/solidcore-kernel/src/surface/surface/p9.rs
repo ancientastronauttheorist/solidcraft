@@ -971,14 +971,15 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
         let mut t = interval.evaluate(0.5);
         if bigger {
             let point = eval_surface.evaluate_point(k, uv)?;
-            let (found, solution) = curve.local_point_solve::<O>(
-                k,
-                &interval,
-                SolverOperation::Minimize,
-                point,
-                &PointSolveOptions::default(),
-                t,
-            )?;
+            let (found, solution) =
+                curve.local_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                    k,
+                    &interval,
+                    SolverOperation::Minimize,
+                    point,
+                    &PointSolveOptions::default(),
+                    t,
+                )?;
             if found {
                 t = solution.start.param(0)?;
             }
@@ -987,14 +988,15 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
         if !domain.contains_point(uv, 0.0) {
             if bigger {
                 uv = domain.clamp_point(uv);
-                let (found, solution) = curve.local_point_solve::<O>(
-                    k,
-                    &interval,
-                    SolverOperation::Minimize,
-                    eval_surface.evaluate_point(k, uv)?,
-                    &PointSolveOptions::default(),
-                    interval.evaluate(0.5),
-                )?;
+                let (found, solution) =
+                    curve.local_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                        k,
+                        &interval,
+                        SolverOperation::Minimize,
+                        eval_surface.evaluate_point(k, uv)?,
+                        &PointSolveOptions::default(),
+                        interval.evaluate(0.5),
+                    )?;
                 if found {
                     let t2 = solution.start.param(0)?;
                     let uv2 = domain.clamp_point(tangent_drop(
@@ -1114,17 +1116,18 @@ impl<'a, O: SolutionObject + 'a> CsiGlobalSolver<'a, '_, O> {
                 };
                 let point = curve.evaluate_point(k, t)?;
                 if pseudo_box.distance_to_point(point) < EFF_ZERO {
-                    let (found, mut solution) = surface_point_solve::<O>(
-                        self.kernel,
-                        parent_surface,
-                        &natural_domain,
-                        point,
-                        domain.evaluate(0.5, 0.5),
-                    )?;
+                    let (found, solution) =
+                        surface_point_solve::<crate::geom::solution_array::NoSolutionObject>(
+                            self.kernel,
+                            parent_surface,
+                            &natural_domain,
+                            point,
+                            domain.evaluate(0.5, 0.5),
+                        )?;
                     if found && solution.start.solution_value < self.base.tolerance_3d {
                         let uv = Point2::new(solution.start.param(0)?, solution.start.param(1)?);
                         let value = solution.start.solution_value;
-                        solution = self.solution(branch, t, uv, value)?;
+                        let solution = self.solution(branch, t, uv, value)?;
                         self.keep(
                             k,
                             branch,

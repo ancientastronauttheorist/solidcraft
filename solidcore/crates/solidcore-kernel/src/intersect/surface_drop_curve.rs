@@ -1099,15 +1099,10 @@ impl<'s> SurfaceDropCurve<'s> {
         cache: &mut SurfaceCache<O>,
         out: &mut TraceOutput,
     ) -> Result<()> {
-        let surface = self.base.surface;
         let curve = self.curve;
         let uv_domain = self.base.uv_domain;
         let interval = self.interval;
         let approx_tol = self.base.approx_tol_3d;
-
-        // For dropping points with GlobalPointSolve(): If the curve is on the surface,
-        // then we put a limit on how far to allow a good drop, otherwise not.
-        let max_drop_dist = self.curve_is_on_surface.then_some(approx_tol);
 
         // Copy TargetCurve knots into m_pCurveKnotVector
         self.curve_knot_vector = Some(knots_ignoring_status(curve.knots_with_status(k, None))?.0);
@@ -1142,12 +1137,45 @@ impl<'s> SurfaceDropCurve<'s> {
 
         // Add TargetSurface natural boundary curves to sIsoCurves array
         let iso = cache.iso_boundary_curves(k, &uv_domain, cci_tol / 3.0)?;
-        let mut iso_curves: Vec<Curve> = iso.curves.to_vec();
+        let cache_surface = cache.surface();
+        self.boundary_start_points_inner(
+            k,
+            cache_surface,
+            &curve_cache,
+            &iso.curves,
+            cci_tol,
+            breaks,
+            out,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    fn boundary_start_points_inner(
+        &mut self,
+        k: &Kernel,
+        cache_surface: &Surface,
+        curve_cache: &crate::curve::curve_cache::CurveCache<()>,
+        iso_boundary: &[Curve; 4],
+        cci_tol: f64,
+        mut breaks: Vec<f64>,
+        out: &mut TraceOutput,
+    ) -> Result<()> {
+        let surface = self.base.surface;
+        let curve = self.curve;
+        let uv_domain = self.base.uv_domain;
+        let interval = self.interval;
+        let approx_tol = self.base.approx_tol_3d;
+
+        // For dropping points with GlobalPointSolve(): If the curve is on the surface,
+        // then we put a limit on how far to allow a good drop, otherwise not.
+        let max_drop_dist = self.curve_is_on_surface.then_some(approx_tol);
+
+        let mut iso_curves: Vec<Curve> = iso_boundary.to_vec();
 
         // add every Surface U internal continuity boundary to sIsoCurves array (the
         // continuities of the cache's surface, its tree built or not: upstream reads the
         // cache's arrays, empty until GetTree)
-        let conts = cache.surface().continuities(k)?;
+        let conts = cache_surface.continuities(k)?;
         let u_conts: &[ContinuityType] = &conts.u;
         let (u_knots, _) = surface.knots_with_nurb(k, SurfParamType::U, None)?;
         for ii in 1..u_conts.len().saturating_sub(1) {

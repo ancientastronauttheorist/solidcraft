@@ -717,6 +717,40 @@ pub fn analytic_curve_intersect<O: Copy>(
     this_obj: Option<O>,
     other_obj: Option<O>,
 ) -> Result<AnalyticIntersection<O>> {
+    let r = analytic_curve_intersect_slots(
+        k,
+        this,
+        interval,
+        other,
+        other_interval,
+        tol,
+        contact_tol,
+        this_obj.map(|_| 0u8),
+        other_obj.map(|_| 1u8),
+    )?;
+    let solutions = r
+        .solutions
+        .iter()
+        .map(|s| s.map_objects(|slot| if slot == 0 { this_obj } else { other_obj }))
+        .collect();
+    Ok(AnalyticIntersection {
+        solutions,
+        needs_more_intersections: r.needs_more_intersections,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn analytic_curve_intersect_slots(
+    k: &Kernel,
+    this: AnalyticOperand<'_>,
+    interval: &Extent1d,
+    other: AnalyticOperand<'_>,
+    other_interval: &Extent1d,
+    tol: f64,
+    contact_tol: f64,
+    this_obj: Option<u8>,
+    other_obj: Option<u8>,
+) -> Result<AnalyticIntersection<u8>> {
     // init output
     let none = AnalyticIntersection {
         solutions: Vec::new(),

@@ -584,6 +584,57 @@ impl SolutionObject for OperandObject {
     }
 }
 
+/// Zero-sized placeholder [`SolutionObject`] for concrete internal solvers that attach no
+/// caller handles and return solutions retyped via [`SolutionArray::without_objects`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct NoSolutionObject;
+
+impl SolutionObject for NoSolutionObject {
+    fn kind(&self) -> ObjectKind {
+        ObjectKind::Other
+    }
+}
+
+/// Type-erased [`SolutionObject`] carrying the identity tag, kind, and optional natural
+/// interval of a caller handle so curve-pair helpers compile once instead of per `O`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ErasedHandle {
+    pub(crate) id: u8,
+    pub(crate) kind: ObjectKind,
+    pub(crate) natural_interval: Option<Extent1d>,
+}
+
+impl ErasedHandle {
+    /// Erases a pair of optional caller handles while preserving their equality,
+    /// [`ObjectKind`], and [`SolutionObject::natural_interval`].
+    pub(crate) fn pair<O: SolutionObject>(objects: [Option<O>; 2]) -> [Option<Self>; 2] {
+        let first = objects[0].map(|o| Self {
+            id: 0,
+            kind: o.kind(),
+            natural_interval: o.natural_interval(),
+        });
+        let second = objects[1].map(|o| {
+            let id = u8::from(objects[0] != Some(o));
+            Self {
+                id,
+                kind: o.kind(),
+                natural_interval: o.natural_interval(),
+            }
+        });
+        [first, second]
+    }
+}
+
+impl SolutionObject for ErasedHandle {
+    fn kind(&self) -> ObjectKind {
+        self.kind
+    }
+
+    fn natural_interval(&self) -> Option<Extent1d> {
+        self.natural_interval
+    }
+}
+
 /// One point of a solution space (`SmSolutionEnd`): a solution value (typically
 /// a distance) and the parameters of the objects at that point, concatenated in
 /// object order (a curve takes one, a surface two, ...).
@@ -700,6 +751,28 @@ impl<O: Copy> Default for Solution<O> {
 }
 
 impl<O: Copy> Solution<O> {
+    /// Copies this solution into another handle type `P`, mapping each present handle with `f`.
+    #[must_use]
+    pub(crate) fn map_objects<P: Copy>(&self, mut f: impl FnMut(O) -> Option<P>) -> Solution<P> {
+        let mut objects = [None; MAX_TREES];
+        for (dst, src) in objects.iter_mut().zip(self.objects) {
+            *dst = src.and_then(&mut f);
+        }
+        Solution {
+            solution_type: self.solution_type,
+            num_variables: self.num_variables,
+            start: self.start,
+            end: self.end,
+            num_objects: self.num_objects,
+            objects,
+            nodes: self.nodes,
+            contact: self.contact,
+            unique: self.unique,
+            shared_contact: self.shared_contact,
+            limit_root: self.limit_root,
+        }
+    }
+
     /// An empty solution of type [`SolutionType::Unknown`] (`SmSolution()`).
     #[must_use]
     pub const fn new() -> Self {

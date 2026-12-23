@@ -105,7 +105,7 @@ use crate::geom::global_solver::{Branch, GlobalSolve, SolverOperation};
 use crate::geom::pseudo_box::LineHit as PseudoHit;
 use crate::geom::solution_array::{
     Contact, SideRecord, Solution, SolutionArray, SolutionEnd, SolutionObject, SolutionType,
-    SortKey,
+    SortKey, MAX_TREES,
 };
 use crate::geom::tol::{are_same, scaled_zero2};
 use crate::geom::tree::{AuxDataType, NodeId, Tree};
@@ -1842,6 +1842,18 @@ fn absorbed_marks(marks: &[bool], absorbed: &[(usize, usize)]) -> Vec<bool> {
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CombineSlot(u32);
+
+impl SolutionObject for CombineSlot {
+    fn kind(&self) -> crate::geom::solution_array::ObjectKind {
+        crate::geom::solution_array::ObjectKind::Other
+    }
+}
+
+type NodeSpansFn<'a> =
+    &'a mut dyn FnMut(&[Option<NodeId>; MAX_TREES]) -> Result<Option<(Extent1d, Extent2d)>>;
+
 /// `sm_GlobalCurveIntersectCombineSolutions`: combines the curve/surface solutions
 /// `[curve t, surface u, surface v]` (sorted by the curve parameter) into unique point
 /// solutions and coincident segments, in place: merges touching, overlapping and
@@ -1854,7 +1866,7 @@ fn absorbed_marks(marks: &[bool], absorbed: &[(usize, usize)]) -> Vec<bool> {
 /// Those of the evaluations and approximate lengths, a solution node without its tree
 /// (see [`CombineContext`]), and [`SolidError::Unported`] from the calls into units not
 /// ported yet.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // upstream's arguments
+#[allow(clippy::too_many_arguments)]
 pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
     k: &Kernel,
     surface: &Surface,
@@ -1864,6 +1876,67 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
     distance_tolerance: f64,
     ctx: &CombineContext<'_, O>,
     solutions: &mut SolutionArray<O>,
+) -> Result<()> {
+    let orig_objects: Vec<[Option<O>; MAX_TREES]> =
+        solutions.as_slice().iter().map(|s| s.objects).collect();
+    let mut erased = SolutionArray::<CombineSlot>::new();
+    for (idx, s) in solutions.as_slice().iter().enumerate() {
+        let mut tagged: Solution<CombineSlot> = s.map_objects(|_| None);
+        tagged.objects[0] = Some(CombineSlot(u32::try_from(idx).unwrap_or(u32::MAX - 1)));
+        erased.add(&tagged);
+    }
+    let mut node_spans = |nodes: &[Option<NodeId>; MAX_TREES]| ctx.node_spans(nodes);
+    let mut drop_curve = || {
+        drop_and_trim_curve(
+            k,
+            surface,
+            ctx.surface_cache,
+            uv_domain,
+            curve,
+            interval,
+            distance_tolerance,
+        )
+    };
+    let res = global_curve_intersect_combine_solutions_inner(
+        k,
+        surface,
+        uv_domain,
+        curve,
+        interval,
+        distance_tolerance,
+        ctx.edge_tolerance,
+        &mut node_spans,
+        &mut drop_curve,
+        &mut erased,
+    );
+    solutions.reset();
+    for s in erased.as_slice() {
+        let mut restored: Solution<O> = s.map_objects(|_| None);
+        restored.objects = match s.objects[0] {
+            Some(CombineSlot(u32::MAX)) => [ctx.curve_handle, ctx.surface_handle, None, None, None],
+            Some(CombineSlot(i)) => orig_objects
+                .get(i as usize)
+                .copied()
+                .unwrap_or([None; MAX_TREES]),
+            None => [None; MAX_TREES],
+        };
+        solutions.add(&restored);
+    }
+    res
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // upstream's arguments
+fn global_curve_intersect_combine_solutions_inner(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    curve: &Curve,
+    interval: &Extent1d,
+    distance_tolerance: f64,
+    edge_tolerance: Option<f64>,
+    node_spans: NodeSpansFn<'_>,
+    drop_curve: &mut dyn FnMut() -> Result<DropAndTrim>,
+    solutions: &mut SolutionArray<CombineSlot>,
 ) -> Result<()> {
     let tol = distance_tolerance;
     let mut found_coincidence = false;
@@ -1889,7 +1962,7 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
                 uv_domain,
                 curve,
                 interval,
-                ctx.edge_tolerance,
+                edge_tolerance,
                 &first,
             )? {
                 found_coincidence = true;
@@ -2029,7 +2102,7 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
                     uv_domain,
                     curve,
                     interval,
-                    ctx.edge_tolerance,
+                    edge_tolerance,
                     &first,
                 )? {
                     found_coincidence = true;
@@ -2217,7 +2290,7 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
             let pt_start = pt_sol.start;
 
             // Get the cache subdivision intervals containing this point
-            if let Some((pt_ivl1, dom)) = ctx.node_spans(&pt_sol.nodes)? {
+            if let Some((pt_ivl1, dom)) = node_spans(&pt_sol.nodes)? {
                 let pt_ivl2 = dom.u_interval();
                 let pt_ivl3 = dom.v_interval();
 
@@ -2413,15 +2486,7 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
         }
 
         // replace the coincident parts by the curve's drop onto the surface
-        let dropped = drop_and_trim_curve(
-            k,
-            surface,
-            ctx.surface_cache,
-            uv_domain,
-            curve,
-            interval,
-            tol,
-        )?;
+        let dropped = drop_curve()?;
         if dropped.dist_to_surface > tol {
             return Ok(());
         }
@@ -2437,11 +2502,10 @@ pub fn global_curve_intersect_combine_solutions<O: SolutionObject>(
         };
         for uv_curve in &dropped.uv_curves {
             let ivl = uv_curve.natural_interval();
-            let mut sol = Solution::new();
+            let mut sol = Solution::<CombineSlot>::new();
             sol.num_variables = 3;
             sol.num_objects = 2;
-            sol.objects[0] = ctx.curve_handle;
-            sol.objects[1] = ctx.surface_handle;
+            sol.objects[0] = Some(CombineSlot(u32::MAX));
             sol.solution_type = SolutionType::RangeOfValues;
             let start = uv_curve.evaluate_point(k, ivl.min())?;
             sol.start.solution_value = dropped.dist_to_surface;

@@ -1032,6 +1032,7 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// [`MAX_SOLVER_TREES`] trees or a missing optional vector;
     /// [`SolidError::Unported`] for a surface-projected intersection that needs
     /// the curve-on-surface owner.
+    #[inline(never)]
     pub fn branch_may_contain_answers(&self, branch: &Branch) -> Result<bool> {
         // No natural optimization for single tree operations.
         // You'll have to do this by subclassing.
@@ -1131,6 +1132,7 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// does not resolve, or span data that is not curve data; the errors of the
     /// curve-on-surface evaluations upstream would leave its first sample
     /// undefined with; [`SolidError::Unported`] from those evaluations.
+    #[inline(never)]
     pub fn surface_projected_may_contain_answers(
         &self,
         branch: &Branch,
@@ -1247,6 +1249,7 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// [`GeomFailure`](crate::error::geom::GeomFailure) (`SM_ERR`) when no node can be subdivided;
     /// [`SolidError::InvalidInput`] for a null tree or node of `branch`, a missing optional vector or a
     /// two-tree ordering applied to a third tree.
+    #[inline(never)]
     pub fn find_best_subdivision_node(&self, branch: &Branch) -> Result<(usize, bool)> {
         const OP: &str = "geom::global_solver::GlobalSolver::find_best_subdivision_node";
         self.check_num_trees(OP)?;
@@ -1343,6 +1346,7 @@ impl<'t, O: SolutionObject> GlobalSolver<'t, O> {
     /// # Errors
     ///
     /// As [`GlobalSolver::identical_solutions`].
+    #[inline(never)]
     pub fn identical_solutions_in(
         &self,
         sol1: &Solution<O>,

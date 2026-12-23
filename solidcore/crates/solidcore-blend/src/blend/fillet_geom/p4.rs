@@ -1815,7 +1815,7 @@ impl FilletBrep {
         // replacements, as upstream's do: `IdenticalSolutions` merges near-duplicates
         // within `1e-4` of the curve's interval before the `!= 1` count below
         let (ivl1, ivl2) = (c1.natural_interval(), c2.natural_interval());
-        let handle = |id: u8, ivl| Some(CurveObjectHandle { id, ivl });
+        let handle = |id: u8, ivl| Some(CurveObjectHandle::Curve(id, ivl));
         let solutions = c1.global_curve_intersect(
             k,
             &ivl1,

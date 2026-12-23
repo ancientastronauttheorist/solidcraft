@@ -194,7 +194,7 @@ use crate::geom::extent2d::Extent2d;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::object::{self, ObjectRef};
-use crate::geom::solution_array::{ObjectKind, SolutionEnd, SolutionObject};
+use crate::geom::solution_array::{ObjectKind, SolutionEnd};
 use crate::geom::tol::{
     xsect_tol3d, xsect_tol_3d_from_zones, zone_tol3d, zone_tol_3d, SmallTopoType, UNINIT_TOL,
     ZONE_TOL_3D,
@@ -368,7 +368,7 @@ pub enum ClassObjectKind {
 
 /// A handle to a classification object (upstream `SmObject*`). Two handles are the
 /// same object when they compare equal.
-pub trait ClassObject: Copy + PartialEq {
+pub trait ClassObject: Copy + PartialEq + 'static {
     /// The object's kind.
     fn class_kind(&self) -> ClassObjectKind;
 
@@ -479,6 +479,117 @@ pub trait ClassGeometry<O> {
     fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
         let _ = owner;
         None
+    }
+}
+
+impl<O> ClassGeometry<O> for &dyn ClassGeometry<O> {
+    fn curve(&self, o: O) -> Option<&Curve> {
+        (**self).curve(o)
+    }
+    fn intersect_curve(&self, o: O) -> Option<&Curve> {
+        (**self).intersect_curve(o)
+    }
+    fn surface(&self, o: O) -> Option<&Surface> {
+        (**self).surface(o)
+    }
+    fn volume(&self, o: O) -> Option<&Volume> {
+        (**self).volume(o)
+    }
+    fn point(&self, o: O) -> Option<Point3> {
+        (**self).point(o)
+    }
+    fn classification_vertex_point(&self, vertex: O) -> Option<Point3> {
+        (**self).classification_vertex_point(vertex)
+    }
+    fn topology_zone_tol_3d(&self, object: O) -> Option<f64> {
+        (**self).topology_zone_tol_3d(object)
+    }
+    fn vertex_face_gap(&self, vertex: O, surface: &Surface, face: Option<O>) -> Option<f64> {
+        (**self).vertex_face_gap(vertex, surface, face)
+    }
+    fn topology_entity(&self, object: O) -> Option<(&Brep, EntityRef)> {
+        (**self).topology_entity(object)
+    }
+    fn topology_handle(&self, entity: EntityRef) -> Option<O> {
+        (**self).topology_handle(entity)
+    }
+    fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<O> {
+        (**self).topology_handle_in(brep, entity)
+    }
+    fn topology_intersector_mate(&self, ti: O, entity: O) -> Option<Option<O>> {
+        (**self).topology_intersector_mate(ti, entity)
+    }
+    fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
+        (**self).brep_id(brep)
+    }
+    fn owner_entity(&self, owner: ObjectRef) -> Option<(&Brep, EntityRef)> {
+        (**self).owner_entity(owner)
+    }
+    fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
+        (**self).owner_of(owner)
+    }
+}
+
+impl<O> ClassGeometry<O> for &mut dyn ClassGeometryMut<O> {
+    fn curve(&self, o: O) -> Option<&Curve> {
+        (**self).curve(o)
+    }
+    fn intersect_curve(&self, o: O) -> Option<&Curve> {
+        (**self).intersect_curve(o)
+    }
+    fn surface(&self, o: O) -> Option<&Surface> {
+        (**self).surface(o)
+    }
+    fn volume(&self, o: O) -> Option<&Volume> {
+        (**self).volume(o)
+    }
+    fn point(&self, o: O) -> Option<Point3> {
+        (**self).point(o)
+    }
+    fn classification_vertex_point(&self, vertex: O) -> Option<Point3> {
+        (**self).classification_vertex_point(vertex)
+    }
+    fn topology_zone_tol_3d(&self, object: O) -> Option<f64> {
+        (**self).topology_zone_tol_3d(object)
+    }
+    fn vertex_face_gap(&self, vertex: O, surface: &Surface, face: Option<O>) -> Option<f64> {
+        (**self).vertex_face_gap(vertex, surface, face)
+    }
+    fn topology_entity(&self, object: O) -> Option<(&Brep, EntityRef)> {
+        (**self).topology_entity(object)
+    }
+    fn topology_handle(&self, entity: EntityRef) -> Option<O> {
+        (**self).topology_handle(entity)
+    }
+    fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<O> {
+        (**self).topology_handle_in(brep, entity)
+    }
+    fn topology_intersector_mate(&self, ti: O, entity: O) -> Option<Option<O>> {
+        (**self).topology_intersector_mate(ti, entity)
+    }
+    fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
+        (**self).brep_id(brep)
+    }
+    fn owner_entity(&self, owner: ObjectRef) -> Option<(&Brep, EntityRef)> {
+        (**self).owner_entity(owner)
+    }
+    fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
+        (**self).owner_of(owner)
+    }
+}
+
+impl<O> ClassGeometryMut<O> for &mut dyn ClassGeometryMut<O> {
+    fn curve_mut(&mut self, o: O) -> Option<&mut Curve> {
+        (**self).curve_mut(o)
+    }
+    fn topology_entity_mut(&mut self, o: O) -> Option<(&mut Brep, EntityRef)> {
+        (**self).topology_entity_mut(o)
+    }
+    fn set_filleting_edge_curve(&mut self, edge: O, curve: Curve) -> Result<()> {
+        (**self).set_filleting_edge_curve(edge, curve)
+    }
+    fn topology_entity_for_query(&mut self, o: O) -> Option<(&mut Brep, EntityRef)> {
+        (**self).topology_entity_for_query(o)
     }
 }
 
@@ -617,7 +728,7 @@ impl PeriodicTrimWitness<'_> {
 /// Resolves a chart marker without eagerly allocating its curve's control hull.
 pub(crate) fn periodic_trim_witness<'a, O: ClassObject>(
     k: &Kernel,
-    geometry: &'a impl ClassGeometry<O>,
+    geometry: &'a dyn ClassGeometry<O>,
     marker: O,
 ) -> Result<Option<PeriodicTrimWitness<'a>>> {
     let Some((brep, EntityRef::Vertex(vertex))) = geometry.topology_entity(marker) else {
@@ -748,7 +859,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// curve or surface handle.
     pub fn brep(
         &self,
-        geometry: &impl ClassGeometry<O>,
+        geometry: &dyn ClassGeometry<O>,
         skip: Option<BrepId>,
     ) -> Result<Option<BrepId>> {
         let brep: Option<BrepId> = match self.point_class {
@@ -899,7 +1010,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// `geometry` cannot resolve a curve handle.
     pub fn curve_object<'g>(
         &self,
-        geometry: &'g impl ClassGeometry<O>,
+        geometry: &'g dyn ClassGeometry<O>,
     ) -> Result<Option<&'g Curve>> {
         match self.point_class {
             PointClassType::Edge | PointClassType::Edgeuse => match self.object {
@@ -930,7 +1041,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// [`SolidError::InvalidInput`] when `geometry` cannot resolve a surface handle.
     pub fn surface_object<'g>(
         &self,
-        geometry: &'g impl ClassGeometry<O>,
+        geometry: &'g dyn ClassGeometry<O>,
     ) -> Result<Option<&'g Surface>> {
         match (self.point_class, self.object) {
             (PointClassType::Face, Some(o)) => {
@@ -963,7 +1074,7 @@ impl<O: ClassObject> PointClassification<O> {
     pub fn gap_3d(
         &self,
         k: &Kernel,
-        geometry: &impl ClassGeometry<O>,
+        geometry: &dyn ClassGeometry<O>,
         opt_surface: Option<&Surface>,
     ) -> Result<f64> {
         // low work - full 3d gaps - no gap vector projection requested
@@ -1064,7 +1175,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     ///
     /// [`SolidError::Unported`] for topology objects (the topology units).
-    pub fn is_connected_to(&self, geometry: &impl ClassGeometry<O>, target: O) -> Result<bool> {
+    pub fn is_connected_to(&self, geometry: &dyn ClassGeometry<O>, target: O) -> Result<bool> {
         let Some(o) = self.object else {
             return Ok(false);
         };
@@ -1114,7 +1225,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// Those of [`PointClassification::is_connected_to`].
     pub fn is_connected_to_any(
         &self,
-        geometry: &impl ClassGeometry<O>,
+        geometry: &dyn ClassGeometry<O>,
         targets: &[O],
     ) -> Result<Option<usize>> {
         for (ii, &t) in targets.iter().enumerate() {
@@ -1200,7 +1311,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// [`SolidError::Unported`] for topology objects and owned geometry (the
     /// topology units); [`SolidError::InvalidInput`] when `geometry` cannot resolve a
     /// curve or surface handle.
-    pub fn obj_zone_tol_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>) -> Result<f64> {
+    pub fn obj_zone_tol_3d(&self, k: &Kernel, geometry: &dyn ClassGeometry<O>) -> Result<f64> {
         object_zone_tol_3d(k, geometry, self.object)
     }
 
@@ -1217,7 +1328,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// # Errors
     ///
     /// Those of [`PointClassification::obj_zone_tol_3d`].
-    pub fn xsect_tol_3d(&self, k: &Kernel, geometry: &impl ClassGeometry<O>) -> Result<f64> {
+    pub fn xsect_tol_3d(&self, k: &Kernel, geometry: &dyn ClassGeometry<O>) -> Result<f64> {
         Ok(xsect_tol_3d_from_zones(
             k,
             self.src_zone_tol_3d(),
@@ -1410,10 +1521,10 @@ impl<O: ClassObject> PointClassification<O> {
     pub fn compute_point_parameters(
         &mut self,
         k: &Kernel,
-        geometry: &impl ClassGeometry<O>,
+        geometry: &dyn ClassGeometry<O>,
         point: Point3,
     ) -> Result<()> {
-        self.compute_point_parameters_in(k, &mut ReadOnlyDrop(geometry), point)
+        self.compute_point_parameters_in(k, &mut ReadOnlyDrop(&geometry), point)
     }
 
     /// [`PointClassification::compute_point_parameters`] over topology it may change:
@@ -1430,10 +1541,10 @@ impl<O: ClassObject> PointClassification<O> {
     pub fn compute_point_parameters_mut(
         &mut self,
         k: &Kernel,
-        geometry: &mut impl ClassGeometryMut<O>,
+        mut geometry: &mut dyn ClassGeometryMut<O>,
         point: Point3,
     ) -> Result<()> {
-        self.compute_point_parameters_in(k, &mut MutableDrop(geometry), point)
+        self.compute_point_parameters_in(k, &mut MutableDrop(&mut geometry), point)
     }
 
     fn compute_point_parameters_in(
@@ -1603,7 +1714,7 @@ impl<O: ClassObject> PointClassification<O> {
     pub fn find_obj_point_3d(
         &self,
         k: &Kernel,
-        geometry: &impl ClassGeometry<O>,
+        geometry: &dyn ClassGeometry<O>,
     ) -> Result<Point3> {
         if !self.are_parameters_set() {
             // the caller's classification (rule 9)
@@ -2041,7 +2152,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// The curve of a curve classification.
     fn curve_of<'g>(
         &self,
-        geometry: &'g impl ClassGeometry<O>,
+        geometry: &'g dyn ClassGeometry<O>,
         op: &'static str,
     ) -> Result<&'g Curve> {
         self.object
@@ -2052,7 +2163,7 @@ impl<O: ClassObject> PointClassification<O> {
     /// The surface of a surface classification.
     fn surface_of<'g>(
         &self,
-        geometry: &'g impl ClassGeometry<O>,
+        geometry: &'g dyn ClassGeometry<O>,
         op: &'static str,
     ) -> Result<&'g Surface> {
         self.object
@@ -2066,7 +2177,7 @@ impl<O: ClassObject> PointClassification<O> {
 /// non-topology object; the topology object's own tolerance otherwise.
 pub fn object_zone_tol_3d<O: ClassObject>(
     k: &Kernel,
-    geometry: &impl ClassGeometry<O>,
+    geometry: &dyn ClassGeometry<O>,
     object: Option<O>,
 ) -> Result<f64> {
     let system = zone_tol_3d(k, SmallTopoType::NormalSize);
@@ -2511,7 +2622,7 @@ enum DropTarget<O> {
 /// object that does not resolve to a surface or face with a surface.
 fn one_point<O: ClassObject>(
     k: &Kernel,
-    geometry: &impl ClassGeometry<O>,
+    geometry: &dyn ClassGeometry<O>,
     target: DropTarget<O>,
     solutions: &mut Vec<SolutionEnd>,
     tol: f64,
@@ -2641,7 +2752,7 @@ impl<O: ClassObject, G: ClassGeometryMut<O>> SurfaceDrop<O> for MutableDrop<'_, 
 /// The face owning `surface` (`SM_CAST_PTR(SmFace, GetOwner())`), when the adapter
 /// resolves the owner ([`ClassGeometry::owner_entity`]).
 fn owner_face<'g, O>(
-    geometry: &'g impl ClassGeometry<O>,
+    geometry: &'g dyn ClassGeometry<O>,
     surface: &Surface,
 ) -> Option<(&'g Brep, FaceId)> {
     let owner = surface.owner().filter(|o| o.type_code == FACE_TYPE)?;
@@ -2696,14 +2807,9 @@ fn face_point_test_on(b: &Brep, f: FaceId, surface: &Surface) -> Result<bool> {
 
 /// The solution handle of the volume point solve, whose solutions never leave
 /// [`volume_global_point_solve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct VolumeHandle;
-
-impl SolutionObject for VolumeHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Volume
-    }
-}
+#[allow(non_upper_case_globals)]
+const VolumeHandle: crate::geom::solution_array::OperandObject =
+    crate::geom::solution_array::OperandObject::none(ObjectKind::Volume);
 
 /// `SmVolume::GlobalPointSolve(point, bFoundAnswer, solutions, &domain)` (compounding,
 /// the default): the start of the first solution when one was found. A found answer
@@ -2820,7 +2926,7 @@ fn vertex_tolerance<O>(_vertex: O) -> Result<f64> {
 /// adapter without that hook keeps the earlier deferral: [`SolidError::Unported`] naming
 /// the upstream member (`upstream`, of `unit`) it would reach.
 fn topology_of<'g, O: ClassObject>(
-    geometry: &'g impl ClassGeometry<O>,
+    geometry: &'g dyn ClassGeometry<O>,
     o: O,
     upstream: &'static str,
     unit: &'static str,
@@ -2833,7 +2939,7 @@ fn topology_of<'g, O: ClassObject>(
 /// The edge of an edge handle, or `GetEdge()` of an edge use handle (whose `NULL` edge
 /// upstream dereferences).
 fn topology_edge<'g, O: ClassObject>(
-    geometry: &'g impl ClassGeometry<O>,
+    geometry: &'g dyn ClassGeometry<O>,
     o: O,
     op: &'static str,
 ) -> Result<(&'g Brep, EdgeId)> {
@@ -2854,7 +2960,7 @@ fn topology_edge<'g, O: ClassObject>(
 
 /// The face of a face handle.
 fn topology_face<'g, O: ClassObject>(
-    geometry: &'g impl ClassGeometry<O>,
+    geometry: &'g dyn ClassGeometry<O>,
     o: O,
     op: &'static str,
 ) -> Result<(&'g Brep, FaceId)> {
@@ -2866,7 +2972,7 @@ fn topology_face<'g, O: ClassObject>(
 
 /// The caller's id of the B-rep a topology `GetBrep` returned
 /// ([`ClassGeometry::brep_id`]); `None` stays `None` (upstream's `NULL`).
-fn brep_id_of<O>(geometry: &impl ClassGeometry<O>, brep: Option<&Brep>) -> Result<Option<BrepId>> {
+fn brep_id_of<O>(geometry: &dyn ClassGeometry<O>, brep: Option<&Brep>) -> Result<Option<BrepId>> {
     match brep {
         None => Ok(None),
         Some(b) => geometry.brep_id(b).map(Some).ok_or_else(|| {

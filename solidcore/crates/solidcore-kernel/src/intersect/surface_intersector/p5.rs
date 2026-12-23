@@ -483,15 +483,18 @@ pub fn do_intersection(
     crate::profile::profile_scope!(k, "intersect::ssi::do_intersection");
     let surfaces = [surface1, surface2];
     let run = || -> Result<SurfaceIntersection> {
-        let mut caches: Vec<SurfaceCache<IntersectionSurface>>;
-        let mut ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+        let mut caches: Vec<SurfaceCache<crate::geom::solution_array::OperandObject>>;
+        let mut ssi: AdvSurfaceIntersector<'_, '_, crate::geom::solution_array::OperandObject> =
             AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
         ssi.base
             .set_use_surface_edges(use_surface_edges[0], use_surface_edges[1]);
         caches = intersection_surface_caches(
             k,
             &ssi.base,
-            [IntersectionSurface::First, IntersectionSurface::Second],
+            [
+                crate::geom::solution_array::OperandObject::surface(0, None),
+                crate::geom::solution_array::OperandObject::surface(1, None),
+            ],
         )?;
         ssi.do_intersection_with_caches(k, &mut caches, opt_approx_tol_3d, opt_ang_tol_rad)
     };
@@ -562,7 +565,7 @@ fn intersection_tolerance(
     }
     let [s1, s2] = surfaces;
     let [d1, d2] = domains;
-    let ssi: AdvSurfaceIntersector<'_, '_, IntersectionSurface> =
+    let ssi: AdvSurfaceIntersector<'_, '_, crate::geom::solution_array::OperandObject> =
         AdvSurfaceIntersector::new(k, s1, d1, s2, d2, false)?;
     Ok(ssi.base.this_approx_tol_3d)
 }

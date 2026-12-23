@@ -2736,23 +2736,7 @@ impl SolutionObject for SurfaceHandle<'_> {
 /// curve (`ivl` of the handle for it is the curve's own). That holds only if the curve
 /// cache's analytic replacement keeps the B-spline's parameterisation; upstream reads the
 /// replacement's own `GetNaturalInterval()`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CurveObjectHandle {
-    /// Which object of the solve this is.
-    pub id: u8,
-    /// Its natural parameter interval.
-    pub ivl: Extent1d,
-}
-
-impl SolutionObject for CurveObjectHandle {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Curve
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        Some(self.ivl)
-    }
-}
+pub type CurveObjectHandle = crate::geom::solution_array::OperandObject;
 
 // ---- static helpers ---------------------------------------------------------------------
 

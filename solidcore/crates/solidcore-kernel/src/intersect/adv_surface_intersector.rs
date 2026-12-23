@@ -193,15 +193,16 @@ pub struct Dupin {
 }
 
 /// The surface handle of an intersector built without surface caches (its solver
-/// never runs over trees).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct NoSurfaceHandle;
+/// never runs over trees). Aliased onto [`crate::geom::solution_array::OperandObject`]
+/// so callers share one intersector/cache monomorphization.
+pub type NoSurfaceHandle = crate::geom::solution_array::OperandObject;
 
-impl SolutionObject for NoSurfaceHandle {
-    fn kind(&self) -> crate::geom::solution_array::ObjectKind {
-        crate::geom::solution_array::ObjectKind::Surface
-    }
-}
+/// The zero-tag surface placeholder value for [`NoSurfaceHandle`].
+#[allow(non_upper_case_globals)]
+pub const NoSurfaceHandle: crate::geom::solution_array::OperandObject =
+    crate::geom::solution_array::OperandObject::none(
+        crate::geom::solution_array::ObjectKind::Surface,
+    );
 
 /// The outputs [`AdvSurfaceIntersector::find_interior_curves`] appends to.
 #[derive(Debug, Clone, Default)]

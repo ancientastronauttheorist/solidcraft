@@ -116,7 +116,7 @@ use crate::geom::extent3d::Extent3d;
 use crate::geom::geom_utility::p1::line_closest_point;
 use crate::geom::global_solver::SolverOperation;
 use crate::geom::solution_array::{
-    ObjectKind, Solution, SolutionEnd, SolutionObject, SolutionType,
+    Solution, SolutionEnd, SolutionType,
 };
 use crate::geom::tol::{is_zero, ZONE_TOL_3D};
 use crate::geom::vector2d::{Point2, Vec2};
@@ -4206,34 +4206,7 @@ fn surface_is_singularity(k: &Kernel, surface: &Surface, uv: Point2) -> Result<b
 /// and the surface, carrying the natural interval / domain that the solver's
 /// identical-solution test reads through upstream's object pointers
 /// (`GetNaturalInterval`, `GetNaturalUVDomain`). The solutions returned name no objects.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum SolveObject {
-    Curve(Extent1d),
-    Surface(Extent2d),
-}
-
-impl SolutionObject for SolveObject {
-    fn kind(&self) -> ObjectKind {
-        match self {
-            Self::Curve(_) => ObjectKind::Curve,
-            Self::Surface(_) => ObjectKind::Surface,
-        }
-    }
-
-    fn natural_interval(&self) -> Option<Extent1d> {
-        match self {
-            Self::Curve(ivl) => Some(*ivl),
-            Self::Surface(_) => None,
-        }
-    }
-
-    fn natural_uv_domain(&self) -> Option<Extent2d> {
-        match self {
-            Self::Curve(_) => None,
-            Self::Surface(domain) => Some(*domain),
-        }
-    }
-}
+type SolveObject = crate::geom::solution_array::OperandObject;
 
 /// The owning-face service of a trimmed cache for [`surface_global_curve_intersect`]'s
 /// solve, on its [`SolveObject`] handles: the cache (the surface's, renamed) and the
@@ -4368,8 +4341,8 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
     queries: Option<&dyn FaceQueries<O>>,
     lent: &mut Option<Arc<SurfaceCache<SolveObject>>>,
 ) -> Result<Vec<Solution<()>>> {
-    let surface_object = SolveObject::Surface(surface.natural_uv_domain_with_nurb(k)?);
-    let curve_object = SolveObject::Curve(curve.natural_interval());
+    let surface_object = SolveObject::surface(0, Some(surface.natural_uv_domain_with_nurb(k)?));
+    let curve_object = SolveObject::curve(0, Some(curve.natural_interval()));
     let copy = || -> Result<SurfaceCache<SolveObject>> {
         k.work_counters.add_boundary_solve_cache_copy();
         cache.map_handles(|_| Ok(surface_object))
@@ -4495,7 +4468,8 @@ fn surface_drop_and_trim_curve<O: Copy + PartialEq>(
 ) -> Result<DropAndTrim> {
     let r = match cache {
         Some(c) if c.surface_handle().is_some() => {
-            let surface_object = SolveObject::Surface(surface.natural_uv_domain_with_nurb(k)?);
+            let surface_object =
+                SolveObject::surface(0, Some(surface.natural_uv_domain_with_nurb(k)?));
             let mut trace_cache = c.map_handles(|_| Ok(surface_object))?;
             surface.drop_and_trim_curve_in::<ObjectHandle, SolveObject>(
                 k,

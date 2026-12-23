@@ -2708,15 +2708,13 @@ pub fn classify_curve_surface_xsect_point_with(
 }
 
 /// A solution handle naming nothing: the solutions of a global point solve only use
-/// their parameters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoObject;
+/// their parameters. Aliased onto [`OperandObject`] so callers share one solver
+/// monomorphization.
+pub type NoObject = OperandObject;
 
-impl SolutionObject for NoObject {
-    fn kind(&self) -> ObjectKind {
-        ObjectKind::Surface
-    }
-}
+/// The zero-tag surface placeholder value for [`NoObject`].
+#[allow(non_upper_case_globals)]
+pub const NoObject: OperandObject = OperandObject::none(ObjectKind::Surface);
 
 /// The start ends of the solutions of `GlobalPointSolve(domain, op, point, tol, NULL,
 /// requested, ..)`.

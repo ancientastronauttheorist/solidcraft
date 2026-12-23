@@ -28,57 +28,29 @@ const ENGLISH_ID: &str = "en";
 /// A shared crate's tests read it to check that the ids the crate names are in it.
 pub const SHARED_ENGLISH: &str = include_str!("../locales/en.json");
 
-/// Every shared catalogue as JSON, `(language id, {"id": "text", …})`, sorted by language id: the
-/// messages the shared crates own (the words of the kit's Preferences window and pages), one entry
-/// per file of `locales/`. A host merges each into its own catalogue for that language, so it has
-/// the kit's words in every language the kit has them without reading files at build time. An id
-/// is in a host's catalogue or here, never both. Only what a host names is linked into it.
-pub const SHARED: &[(&str, &str)] = &[
-    ("ar", include_str!("../locales/ar.json")),
-    ("bg", include_str!("../locales/bg.json")),
-    ("bs", include_str!("../locales/bs.json")),
-    ("ca", include_str!("../locales/ca.json")),
-    ("cs", include_str!("../locales/cs.json")),
-    ("da", include_str!("../locales/da.json")),
-    ("de", include_str!("../locales/de.json")),
-    ("en", SHARED_ENGLISH),
-    ("en-GB", include_str!("../locales/en-GB.json")),
-    ("es", include_str!("../locales/es.json")),
-    ("fi", include_str!("../locales/fi.json")),
-    ("fr", include_str!("../locales/fr.json")),
-    ("gl", include_str!("../locales/gl.json")),
-    ("he", include_str!("../locales/he.json")),
-    ("hi", include_str!("../locales/hi.json")),
-    ("hr", include_str!("../locales/hr.json")),
-    ("hu", include_str!("../locales/hu.json")),
-    ("id", include_str!("../locales/id.json")),
-    ("it", include_str!("../locales/it.json")),
-    ("ja", include_str!("../locales/ja.json")),
-    ("ka", include_str!("../locales/ka.json")),
-    ("ko", include_str!("../locales/ko.json")),
-    ("lo", include_str!("../locales/lo.json")),
-    ("lv", include_str!("../locales/lv.json")),
-    ("ms", include_str!("../locales/ms.json")),
-    ("nb", include_str!("../locales/nb.json")),
-    ("nl", include_str!("../locales/nl.json")),
-    ("pl", include_str!("../locales/pl.json")),
-    ("pt-BR", include_str!("../locales/pt-BR.json")),
-    ("pt-PT", include_str!("../locales/pt-PT.json")),
-    ("ro", include_str!("../locales/ro.json")),
-    ("ru", include_str!("../locales/ru.json")),
-    ("sr", include_str!("../locales/sr.json")),
-    ("sv", include_str!("../locales/sv.json")),
-    ("tr", include_str!("../locales/tr.json")),
-    ("uk", include_str!("../locales/uk.json")),
-    ("vi", include_str!("../locales/vi.json")),
-    ("zh", include_str!("../locales/zh.json")),
-    ("zh-TW", include_str!("../locales/zh-TW.json")),
-];
+include!(concat!(env!("OUT_DIR"), "/shared_locales.rs"));
 
-/// The shared catalogue for `language` as JSON (see [`SHARED`]), or `None` when the shared crates
-/// have no messages in that language.
+/// Inflate a zlib-compressed UTF-8 text bundle embedded at build time.
+pub fn inflate_zlib_str(bytes: &[u8]) -> std::io::Result<String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    flate2::read::ZlibDecoder::new(bytes).read_to_string(&mut text)?;
+    Ok(text)
+}
+
+fn inflated_shared_locales() -> &'static str {
+    static INFLATED: OnceLock<String> = OnceLock::new();
+    INFLATED.get_or_init(|| inflate_zlib_str(SHARED_PACKED_DATA).unwrap_or_default()).as_str()
+}
+
+/// The shared catalogue for `language` as JSON, or `None` when the shared crates have no messages
+/// in that language.
 pub fn shared_catalogue(language: &str) -> Option<&'static str> {
-    SHARED.iter().find(|(id, _)| *id == language).map(|(_, json)| *json)
+    if language == ENGLISH_ID {
+        return Some(SHARED_ENGLISH);
+    }
+    let &(_, start, end) = SHARED_PACKED_INDEX.iter().find(|(id, _, _)| *id == language)?;
+    inflated_shared_locales().get(start..end)
 }
 
 /// The shared messages for `language` merged into `messages`, which keeps its own text for an id
@@ -995,8 +967,8 @@ mod tests {
         assert_eq!(ids.len(), ENGLISH.messages().len());
     }
 
-    /// `SHARED` lists every file of `locales/` once, sorted, each a catalogue of texts, so a host
-    /// merging it misses no language the shared crates have.
+    /// `SHARED_IDS` lists every file of `locales/` once, sorted, each a catalogue of texts, so a
+    /// host merging it misses no language the shared crates have.
     #[test]
     fn shared_lists_every_shared_catalogue() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
@@ -1006,12 +978,13 @@ mod tests {
             .filter_map(|entry| entry.path().file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".json")).map(str::to_owned))
             .collect();
         files.sort();
-        let listed: Vec<String> = SHARED.iter().map(|(id, _)| (*id).to_owned()).collect();
+        let listed: Vec<String> = SHARED_IDS.iter().map(|id| (*id).to_owned()).collect();
         let mut sorted = listed.clone();
         sorted.sort();
-        assert_eq!(listed, sorted, "SHARED is sorted by language id");
-        assert_eq!(listed, files, "SHARED lists every file of locales/ and only those");
-        for (id, json) in SHARED {
+        assert_eq!(listed, sorted, "SHARED_IDS is sorted by language id");
+        assert_eq!(listed, files, "SHARED_IDS lists every file of locales/ and only those");
+        for &id in SHARED_IDS {
+            let json = shared_catalogue(id).unwrap_or_else(|| panic!("missing shared catalogue {id}"));
             let messages: Messages = serde_json::from_str(json).unwrap_or_else(|e| panic!("locales/{id}.json: {e}"));
             assert!(!messages.is_empty(), "locales/{id}.json has messages");
             assert_eq!(std::fs::read_to_string(dir.join(format!("{id}.json"))).unwrap().replace("\r\n", "\n"), json.replace("\r\n", "\n"));

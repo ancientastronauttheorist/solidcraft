@@ -7371,10 +7371,12 @@ name = "solidcraft-look"
 version = "0.69.0"
 dependencies = [
  "egui",
+ "flate2",
  "log",
  "solidcraft-color",
  "solidcraft-theme",
  "solidcraft-ui-kit",
+ "solidcraft-ui-text",
  "tiny-skia",
  "toml 1.1.8+spec-1.1.0",
 ]

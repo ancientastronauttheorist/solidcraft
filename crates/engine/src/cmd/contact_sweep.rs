@@ -4,6 +4,7 @@
 //! touch through placements known to be clear ([`ContactGeometry::gap`]), flat parts such as plates
 //! and pins on their outlines ([`solidcraft_feature_contact`]). Interference depth reads the
 //! exact bodies. The gap report still measures the bodies' contact meshes.
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::body_values::Penetration;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -236,7 +237,7 @@ fn contact_mesh(body: &solidcraft_doc::ModelBody, setup: BodySetup, place: &dyn 
             *per_face.entry(*face).or_default() += 1;
         }
         let mut faces: Vec<(u32, usize)> = per_face.into_iter().collect();
-        faces.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        faces.sort_by_erased(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         faces.truncate(NAMED_FACES);
         let counts = MeshCounts { triangles, vertices, faces };
         return Err(too_finely_meshed(setup, &body.name, &place(), &counts, tolerance, limit));
@@ -1350,7 +1351,7 @@ impl ContactGeometry {
             nearest.insert(key, Gap { a: oa.clone(), b: ob.clone(), mm, at: (pa, pb), bodies: (*a, *b) });
         }
         let mut out: Vec<Gap> = nearest.into_values().collect();
-        out.sort_by(|x, y| x.mm.total_cmp(&y.mm));
+        out.sort_by_erased(|x, y| x.mm.total_cmp(&y.mm));
         Ok(out)
     }
 

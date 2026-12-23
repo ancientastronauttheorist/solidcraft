@@ -4048,7 +4048,7 @@ pub(super) fn rename_import_bodies_batch(
             break;
         };
         let mut cycle_indices: Vec<usize> = path[cycle_start..].to_vec();
-        cycle_indices.sort_unstable();
+        cycle_indices.sort_erased();
         let cycle_olds: HashSet<&str> = cycle_indices.iter().map(|&i| pending[i].0.as_str()).collect();
         let mut invalid: Option<(usize, String)> = None;
         for &i in &cycle_indices {

@@ -20,6 +20,7 @@
 //! built-in never changes a drawing made from an earlier one: a drawing keeps copies, never names.
 //! An older name (`iso-a3`, before the built-ins came in two kinds) reads as that size's part one.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -205,7 +206,7 @@ pub fn from_drawing(drawing: &Drawing) -> Result<Drawing> {
     // The views go with everything in them (dimensions, notes, symbols, GD&T, sketches and their
     // fills...): the one list a view's delete uses, so a new kind of annotation goes too.
     let mut views: Vec<u64> = template.views.iter().map(|view| view.id).collect();
-    views.sort_unstable();
+    views.sort_erased();
     let in_views = template.with_contents(views);
     template.remove_objects(&in_views);
     for table in template.tables.iter_mut() {
@@ -332,13 +333,13 @@ fn same_format(d: &Drawing, on: u64, template: &Drawing, from: u64) -> Result<bo
                 json(serde_json::json!({"boundary": crate::json_layout::to_value(&fill.boundary).ok(), "paint": paint}))
             })
             .collect::<Vec<_>>();
-        fills.sort_unstable();
+        fills.sort_erased();
         let sketch = crate::json_layout::to_json_value(&s.sketch).map_err(|e| DocError::Invalid(e.to_string()))?;
         Ok(json(serde_json::json!({"name": s.name, "sketch": sketch, "fills": fills})))
     };
     let sorted_sketches = |drawing: &Drawing, sketches: &[&SheetSketch]| -> Result<Vec<String>> {
         let mut all = sketches.iter().map(|s| sketch_key(drawing, s)).collect::<Result<Vec<_>>>()?;
-        all.sort_unstable();
+        all.sort_erased();
         Ok(all)
     };
     if sorted_sketches(d, &sketches)? != sorted_sketches(template, &new_sketches)? {
@@ -348,7 +349,7 @@ fn same_format(d: &Drawing, on: u64, template: &Drawing, from: u64) -> Result<bo
     let sorted = |notes: &[&Note]| -> Result<Vec<String>> {
         let text = |n: &&Note| crate::json_layout::to_compact_json(&Note { id: 0, anchor: Anchor::Sheet(0), ..(*n).clone() });
         let mut all = notes.iter().map(text).collect::<std::result::Result<Vec<_>, _>>().map_err(|e| DocError::Invalid(e.to_string()))?;
-        all.sort_unstable();
+        all.sort_erased();
         Ok(all)
     };
     Ok(sorted(&notes)? == sorted(&new_notes)?)
@@ -377,10 +378,10 @@ fn replace_format(d: &mut Drawing, on: u64, template: &Drawing, from: u64, id_so
     let (old_sketches, old_notes) = format_of(d, on);
     let mut gone =
         OnSheet { sketches: old_sketches.iter().map(|s| s.id).collect(), notes: old_notes.iter().map(|n| n.id).collect(), ..OnSheet::default() };
-    gone.sketches.sort_unstable();
-    gone.notes.sort_unstable();
+    gone.sketches.sort_erased();
+    gone.notes.sort_erased();
     gone.fills = d.fills.iter().filter(|fill| gone.sketches.binary_search(&fill.sketch).is_ok()).map(|fill| fill.id).collect();
-    gone.fills.sort_unstable();
+    gone.fills.sort_erased();
     // Ids are taken from before the old ones go, so none of those is given again.
     let mut taken: BTreeSet<u64> = d.object_ids().collect();
     // Taken out one list at a time, not with `remove_objects`: that drops the images nothing shows,

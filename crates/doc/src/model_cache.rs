@@ -9,7 +9,6 @@
 //! that was saved did. A file without room for every state keeps fewer
 //! ([`SavedModel::thinned`]); opening evaluates the features whose state it left out again.
 
-use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::history_names::{FaceInfo, Names};
 use serde_json::{Value as Json, json};
@@ -384,7 +383,7 @@ impl Writer {
         }
         // A map has no order. Reordering features can put their ids in reverse timeline order;
         // sorting by table position keeps the growing set as runs even in that case.
-        indices.sort_unstable();
+        indices.sort_erased();
         runs(&indices)
     }
 

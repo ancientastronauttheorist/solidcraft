@@ -7,6 +7,7 @@
 //! The helpers here read a body's schema 4 record: planar faces' outward normals, the direction
 //! into a face across an edge, an edge's tangent at its ends.
 
+use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeSet;
 
@@ -619,7 +620,7 @@ fn carried_on_loop(body: &Body, picks: &[Vec3], reach: f64, blend: impl Fn(&Body
     }
     let Ok((mut picked, _)) = crate::blend_smlib::picked_edges(body, picks) else { return Ok(None) };
     // several picks along one edge are that edge once
-    picked.sort_unstable();
+    picked.sort_erased();
     picked.dedup();
     let Some(&first) = picked.first() else { return Ok(None) };
     let Some(form) = body.ops_body() else { return Ok(None) };
@@ -1239,7 +1240,7 @@ fn interacting_groups(body: &Body, pts: &[Vec3]) -> Option<Vec<Vec<usize>>> {
         groups
             .into_iter()
             .map(|(_, _, mut ms)| {
-                ms.sort_unstable();
+                ms.sort_erased();
                 ms
             })
             .collect(),
@@ -2088,7 +2089,7 @@ fn picks_meet_closing(edges: &[usize], ends: &impl Fn(usize) -> Option<[u32; 2]>
             }
         }
     }
-    at.sort_unstable();
+    at.sort_erased();
     at.dedup();
     at.chunk_by(|x, y| x.0 == y.0).any(|meet| meet.iter().enumerate().any(|(k, &(v, a))| meet.iter().skip(k + 1).any(|&(_, b)| closes(a, b, v))))
 }
@@ -2128,7 +2129,7 @@ fn groups_of_runs(
     }
     let roots: Vec<usize> = (0..edges.len()).map(|i| find(&run, i)).collect();
     let mut runs: Vec<usize> = roots.clone();
-    runs.sort_unstable();
+    runs.sort_erased();
     runs.dedup();
     // runs that meet where both creases close may not share a group
     let apart = |x: usize, y: usize| {

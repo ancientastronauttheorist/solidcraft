@@ -18,6 +18,7 @@
 //! and is cut back where its part curves away so far that the face would run through it.
 //! The older loft and boolean builders remain available to the local comparison probes.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::Vec3Geom;
 use solidcraft_kernel::api::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
@@ -4119,7 +4120,7 @@ fn chamfered_run(parts: &[&Body], run: &[Line], legs: [f64; 2]) -> Result<Body, 
         return Err("unequal legs".into());
     }
     let mut ids: Vec<usize> = run.iter().flat_map(|l| [l.rest, l.below]).collect();
-    ids.sort_unstable();
+    ids.sort_erased();
     ids.dedup();
     let part = |i: usize| parts.get(i).copied().ok_or_else(|| format!("no part {i}"));
     let (&first, rest) = ids.split_first().ok_or("the run has no parts")?;
@@ -4927,7 +4928,7 @@ fn cut_weld_tool(
 
 fn trim_weld(parts: &[&Body], stretch: &WeldStretch) -> Result<(Body, Vec<WeldSection>, &'static str), Why> {
     let mut support_ids: Vec<_> = stretch.sections.iter().flat_map(|s| [s.plate, s.wall, s.root_support]).collect();
-    support_ids.sort_unstable();
+    support_ids.sort_erased();
     support_ids.dedup();
     let accepted = |(body, faces)| select_weld_solid(body, faces, stretch, &support_ids);
     // Every tool gets the same three cuts: a buried-rail tool can meet the same open
@@ -5102,7 +5103,7 @@ fn root_runs(parts: &[&Body], edges: &[ContactEdge], outside_only: bool) -> (Vec
             }
         }
     }
-    rested_on.sort_unstable();
+    rested_on.sort_erased();
     rested_on.dedup();
     let mut lines = Vec::new();
     let mut left_out = Vec::new();

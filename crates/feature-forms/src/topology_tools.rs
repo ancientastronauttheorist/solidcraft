@@ -1,4 +1,5 @@
 //! Bounded quad topology tools independent of document and viewport state.
+use solidcraft_geom::SliceSort as _;
 use super::{Cage, Result, bad, key, symmetry::Symmetry};
 use cad_values::Vec3;
 use solidcraft_geom::prelude::*;
@@ -356,7 +357,7 @@ impl Cage {
         // The second ring may have split seams of the first, so the first ring's are read as images.
         let mirrored = seams.iter().map(|&[p, q]| Ok(<[usize; 2]>::from(key(image(p)?, image(q)?)))).collect::<Result<Vec<_>>>()?;
         seams.extend(mirrored);
-        seams.sort_unstable();
+        seams.sort_erased();
         seams.dedup();
         // A point's sharpness must equal its image's exactly, not up to the rounding of the two cuts.
         let sharpness: BTreeMap<_, _> = out.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect();

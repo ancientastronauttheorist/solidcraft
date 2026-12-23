@@ -8,6 +8,7 @@
 //! or note points at a face it made, by the saved names ([`Timeline::covers`]), and whether a view
 //! draws one. Nothing is changed.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -72,7 +73,7 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
     // In sheet order, then by the record each names: ids decode, as every finding's came from one.
     let at = |id: &str| ids::decode(id).and_then(|id| d.sheets.iter().position(|sheet| sheet.id == id));
     let key = |f: &Finding| (at(&f.sheet), ids::decode(&f.object.id), f.kind, f.cell.clone(), f.field.clone(), f.item.clone());
-    findings.sort_by_cached_key(key);
+    findings.sort_by_cached_key_erased(key);
     let counts = FindingKind::ALL
         .iter()
         .copied()
@@ -164,7 +165,7 @@ fn on_sheet(d: &Drawing, sheet: u64, shown: SheetScene) -> Result<Vec<Finding>> 
         .filter(|placed| placed.kind == ObjectKind::View)
         .filter_map(|placed| placed.boundary_mm.map(|boundary| (placed.object, boundary)))
         .collect();
-    views.sort_unstable_by_key(|(view, _)| *view);
+    views.sort_by_key_erased(|(view, _)| *view);
     for (view, boundary) in &views {
         let peers: Vec<_> = views
             .iter()
@@ -275,7 +276,7 @@ pub(super) fn outside_sheet(d: &Drawing, sheet: u64, shown: &SheetScene, cmd: &s
         }
     }
     // By the record each names, as the check lists them; a view's two findings keep their order.
-    out.sort_by_cached_key(|f| ids::decode(&f.object.id));
+    out.sort_by_cached_key_erased(|f| ids::decode(&f.object.id));
     Ok(out)
 }
 

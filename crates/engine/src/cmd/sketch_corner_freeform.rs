@@ -115,7 +115,7 @@ pub(super) fn round_freeform_corner(sk: &mut Sketch, p: &Value, r: f64, cmd: &st
     // The corner and the points a cut-back side no longer uses go, unless another curve uses
     // them (never the origin).
     gone.retain(|p| *p != 0 && !sk.curves.iter().any(|c| c.kind.uses(*p)));
-    gone.sort_unstable();
+    gone.sort_erased();
     gone.dedup();
     sk.remove_points(&gone);
     let arc = sk.curve_index(&arc_id).ok_or_else(|| bad(cmd, "the fillet arc is gone"))?;
@@ -167,7 +167,7 @@ pub(super) fn chamfer_freeform_corner(sk: &mut Sketch, p: &Value, da: f64, db: f
     // The corner and the points a cut-back side no longer uses go, unless another curve uses
     // them (never the origin).
     gone.retain(|p| *p != 0 && !sk.curves.iter().any(|c| c.kind.uses(*p)));
-    gone.sort_unstable();
+    gone.sort_erased();
     gone.dedup();
     sk.remove_points(&gone);
     sk.curve_index(&chamfer_id).map(Some).ok_or_else(|| bad(cmd, "the chamfer line is gone"))

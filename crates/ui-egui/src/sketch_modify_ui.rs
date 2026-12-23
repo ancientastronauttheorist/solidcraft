@@ -26,6 +26,7 @@
 //! The Chamfer Type choice is a row of icon buttons rather than a drop-down: the modes differ
 //! in shape, and a picture of each shape names it better than a line of text.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_values::{Vec2, Vec3};
 use egui::Pos2;
 use serde_json::{Map, Value, json};
@@ -1544,7 +1545,7 @@ fn picked_corners(app: &SolveApp, lines: &[String], curves_ok: bool) -> Result<V
     }
     let mut corners = Vec::new();
     for (point, mut curves) in ending {
-        curves.sort_unstable();
+        curves.sort_erased();
         curves.dedup();
         if curves.len() > 2 {
             curves.retain(|c| sk.curves.get(*c).is_some_and(|c| !c.construction));

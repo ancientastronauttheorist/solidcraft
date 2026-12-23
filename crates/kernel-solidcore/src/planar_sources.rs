@@ -274,7 +274,7 @@ impl<'a> SupportDecisions<'a> {
         self.looked += near.len();
         // Groups are numbered in the candidates' order, so the first matching group's first
         // candidate is the first candidate on the plane.
-        near.sort_unstable();
+        near.sort_erased();
         let mut chosen: Option<Candidate<'a>> = None;
         for (plane, decision) in near.into_iter().filter_map(|g| self.groups.get(g)) {
             if !same_support(plane, actual, at) {

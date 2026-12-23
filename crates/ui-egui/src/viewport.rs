@@ -1,6 +1,7 @@
 //! The 3D viewport: navigation, GPU (or CPU fallback) rendering, picking, overlays, the axis
 //! view and the navigation bar.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec2, Vec3};
@@ -6712,7 +6713,7 @@ impl BodyTree {
         let tree = self.tree.get_or_init(|| solidcraft_engine::geom::Bvh::new(&boxes.iter().map(|(_, b)| *b).collect::<Vec<_>>()));
         let mut out = self.loose.clone();
         tree.visit(&mut hits, |i| out.push(i as usize));
-        out.sort_unstable();
+        out.sort_erased();
         out
     }
 }
@@ -7129,7 +7130,7 @@ impl<'a, T: PartialOrd + Copy> Near<'a, T> {
         }
     }
     fn sorted(mut self) -> Vec<(T, Hit)> {
-        self.v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        self.v.sort_by_erased(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         self.v
     }
     fn hits(self) -> impl Iterator<Item = Hit> {
@@ -8023,7 +8024,7 @@ fn pick_hits(app: &SolveApp, proj: &Proj, pos: Pos2, options: PickOptions<'_>) -
         }
     }
     // Smallest profile first.
-    profiles_all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    profiles_all.sort_by_erased(|a, b| a.1.total_cmp(&b.1));
     for (t, _, h) in bestp.into_iter().chain(profiles_all) {
         surf.push((t - slack, h));
     }
@@ -8076,7 +8077,7 @@ fn pick_hits(app: &SolveApp, proj: &Proj, pos: Pos2, options: PickOptions<'_>) -
             planes.push((t, Hit::Plane { name, point: o + d * t, feature }));
         }
     }
-    planes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    planes.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     // Planes give way to a face or profile at the same depth (a floor on the XZ plane). While a
     // dialog waits for a plane they are drawn over the bodies, so when the nearest face hides the
     // nearest plane, the planes are picked through it: just ahead of that face, in their own
@@ -8087,7 +8088,7 @@ fn pick_hits(app: &SolveApp, proj: &Proj, pos: Pos2, options: PickOptions<'_>) -
     };
     // The sort is stable, so planes moved ahead of the face keep their order.
     surf.extend(planes.into_iter().map(|(t, h)| (through.unwrap_or(t + slack), h)));
-    surf.sort_by(|a, b| a.0.total_cmp(&b.0));
+    surf.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     // While a dialog waits for an axis the axes are drawn over the bodies (#28555), so one drawn
     // across a face is picked ahead of it, as planes drawn over the bodies are (#5431); elsewhere
     // the rest of an axis is the last thing a click picks.
@@ -14703,7 +14704,7 @@ pub(crate) fn corner_free(view: Rect, obstacles: &[Rect]) -> Rect {
     // The column's right edge: the view's, then each obstacle's left edge, nearest the corner first (at most 16).
     let mut rights = vec![view.right()];
     let mut lefts: Vec<f32> = obstacles.iter().filter(|o| o.is_finite() && o.left() < view.right()).map(|o| o.left()).collect();
-    lefts.sort_by(|a, b| b.total_cmp(a));
+    lefts.sort_by_erased(|a, b| b.total_cmp(a));
     rights.extend(lefts.into_iter().take(16));
     let min_height = 8.0 * t.space_8; // room for a one-line toast
     let mut best = Rect::NOTHING;
@@ -15472,7 +15473,7 @@ fn origin_hidden_by_body(app: &SolveApp, proj: &Proj, feedback: Option<&egui::Co
     // The bodies a joint drag moves on the GPU are looked at where the frame draws them, not
     // only where their boxes were.
     near.extend(joint_motions::moved_bodies(app).into_iter().filter(|i| *i < bounds.len()));
-    near.sort_unstable();
+    near.sort_erased();
     near.dedup();
     let mut ordered: Vec<(usize, f64)> = near
         .into_iter()
@@ -15485,7 +15486,7 @@ fn origin_hidden_by_body(app: &SolveApp, proj: &Proj, feedback: Option<&egui::Co
             (i, t0)
         })
         .collect();
-    ordered.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    ordered.sort_by_erased(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     for i in ordered.into_iter().map(|(i, _)| i).chain(bounds.len()..st.bodies.len()) {
         let Some(b) = st.bodies.get(i) else { continue };
         if !app.body_drawn(&b.name) {

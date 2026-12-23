@@ -4,6 +4,7 @@
 //! parameter can be referenced by name from any expression; the dependency graph and cycles
 //! come from the expression references.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -325,7 +326,7 @@ impl Document {
             }
         }
         let mut latest_first: Vec<(&str, usize, &str)> = driven_owner.iter().map(|(name, &(idx, owner))| (*name, idx, owner)).collect();
-        latest_first.sort_by_key(|&(_, idx, _)| std::cmp::Reverse(idx));
+        latest_first.sort_by_key_erased(|&(_, idx, _)| std::cmp::Reverse(idx));
         let mut reaches: BTreeMap<&str, (usize, &str, &str)> = BTreeMap::new();
         for (driven, idx, owner) in latest_first {
             let mut pending = vec![driven];
@@ -1169,7 +1170,7 @@ impl Document {
                     order
                 },
             );
-        next.params.sort_by_key(|p| numeric_order.get(&p.name).copied().unwrap_or(usize::MAX));
+        next.params.sort_by_key_erased(|p| numeric_order.get(&p.name).copied().unwrap_or(usize::MAX));
         let text_order: BTreeMap<String, usize> =
             self.text_params.iter().map(|p| p.name.clone()).chain(rows.iter().map(|(n, ..)| n.clone())).enumerate().fold(
                 BTreeMap::new(),
@@ -1178,7 +1179,7 @@ impl Document {
                     order
                 },
             );
-        next.text_params.sort_by_key(|p| text_order.get(&p.name).copied().unwrap_or(usize::MAX));
+        next.text_params.sort_by_key_erased(|p| text_order.get(&p.name).copied().unwrap_or(usize::MAX));
         let names = rows.iter().map(|(name, ..)| name.clone()).collect();
         let (vals, errors) = next.param_values();
         if let Some(e) = rows.iter().find_map(|(n, ..)| errors.get(n)) {
@@ -1835,7 +1836,7 @@ impl Document {
             kept.push((idx, group));
         }
         // Preserve original creation order for storage and `parameters.list`.
-        kept.sort_by_key(|(idx, _)| *idx);
+        kept.sort_by_key_erased(|(idx, _)| *idx);
         let dropped_groups = (original_group_count - kept.len()).saturating_add(malformed_groups);
         self.user_parameter_groups.groups = kept.into_iter().map(|(_, group)| group).collect();
 

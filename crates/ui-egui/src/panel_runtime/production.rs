@@ -1618,8 +1618,8 @@ fn default_layout(
     // comes next, at the window's edge outside the Browser.
     layout
         .columns
-        .sort_by_key(|column| (column.zone != Zone::Left, column.id.0 != "panel-column-assistant", column.id.0 != "panel-column-parts-library"));
-    layout.sections.sort_by_key(|section| {
+        .sort_by_key_erased(|column| (column.zone != Zone::Left, column.id.0 != "panel-column-assistant", column.id.0 != "panel-column-parts-library"));
+    layout.sections.sort_by_key_erased(|section| {
         section.column.as_ref().and_then(|id| layout.columns.iter().position(|column| column.id == *id)).unwrap_or(MAX_SECTIONS)
     });
     for (section_index, section) in layout.sections.iter().enumerate() {

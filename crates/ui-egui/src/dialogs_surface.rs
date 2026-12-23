@@ -2,6 +2,7 @@
 //! Loft, Offset and Ruled Surface, Blend and Boundary Surface, Patch, Stitch, Thicken, Extend, Trim, Untrim,
 //! Fair Surface, Match Surface and Split Face. Each has a live preview and Edit Feature.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::dialogs::put;
 use crate::dialogs::tool_body::{ToolBody, render};
 use crate::tool_form::{Field, Numeric};
@@ -338,7 +339,7 @@ pub(crate) fn continuity_row_noted(
     // router hands it to solidcore (counted) or refuses it, naming the kernel.
     let mut options: Vec<usize> = levels.iter().collect();
     options.push(saved);
-    options.sort_unstable();
+    options.sort_erased();
     let labels: Vec<&str> = options.iter().map(|level| continuity::label(*level)).collect();
     let mut index = options.iter().position(|level| *level == saved).unwrap_or_default();
     render(host, [Field::choice(id, label, &mut index, &labels).with_help(&help)]);

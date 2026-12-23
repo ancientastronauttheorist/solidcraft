@@ -3,6 +3,7 @@
 //! SMLib's boolean takes with the body as it is. The result's history is over the body and the
 //! mesh, the mesh's faces being its triangles.
 
+use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -212,7 +213,7 @@ fn tool_history(tool: &Body, from: &[usize], face_group: &[usize], groups: &[Vec
         .iter()
         .map(|e| {
             let mut sides: Vec<usize> = e.uses.iter().map(|u| u.face as usize).collect();
-            sides.sort_unstable();
+            sides.sort_erased();
             sides.dedup();
             let meet = match sides.as_slice() {
                 [f, g] => vec![EdgeOrigin::meet(Side::new(origins(*f)?)?, Side::new(origins(*g)?)?)],

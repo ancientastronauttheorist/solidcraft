@@ -4285,7 +4285,7 @@ fn ahead_of_what_they_use(before: &solidcraft_doc::Document, after: &solidcraft_
         // itself is not feature 1. An ambiguous name is left to the build check.
         let named = f.kind.referenced_feature_names().into_iter().filter_map(|n| after.resolve_feature_name_in(&n, f.component).ok().map(|g| g.id));
         let mut used: Vec<u64> = f.kind.referenced_features().into_iter().chain(named).filter(|id| *id != f.id && newly_ahead(f.id, *id)).collect();
-        used.sort_unstable_by_key(|id| now.get(id).copied());
+        used.sort_by_key_erased(|id| now.get(id).copied());
         used.dedup();
         let used: Vec<String> = used.iter().filter_map(|id| after.feature(*id).map(|g| g.name.clone())).collect();
         if !used.is_empty() {
@@ -4389,7 +4389,7 @@ fn input_keys(kind: &FeatureKind, edge_names: &[String]) -> Vec<(String, solidcr
     // in the canonical flat form, so deleting an earlier group cannot take the survivor's name.
     if let FeatureKind::FrameMember { path_sketch, .. } = kind {
         let mut rotations = solidcraft_doc::frame::member_groups(kind).into_iter().filter(|g| g.angle.is_some()).map(|mut g| {
-            g.lines.sort();
+            g.lines.sort_erased();
             format!("frame.member.rotation.{path_sketch:?}.{:?}", g.lines)
         });
         for (key, _) in &mut keys {
@@ -4406,7 +4406,7 @@ fn input_keys(kind: &FeatureKind, edge_names: &[String]) -> Vec<(String, solidcr
     if let FeatureKind::FrameMember { corners, .. } = kind {
         let mut gaps = corners.iter().filter(|c| c.gap.is_some()).map(|c| {
             let mut lines: Vec<&str> = c.lines().collect();
-            lines.sort_unstable();
+            lines.sort_erased();
             format!("frame.member.corner.{lines:?}")
         });
         for (key, _) in &mut keys {

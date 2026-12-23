@@ -1,6 +1,7 @@
 //! Local Weld form; the dialog adapter saves its settings and supported symbol through commands.
 //! The hidden public module is solely the native preview's entry point.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use egui::{Rect, Ui};
 use solidcraft_theme::Tokens;
@@ -758,7 +759,7 @@ impl WeldPanelState {
                 (s.number, [start, length])
             })
             .collect();
-        spans.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+        spans.sort_by_erased(|a, b| a.1[0].total_cmp(&b.1[0]));
         let k = spans.iter().position(|(n, _)| *n == number)?;
         let [start, length] = spans[k].1;
         let low = k.checked_sub(1).map_or(0.0, |j| spans[j].1[0] + spans[j].1[1]);

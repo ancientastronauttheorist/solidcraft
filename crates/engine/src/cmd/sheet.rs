@@ -2657,7 +2657,7 @@ impl FlatDrawing {
                 }
             }
         }
-        loops.sort_by_key(|(pass, ..)| *pass);
+        loops.sort_by_key_erased(|(pass, ..)| *pass);
         // Slits (two lines each) and rolls (one line each) are planned like bends: at most two
         // entities and a bend's few values apiece.
         // A bead's five lines and its note fit in four bends' allowance.

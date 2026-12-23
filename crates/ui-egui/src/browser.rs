@@ -6,6 +6,7 @@
 //! renaming it, hovering a body row lights it up in the viewport, a double-click on a sketch
 //! edits it, and a right-click opens the item's menu ([`crate::context_menu`]).
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use solidcraft_engine::geom::prelude::*;
 
@@ -1977,7 +1978,7 @@ impl Lit {
             }
         }
         // A body both holding the selection and under the pointer leads to its placement once.
-        paths.sort_unstable();
+        paths.sort_erased();
         paths.dedup();
         Lit { selected, holding, hovered, paths, components, from_view: None }
     }
@@ -3192,7 +3193,7 @@ fn occurrence_rows_inner(
     }
     if r.drag_started {
         let mut paths = selected_occurrence_paths(app, path);
-        paths.sort_unstable();
+        paths.sort_erased();
         // A selected ancestor carries its whole subtree. Keep only the first path in each subtree.
         paths.dedup_by(|next, previous| next.starts_with(previous));
         let ids = paths.iter().map(|p| node_id(&occurrence_key(p))).collect();
@@ -4587,7 +4588,7 @@ pub fn weld_symbol_items(app: &SolveApp, id: u64) -> Vec<Item> {
 fn analysis_rows(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize, acts: &mut Actions) {
     let mut planes: Vec<(solidcraft_engine::SectionPlane, bool)> =
         app.session.section.iter().map(|c| (*c, true)).chain(app.session.section_hidden.iter().map(|c| (*c, false))).collect();
-    planes.sort_unstable_by_key(|(c, _)| c.id);
+    planes.sort_by_key_erased(|(c, _)| c.id);
     let saved: Vec<String> = app.session.doc.saved_sections.iter().map(|s| s.name.clone()).collect();
     if planes.is_empty() && saved.is_empty() {
         return;

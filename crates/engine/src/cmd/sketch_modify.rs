@@ -1253,7 +1253,7 @@ fn release_trim_offsets(sk: &mut Sketch, doc: &mut TrimDoc<'_>, ci: usize, at: V
 /// (a retired role) leaves the two lines on either side meeting at a sharp corner, whose two
 /// points are held together (#34674).
 fn release_offsets(sk: &mut Sketch, doc: &solidcraft_doc::Document, mut affected: Vec<usize>, cmd: &str) -> Result<Vec<String>> {
-    affected.sort_unstable();
+    affected.sort_erased();
     affected.dedup();
     if affected.is_empty() {
         return Ok(Vec::new());
@@ -1908,14 +1908,14 @@ fn break_cmd(s: &mut Session, p: &Value) -> Result<Value> {
                 .collect();
             // Entries on a point already there go first, so a free entry a hair from one (within
             // 1e-9 of the parameter, a micrometre on a long line) gives way to it.
-            v.sort_by_key(|e| e.1.is_none());
+            v.sort_by_key_erased(|e| e.1.is_none());
             let mut kept: Vec<(f64, Option<Boundary>)> = Vec::new();
             for e in v {
                 if !kept.iter().any(|k| (k.0 - e.0).abs() <= 1e-9) {
                     kept.push(e);
                 }
             }
-            kept.sort_by(|a, b| a.0.total_cmp(&b.0));
+            kept.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
             kept.into_iter().unzip()
         } else {
             let at = req_vec2(cmd, p, "at")?;
@@ -1938,7 +1938,7 @@ fn break_cmd(s: &mut Session, p: &Value) -> Result<Value> {
                 kept.push((*t, *c));
             }
         }
-        kept.sort_by(|a, b| a.0.total_cmp(&b.0));
+        kept.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         if kept.is_empty() {
             return Err(bad(cmd, "the curve is already broken there"));
         }
@@ -5007,7 +5007,7 @@ impl EndIndex {
             }
             found.extend(&self.far);
         }
-        found.sort_unstable();
+        found.sort_erased();
         found.dedup();
         found
     }
@@ -6244,7 +6244,7 @@ fn freeze_offset_profiles(doc: &mut solidcraft_doc::Document, sketch: u64, bound
     }
     let (active, reserved) = groups.get(association).ok_or_else(|| bad(cmd, "offset association disappeared before freezing"))?;
     let mut reserved_sorted = reserved.clone();
-    reserved_sorted.sort();
+    reserved_sorted.sort_erased();
     for feature in &mut doc.features {
         let mut selections = Vec::new();
         for (source, selection) in feature.kind.profile_sels_mut() {
@@ -6280,7 +6280,7 @@ fn freeze_offset_profiles(doc: &mut solidcraft_doc::Document, sketch: u64, bound
                         }
                         if ids.len() == reserved_sorted.len() {
                             let mut sorted = ids.clone();
-                            sorted.sort();
+                            sorted.sort_erased();
                             if sorted == reserved_sorted {
                                 *ids = active.clone();
                                 // This loop's saved sides name the old roles; other loops keep theirs.

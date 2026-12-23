@@ -12,6 +12,7 @@
 //! one (a linked subassembly), and each occurrence of it is rigid or flexible
 //! (`component_link_tree`).
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::hash::{Hash, Hasher};
@@ -7112,8 +7113,8 @@ fn realign_linked_bodies_with_records(
     let same_name_permutation = if old_source.is_none() && old_names.len() == new_names.len() && old_names != new_names {
         let mut old_sorted: Vec<&str> = old_names.iter().map(String::as_str).collect();
         let mut new_sorted: Vec<&str> = new_names.iter().map(String::as_str).collect();
-        old_sorted.sort_unstable();
-        new_sorted.sort_unstable();
+        old_sorted.sort_erased();
+        new_sorted.sort_erased();
         old_sorted.iter().all(|n| !n.is_empty()) && old_sorted == new_sorted
     } else {
         false
@@ -7497,7 +7498,7 @@ impl RelinkRecords {
         for (id, name, needs) in self.joints.iter().filter(|(id, ..)| !alive.contains(id)) {
             let mut gone: Vec<&str> =
                 needs.iter().filter(|o| !placed.contains(o)).map(|o| self.occurrences.get(o).map_or("an occurrence", String::as_str)).collect();
-            gone.sort_unstable();
+            gone.sort_erased();
             gone.dedup();
             let why = if gone.is_empty() {
                 "the linked design no longer has this joint here".to_string()
@@ -7916,7 +7917,7 @@ pub(super) fn move_features_to(doc: &mut Document, moving_ids: &[u64], raw_targe
     if !doc.timeline_groups.is_empty() {
         let positions: std::collections::BTreeMap<u64, usize> = doc.features.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
         for group in &mut doc.timeline_groups {
-            group.features.sort_by_key(|id| positions.get(id).copied().unwrap_or(usize::MAX));
+            group.features.sort_by_key_erased(|id| positions.get(id).copied().unwrap_or(usize::MAX));
         }
     }
 }

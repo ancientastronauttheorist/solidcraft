@@ -9,6 +9,7 @@
 //! is checked before anything is decoded (a small, highly compressible PNG can declare a huge
 //! size), and the decoder itself runs under the same limit.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::Vec2;
 use serde_json::{Value, json};
@@ -644,7 +645,7 @@ fn contours(v: &[f64], w: usize, h: usize, t: f64) -> Vec<Vec<Vec2>> {
         }
     }
     let mut keys: Vec<usize> = adj.keys().copied().collect();
-    keys.sort_unstable();
+    keys.sort_erased();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for start in keys {

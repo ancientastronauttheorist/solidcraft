@@ -125,7 +125,7 @@ pub fn remap_topology_faces(
                             *item = face(item.clone(), ids, bodies, faces, &mut edge_changed)?;
                         }
                         if edge.faces.len() > 1 {
-                            edge.faces.sort_by_cached_key(ToString::to_string);
+                            edge.faces.sort_by_cached_key_erased(ToString::to_string);
                         }
                         check_edge_tie(edge, edge_changed)?;
                         *changed |= edge_changed;
@@ -149,7 +149,7 @@ pub fn remap_topology_faces(
                 Suffix::Piece(q) => {
                     let mut around = q.around().iter().cloned().map(|n| face(n, ids, bodies, faces, changed)).collect::<crate::Result<Vec<_>>>()?;
                     if around.len() > 1 {
-                        around.sort_by_cached_key(ToString::to_string);
+                        around.sort_by_cached_key_erased(ToString::to_string);
                     }
                     Suffix::Piece(crate::persistent_name::Qualifier::new(around, q.tie).unwrap_or(q))
                 }
@@ -185,7 +185,7 @@ pub fn remap_topology_faces(
         *item = face(item.clone(), ids, bodies, faces, &mut changed)?;
     }
     if edge.faces.len() > 1 {
-        edge.faces.sort_by_cached_key(ToString::to_string);
+        edge.faces.sort_by_cached_key_erased(ToString::to_string);
     }
     check_edge_tie(&edge, changed)?;
     Ok(edge.to_string())

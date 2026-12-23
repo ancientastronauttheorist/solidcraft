@@ -281,7 +281,7 @@ impl SegmentIndex {
                 wild.push(m);
             }
         }
-        boxes.sort_by(|p, q| p.0.x.total_cmp(&q.0.x).then(p.2.cmp(&q.2)));
+        boxes.sort_by_erased(|p, q| p.0.x.total_cmp(&q.0.x).then(p.2.cmp(&q.2)));
         let mut top = f64::NEG_INFINITY;
         let prefix_max_x = boxes
             .iter()
@@ -310,7 +310,7 @@ impl SegmentIndex {
         };
         let mut out: Vec<usize> = self.boxes.get(lo..hi).unwrap_or_default().iter().filter(near).map(|b| b.2).collect();
         out.extend(self.wild.iter().copied());
-        out.sort_unstable();
+        out.sort_erased();
         out
     }
 }
@@ -358,7 +358,7 @@ impl PointGrid {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         out
     }
 }
@@ -388,7 +388,7 @@ fn meetings(segments: &[(String, Vec3, Vec3)]) -> Vec<(Vec3, Vec<(usize, bool)>)
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         out
     };
     let index = SegmentIndex::new(segments);

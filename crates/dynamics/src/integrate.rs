@@ -7,6 +7,7 @@
 //! step's start) and the kinetic energy it lost, which is counted as dissipated. A value that
 //! rests on a limit is met again only after it has left it.
 
+use solidcraft_geom::SliceSort as _;
 use crate::endstop::{Bound, Impact, ImpactOn, MAX_IMPACTS};
 use crate::model::{Integrator, MAX_MAGNITUDE, MAX_STEPS, Model, Settings};
 use crate::system::{StopPush, System};
@@ -375,7 +376,7 @@ pub fn simulate(model: &Model, settings: &Settings) -> Result<Trajectory> {
         samples.push(run.sample(&y, t)?);
     }
     run.end(&mut y);
-    run.impacts.sort_by(|a, b| a.time.total_cmp(&b.time));
+    run.impacts.sort_by_erased(|a, b| a.time.total_cmp(&b.time));
     let stop_energy = (0..sys.stop_count()).map(|k| sys.stop_status(&y, k).map_or(0.0, |s| s.absorbed)).collect();
     Ok(Trajectory { samples, stats: run.stats, impacts: run.impacts, stop_energy })
 }

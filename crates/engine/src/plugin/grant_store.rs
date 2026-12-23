@@ -8,6 +8,7 @@
 //! large, names no valid plugin id or holds more than an installation can approve is ignored: the
 //! plugin then runs with nothing granted.
 
+use solidcraft_geom::SliceSort as _;
 use super::{COMMAND_GROUPS, Grants, MAX_APPROVED_FUEL, MAX_MEMORY_MIB, valid_id};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -103,7 +104,7 @@ pub fn write(plugins: &Path, id: &str, grants: &Grants) -> Result<(), String> {
     solidcraft_io::vfs::check_new(&dir.join(format!("{id}.json")).to_string_lossy()).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut grants = grants.clone();
-    grants.folders.sort_by(|a, b| a.name.cmp(&b.name));
+    grants.folders.sort_by_erased(|a, b| a.name.cmp(&b.name));
     let bytes = solidcraft_doc::json_layout::to_pretty_bytes(&grants).map_err(|e| e.to_string())?;
     let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
     let staging = dir.join(format!(".{id}-{}-{stamp}.tmp", std::process::id()));

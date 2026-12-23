@@ -3,6 +3,7 @@
 //! Moving faces along their normals (offset faces, shell, draft) is SMLib's
 //! (`crate::offset_backend`).
 
+use solidcraft_math::SliceSort as _;
 use solidcore_record::brep::{Brep, Surface};
 
 use crate::body::Body;
@@ -49,7 +50,7 @@ pub fn with_same_surface(b: &Body, chosen: &[usize]) -> Vec<usize> {
         };
         let edges = |i: usize| {
             let mut out: Vec<u32> = topology.face_edge_loops(i).unwrap_or_default().into_iter().flatten().map(|(e, _)| e).collect();
-            out.sort_unstable();
+            out.sort_erased();
             out.dedup();
             out
         };

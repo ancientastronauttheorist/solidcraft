@@ -743,7 +743,7 @@ fn near_pieces(b: &crate::ModelBody, hits: Vec<usize>, p: Vec3) -> Vec<usize> {
     }
     let face_count = b.body.face_count();
     let mut candidates: Vec<usize> = hits.iter().copied().filter(|&face| face < face_count).collect();
-    candidates.sort_unstable();
+    candidates.sort_erased();
     candidates.dedup();
     let hit_within = |tolerance: f64| candidates.iter().copied().find(|&face| b.body.point_lies_on_face(face, p, tolerance).ok().flatten().is_some());
     // Tightest tolerance first: on a thin body the face behind the picked one is also within the pick tolerance.
@@ -756,7 +756,7 @@ fn near_pieces(b: &crate::ModelBody, hits: Vec<usize>, p: Vec3) -> Vec<usize> {
 /// `group` with every face of `hits` joined to it through shared B-rep edges, sorted.
 fn joined(b: &crate::ModelBody, hits: &[usize], mut group: Vec<usize>) -> Vec<usize> {
     if group.is_empty() || hits.iter().all(|h| group.contains(h)) {
-        group.sort_unstable();
+        group.sort_erased();
         return group;
     }
     let relevant: std::collections::HashSet<usize> = hits.iter().chain(&group).copied().collect();
@@ -785,7 +785,7 @@ fn joined(b: &crate::ModelBody, hits: &[usize], mut group: Vec<usize>) -> Vec<us
             }
         }
     }
-    group.sort_unstable();
+    group.sort_erased();
     group
 }
 
@@ -822,7 +822,7 @@ pub fn one_face_at(b: &crate::ModelBody, p: Vec3) -> Result<usize, Vec<usize>> {
     if tied.len() == 1 {
         return Ok(face);
     }
-    tied.sort_unstable();
+    tied.sort_erased();
     Err(tied)
 }
 

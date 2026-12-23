@@ -6,6 +6,7 @@
 //! way: the vertical History (`timeline_left`) draws exactly these rows, and another host (a
 //! History in the browser) can draw them and map its drop slots from the same rows.
 
+use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use solidcraft_engine::doc::{Feature, FeatureKind, TimelineGroup};
@@ -139,7 +140,7 @@ pub(crate) fn rows(features: &[HistoryFeature], folders: &[TimelineGroup], marke
         }
         let mut inputs: Vec<(usize, u64)> =
             feature.inputs.iter().filter_map(|sketch| sketches.get(sketch).map(|at| (*at, *sketch))).filter(|(at, _)| *at < index).collect();
-        inputs.sort_unstable();
+        inputs.sort_erased();
         inputs.dedup();
         for (at, sketch) in inputs {
             let reference = if used.insert(sketch) {

@@ -1,3 +1,4 @@
+use solidcraft_geom::SliceSort as _;
 use crate::schema::render_jobs::{
     ExportFormat, ImageCopied, ImageExported, Job, JobProgressReply, JobState, PreparationCancelled, QueueReply, RenderCancelled, RenderProgress,
     ResultPinned,
@@ -266,7 +267,7 @@ fn external_texture_paths(raytrace: Option<&Value>) -> Vec<String> {
             }
         }
     }
-    paths.sort();
+    paths.sort_erased();
     paths.dedup();
     paths
 }

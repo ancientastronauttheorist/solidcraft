@@ -565,9 +565,9 @@ fn trial(
     }
     let after = model.state();
     let mut names: Vec<&str> = after.bodies.iter().map(|b| b.name.as_str()).filter(|n| *n != name).collect();
-    names.sort_unstable();
+    names.sort_erased();
     let mut expected: Vec<&str> = others.keys().map(String::as_str).collect();
-    expected.sort_unstable();
+    expected.sort_erased();
     if names != expected {
         return Err(bad(CMD, format!("removing the history of {name} would change which other bodies the design has")));
     }

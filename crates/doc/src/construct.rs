@@ -1040,7 +1040,7 @@ pub fn flat_face_at_edge(st: &ModelState, g: &GeoRef) -> Result<Option<(String, 
         return Ok(None);
     }
     let mut faces = topology.edge_faces(edge);
-    faces.sort_unstable();
+    faces.sort_erased();
     for face in faces {
         if !matches!(kernel::face_surface(&b.body, face), Some(FaceSurface::Plane { .. })) {
             continue;

@@ -3352,7 +3352,7 @@ fn cut_opening_corners(model: &mut Sheet, panel_origins: &mut [RegionOrigins], g
         crate::sheet_surface_features::to_corner(a, b, bend, to, length);
         crate::sheet_surface_features::to_corner(a, b, bend, from, 0.0);
     }
-    gone.sort_unstable();
+    gone.sort_erased();
     for &r in gone.iter().rev() {
         if r < model.joints.len() {
             model.joints.remove(r);

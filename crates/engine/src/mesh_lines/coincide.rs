@@ -228,7 +228,7 @@ impl Grid {
                 cells.extend((c0..=c1).map(|c| r * self.columns + c));
             }
         }
-        cells.sort_unstable();
+        cells.sort_erased();
         cells.dedup();
         cells
     }

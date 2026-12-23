@@ -167,7 +167,7 @@ fn reach(record: &Brep, point: Vec3, axis: Vec3, faces: Vec<usize>, tol: f64, bu
     if !(low.is_finite() && high.is_finite() && high - low > tol) {
         return Ok(None);
     }
-    rims.sort_unstable();
+    rims.sort_erased();
     rims.dedup();
     Ok(Some(RoundAxis { ends: [point + axis * low, point + axis * high], faces, rims }))
 }

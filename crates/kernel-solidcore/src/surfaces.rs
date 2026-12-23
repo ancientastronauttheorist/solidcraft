@@ -1589,7 +1589,7 @@ pub fn offset_faces_joined(body: &Body, picked: &[usize], distance: f64, toleran
         return Ok((offset_faces(body, picked, distance, tolerance)?, kept_apart));
     }
     if !smooth.is_empty() {
-        smooth.sort_unstable();
+        smooth.sort_erased();
         made.push(offset_faces(body, &smooth, distance, tolerance)?);
     }
     if made.len() == 1 {
@@ -1905,7 +1905,7 @@ fn split_joined(pieces: &[(Brep, Vec<FaceProv>)]) -> Result<(Canonical, Option<V
                     _ => None,
                 })
                 .collect();
-            faces.sort_unstable();
+            faces.sort_erased();
             faces.dedup();
             faces
         })
@@ -2695,7 +2695,7 @@ pub fn space_loft_section_closed(sec: &SpaceLoftSection) -> bool {
 /// run.
 fn in_loop_order(ats: &[usize], n: usize) -> Option<(Vec<usize>, bool)> {
     let mut sorted = ats.to_vec();
-    sorted.sort_unstable();
+    sorted.sort_erased();
     sorted.dedup();
     if sorted.len() != ats.len() || sorted.iter().any(|a| *a >= n) {
         return None;

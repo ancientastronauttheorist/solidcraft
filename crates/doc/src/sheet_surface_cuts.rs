@@ -42,6 +42,7 @@
 //! chart: each piece folds and lies flat where the panel does. A cut that leaves the sheet in
 //! several pieces says nothing of it: every piece is as much the sheet as any other.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::topology::TopoLoop;
@@ -490,7 +491,7 @@ fn coplanar_flat_panel_wall(
             _ => None,
         })
         .collect();
-    candidates.sort_unstable();
+    candidates.sort_erased();
     candidates.dedup();
     if candidates.is_empty() {
         return false;
@@ -822,7 +823,7 @@ impl Near {
                 out.extend(self.cells.get(&(x + dx, y + dy)).into_iter().flatten());
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         out.dedup();
         Some(out)
     }
@@ -1583,7 +1584,7 @@ fn roots01(c: &[f64]) -> Vec<f64> {
             let mut stops = vec![0.0];
             stops.extend(roots01(&derivative(c)));
             stops.push(1.0);
-            stops.sort_by(f64::total_cmp);
+            stops.sort_by_erased(f64::total_cmp);
             let mut out = Vec::new();
             for w in stops.windows(2) {
                 let &[mut lo, mut hi] = w else { continue };
@@ -1696,7 +1697,7 @@ fn ray_crossings(s: &Seg2, end: Vec2, p: Vec2) -> usize {
                 t => center.y + radius * (start + sweep * t).det_sin(),
             };
             let count_stops = |stops: &mut [f64]| {
-                stops.sort_by(f64::total_cmp);
+                stops.sort_by_erased(f64::total_cmp);
                 stops
                     .windows(2)
                     .filter(|w| {
@@ -1754,7 +1755,7 @@ fn ray_crossings(s: &Seg2, end: Vec2, p: Vec2) -> usize {
             let mut stops = vec![0.0];
             stops.extend(roots01(&plus(&times(&derivative(y), w), &times(y, &derivative(w)), -1.0)));
             stops.push(1.0);
-            stops.sort_by(f64::total_cmp);
+            stops.sort_by_erased(f64::total_cmp);
             let level = plus(y, w, -p.y);
             let at = |t: f64| if t >= 1.0 { end } else { curve_at(s, &curve, t) };
             stops

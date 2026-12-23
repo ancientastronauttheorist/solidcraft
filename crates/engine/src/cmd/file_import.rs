@@ -7,6 +7,7 @@
 //! together by one rigid group (`RigidGroup`), so the import moves as one; `component.unlock`
 //! releases them.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
@@ -199,7 +200,7 @@ impl Plan {
         for n in nodes {
             plan.walk(imp, n, None, &IDENTITY, &mut seen, 0);
         }
-        plan.skip.sort_unstable();
+        plan.skip.sort_erased();
         plan.skip.dedup();
         plan
     }
@@ -746,7 +747,7 @@ pub(crate) fn add_into_component(
         // Bodies the reader already leaves out (a FreeCAD body's hidden intermediate shapes),
         // and later instances of a part placed more than once.
         skip.extend_from_slice(&plan.skip);
-        skip.sort_unstable();
+        skip.sort_erased();
         skip.dedup();
     }
     avoid_stale_body_names(s, &kind, imp, &mut body_names);

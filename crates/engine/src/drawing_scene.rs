@@ -76,6 +76,7 @@
 //! [`groups`]: crate::drawing_pictures::groups
 //! [`title_block_paper`]: solidcraft_doc::drawing::projection_symbol::title_block_paper_in_line_group
 
+use solidcraft_geom::SliceSort as _;
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -1120,7 +1121,7 @@ fn built_sheet(
             marks.extend(marks::unframed(drawing, state.view, &state.status));
         }
     }
-    marks.sort_by_key(|mark| (matches!(mark.kind, ObjectKind::CentreLine), mark.object));
+    marks.sort_by_key_erased(|mark| (matches!(mark.kind, ObjectKind::CentreLine), mark.object));
     let local_marks = marks.clone();
     for mark in &mut marks {
         if let (Some(group), Some((_, centre))) = (&mark.group, assembly.placed.get(&mark.view)) {
@@ -2793,7 +2794,7 @@ fn label_place(offset: Option<Vec2>, half: Vec2, boundary: Option<Aabb2>, beside
         let boundary = boundary.unwrap_or(Aabb2 { min: Vec2::ZERO, max: Vec2::ZERO });
         let x = boundary.center().x;
         let mut under: Vec<&Aabb2> = beside.iter().filter(|b| b.min.x < x + half.x && b.max.x > x - half.x).collect();
-        under.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
+        under.sort_by_erased(|a, b| a.min.y.total_cmp(&b.min.y));
         let mut bottom = boundary.max.y + LABEL_GAP_MM;
         for b in under {
             if b.min.y < bottom + 2.0 * half.y && b.max.y > bottom {
@@ -2845,7 +2846,7 @@ fn dimensions_on(d: &Drawing, views: impl Iterator<Item = u64>) -> Vec<Annotatio
     let notes = d.notes.iter().filter_map(|note| Some(Annotation::Note(note.clone(), note.anchor.view().filter(|view| views.contains(view))?)));
     let balloons = d.balloons.iter().filter(|balloon| views.contains(&balloon.view)).map(|balloon| Annotation::Balloon(balloon.clone()));
     let mut on: Vec<Annotation> = dimensions.chain(notes).chain(balloons).collect();
-    on.sort_by_key(|record| (record.view(), record.id()));
+    on.sort_by_key_erased(|record| (record.view(), record.id()));
     on
 }
 
@@ -3278,7 +3279,7 @@ impl Assembly {
 /// `joined` without its bands, band by band. The sort is stable, so what shares a band keeps the
 /// order it joined in.
 fn in_paint_order<T>(mut joined: Vec<(u8, T)>) -> Vec<T> {
-    joined.sort_by_key(|(band, _)| *band);
+    joined.sort_by_key_erased(|(band, _)| *band);
     joined.into_iter().map(|(_, one)| one).collect()
 }
 
@@ -3452,7 +3453,7 @@ struct ViewRun {
 /// last of equal ones, which is the one painted last.
 fn paint_by_position(groups: &mut Vec<(u8, Group)>, objects: &mut Vec<(u8, SheetObject)>, first: (usize, usize), joined: &[ViewRun]) {
     let mut order: Vec<usize> = (0..joined.len()).collect();
-    order.sort_by(|&a, &b| {
+    order.sort_by_erased(|&a, &b| {
         let (a, b) = (&joined[a].key, &joined[b].key);
         // Top of the sheet first: the larger y.
         b[0].total_cmp(&a[0])
@@ -3622,7 +3623,7 @@ pub(crate) fn views_on(s: &Session, d: &Drawing, sheet: u64) -> Result<Vec<(u64,
 fn resolved_on(d: &Drawing, sheet: u64) -> Result<Vec<(u64, ResolvedView, Vec2)>> {
     let fail = |e: DocError| bad(CMD, e.to_string());
     let mut on: Vec<u64> = d.views.iter().filter(|v| v.sheet == sheet).map(|v| v.id).collect();
-    on.sort_unstable();
+    on.sort_erased();
     on.into_iter()
         .map(|id| -> Result<(u64, ResolvedView, Vec2)> { Ok((id, d.resolve_view(id).map_err(fail)?, d.view_centre(id).map_err(fail)?)) })
         .collect()
@@ -3653,21 +3654,21 @@ fn symbols_on(d: &Drawing, sheet: u64) -> Vec<SymbolMark> {
             Some(SymbolMark { placed: placed.clone(), symbol: symbol.clone(), line_group })
         })
         .collect();
-    on.sort_unstable_by_key(|mark| mark.placed.id);
+    on.sort_by_key_erased(|mark| mark.placed.id);
     on
 }
 
 /// The sketches on sheet `sheet`: its own, and its views' (drawn through their view).
 fn sketches_on(d: &Drawing, sheet: u64) -> Vec<&Arc<SheetSketch>> {
     let mut on: Vec<_> = d.sketches.iter().filter(|record| d.sketch_sheet(record) == Some(sheet)).collect();
-    on.sort_unstable_by_key(|record| record.id);
+    on.sort_by_key_erased(|record| record.id);
     on
 }
 
 fn fills_on(d: &Drawing, sheet: u64) -> Vec<&Arc<SketchFill>> {
     let on: BTreeSet<_> = sketches_on(d, sheet).into_iter().map(|sketch| sketch.id).collect();
     let mut fills: Vec<_> = d.fills.iter().filter(|fill| on.contains(&fill.sketch)).collect();
-    fills.sort_unstable_by_key(|fill| fill.id);
+    fills.sort_by_key_erased(|fill| fill.id);
     fills
 }
 
@@ -4208,7 +4209,7 @@ impl Cache {
         let mut over = held.saturating_sub(most);
         if over > 0 && sources > 0 {
             let mut views: Vec<_> = self.views.values_mut().collect();
-            views.sort_by_key(|entry| entry.serial);
+            views.sort_by_key_erased(|entry| entry.serial);
             for entry in views {
                 if over == 0 {
                     break;
@@ -4845,7 +4846,7 @@ fn provider_marks(
             group.why = Some(why.into());
         }
     }
-    groups.sort_by_key(|group| (matches!(group.kind, ObjectKind::CentreLine), group.object));
+    groups.sort_by_key_erased(|group| (matches!(group.kind, ObjectKind::CentreLine), group.object));
     (groups, updates)
 }
 /// How long one [`step`] draws a picture's bands: about half a frame at 60 Hz, so the window keeps

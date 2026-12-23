@@ -3,6 +3,7 @@
 //! (`Brep::merge_faces`, its `SmBrep::RemoveTopologicalEdgesAndVertices`; its booleans do the
 //! same at their end), keeping apart the faces split on purpose along the body's split lines.
 
+use solidcraft_math::SliceSort as _;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_record::Vec3;
 use solidcore_record::brep::Brep;
@@ -91,7 +92,7 @@ pub(crate) fn smlib_edges_for_record(keep_record: &[usize], record_edge_count: u
             out.push(piece.edge);
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     out.dedup();
     out
 }

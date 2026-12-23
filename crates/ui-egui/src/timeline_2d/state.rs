@@ -1,5 +1,6 @@
 //! Interactive state, scrolling, multi-selection, and drag models for the 2D Timeline.
 
+use solidcraft_engine::geom::SliceSort as _;
 use egui::Pos2;
 use solidcraft_engine::doc::ids::ObjectId;
 use std::collections::BTreeSet;
@@ -254,7 +255,7 @@ impl Timeline2DState {
             return false;
         }
         let mut indices: Vec<usize> = self.selected_features.iter().filter_map(|id| timeline_order.iter().position(|f| f == id)).collect();
-        indices.sort_unstable();
+        indices.sort_erased();
 
         for w in indices.windows(2) {
             if w[1] != w[0] + 1 {

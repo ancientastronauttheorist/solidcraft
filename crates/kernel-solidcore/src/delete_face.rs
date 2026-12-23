@@ -528,7 +528,7 @@ fn fill_on_planes(
     };
     // The other side of each edge used once, by where it starts, with the face that uses it.
     let mut open: Vec<u32> = uses.iter().filter(|(_, us)| us.len() == 1).map(|(e, _)| *e).collect();
-    open.sort_unstable();
+    open.sort_erased();
     let mut next: HashMap<u32, (usize, AUse)> = HashMap::new();
     for e in &open {
         let Some((fi, u)) = uses.get(e).and_then(|us| us.first()).cloned() else { continue };
@@ -1010,7 +1010,7 @@ fn rejoin_split_pieces(body: &Body, rec: &Brep, del: &BTreeSet<usize>, size: f64
     if seams.is_empty() || !del.iter().all(|f| staying.contains(&crate::heal::find(&mut group, *f))) {
         return Ok(None);
     }
-    seams.sort_unstable();
+    seams.sort_erased();
     let (joined, history) = match join(body, &seams) {
         Ok(Some(joined)) => joined,
         Ok(None) => return Ok(None),
@@ -1243,7 +1243,7 @@ fn heal_by_wedge(
         .into_iter()
         .map(|f| {
             let mut origins: Vec<FaceOrigin> = f.origins.into_iter().filter_map(map).collect();
-            origins.sort_unstable();
+            origins.sort_erased();
             origins.dedup();
             let change = match (origins.len(), f.change) {
                 (0, _) => Change::Generated,
@@ -1861,7 +1861,7 @@ fn heal(gap: Gap, rec: &Brep, del: &BTreeSet<usize>, size: f64, body: &Body) -> 
     let fallback = del.first().copied().unwrap_or(0);
     fill_on_planes(&mut asm, &planes, size * 1e-6, &mut history, &closed_by, fallback)?;
     hold_end_vertices(&mut asm);
-    history.sort_by_key(|(fi, _)| *fi);
+    history.sort_by_key_erased(|(fi, _)| *fi);
     let finished = asm.finish().map_err(|e| {
         log::debug!("delete_faces assembly finish failed: {e}");
         fail(OPEN_GAP)
@@ -2105,7 +2105,7 @@ impl Gap {
                         *x = t;
                     }
                 }
-                fs.sort_unstable();
+                fs.sort_erased();
                 fs.dedup();
             }
         }
@@ -2327,7 +2327,7 @@ impl Gap {
             })
             .map(|(e, _)| *e)
             .collect();
-        cone_gap_edges.sort_unstable();
+        cone_gap_edges.sort_erased();
         for e in cone_gap_edges {
             let Some(edge) = asm.edges.get(e as usize) else { continue };
             let [va, vb] = edge.vertices;

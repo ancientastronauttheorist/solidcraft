@@ -35,6 +35,7 @@
 //!   `VERTEX_TOLERANCE`), never below a floor of 10⁻⁶ of the body's size (at least 10⁻⁵ mm),
 //!   which is the body's; from a library without them, SMLib's intersection tolerance (or the
 //!   floor where larger) for the body, every edge and every vertex.
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::f64::consts::TAU;
@@ -1734,7 +1735,7 @@ fn canonical(parts: Parts, n_vertices: usize, flat: View, tolerances: &Tolerance
             pieces.push(Piece { edge, canonical, faces: faces.into_iter().collect() });
         }
     }
-    pieces.sort_by_key(|p| (p.edge, p.canonical));
+    pieces.sort_by_key_erased(|p| (p.edge, p.canonical));
     // Each split edge's first piece, as the sorted list has it (later ones collected first).
     let first: HashMap<usize, usize> = pieces.iter().rev().map(|p| (p.edge, p.canonical)).collect();
     let mut edges_out = Vec::with_capacity(n_edges);

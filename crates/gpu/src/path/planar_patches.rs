@@ -1,6 +1,7 @@
 //! Exact connected planar patches of the positions actually uploaded to the GPU.
 //! This is a source-plane identity, not an angular or distance tolerance. A ray
 //! leaving a plane cannot meet that same plane again at a positive distance.
+use solidcraft_geom::SliceSort as _;
 use super::{Triangle, invalid, medium_root, reserved};
 use robust::{Coord, Coord3D, orient2d, orient3d};
 use solidcraft_render::job::{CancelToken, Result};
@@ -64,7 +65,7 @@ pub(super) fn ids(triangles: &[Triangle], cancel: &CancelToken) -> Result<Vec<u3
         }
     }
     cancel.check()?;
-    edges.sort_unstable();
+    edges.sort_erased();
     cancel.check()?;
     let mut begin = 0;
     while begin < edges.len() {

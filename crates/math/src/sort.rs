@@ -78,6 +78,21 @@ pub fn by_key<T, K: Ord, F: FnMut(&T) -> K>(slice: &mut [T], mut key: F) {
     }
 }
 
+/// Stably sort `slice` by cached key `key` without monomorphizing drift-sort per `(T, F, K)`.
+pub fn by_cached_key<T, K: Ord, F: FnMut(&T) -> K>(slice: &mut [T], mut key: F) {
+    if slice.len() <= 1 {
+        return;
+    }
+    let keys: Vec<K> = slice.iter().map(&mut key).collect();
+    let mut rank = sort_ranks(slice.len(), &mut |a, b| match (keys.get(a), keys.get(b)) {
+        (Some(x), Some(y)) => x.cmp(y),
+        _ => Ordering::Equal,
+    });
+    if !rank.is_empty() {
+        apply_ranks(slice, &mut rank);
+    }
+}
+
 /// Extension methods for type-erased stable sorting of slices and vectors.
 pub trait SliceSort<T> {
     /// Stably sort in place via the shared type-erased rank sorter.
@@ -90,6 +105,9 @@ pub trait SliceSort<T> {
 
     /// Stably sort in place by key `key` via the shared type-erased rank sorter.
     fn sort_by_key_erased<K: Ord, F: FnMut(&T) -> K>(&mut self, key: F);
+
+    /// Stably sort in place by cached key `key` via the shared type-erased rank sorter.
+    fn sort_by_cached_key_erased<K: Ord, F: FnMut(&T) -> K>(&mut self, key: F);
 }
 
 impl<T> SliceSort<T> for [T] {
@@ -106,6 +124,10 @@ impl<T> SliceSort<T> for [T] {
 
     fn sort_by_key_erased<K: Ord, F: FnMut(&T) -> K>(&mut self, key: F) {
         by_key(self, key);
+    }
+
+    fn sort_by_cached_key_erased<K: Ord, F: FnMut(&T) -> K>(&mut self, key: F) {
+        by_cached_key(self, key);
     }
 }
 
@@ -144,6 +166,12 @@ mod tests {
         expected.sort_by_key(|(k, _)| *k);
         items.sort_by_key_erased(|(k, _)| *k);
         assert_eq!(items, expected);
+
+        let mut cached = vec![(3, "a".to_string()), (1, "b".into()), (3, "c".into()), (1, "d".into())];
+        let mut expected_cached = cached.clone();
+        expected_cached.sort_by_cached_key(|(k, _)| *k);
+        cached.sort_by_cached_key_erased(|(k, _)| *k);
+        assert_eq!(cached, expected_cached);
     }
 
     #[test]

@@ -966,7 +966,7 @@ fn holes_apart(region: &Region2) -> Vec<bool> {
             other.push((i, h, hb));
         }
     }
-    finite.sort_by(|a, b| a.2.min.x.total_cmp(&b.2.min.x));
+    finite.sort_by_erased(|a, b| a.2.min.x.total_cmp(&b.2.min.x));
     for (pos, &(i, hi, bi)) in finite.iter().enumerate() {
         for &(j, hj, bj) in finite.get(pos + 1..).unwrap_or(&[]) {
             if bj.min.x > bi.max.x {

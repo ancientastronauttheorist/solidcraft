@@ -1,4 +1,5 @@
 //! Display-only sampling. CAD curves, profiles and constraints are never changed here.
+use solidcraft_engine::geom::SliceSort as _;
 use solidcraft_engine::geom::prelude::*;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -317,7 +318,7 @@ pub fn fill_triangles(display: &Region2, budget: &mut usize) -> Vec<[Vec2; 3]> {
         }
     }
     let mut heights: Vec<f64> = spans.iter().flat_map(|&(lo, hi)| [lo, hi]).collect();
-    heights.sort_by(f64::total_cmp);
+    heights.sort_by_erased(f64::total_cmp);
     heights.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
     // An edge crosses the slabs between its end heights. Counting every edge in every slab
     // overestimated a zoomed-in ring a hundredfold and dropped its hover fill (#164).

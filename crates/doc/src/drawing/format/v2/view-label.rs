@@ -5,6 +5,7 @@
 //! has neither: its projected views placed at a point get their letters here, in id order, and a
 //! deleted view's letter is given again. The last release warns about the newer format number,
 //! opens what it can read and keeps the rest.
+use solidcraft_geom::SliceSort as _;
 use serde_json::Value;
 use solidcraft_geom::drawing_sheet::view_letter;
 
@@ -28,7 +29,7 @@ pub fn step(v: &mut Value) -> crate::Result<()> {
     if apart.is_empty() {
         return Ok(());
     }
-    apart.sort_unstable();
+    apart.sort_erased();
     let unsaved = |e: serde_json::Error| DocError::Invalid(format!("view label not saved: {e}"));
     // Starting from `ViewLetters::default()` with no letters taken yet, the `i`th view gets
     // `view_letter(i)` directly in O(1) per view instead of rebuilding the used set each step.

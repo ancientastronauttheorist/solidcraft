@@ -423,7 +423,7 @@ fn compute_with_body(definition: solidcraft_engine::doc::forms::Definition, tole
         for face in faces.iter_mut() {
             *face = *report.patch_roots.get(*face as usize).ok_or("the CAD preview lost a logical edge neighbour")? as u32;
         }
-        faces.sort_unstable();
+        faces.sort_erased();
         faces.dedup();
         if let Some(seam) = mesh.seams.get_mut(i) {
             *seam = interior && faces.len() == 1;

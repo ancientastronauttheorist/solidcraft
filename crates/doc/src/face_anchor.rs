@@ -1,5 +1,6 @@
 //! Exact face attachments. Explicit linked updates may recover a face on the same surface at
 //! its stored pick; ordinary evaluation never uses a proximity fallback.
+use solidcraft_geom::SliceSort as _;
 use crate::config::ConfigFaceTarget;
 use crate::{DocError, Document, EmbossFace, FeatureKind, Model, ModelBody, ModelState, PlaneRef, Result};
 use cad_geom::det::DetMath;
@@ -1367,7 +1368,7 @@ impl Document {
             })
         };
         let mut ends: Vec<String> = pieces.iter().filter_map(|&i| end_of(i)).collect();
-        ends.sort();
+        ends.sort_erased();
         ends.dedup();
         let mut wanted = ends.into_iter().filter(|end| {
             let mut of_end = pieces.iter().copied().filter(|&i| end_of(i).as_deref() == Some(end.as_str())).peekable();

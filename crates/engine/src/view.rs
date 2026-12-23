@@ -1999,7 +1999,7 @@ impl SectionIndex {
                 self.tris.get(*first as usize..*end as usize).unwrap_or(&[]).iter().for_each(|i| cut(*i));
             }
         }
-        found.sort_unstable_by_key(|(i, _)| *i);
+        found.sort_by_key_erased(|(i, _)| *i);
         found.into_iter().map(|(_, seg)| seg).collect()
     }
 }

@@ -1,5 +1,6 @@
 //! Classic ribbon placement and interaction for the command-search description.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 #[cfg(test)]
@@ -273,7 +274,7 @@ pub(crate) fn design_rows(app: &SolveApp, query: &str) -> Vec<DesignRow> {
             (rank > 0).then_some((rank, row.clone()))
         })
         .collect();
-    rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.label.cmp(&b.1.label)));
+    rows.sort_by_erased(|a, b| b.0.cmp(&a.0).then(a.1.label.cmp(&b.1.label)));
     rows.into_iter().take(24).map(|(_, row)| row).collect()
 }
 

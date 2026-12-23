@@ -9,6 +9,7 @@
 //! `L = T_A · F_a` and the parent-side joint frame `L · M(q)`, the chain inverted (reversed, axes
 //! negated, so each URDF value still equals SolidCraft's).
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -2197,7 +2198,7 @@ fn walk_scope(run: &mut Run<'_>, doc: &Document, st: &ModelState, stem: &str, ct
     let mut queue = VecDeque::from([0]);
     // In id order, as the solver's queue, so both keep the same joint where two could reach a part.
     let mut grounded: Vec<u64> = doc.occurrences.iter().filter(|o| o.grounded).map(|o| o.id).collect();
-    grounded.sort_unstable();
+    grounded.sort_erased();
     for id in grounded {
         if tree.fix(id, true)?.is_some() {
             queue.push_back(id);

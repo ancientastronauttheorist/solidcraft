@@ -1,7 +1,6 @@
 //! Evaluation of Emboss, Rib/Web, Replace Face, Align and Remove (features built from the
 //! kernel's extrude, boolean, offset and transform operations).
 
-use solidcraft_geom::SliceSort as _;
 use super::*;
 use crate::EmbossFace;
 use crate::apply_point;
@@ -4413,7 +4412,7 @@ fn tag_panels(sk: &mut crate::SurfaceSheet, before: Option<&crate::SurfaceSheet>
     }
     for (key, mut members) in shared {
         let fold = matches!(by, PanelsBy::Fold(_));
-        members.sort_by(|x, y| x.0.total_cmp(&y.0));
+        members.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         // When a Pattern or Mirror applies several fold copies under one feature id, continue
         // numbering from the highest rank already tagged on the same source panel so every copy
         // keeps a distinct persistent panel key (#25429).

@@ -1,6 +1,7 @@
 //! World-axis Move/Copy of sketch geometry. In-plane motion keeps the normal
 //! sketch constraint rules, and an off-plane curve keeps its exact geometry.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{Value, json};
@@ -187,9 +188,9 @@ impl Picks {
                 return Err(bad(CMD, format!("unknown sketch entity `{id}`")));
             }
         }
-        out.curves.sort_unstable();
+        out.curves.sort_erased();
         out.curves.dedup();
-        points.sort_unstable();
+        points.sort_erased();
         points.dedup();
         for pi in points {
             if out.curves.iter().any(|&ci| sk.curves.get(ci).is_some_and(|c| c.kind.uses(pi))) {

@@ -1209,7 +1209,7 @@ fn roots(b: &[f64], size: f64) -> Vec<f64> {
         todo.push((right, mid, hi, depth + 1));
         todo.push((left, lo, mid, depth + 1));
     }
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out.dedup();
     out
 }

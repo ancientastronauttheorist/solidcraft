@@ -1,4 +1,5 @@
 //! Transactional Forms editing sessions. Saved source lives in doc::forms::Definition.
+use solidcraft_geom::SliceSort as _;
 use crate::{EngineError, Result};
 use serde_json::{Value, json};
 use solidcraft_feature_forms::{Cage, SurfacePreview, primitives::Parameters};
@@ -745,7 +746,7 @@ impl Form {
                 }
                 let canonical = |edge: [usize; 2]| [edge[0].min(edge[1]), edge[0].max(edge[1])];
                 let mut edges = [canonical(pair[0].0), canonical(pair[1].0)];
-                edges.sort_unstable();
+                edges.sort_erased();
                 if union.insert(face, (axis, edges)).is_some_and(|previous| previous != (axis, edges)) {
                     return Err(error("mirrored Insert Loop strips overlap with different parent seams"));
                 }

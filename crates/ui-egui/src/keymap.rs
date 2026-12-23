@@ -3,6 +3,7 @@
 //! already uses is reported and only taken over on request; keys the app itself handles (Esc,
 //! Delete, Ctrl+Z…) can't be bound. Changes are kept between runs.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use std::collections::BTreeMap;
 
@@ -1254,7 +1255,7 @@ fn shortcut_groups<'a, K>(commands: Vec<(&'a CommandSpec, K, &'a str, String)>) 
         }
     }
     for (_, rows) in &mut groups {
-        rows.sort_by_cached_key(|(c, _, label)| (label.to_lowercase(), c.id));
+        rows.sort_by_cached_key_erased(|(c, _, label)| (label.to_lowercase(), c.id));
     }
     groups
 }

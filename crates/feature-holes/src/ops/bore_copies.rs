@@ -3,6 +3,7 @@
 //! [`crate::bore_copies::relate`]'s; how a face is bounded is read from the record's loops
 //! ([`face_loops`]).
 
+use solidcraft_math::SliceSort as _;
 use crate::bore_copies as k;
 use cad_values::Vec3;
 use solidcraft_kernel::api::record::brep::{Brep, Loop};
@@ -156,7 +157,7 @@ pub fn face_loops(record: &Brep, face: usize, group: &[usize]) -> Option<Vec<[us
             out.push(counts);
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     Some(out)
 }
 

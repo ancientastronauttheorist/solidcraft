@@ -21,6 +21,7 @@
 //! Inside a linked subassembly, the copy that a flexible occurrence's joints move is a group of
 //! its own, and what they do not move belongs to the occurrence's group.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -274,7 +275,7 @@ pub fn assembly(doc: &Document, state: &ModelState, every_placement: bool) -> Re
     // when asked for, the further placements of the occurrences inside a component that is
     // placed more than once, so that such a component weighs what it holds wherever it is placed.
     let mut ids: Vec<u64> = doc.occurrences.iter().map(|o| o.id).filter(|id| *id != 0).collect();
-    ids.sort_unstable();
+    ids.sort_erased();
     ids.dedup();
     ids.insert(0, 0);
     let index: HashMap<u64, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();

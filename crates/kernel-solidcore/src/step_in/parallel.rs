@@ -1,4 +1,5 @@
 //! Bounded desktop preparation of independent imported bodies, collected in file order.
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -1164,7 +1165,7 @@ pub(super) fn bodies(ex: &Exchange, jobs: &[Job], workers: usize) -> Vec<Prepare
     if to_orient > 1 && workers > 1 {
         let weights: Vec<u64> = jobs.iter().map(|job| job_weight(ex, job)).collect();
         let mut order: Vec<usize> = (0..jobs.len()).collect();
-        order.sort_by(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
+        order.sort_by_erased(|&a, &b| weights[b].cmp(&weights[a]).then_with(|| a.cmp(&b)));
         let prepared = crate::par::map_on_threads(&order, workers.min(to_orient), |&idx| {
             jobs.get(idx).map_or_else(|| Err(Failure { read: false, msg: "missing STEP job".into() }), |job| prepare(ex, job))
         });

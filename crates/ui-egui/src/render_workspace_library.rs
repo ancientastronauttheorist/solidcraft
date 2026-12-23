@@ -1,5 +1,6 @@
 //! Existing Render-panel library browser. Engine commands own catalog resolution,
 //! assignments and saved resources; this view owns only search and request drafts.
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 #[path = "render_workspace_library_review.rs"]
@@ -1228,7 +1229,7 @@ fn browse_contents(app: &mut SolveApp, ui: &mut egui::Ui, stage_card: bool) {
     entries.retain(|(_, _, entry)| {
         matches_entry(entry, query, "", &view.availability) && (view.category.is_empty() || category(entry) == view.category)
     });
-    entries.sort_by_key(|(_, _, entry)| !applicable(entry, selected, &used));
+    entries.sort_by_key_erased(|(_, _, entry)| !applicable(entry, selected, &used));
     let applicable_count = entries.iter().take_while(|(_, _, entry)| applicable(entry, selected, &used)).count();
     let tips: Vec<_> = entries.iter().map(|(_, id, entry)| library_tip(app, id, entry, &used)).collect();
     let identities: Vec<_> = entries.iter().map(|(_, id, _)| format!("render:library:{id}")).collect();

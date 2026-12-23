@@ -235,7 +235,7 @@ pub fn union_apart_with(bodies: &[Body], join: impl FnOnce(&[Body]) -> Result<Op
                     to_upgrade.push(j);
                 }
             }
-            to_upgrade.sort_unstable();
+            to_upgrade.sort_erased();
             to_upgrade.dedup();
             if to_upgrade.len() > 1 {
                 let upgraded: Vec<solidcraft_geom::Aabb3> = crate::par::map_on_threads(&to_upgrade, 16, |&idx| {
@@ -274,7 +274,7 @@ pub(crate) fn grown_bounds(bodies: &[Body]) -> Result<Vec<(solidcraft_geom::Aabb
     }
     let measured = crate::par::map_on_threads(&order, 16, |&i| bodies.get(i).map(grown));
     let mut done: Vec<(usize, Option<Option<Result<_>>>)> = order.into_iter().zip(measured).collect();
-    done.sort_unstable_by_key(|(i, _)| *i);
+    done.sort_by_key_erased(|(i, _)| *i);
     done.into_iter().map(|(_, r)| r.flatten().unwrap_or_else(|| Err(KernelError::Internal("parallel bounds worker failed".into())))).collect()
 }
 
@@ -473,7 +473,7 @@ pub fn overlapping_piece_pairs(pieces: &[Body]) -> Vec<[usize; 2]> {
             candidates.push([u.min(other), u.max(other)]);
         }
     }
-    candidates.sort_unstable();
+    candidates.sort_erased();
     candidates.dedup();
     candidates
 }

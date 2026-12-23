@@ -1,4 +1,5 @@
 //! Bounded matching of an opening, with analytic CAD jets and independent seam checks.
+use solidcraft_geom::SliceSort as _;
 use super::{
     Cage, Result, bad,
     fitting::{Fit, RootBasis},
@@ -491,7 +492,7 @@ pub fn match_domain(
     if let Some(symmetry) = symmetry {
         let reflected = corner_edges.iter().map(|&e| reflected_edge(symmetry, e)).collect::<Result<Vec<_>>>()?;
         corner_edges.extend(reflected);
-        corner_edges.sort_unstable();
+        corner_edges.sort_erased();
         corner_edges.dedup();
     }
     let prepared = if corner_edges.is_empty() { None } else { Some(cage.with_creases(&corner_edges, &[], 10.0)?) };
@@ -500,7 +501,7 @@ pub fn match_domain(
     if let Some(symmetry) = symmetry {
         let partners = controls.iter().map(|&i| partner(symmetry, i)).collect::<Result<Vec<_>>>()?;
         controls.extend(partners);
-        controls.sort_unstable();
+        controls.sort_erased();
         controls.dedup();
         if controls.len() > 256 {
             return Err(bad("symmetric Match is limited to 256 nearby controls"));

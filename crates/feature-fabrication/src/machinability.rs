@@ -40,6 +40,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
 
+use solidcraft_math::SliceSort as _;
 use crate::{Refused, Result};
 use cad_values::Vec3;
 use solidcraft_feature_holes::hole_stacks::{edge_points, frame_axis};
@@ -838,7 +839,7 @@ impl PlaneIndex {
             offsets.push(d);
         }
         for list in cells.values_mut() {
-            list.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
+            list.sort_by_erased(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
         }
         // |a.n + b.n| < 1e-4 for a pair that passes, |p| <= 2·reach, so the offsets' sum is off by
         // under 2e-4·reach; the rest is far more than the rounding of the dot products.
@@ -871,7 +872,7 @@ impl PlaneIndex {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
     }
 }
 

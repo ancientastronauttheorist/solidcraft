@@ -1,5 +1,4 @@
 //! Exact points on the fitted CAD representation, with source chart provenance.
-use solidcraft_geom::SliceSort as _;
 use super::*;
 use solidcraft_feature_forms::fitting::{EdgeChart, PatchChart};
 use solidcraft_geom::bspline::CurveN;

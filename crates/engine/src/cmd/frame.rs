@@ -7,6 +7,7 @@
 //! one of its corner overrides (#17854).
 //! `frame.trim` trims or extends members to other members, planes and planar faces.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
 
@@ -887,7 +888,7 @@ fn member(s: &mut Session, p: &Value) -> Result<Value> {
             let lines: Vec<String> = c.lines().map(str::to_string).collect();
             no_piece(&lines, &ids, &later).map_err(|e| bad(cmd, format!("`corners`: {e}")))?;
             let mut sorted: Vec<&str> = c.lines().collect();
-            sorted.sort();
+            sorted.sort_erased();
             sorted.dedup();
             let n = lines.len();
             // A crossing's override names every line through it, under every type that cuts crossings.
@@ -1097,7 +1098,7 @@ fn multi_trim(s: &mut Session, p: &Value) -> Result<Value> {
     let lines: Vec<String> = members.iter().map(|m| m.line.clone()).collect();
     let set = |lines: &mut dyn Iterator<Item = &str>| {
         let mut set: Vec<String> = lines.map(str::to_string).collect();
-        set.sort();
+        set.sort_erased();
         set
     };
     let sorted = set(&mut lines.iter().map(String::as_str));

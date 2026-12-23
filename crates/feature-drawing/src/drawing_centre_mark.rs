@@ -2,6 +2,7 @@
 //! the view first; both the radius and overshoot given here are paper millimetres. Styling,
 //! reference resolution and gaps against other annotations belong to the scene builder.
 
+use solidcraft_math::SliceSort as _;
 use std::cell::Cell;
 
 use cad_geom::circle_points::radial_through;
@@ -190,7 +191,7 @@ impl<'a> GapCutter<'a> {
         if remaining.get().is_none() {
             return Err(GAP_WORK_LIMIT);
         }
-        nearby.sort_unstable();
+        nearby.sort_erased();
         let mut obstacles = GapObstacles::default();
         for id in nearby {
             if let Some(&line) = self.obstacles.lines.get(id) {

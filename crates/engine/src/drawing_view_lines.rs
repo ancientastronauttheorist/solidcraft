@@ -313,7 +313,7 @@ fn meshed(
             // Treat the suppressed joins as accounted for so the mesh cannot draw them again
             // as silhouettes where a face of the cut is seen edge-on.
             placement.joins.extend(&omit.faces);
-            placement.joins.sort_unstable();
+            placement.joins.sort_erased();
             placement.joins.dedup();
         }
     }

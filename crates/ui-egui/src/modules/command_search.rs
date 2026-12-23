@@ -1,3 +1,4 @@
+use solidcraft_engine::geom::SliceSort as _;
 use super::command_catalog::CatalogCommand;
 use crate::SolveApp;
 use crate::shortcut_box::{self, DesignRow, DesignTarget, MAX_RESULTS};
@@ -191,7 +192,7 @@ impl Ranking {
                 (s > 0).then_some((s + usable + if q.is_empty() { recent } else { recent / 20 }, row, at))
             })
             .collect();
-        v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.1.cmp(b.1.1)));
+        v.sort_by_erased(|a, b| b.0.cmp(&a.0).then(a.1.1.cmp(b.1.1)));
         Self {
             order: v.into_iter().map(|(_, row, at)| (at, row)).collect(),
             query: q,

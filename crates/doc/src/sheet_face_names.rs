@@ -469,7 +469,7 @@ pub(crate) fn fold_cap_roles(sheet: &crate::SurfaceSheet) -> Vec<Option<Vec<Stri
         let Some(r) = panels.iter().position(|p| p.name == root_key) else { return Vec::new() };
         let mut keys: Vec<&str> =
             panels.iter().enumerate().filter(|(k, _)| root(&sheet.sheet, recipes, *k) == r).map(|(_, p)| p.name.as_str()).collect();
-        keys.sort_unstable();
+        keys.sort_erased();
         keys
     };
     // The places each cap has, which must be one per piece.

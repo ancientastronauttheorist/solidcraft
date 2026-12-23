@@ -1,4 +1,5 @@
 //! Selection-following appearance editor. All mutations use the appearance registry.
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use crate::{SolveApp, dialogs_appearance, ui_kit};
 use serde_json::{Value, json};
@@ -122,7 +123,7 @@ pub(super) fn targets(app: &SolveApp, step: LookStep) -> Targets {
         Sel::Face { body, index, .. } => unique.insert((body.clone(), Some(*index))),
         _ => false,
     });
-    targets.components.sort_unstable();
+    targets.components.sort_erased();
     targets.components.dedup();
     targets
 }

@@ -524,7 +524,7 @@ fn clear_level(lo: f64, hi: f64, bands: &[&Band]) -> Option<f64> {
         return Some(0.5 * (lo + hi));
     }
     let mut taken: Vec<(f64, f64)> = bands.iter().map(|b| (b.lo, b.hi)).collect();
-    taken.sort_by(|x, y| x.0.total_cmp(&y.0));
+    taken.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let (mut from, mut widest) = (lo, (0.0, lo));
     for (l, h) in taken.into_iter().chain([(hi, hi)]) {
         if l - from > widest.0 {
@@ -542,7 +542,7 @@ fn cut_levels(layer: &Layer, bands: &[&Band], same: f64) -> Option<Vec<f64>> {
     let near = same.min(READ);
     let inside = bands.iter().flat_map(|b| [b.lo, b.hi]).filter(|l| *l > layer.lo + near && *l < layer.hi - near);
     let mut levels: Vec<f64> = [layer.lo, layer.hi].into_iter().chain(inside).collect();
-    levels.sort_by(f64::total_cmp);
+    levels.sort_by_erased(f64::total_cmp);
     levels.dedup_by(|x, y| (*x - *y).abs() <= near);
     (!levels.windows(2).any(|w| matches!(w, [lo, hi] if hi - lo <= same))).then_some(levels)
 }

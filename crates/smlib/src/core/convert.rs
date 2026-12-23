@@ -24,6 +24,7 @@
 // The SmBrepData records are filled field by field, as FlatToBrepData fills them after ReSet.
 #![allow(clippy::field_reassign_with_default)]
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -979,8 +980,8 @@ fn flat_from_brep(k: &mut Kernel, b: &mut Brep) -> Result<Arrays> {
             o.r3(SHELL_POINT_POSITION, p);
         }
     }
-    point_shell_vertices.sort_unstable();
-    wire_edges.sort_unstable();
+    point_shell_vertices.sort_erased();
+    wire_edges.sort_erased();
     for v in wire_vertices_raw {
         let c = compact_index(v, &point_shell_vertices)?;
         o.i(WIRE_EDGE_VERTICES).push(c);
@@ -2949,7 +2950,7 @@ fn put_enclosing_shells_first(k: &mut Kernel, b: &mut Brep) -> Result<bool> {
             }
         }
         // stable: equal boxes keep the arrays' order
-        candidates.sort_by(|a, c| c.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.sort_by_erased(|a, c| c.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut established = false;
         for &(_, candidate) in &candidates {
             let mut encloses = true;

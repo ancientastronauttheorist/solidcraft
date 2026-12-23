@@ -947,8 +947,8 @@ fn linked_face_capture(ss: &SolvedSketch, checked: &[usize]) -> Option<ProfileSe
     let links: Vec<String> = links.into_iter().collect();
     let mut found = linked_face_indices(ss, &links).ok()?;
     let mut picked = checked.to_vec();
-    found.sort_unstable();
-    picked.sort_unstable();
+    found.sort_erased();
+    picked.sort_erased();
     (found == picked).then_some(ProfileSel::LinkedFaces { links })
 }
 
@@ -971,8 +971,8 @@ fn text_capture(ss: &SolvedSketch, checked: &[usize]) -> Option<ProfileSel> {
     let links: Vec<String> = links.into_iter().collect();
     let mut found = text_region_indices(ss, &links).ok()?;
     let mut picked = checked.to_vec();
-    found.sort_unstable();
-    picked.sort_unstable();
+    found.sort_erased();
+    picked.sort_erased();
     (found == picked).then_some(ProfileSel::TextRegions { links })
 }
 

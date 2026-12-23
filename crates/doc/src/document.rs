@@ -9615,7 +9615,7 @@ impl Document {
         if let Some(second) = matches.next() {
             let mut ids = vec![first.id, second.id];
             ids.extend(matches.map(|component| component.id));
-            ids.sort_unstable();
+            ids.sort_erased();
             let ids = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
             return Err(DocError::Invalid(format!("ambiguous component `{key}`; matching IDs: {ids}; use a numeric component ID")));
         }
@@ -10070,7 +10070,7 @@ impl Document {
                 self.features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect();
             if let Some(group) = self.timeline_groups.iter_mut().find(|group| group.id == group_id) {
                 group.features.push(id);
-                group.features.sort_by_key(|feature| positions.get(feature).copied().unwrap_or(usize::MAX));
+                group.features.sort_by_key_erased(|feature| positions.get(feature).copied().unwrap_or(usize::MAX));
             }
         }
         self.name_feature_inputs(id);

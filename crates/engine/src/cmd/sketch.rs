@@ -1,5 +1,6 @@
 //! Sketch commands: create/edit/finish sketches, draw curves, constraints and dimensions.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec2, Vec3};
 use serde_json::{Value, json};
@@ -1238,7 +1239,7 @@ fn connect_points_keeping(sk: &mut Sketch, first: usize, p: &Value, joined: &[us
     }
     // The existing points by x, for a range lookup per new point.
     let mut old: Vec<(Vec2, usize)> = (0..first.min(sk.points.len())).filter_map(|i| Some((sk.point(i)?, i))).collect();
-    old.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+    old.sort_by_erased(|a, b| a.0.x.total_cmp(&b.0.x));
     let mut ties = Vec::new();
     for q in first..sk.points.len() {
         if sk.points.get(q).is_some_and(|pt| pt.exprs.is_some()) || joined.contains(&q) {
@@ -1253,7 +1254,7 @@ fn connect_points_keeping(sk: &mut Sketch, first: usize, p: &Value, joined: &[us
         }
     }
     // Remove higher-indexed new points first so `o < first` and lower `q` indices stay valid.
-    ties.sort_by_key(|a| std::cmp::Reverse(a.1));
+    ties.sort_by_key_erased(|a| std::cmp::Reverse(a.1));
     let mut cons = Vec::new();
     for (o, q) in ties {
         if let Some(survive_after) = if keep.contains(&q) { None } else { merge_points(sk, o, q) } {
@@ -6491,7 +6492,7 @@ fn angle_by_sector(a: usize, b: usize, (a0, a1): (Vec2, Vec2), (b0, b1): (Vec2, 
     let ta = (t - x).angle();
     // The four rays from the intersection, with their line and direction sign.
     let mut rays: Vec<(f64, usize, bool)> = vec![(da.angle(), a, true), ((-da).angle(), a, false), (db.angle(), b, true), ((-db).angle(), b, false)];
-    rays.sort_by(|p, q| p.0.total_cmp(&q.0));
+    rays.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
     let tau = std::f64::consts::TAU;
     for k in 0..4 {
         let (s0, l0, p0) = rays[k];
@@ -7187,7 +7188,7 @@ fn move_points(s: &mut Session, p: &Value) -> Result<Value> {
                 Some(v) => {
                     let at = vec2(v).ok_or_else(|| bad(cmd, format!("moves[{k}]: `near` must be a point [x, y]")))?;
                     let mut d: Vec<(f64, usize)> = (0..sk.points.len()).filter_map(|i| Some((sk.point(i)?.dist(at), i))).collect();
-                    d.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    d.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
                     match d.as_slice() {
                         [(best, q), rest @ ..] if *best <= tol => {
                             if rest.first().is_some_and(|(next, _)| *next - *best <= 1e-9) {

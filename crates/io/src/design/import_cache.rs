@@ -391,7 +391,7 @@ impl ImportCache {
                 entries.push((meta.modified().map_err(invalid)?, path, meta.len()));
             }
         }
-        entries.sort();
+        entries.sort_erased();
         Ok(entries)
     }
 

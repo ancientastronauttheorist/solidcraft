@@ -474,7 +474,7 @@ fn prepare_limited(
     };
     let mut results: Vec<_> = mesh_jobs.iter().copied().zip(map_with_local_pools(&mesh_jobs, every_core(), job)).collect();
     // Read in the bodies' order, so a failure is named as it was whichever body started first.
-    results.sort_by_key(|(index, _)| *index);
+    results.sort_by_key_erased(|(index, _)| *index);
     for (index, result) in results {
         let (edges, geometry) = result?.map_err(|e| bad(cmd, says(e)))?;
         if let Some(mesh) = geometry

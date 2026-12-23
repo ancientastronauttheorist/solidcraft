@@ -34,6 +34,7 @@
 //! (T264), runs all round the slot ([`crate::weld_tab_slot`]): the butt weld fills the clearance
 //! through the plate (with none, a flat mark round the tab), the edge weld caps it on top.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::PlaneGeom;
 use solidcraft_kernel::api::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
@@ -2021,7 +2022,7 @@ fn notch_pair(s: &WeldSettings, parts: &[(&str, &Body)], a: Picked, b: Picked) -
 
 /// `spans` merged where they touch or overlap, in order.
 fn merged(mut spans: Vec<(f64, f64)>) -> Vec<[f64; 2]> {
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    spans.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     let mut out: Vec<[f64; 2]> = Vec::new();
     for (lo, hi) in spans {
         match out.last_mut() {
@@ -3391,7 +3392,7 @@ fn fillet(s: &WeldSettings, parts: &[(&str, &Body)], level: Level) -> Result<(Bu
         let key = |pick: &FilletPick| {
             joint_faces(pick, parts).map(|(_, on)| {
                 let mut key = [(on[0].0, on[0].1), (on[1].0, on[1].1)];
-                key.sort_unstable();
+                key.sort_erased();
                 key
             })
         };
@@ -3443,7 +3444,7 @@ fn fillet(s: &WeldSettings, parts: &[(&str, &Body)], level: Level) -> Result<(Bu
         for pick in fillet_joints(&line, parts).0 {
             let Some((_, on)) = joint_faces(&pick, parts) else { continue };
             let mut key = [(on[0].0, on[0].1), (on[1].0, on[1].1)];
-            key.sort_unstable();
+            key.sort_erased();
             if !seen.contains(&key) {
                 seen.push(key);
                 built.bodies.extend(bar_ends(&pick, parts, size, fillet_face(s)));
@@ -3734,7 +3735,7 @@ fn far_side_is_free(s: &WeldSettings, parts: &[(&str, &Body)]) -> bool {
     let key = |pick: &FilletPick| {
         joint_faces(pick, parts).map(|(_, on)| {
             let mut key = [(on[0].0, on[0].1), (on[1].0, on[1].1)];
-            key.sort_unstable();
+            key.sort_erased();
             key
         })
     };
@@ -4637,7 +4638,7 @@ fn around_picks(s: &WeldSettings, parts: &[(&str, &Body)]) -> Option<Vec<FilletP
     let key = |pick: &FilletPick| {
         joint_faces(pick, parts).map(|(_, on)| {
             let mut key = [(on[0].0, on[0].1), (on[1].0, on[1].1)];
-            key.sort_unstable();
+            key.sort_erased();
             key
         })
     };
@@ -5676,7 +5677,7 @@ fn fillet_joints_made(line: &[Picked], parts: &[(&str, &Body)]) -> (Vec<FilletPi
     let mut add = |pick: FilletPick, pair: Option<[[f64; 3]; 2]>| {
         let key = pair.and_then(|p| Some([face_at(parts, p[0])?, face_at(parts, p[1])?])).map(|[a, b]| {
             let mut key = [(a.0, a.1), (b.0, b.1)];
-            key.sort_unstable();
+            key.sort_erased();
             key
         });
         if let Some(key) = key {
@@ -5707,7 +5708,7 @@ fn fillet_joints_made(line: &[Picked], parts: &[(&str, &Body)]) -> (Vec<FilletPi
     for i in 0..faces.len() {
         for j in i + 1..faces.len() {
             let mut key = [(faces[i].0.part, faces[i].0.index), (faces[j].0.part, faces[j].0.index)];
-            key.sort_unstable();
+            key.sort_erased();
             let met = match asked.get(&key) {
                 Some(&met) => met,
                 None => {
@@ -6762,7 +6763,7 @@ fn joint_face_read(part: usize, face: usize, at: [f64; 3], parts: &[(&str, &Body
             None => {
                 let _span = solidcraft_profile::span("weld", "joint_face_within");
                 let near = other.faces_within(at.into(), NEIGHBOUR_REACH).ok().map(|mut near| {
-                    near.sort_by(|x, y| x.1.total_cmp(&y.1));
+                    near.sort_by_erased(|x, y| x.1.total_cmp(&y.1));
                     near
                 });
                 read.faces.push((o, near.clone()));
@@ -8038,7 +8039,7 @@ fn spot_stack(top: usize, face: usize, named_sheets: &[usize], at: [f64; 3], par
                 hits.push((d, i));
             }
         }
-        hits.sort_by(|x, y| x.0.total_cmp(&y.0));
+        hits.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         order = hits.into_iter().map(|(_, i)| i).collect();
     }
     order.insert(0, top);
@@ -10208,9 +10209,9 @@ pub fn welds_for(parts: &[(&str, &Body)], picks: &[(&str, usize, bool, [f64; 3])
         })
         .collect();
     for w in &mut welds {
-        w.1.sort_unstable();
+        w.1.sort_erased();
     }
-    welds.sort_by_key(|w| w.1.first().copied());
+    welds.sort_by_key_erased(|w| w.1.first().copied());
     (welds, left)
 }
 
@@ -10232,7 +10233,7 @@ fn fillet_runs(parts: &[(&str, &Body)], picks: &[(&str, usize, bool, [f64; 3])],
             let joint = fillet_joints(&[Picked { part, index, at: Some(at), edge }], parts).0.into_iter().next()?;
             let on = joint_faces(&joint, parts)?.1;
             let mut key = [(on[0].0, on[0].1), (on[1].0, on[1].1)];
-            key.sort_unstable();
+            key.sort_erased();
             let ends = edge
                 .then(|| parts[part].1.edge_faces_and_points().get(index).and_then(|(_, p)| Some([p.first()?, p.last()?].map(|v| [v.x, v.y, v.z]))))
                 .flatten();
@@ -10416,7 +10417,7 @@ fn web_under(parts: &[(&str, &Body)], part: usize, face: usize, at: [f64; 3]) ->
 /// The two largest faces of `body`: a plate's two sides.
 fn two_largest(body: &Body) -> Vec<usize> {
     let mut faces: Vec<(f64, usize)> = (0..body.face_count()).map(|f| (body.face_area(f).ok().flatten().unwrap_or(0.0), f)).collect();
-    faces.sort_by(|x, y| y.0.total_cmp(&x.0));
+    faces.sort_by_erased(|x, y| y.0.total_cmp(&x.0));
     faces.into_iter().take(2).map(|(_, f)| f).collect()
 }
 

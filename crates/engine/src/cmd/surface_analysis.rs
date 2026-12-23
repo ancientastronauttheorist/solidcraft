@@ -992,7 +992,7 @@ fn measuring_order(face: &[u32]) -> Vec<usize> {
     for (k, at) in by_face.into_values().enumerate() {
         ranked.extend(spread_order(at).into_iter().enumerate().map(|(round, i)| (round, k, i)));
     }
-    ranked.sort_unstable();
+    ranked.sort_erased();
     ranked.into_iter().map(|(_, _, i)| i).collect()
 }
 
@@ -1139,7 +1139,7 @@ fn measure_thickness(
         if n > orig_n {
             // Put newly subdivided interior vertices ahead of original boundary vertices so
             // face interiors are sampled first under budget limits.
-            order.sort_by_key(|&i| i < orig_n);
+            order.sort_by_key_erased(|&i| i < orig_n);
         }
         if edge_margin > 0.0 {
             let sharp = q.sharp_convex_edges(SHARP_CONVEX_ANGLE_RAD, near);

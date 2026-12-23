@@ -492,7 +492,7 @@ impl Document {
                 })
                 .collect()
         };
-        entries.sort_by_key(|entry| entry.above.len());
+        entries.sort_by_key_erased(|entry| entry.above.len());
         let find = |poses: &[PlacedPose], occurrence: u64, inner: u64, through: &[u64]| {
             poses.binary_search_by(|p| (p.occurrence, p.inner, p.through.as_slice()).cmp(&(occurrence, inner, through)))
         };

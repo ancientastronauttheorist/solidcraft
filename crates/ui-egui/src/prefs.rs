@@ -1,6 +1,7 @@
 //! Grouped preferences composed with the shared UI kit. Changes apply immediately; Cancel
 //! restores the opening snapshot, Apply keeps editing, and Defaults affects the current page.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use cad_geom::det::DetMath;
 use solidcraft_engine::geom::prelude::*;
@@ -147,7 +148,7 @@ impl NavButton {
     pub fn mapped_numbered(prefs: &Prefs) -> impl Iterator<Item = NavButton> {
         let mut numbered: Vec<NavButton> =
             prefs.nav_button_map.keys().filter_map(|id| NavButton::from_id(id)).filter(|b| matches!(b, NavButton::Numbered(_))).collect();
-        numbered.sort_by_key(|b| b.pointer().map(egui::PointerButton::number));
+        numbered.sort_by_key_erased(|b| b.pointer().map(egui::PointerButton::number));
         numbered.into_iter()
     }
 }
@@ -4616,7 +4617,7 @@ fn effective_theme_options(
             OptionNoticeKind::Clamped => Kind::OutOfRange,
         },
     }));
-    notices.sort_by(|a, b| a.id.cmp(&b.id));
+    notices.sort_by_erased(|a, b| a.id.cmp(&b.id));
     (values, notices)
 }
 
@@ -5159,7 +5160,7 @@ fn limit_disabled_plugins(mut p: Prefs) -> Prefs {
     p.plugin_grants.retain(|id, grants| crate::plugins::valid_id(id) && crate::plugins::valid_grants(grants));
     p.plugin_grants = p.plugin_grants.into_iter().take(crate::plugins::MAX_DISABLED).collect();
     for grants in p.plugin_grants.values_mut() {
-        grants.folders.sort_by(|a, b| a.name.cmp(&b.name));
+        grants.folders.sort_by_erased(|a, b| a.name.cmp(&b.name));
     }
     // Each installed shader has at most four sliders; a hand-edited file keeps a bounded few.
     p.shader_settings.retain(|key, value| key.len() <= 200 && value.is_finite());
@@ -5700,7 +5701,7 @@ fn prepare_preferences(
     }
     let mut new = new;
     for grants in new.plugin_grants.values_mut() {
-        grants.folders.sort_by(|a, b| a.name.cmp(&b.name));
+        grants.folders.sort_by_erased(|a, b| a.name.cmp(&b.name));
     }
     Ok(new)
 }

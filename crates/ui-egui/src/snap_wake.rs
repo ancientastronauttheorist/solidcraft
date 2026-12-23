@@ -262,7 +262,7 @@ fn face_context(app: &SolveApp, hover: &Hit, hits: &[Hit], near: Option<(&Proj, 
                 .filter(|(_, e)| ends_here(e))
                 .flat_map(|(i, _)| m.edge_faces.get(i).cloned().unwrap_or_default())
                 .collect();
-            fs.sort_unstable();
+            fs.sort_erased();
             fs.dedup();
             fs
         }

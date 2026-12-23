@@ -1,4 +1,5 @@
 //! Opt-in local Forms editing experiment, inside SolidCraft's normal viewport shell.
+use solidcraft_engine::geom::SliceSort as _;
 use crate::gpu::GpuScene;
 use crate::{SolveApp, viewport::Proj};
 use egui::{Pos2, Stroke};
@@ -1562,7 +1563,7 @@ fn replaced_bodies(app: &SolveApp) -> Vec<String> {
     if let Some(preview) = combine_preview::ready(app) {
         names.extend(preview.replaced.iter().cloned());
     }
-    names.sort();
+    names.sort_erased();
     names.dedup();
     names
 }
@@ -1740,7 +1741,7 @@ fn fallback(ui: &egui::Ui, proj: &Proj, mesh: &Mesh, color: egui::Color32) {
             Some((((p[0] + p[1] + p[2]) / 3.0 - proj.cam.eye()).len2(), p))
         })
         .collect();
-    triangles.sort_by(|a, b| b.0.total_cmp(&a.0));
+    triangles.sort_by_erased(|a, b| b.0.total_cmp(&a.0));
     for (_, p) in triangles {
         if let [Some(a), Some(b), Some(c)] = p.map(|p| proj.to_screen(p)) {
             let mut triangle = egui::Mesh::default();

@@ -1,5 +1,6 @@
 //! The browser's groups as a tree: how deep a group sits, who holds whom, and pruning what a
 //! saved design says about the browser down to what still exists.
+use solidcraft_geom::SliceSort as _;
 use crate::document::{BROWSER_FOLDERS, BrowserEntry, BrowserGroup, Document, MAX_GROUP_NESTING};
 use crate::ids::ObjectId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -204,6 +205,6 @@ impl Document {
     pub fn sort_placements(&self, parent: u64, ids: &mut [u64]) {
         let Some(order) = self.browser_order.get(&format!("{parent}/components")) else { return };
         let rank: BTreeMap<&str, usize> = order.iter().enumerate().filter_map(|(i, e)| Some((e.as_item()?, i))).collect();
-        ids.sort_by_cached_key(|id| rank.get(id.to_string().as_str()).copied().unwrap_or(usize::MAX));
+        ids.sort_by_cached_key_erased(|id| rank.get(id.to_string().as_str()).copied().unwrap_or(usize::MAX));
     }
 }

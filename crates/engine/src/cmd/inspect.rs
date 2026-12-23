@@ -1935,7 +1935,7 @@ fn appearance_list(s: &mut Session, p: &Value) -> Result<Value> {
             let entry = self.entries.get_mut(i)?;
             if !entry.sources.contains(&source) {
                 entry.sources.push(source);
-                entry.sources.sort_by_key(|s| *s as u8);
+                entry.sources.sort_by_key_erased(|s| *s as u8);
             }
             Some(entry)
         }

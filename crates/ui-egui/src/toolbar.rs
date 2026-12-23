@@ -1,5 +1,6 @@
 //! Application bar, the workspace toolbar (tabs and panels) and keyboard shortcuts.
 
+use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_intent::{Action as CatalogAction, ActionRef, ActionSetPurpose, Availability, Node, NodeId, NodeKind, Priority, UiAction};
 use crate::ui_kit::BackingTooltipExt as _;
 use crate::ui_kit::present::resolve;
@@ -2202,7 +2203,7 @@ pub(crate) fn ribbon_panels(app: &SolveApp, tab: &str) -> Vec<PanelList> {
             let mut shown = crate::toolbar_custom::buttons(app, tab, panel, &cmds, promote);
             // Gallery cells are painted together after the large buttons, in their order.
             let cells = crate::toolbar_custom::gallery_cells(app, tab, panel, &shown);
-            shown.sort_by_key(|c| cells.iter().position(|g| g.id == c.id).map_or(0, |i| i + 1));
+            shown.sort_by_key_erased(|c| cells.iter().position(|g| g.id == c.id).map_or(0, |i| i + 1));
             (panel, cmds, shown)
         })
         .collect()
@@ -2663,7 +2664,7 @@ fn ribbon_contents(app: &mut SolveApp, ui: &mut egui::Ui, shape: RibbonShape) ->
 fn quick_access_bar(app: &mut SolveApp, ui: &mut egui::Ui, bar: Rect, slots: &[(usize, f32)], shown: bool) {
     let commands: Vec<_> = app.toolbar_custom.quick_access.iter().filter_map(|id| solidcraft_engine::find_command(id)).collect();
     let mut ids: Vec<_> = slots.iter().filter_map(|&(i, x)| commands.get(i).map(|c| (*c, x))).collect();
-    ids.sort_by(|a, b| a.1.total_cmp(&b.1));
+    ids.sort_by_erased(|a, b| a.1.total_cmp(&b.1));
     if ids.is_empty() {
         return;
     }

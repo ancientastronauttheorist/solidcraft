@@ -1,5 +1,6 @@
 //! Endplate Connectors: a reusable end plate type applied to many frame member ends, each end
 //! getting an end plate (and a face plate when the type has one) drilled with the type's holes.
+use solidcraft_geom::SliceSort as _;
 use crate::expr::{Kind, Value};
 use crate::{DocError, Document, Expr, Feature, FeatureKind, ModelBody, ModelState, PlaneRef, Result, frame};
 use cad_geom::det::DetMath;
@@ -975,7 +976,7 @@ pub fn checks(end: &PlateNums, face: Option<&PlateNums>, holes: &[HoleAt], bolt:
         let face = plate_checks(face, holes, bolt, None).into_iter().filter(|c| c.level != CheckLevel::Info);
         out.extend(face.map(|c| Check { text: format!("Face plate: {}", c.text), ..c }));
     }
-    out.sort_by_key(|c| c.level == CheckLevel::Info);
+    out.sort_by_key_erased(|c| c.level == CheckLevel::Info);
     out.push(Check { level: CheckLevel::Info, text: "These checks are placeholders; the standards rules come later".into() });
     out
 }

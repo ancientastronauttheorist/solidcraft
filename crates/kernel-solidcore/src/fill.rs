@@ -14,6 +14,7 @@
 //! order asked: the neighbour as a height over its tangent plane to that order
 //! (`solidcraft_geom::linkage`).
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_ops::eval_surface::{ExactSurface, Starts};
@@ -1164,7 +1165,7 @@ fn quilt_body(body: &Body, record: &b::Brep, chain: &[Piece], fill: &IsoFill, to
         let j = place(&order.edges, c).ok_or_else(|| fail("edge order"))?;
         let mut beside: Vec<usize> =
             record_out.edges.get(c).map(|x| x.uses.iter().filter_map(|u| place(&order.faces, u.face as usize)).collect()).unwrap_or_default();
-        beside.sort_unstable();
+        beside.sort_erased();
         beside.dedup();
         let origins = origin.get(pe).copied().flatten().map(|edge| vec![EdgeOrigin::Edge { operand: 0, edge }]).unwrap_or_default();
         *prov.get_mut(j).ok_or_else(|| fail("edge order"))? = Some(EdgeProv { faces: beside, origins });

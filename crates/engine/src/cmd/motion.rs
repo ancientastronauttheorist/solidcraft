@@ -1,5 +1,6 @@
 //! Contact Sets, Motion Study and Exploded views.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 #[cfg(any(test, feature = "test-support"))]
@@ -1406,7 +1407,7 @@ fn study(s: &mut Session, p: &Value) -> Result<Value> {
                 raw_points.push((st, value(s, src, kind.is_angle(index), cmd)?, super::joints::typed(Some(src))));
             }
             let (easings, curves) = parse_study_segments(k, raw_points.len().saturating_sub(1)).map_err(|e| bad(cmd, e))?;
-            raw_points.sort_by(|a, b| a.0.total_cmp(&b.0));
+            raw_points.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
             let mut points = Vec::with_capacity(raw_points.len());
             let mut exprs = Vec::with_capacity(raw_points.len());
             for (st, val, expr) in raw_points {

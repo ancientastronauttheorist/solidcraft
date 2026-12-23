@@ -13,6 +13,7 @@
 //! round's. The mitre's seam is no edge to round on its own: picked (a tangent chain reaches it
 //! from the new edge), it only says the corner is blended again.
 
+use solidcraft_math::SliceSort as _;
 use std::collections::BTreeSet;
 
 use solidcore_record::Vec3;
@@ -304,7 +305,7 @@ pub(crate) fn face_adjacency(edges: &[EdgeProv], n: usize) -> Vec<Vec<usize>> {
         }
     }
     for list in &mut adj {
-        list.sort_unstable();
+        list.sort_erased();
         list.dedup();
     }
     adj

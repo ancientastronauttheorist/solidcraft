@@ -1,5 +1,6 @@
 //! Solid feature commands: extrude, revolve, fillet, chamfer, primitives, combine, move.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Value, json};
 use solidcraft_doc::construct::{DatumItem, GeoRef, ObjectAt};
@@ -1164,7 +1165,7 @@ fn drawn_profile_regions(ss: &solidcraft_doc::SolvedSketch, indices: &[usize]) -
             out.extend(pieces);
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     out.dedup();
     out
 }
@@ -1903,7 +1904,7 @@ fn coord(v: f64) -> String {
 fn split_note(st: &solidcraft_doc::ModelState, pieces: &[(String, String)]) -> Option<String> {
     let mut split: Vec<&str> = pieces.iter().map(|(_, from)| from.as_str()).collect();
     split.dedup();
-    split.sort_unstable();
+    split.sort_erased();
     split.dedup();
     let sentences: Vec<String> = split
         .into_iter()
@@ -5403,7 +5404,7 @@ fn add_copy_of_features(
     captured_plane: bool,
 ) -> Result<Value> {
     let mut owners: Vec<u64> = features.iter().filter_map(|f| s.doc.feature(f.0)).map(|f| f.component).collect();
-    owners.sort_unstable();
+    owners.sort_erased();
     owners.dedup();
     let owner = match owners.as_slice() {
         [] => s.active_component,
@@ -6035,9 +6036,9 @@ pub(super) fn normalize_pattern_exclusions(
         PatternKind::Rectangular { skip, skip_members, .. }
         | PatternKind::Circular { skip, skip_members, .. }
         | PatternKind::Path { skip, skip_members, .. } => {
-            groups.sort_unstable();
+            groups.sort_erased();
             groups.dedup();
-            kept_members.sort_unstable();
+            kept_members.sort_erased();
             kept_members.dedup();
             *skip = groups;
             *skip_members = kept_members;
@@ -6060,7 +6061,7 @@ fn pattern_member_exclusions(s: &Session, p: &Value, cmd: &str) -> Result<Vec<so
             Ok(solidcraft_doc::PatternMember(item.address, source, item.member))
         })
         .collect::<Result<Vec<_>>>()?;
-    members.sort_unstable();
+    members.sort_erased();
     members.dedup();
     Ok(members)
 }
@@ -8848,7 +8849,7 @@ fn sketch_hole_points(s: &Session, sketch: u64) -> Vec<String> {
         let (a, b) = (*a, *b);
         let far = |v: usize| -> Vec<usize> {
             let mut f: Vec<usize> = at(v).filter(|(_, e)| *e != [a, b] && *e != [b, a]).map(|(_, e)| if e[0] == v { e[1] } else { e[0] }).collect();
-            f.sort_unstable();
+            f.sort_erased();
             f
         };
         let (fa, fb) = (far(a), far(b));
@@ -8878,7 +8879,7 @@ fn sketch_hole_points(s: &Session, sketch: u64) -> Vec<String> {
             _ => None,
         }))
         .collect();
-    circular_centres.sort_unstable();
+    circular_centres.sort_erased();
     circular_centres.dedup();
     let regular_closed_at = |pt: usize| {
         ss.sketch.curves.iter().any(|cu| {

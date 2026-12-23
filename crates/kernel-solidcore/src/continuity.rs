@@ -19,6 +19,7 @@
 //! [`crate::smooth_edges`] decides whether a join needs a *display* line; this module measures
 //! the join, and backs the engine's `inspect.continuity`.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_ops::eval_surface::ExactSurface;
@@ -102,7 +103,7 @@ pub fn pick_edges(body: &Body, picks: &[EdgePick]) -> Result<Vec<usize>> {
                 out.push(index);
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         Ok(out)
     })
 }
@@ -138,7 +139,7 @@ fn held_pick_edges(body: &Body, picks: &[EdgePick]) -> Result<Vec<usize>> {
             out.push(index);
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     Ok(out)
 }
 
@@ -203,7 +204,7 @@ fn topology(body: &Body) -> Result<Topology> {
         .iter()
         .map(|e| {
             let mut faces: Vec<usize> = e.uses.iter().map(|u| u.face as usize).collect();
-            faces.sort_unstable();
+            faces.sort_erased();
             faces.dedup();
             faces
         })
@@ -262,7 +263,7 @@ fn measure(body: &Body, edges: &[usize], samples: usize, tolerances: ContinuityT
         }
     } else {
         selected.extend(edges.iter().copied());
-        selected.sort_unstable();
+        selected.sort_erased();
         selected.dedup();
         for &index in &selected {
             if index >= record.edges.len() {

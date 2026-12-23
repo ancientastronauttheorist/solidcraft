@@ -808,7 +808,7 @@ impl SketchLines {
             }
             short_lines.push(idx);
         }
-        long_lines.sort_unstable_by(|x, y| x.t.total_cmp(&y.t).then_with(|| x.d.total_cmp(&y.d)));
+        long_lines.sort_by_erased(|x, y| x.t.total_cmp(&y.t).then_with(|| x.d.total_cmp(&y.d)));
         Ok(Self { lines, first_index, long_lines, short_lines, max_coord, alone_cache: HashMap::new() })
     }
 

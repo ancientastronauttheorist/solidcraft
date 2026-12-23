@@ -8,6 +8,7 @@
 //! number, a segment [`Seg2Geom::check`] refuses, a line pair whose cross product is too noisy
 //! for the margin) the filter is not built and the scan runs in full, as before.
 
+use solidcraft_math::SliceSort as _;
 use super::{curve_controls, seg_box};
 use cad_values::{Loop2, Region2, Seg2, Vec2};
 use solidcraft_math::prelude::*;
@@ -211,7 +212,7 @@ impl Index {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         out.dedup();
     }
 }
@@ -434,7 +435,7 @@ impl LoopSet {
         boxes.query(Rect::point(*first).grown(self.pad), &mut other);
         out.extend(other);
         out.retain(|&o| o > h);
-        out.sort_unstable();
+        out.sort_erased();
         out.dedup();
     }
 }

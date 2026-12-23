@@ -16,6 +16,7 @@
 //! the record (`crate::export`). [`arrays`] sends the copies as they are; a boolean's operand goes
 //! through [`arrays_touching`], which gives them back to SMLib shared (`touching`).
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -953,7 +954,7 @@ impl crate::Brep {
     pub fn unchecked_faces(&self, order: &crate::history::Order) -> crate::Result<Vec<usize>> {
         let own = self.core().unchecked_faces().map_err(|e| crate::Error::Solidcore(e.to_string()))?;
         let mut out: Vec<usize> = if order.faces.is_empty() { own } else { own.iter().filter_map(|i| order.faces.get(*i).copied()).collect() };
-        out.sort_unstable();
+        out.sort_erased();
         Ok(out)
     }
 

@@ -12,6 +12,7 @@
 //! Seated at a hole, its cone lies in the hole's 90 degree countersink: pick the rim where the
 //! countersink meets the bore.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_geom::frame::ZFrameRefused;
 use cad_values::Vec3;
@@ -3322,7 +3323,7 @@ fn resolve_insert_pick(
         BorePickKind::Face => vec![pick.index],
         BorePickKind::Edge => {
             let mut faces: Vec<usize> = body.body.topology().edge_faces(pick.index);
-            faces.sort_unstable();
+            faces.sort_erased();
             faces.dedup();
             faces
         }

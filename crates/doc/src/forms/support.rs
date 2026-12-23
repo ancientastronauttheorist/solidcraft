@@ -1,4 +1,5 @@
 //! Exact closed support boundaries, sampled only to choose an arc-length parameter.
+use solidcraft_geom::SliceSort as _;
 use super::{Definition, Placement, association::domain_layout};
 use crate::{DocError, Result, kernel};
 use cad_geom::det::DetMath;
@@ -597,7 +598,7 @@ impl BoundarySupport {
                 .map(|&id| symmetry.partners.get(id).copied().ok_or_else(|| invalid("missing mirrored Match corner")))
                 .collect::<Result<Vec<_>>>()?;
             corners.extend(reflected);
-            corners.sort_unstable();
+            corners.sort_erased();
             corners.dedup();
         }
         let cage = if corners.is_empty() {

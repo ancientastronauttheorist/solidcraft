@@ -167,7 +167,7 @@ fn change(s: &mut Session, p: &Value) -> Result<Value> {
             back.retain(|id| !ids.contains(id));
             if !hide {
                 back.extend(&ids);
-                back.sort_unstable();
+                back.sort_erased();
                 back.dedup();
             }
         } else {

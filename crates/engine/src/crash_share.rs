@@ -187,7 +187,7 @@ impl Share {
                 }
             }
         }
-        matches.sort_unstable_by_key(|(start, end, _)| (*start, std::cmp::Reverse(*end)));
+        matches.sort_by_key_erased(|(start, end, _)| (*start, std::cmp::Reverse(*end)));
         let mut out = String::with_capacity(text.len());
         let mut cursor = 0;
         for (start, end, replacement) in matches {

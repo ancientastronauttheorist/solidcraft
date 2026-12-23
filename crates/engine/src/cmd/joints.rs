@@ -3,6 +3,7 @@
 //! joint graph and moves the occurrences it places; the session re-solves after any edit too,
 //! so joints follow the geometry their origins snap to.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -930,7 +931,7 @@ fn placement_of_body_at(s: &Session, p: Vec3, body: Option<&str>) -> Option<Vec<
     if candidates.len() <= 1 {
         return candidates.into_iter().next().map(|(_, path, _, _)| path.clone());
     }
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    candidates.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)));
     let mut best: Option<(f64, &Vec<u64>)> = None;
     for (bb_d, path, b, q) in candidates {
         // The exact box distance is a lower bound on the body's exact surface distance.
@@ -5052,7 +5053,7 @@ pub(crate) fn overlapping_pairs(boxes: &[Aabb3], limit: usize) -> (Vec<(usize, u
 /// are neither listed nor counted against `limit` or in the number left out.
 pub(crate) fn overlapping_pairs_where(boxes: &[Aabb3], limit: usize, keep: impl Fn(usize, usize) -> bool) -> (Vec<(usize, usize)>, usize) {
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&a, &b| match (boxes.get(a), boxes.get(b)) {
+    order.sort_by_erased(|&a, &b| match (boxes.get(a), boxes.get(b)) {
         (Some(a), Some(b)) => a.min.x.total_cmp(&b.min.x),
         _ => std::cmp::Ordering::Equal,
     });
@@ -5079,7 +5080,7 @@ pub(crate) fn overlapping_pairs_where(boxes: &[Aabb3], limit: usize, keep: impl 
             }
         }
     }
-    pairs.sort_unstable();
+    pairs.sort_erased();
     (pairs, skipped)
 }
 

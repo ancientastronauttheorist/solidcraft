@@ -1735,12 +1735,12 @@ fn open_edges_text(sw: &Sewer, faces: &[FaceB]) -> String {
         }
     }
     let mut loose: Vec<usize> = uses.iter().filter(|(_, c)| **c != (1, 1)).map(|(e, _)| *e).collect();
-    loose.sort_unstable();
+    loose.sort_erased();
     if loose.is_empty() {
         return String::new();
     }
     let mut ends: Vec<usize> = loose.iter().filter_map(|e| sw.edges.get(*e)).flat_map(|ed| ed.v).collect();
-    ends.sort_unstable();
+    ends.sort_erased();
     ends.dedup();
     let count = format!("{} edge{} without one face use in each direction", loose.len(), if loose.len() == 1 { " is" } else { "s are" });
     // Diagnostics must not turn a large open boundary into quadratic import work.

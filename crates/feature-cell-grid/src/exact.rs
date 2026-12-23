@@ -14,6 +14,7 @@
 //! whose chords cannot be cut to [`CHORD`] is refused ([`Edge::of`] is `None`). Lines and arcs
 //! are measured in closed form, from the nearer end of a segment so that large coordinates keep
 //! their clearance.
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -378,7 +379,7 @@ impl ExactField {
                 }
             }
         }
-        near.sort_unstable();
+        near.sort_erased();
         near.dedup();
         near
     }

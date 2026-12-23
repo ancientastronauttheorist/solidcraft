@@ -1,6 +1,7 @@
 //! Versioned design packages. Entries are never extracted to filesystem paths. The optional
 //! model cache is only read back by the build that wrote it, for the exact document it was
 //! written with.
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 #[cfg(test)]
@@ -587,7 +588,7 @@ fn write_container(
                     .chain(d.newer_file.iter().flat_map(|file| file.part_names().map(String::from)))
             })
             .collect();
-        parts.sort();
+        parts.sort_erased();
         parts.dedup();
         if !parts.is_empty() {
             object.insert("drawing_parts".into(), json!(parts));
@@ -1367,7 +1368,7 @@ fn hash_container_content<R: Read + Seek>(reader: &mut PackageReader<R>, documen
     hash.update(b"container\0");
     hash.update(provenance::sha256(document));
     let mut names: Vec<(String, usize)> = reader.indexed_part_names().into_iter().filter(|(name, _)| provenance::is_authoritative(name)).collect();
-    names.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    names.sort_by_erased(|a, b| a.0.cmp(&b.0));
     for (name, index) in names {
         hash.update((name.len() as u64).to_le_bytes());
         hash.update(name.as_bytes());

@@ -529,7 +529,7 @@ fn join_rim_edges(ordered: &[CircularEdge], parents: &mut [usize]) {
                     face_pairs.push((face, i));
                 }
             }
-            face_pairs.sort_unstable();
+            face_pairs.sort_erased();
             let mut start = 0;
             while let Some(&(face, _)) = face_pairs.get(start) {
                 let mut end = start + 1;
@@ -562,7 +562,7 @@ fn join_rim_edges(ordered: &[CircularEdge], parents: &mut [usize]) {
                                 exact_keys.push((key, idx));
                             }
                         }
-                        exact_keys.sort_unstable();
+                        exact_keys.sort_erased();
                         kd_items.clear();
                         let mut k_start = 0;
                         while let Some(&(key, rep_idx)) = exact_keys.get(k_start) {
@@ -626,7 +626,7 @@ fn join_coaxial_rims(rims: &[Rim], parents: &mut [usize]) {
                     face_pairs.push((face, i));
                 }
             }
-            face_pairs.sort_unstable();
+            face_pairs.sort_erased();
             let mut start = 0;
             while let Some(&(face, _)) = face_pairs.get(start) {
                 let mut end = start + 1;
@@ -659,7 +659,7 @@ fn join_coaxial_rims(rims: &[Rim], parents: &mut [usize]) {
                                 exact_keys.push((key, idx));
                             }
                         }
-                        exact_keys.sort_unstable();
+                        exact_keys.sort_erased();
                         kd_items.clear();
                         let mut k_start = 0;
                         while let Some(&(key, first_idx)) = exact_keys.get(k_start) {
@@ -743,7 +743,7 @@ pub fn group_candidates(edges: &[CircularEdge]) -> Result<Vec<MarkCandidate>> {
     }
     let mut ordered = edges.to_vec();
     for edge in &mut ordered {
-        edge.faces.sort_unstable();
+        edge.faces.sort_erased();
         edge.faces.dedup();
     }
     ordered.sort_by_erased(|a, b| source_order(&a.edge, &b.edge).then(a.index.cmp(&b.index)));
@@ -769,7 +769,7 @@ pub fn group_candidates(edges: &[CircularEdge]) -> Result<Vec<MarkCandidate>> {
         sources.sort_by_erased(source_order);
         sources.dedup();
         let mut faces: Vec<_> = members.iter().flat_map(|edge| edge.faces.iter().copied()).collect();
-        faces.sort_unstable();
+        faces.sort_erased();
         faces.dedup();
         rims.push(Rim {
             center: first.center,
@@ -968,7 +968,7 @@ pub fn bolt_circles(marks: &[MarkCandidate], basis: &Plane) -> Result<BoltCircle
                 continue;
             }
             let mut holes: Vec<usize> = on.iter().flat_map(|c| c.marks.iter().copied()).collect();
-            holes.sort_unstable();
+            holes.sort_erased();
             let mut sources: Vec<_> = holes.iter().filter_map(|i| marks.get(*i)).flat_map(|m| m.sources.iter().cloned()).collect();
             sources.sort_by_erased(source_order);
             sources.dedup();
@@ -981,7 +981,7 @@ pub fn bolt_circles(marks: &[MarkCandidate], basis: &Plane) -> Result<BoltCircle
             match out.circles.iter_mut().find(|c| same(c)) {
                 Some(c) => {
                     c.holes.extend(holes);
-                    c.holes.sort_unstable();
+                    c.holes.sort_erased();
                     c.holes.dedup();
                     c.sources.extend(sources);
                     c.sources.sort_by_erased(source_order);

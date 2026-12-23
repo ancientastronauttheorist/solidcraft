@@ -285,7 +285,7 @@ pub fn weld_tagged_lines(
                 break;
             }
             let mut cand: Vec<u32> = open.iter().flat_map(|(a, b)| [*a, *b]).collect();
-            cand.sort_unstable();
+            cand.sort_erased();
             cand.dedup();
             let near = SideGrid::new(&cand, &verts, &open, eps);
             let mut around = Vec::new();
@@ -396,7 +396,7 @@ fn expand_splits(path: &[u32], splits: &HashMap<(u32, u32), Vec<u32>>) -> Vec<u3
 fn cancel_folds(tris: Vec<[u32; 3]>, tags: Vec<u32>) -> (Vec<[u32; 3]>, Vec<u32>) {
     let key = |t: &[u32; 3]| {
         let mut k = *t;
-        k.sort_unstable();
+        k.sort_erased();
         k
     };
     // The same cycle (one way round) whatever corner it starts at.
@@ -505,7 +505,7 @@ impl SideGrid {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         true
     }
 }
@@ -1335,7 +1335,7 @@ fn flatten<'a>(
     // reach keeps that cost tied to the triangle budget above; copying the whole vertex array
     // let an object with many vertices and one triangle multiply into tens of gigabytes.
     let mut used: Vec<u32> = o.triangles.iter().flatten().copied().collect();
-    used.sort_unstable();
+    used.sort_erased();
     used.dedup();
     if used.last().is_some_and(|v| *v as usize >= n) {
         return bad(format!("object {id}: triangle refers to a missing vertex"));

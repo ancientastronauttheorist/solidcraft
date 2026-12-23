@@ -5,6 +5,7 @@
 //! the ordinary DxfFile constructor keeps the strict owned-file admission.
 //! Numbers follow the writer's one rule on both routes.
 
+use solidcraft_geom::SliceSort as _;
 use super::{
     ARC_EXTENT_SAMPLES, DxfExportProfile, DxfFile, DxfLinetype, DxfShape, EntityView, LayerView, extend_extents, path, shape_work,
     write_drawing_views,
@@ -340,7 +341,7 @@ pub(super) fn write(file: &DxfFile<DxfShape>, budget: Budget, profile: Option<&D
             if matches!(budget.producer, Producer::FlatPattern) {
                 // Legacy flat files put 0 first, then role/depth names in lexical order.
                 // Sort borrowed metadata once, without rewriting in-memory handles.
-                layer_views.sort_by(|a, b| a.name.cmp(b.name));
+                layer_views.sort_by_erased(|a, b| a.name.cmp(b.name));
             }
         }
         Some(written) => {
@@ -351,7 +352,7 @@ pub(super) fn write(file: &DxfFile<DxfShape>, budget: Budget, profile: Option<&D
                 weight: None,
             }));
             // The same order: 0 first, whatever a profile's names start with, then by name.
-            layer_views.sort_by(|a, b| (a.name != "0", a.name).cmp(&(b.name != "0", b.name)));
+            layer_views.sort_by_erased(|a, b| (a.name != "0", a.name).cmp(&(b.name != "0", b.name)));
             // Roles may share a layer: it is in the table once. DXF layer names ignore case, and
             // a layer has one colour and linetype.
             let mut seen: HashMap<String, (i16, DxfLinetype)> = HashMap::new();

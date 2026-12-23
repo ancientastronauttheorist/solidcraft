@@ -6,6 +6,7 @@
 //! are merged, edges between merged faces disappear, and chains of edges through vertices that
 //! only join two pieces of one edge are counted once.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::cell::OnceCell;
@@ -437,7 +438,7 @@ fn walk(edge: usize, ends_of: impl Fn(usize) -> Option<[u32; 2]>, mut next: impl
             }
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     out
 }
 

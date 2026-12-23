@@ -1951,7 +1951,7 @@ fn sweep_projected_2d(
         }
     }
 
-    buf.sort_unstable_by(|a, b| a.x_min.total_cmp(&b.x_min));
+    buf.sort_by_erased(|a, b| a.x_min.total_cmp(&b.x_min));
     let cross_only = members_b.is_some();
     for (i, &a) in buf.iter().enumerate() {
         for &b in buf.iter().skip(i + 1) {
@@ -2086,7 +2086,7 @@ fn count_copies_in_seen(seen: &[Seen], at: Vec3, dir: Vec3, r: f64) -> std::resu
             0usize
         };
 
-        regular.sort_unstable_by(|a, b| a.abs_axis[primary].total_cmp(&b.abs_axis[primary]));
+        regular.sort_by_erased(|a, b| a.abs_axis[primary].total_cmp(&b.abs_axis[primary]));
 
         let mut clusters: Vec<AxisCluster> = Vec::new();
         let mut active_start = 0usize;

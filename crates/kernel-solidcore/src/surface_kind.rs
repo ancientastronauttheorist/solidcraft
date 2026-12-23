@@ -1,6 +1,7 @@
 //! What surface a face lies on (plane, cylinder, cone, sphere, torus), for construction
 //! geometry: axes through round faces, centres of spheres and tori.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 
 pub use solidcore_ops::axial_section::AxialPiece;
@@ -575,7 +576,7 @@ pub fn face_neighbours(b: &Body, face: usize) -> Vec<usize> {
         .flat_map(crate::history::faces_of)
         .filter(|f| *f != face)
         .collect();
-    out.sort_unstable();
+    out.sort_erased();
     out.dedup();
     out
 }

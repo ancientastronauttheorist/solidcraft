@@ -226,7 +226,7 @@ impl Hierarchy {
     }
 
     pub fn reserve_boundary_collapse(&mut self, mut endpoints: [usize; 2]) -> Result<()> {
-        endpoints.sort_unstable();
+        endpoints.sort_erased();
         let site = self.boundary_collapse(endpoints)?;
         let (_, _, levels) = self.tags()?;
         let level = levels.iter().position(|&count| site.point < count).ok_or_else(|| bad("missing collapsed control level"))?;
@@ -444,7 +444,7 @@ impl Hierarchy {
         }
         let mut out = self.clone();
         out.dissolved_edges.extend(edges.iter().map(|e| [e[0].min(e[1]), e[0].max(e[1])]));
-        out.dissolved_edges.sort_unstable();
+        out.dissolved_edges.sort_erased();
         out.dissolved_edges.dedup();
         out.retain_visible_controls()?;
         Ok(out)
@@ -531,7 +531,7 @@ fn split_logical_rim(layout: &Layout, edges: &[[usize; 2]]) -> Result<RimPartiti
                 }
             }
         }
-        group.sort_unstable();
+        group.sort_erased();
         count += 1;
     }
     if count != 2 {
@@ -1013,7 +1013,7 @@ impl LoopGraph {
             .collect();
         let sort_work = intervals.len().saturating_mul((usize::BITS - intervals.len().max(1).leading_zeros()) as usize);
         self.spend(sort_work)?;
-        intervals.sort_unstable();
+        intervals.sort_erased();
         let mut merged: Vec<[usize; 2]> = Vec::new();
         for interval in intervals {
             if let Some(last) = merged.last_mut().filter(|last| last[1] >= interval[0]) {

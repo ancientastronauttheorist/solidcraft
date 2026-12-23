@@ -908,7 +908,7 @@ impl<'a> Tree<'a> {
                     held.extend(std::iter::repeat_n(p, self.per_placement(child.member.component)));
                 }
             }
-            held.sort_unstable();
+            held.sort_erased();
             let next = kit_ids.len() as u32;
             let kit = *kit_ids.entry(held).or_insert(next);
             let next = placed_ids.len() as u32;
@@ -929,7 +929,7 @@ impl<'a> Tree<'a> {
         let listed: Vec<&Entry> = members.iter().filter_map(|&i| listing.entries.get(i)).collect();
         let first = listed.first()?;
         let mut components: Vec<u64> = listed.iter().map(|e| e.member.component).collect();
-        components.sort_unstable();
+        components.sort_erased();
         components.dedup();
         let member = Member { component: *components.first()?, bom_type: first.member.bom_type };
         // A placement whose part was copied as bodies counts each copy too, and adds its quantity once
@@ -937,7 +937,7 @@ impl<'a> Tree<'a> {
         let amounts = |e: &&Entry| std::iter::repeat_n(self.amounts.get(&e.member.component), self.per_placement(e.member.component));
         let count = listed.iter().map(|e| self.per_placement(e.member.component) as u64).fold(0u64, u64::saturating_add);
         let mut taken: Vec<Vec<u64>> = members.iter().filter_map(|&i| paths.get_mut(i).map(std::mem::take)).filter(|p| !p.is_empty()).collect();
-        taken.sort_unstable();
+        taken.sort_erased();
         // What one of it holds is listed under it.
         let inside: Vec<usize> = members.iter().flat_map(|&i| listing.kids.get(i).into_iter().flatten().copied()).collect();
         let mut chain = parents.to_vec();

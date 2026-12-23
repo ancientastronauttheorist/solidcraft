@@ -15,6 +15,7 @@
 //! (`Change`) long after the state it was noted in is gone. The session's own model then lets
 //! go of the forms of the noted bodies it does not hold ([`Model::release_left`]).
 
+use solidcraft_geom::SliceSort as _;
 use super::{Model, ModelState, kernel};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -244,7 +245,7 @@ impl Model {
     fn held_now(&self, shown: &Arc<ModelState>) -> Vec<usize> {
         let mut held: Vec<usize> =
             std::iter::once(shown).chain(self.rolled_results.values().map(|(_, _, r)| &r.state)).map(|s| Arc::as_ptr(s) as usize).collect();
-        held.sort_unstable();
+        held.sort_erased();
         held
     }
 

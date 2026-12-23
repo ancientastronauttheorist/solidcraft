@@ -11,6 +11,7 @@
 //! state; [`items`] lists them and [`run_item`] runs one, so the control channel (`ui.menu`,
 //! `ui.menuPick`) and tests reach everything a click does.
 
+use solidcraft_engine::geom::SliceSort as _;
 #[cfg(test)]
 use crate::ui_kit::LIST_W;
 use crate::ui_kit::{Container, Item, Menu, MenuAnchor, Surface};
@@ -3159,7 +3160,7 @@ fn sketch_entity_items(app: &SolveApp) -> Vec<Item> {
     // toolbar order.
     let before = legacy_constraint_order(l, rounds.len(), p, curves.len(), n);
     let rank = |item: &Item| before.iter().position(|id| *id == item.id.as_str()).unwrap_or(before.len());
-    c.sort_by_key(rank);
+    c.sort_by_key_erased(rank);
     if !c.is_empty() {
         v.push(Item::heading("Constraints"));
         v.extend(c);
@@ -3538,7 +3539,7 @@ pub fn toggle_visibility(app: &mut SolveApp) {
         })
         .filter(|id| app.session.doc.feature(*id).is_some_and(|f| matches!(f.kind, FeatureKind::Sketch { .. })))
         .collect();
-    sketches.sort_unstable();
+    sketches.sort_erased();
     sketches.dedup();
     let origin = selected_origin_names(app);
     let canvases = app.tree.picked_canvases.clone();

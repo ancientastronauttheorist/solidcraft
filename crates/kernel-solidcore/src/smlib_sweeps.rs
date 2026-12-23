@@ -17,6 +17,7 @@
 //! revolutions); the face in the start plane is the start cap, the one in the end plane (or,
 //! where the sweep has no end plane, the planar face left over) the end cap.
 
+use solidcraft_math::SliceSort as _;
 use solidcore_record::{Plane, Region2, Seg2, Vec3};
 use solidcraft_geom::prelude::*;
 
@@ -1731,7 +1732,7 @@ mod imp {
         // part joins what it meets face to face (the sides of one bend meet only along its axis).
         let mut joined = Vec::with_capacity(groups.len());
         for mut group in groups {
-            group.sort_by_key(|(rank, _)| *rank);
+            group.sort_by_key_erased(|(rank, _)| *rank);
             let mut it = group.into_iter().map(|(_, b)| b);
             let Some(mut acc) = it.next() else { continue };
             for b in it {

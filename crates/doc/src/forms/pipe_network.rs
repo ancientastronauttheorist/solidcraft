@@ -56,7 +56,7 @@ impl Network {
                 .map(|&(i, _)| source.edges().get(i).map(|edge| edge.key.as_str()))
                 .collect::<Option<Vec<_>>>()
                 .ok_or_else(|| bad("pipe chain lost a source edge"))?;
-            identities.sort_unstable();
+            identities.sort_erased();
             let key = identities.iter().map(|id| format!("{}:{id}", id.len())).collect::<Vec<_>>().join("|");
             named.push((index, Chain { key, edges: chain.edges.clone(), nodes: chain.nodes, closed: chain.closed }));
         }

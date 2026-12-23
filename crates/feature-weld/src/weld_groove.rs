@@ -294,7 +294,7 @@ pub fn chain(pick: &GroovePick<'_>, part: JointPart) -> Result<Chain> {
 /// [`GrooveRefusal::TJoint`] when the outer face is among the groove faces.
 fn picked(pick: &GroovePick<'_>, part: JointPart) -> Result<Vec<usize>> {
     let mut faces = pick.faces.to_vec();
-    faces.sort_unstable();
+    faces.sort_erased();
     faces.dedup();
     if faces.is_empty() {
         return Err(GrooveRefusal::Invalid("no groove face picked"));

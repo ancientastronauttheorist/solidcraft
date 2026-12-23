@@ -38,7 +38,7 @@ pub fn edge_pieces(b: &crate::doc::ModelBody, m: &crate::geom::Mesh, edge: usize
 pub fn edge_pieces_from(table: &solidcraft_kernel::RunningOn, m: &crate::geom::Mesh, edge: usize) -> Vec<usize> {
     let mut pieces = m.circular_rim(edge);
     pieces.extend(table.whole_edge(edge));
-    pieces.sort_unstable();
+    pieces.sort_erased();
     pieces.dedup();
     pieces.retain(|&i| m.edges.get(i).is_some());
     pieces

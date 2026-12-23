@@ -2,6 +2,7 @@
 //! inputs (geometry picked in the viewport, never typed), then runs its command; it never
 //! changes the design itself. Things selected before the command starts become its input.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_engine::geom::prelude::*;
 use std::hash::{Hash, Hasher};
@@ -2876,9 +2877,9 @@ impl Dialog {
 
     pub(crate) fn set_pattern_skipped(&mut self, mut slots: Vec<PatternAddress>, mut members: Vec<PatternMember>) {
         slots.retain(|address| matches!(address, PatternAddress::Steps(steps) if !steps.is_empty()));
-        slots.sort_unstable();
+        slots.sort_erased();
         slots.dedup();
-        members.sort_unstable();
+        members.sort_erased();
         members.dedup();
         self.skipped_pattern_slots = slots;
         self.skipped_pattern_members = members;
@@ -4263,7 +4264,7 @@ fn fillet_edge_ids(s: &Session, items: &[Sel]) -> Vec<(String, usize)> {
             _ => {}
         }
     }
-    ids.sort();
+    ids.sort_erased();
     ids.dedup();
     ids
 }
@@ -4422,7 +4423,7 @@ fn invert_extrude_profiles(d: &mut Dialog, s: &Session) -> bool {
 fn outermost_profiles(profiles: &[solidcraft_engine::sketch::Profile]) -> impl Iterator<Item = usize> + '_ {
     let key = |ids: &[String]| {
         let mut v = ids.to_vec();
-        v.sort();
+        v.sort_erased();
         v
     };
     let holes: Vec<Vec<String>> = profiles.iter().flat_map(|p| p.hole_curves.iter().map(|h| key(h))).collect();
@@ -7255,7 +7256,7 @@ pub(crate) fn fill_cells(st: &solidcraft_engine::doc::ModelState, tools: &[Strin
             }
         }
     }
-    groups.sort_by_key(|(sig, _)| *sig);
+    groups.sort_by_key_erased(|(sig, _)| *sig);
     groups
         .into_iter()
         .filter_map(|(sig, pts)| {
@@ -10222,7 +10223,7 @@ pub fn edit_section_plane(app: &mut SolveApp, plane: Option<u64>) {
 /// as Edit opens it.
 pub(crate) fn load_section_plane(app: &SolveApp, d: &mut Dialog, plane: Option<u64>) {
     let mut planes: Vec<solidcraft_engine::SectionPlane> = app.session.section.iter().chain(&app.session.section_hidden).copied().collect();
-    planes.sort_by_key(|c| c.id);
+    planes.sort_by_key_erased(|c| c.id);
     let Some(plane) = (match plane {
         Some(id) => planes.iter().find(|c| c.id == id),
         None => planes.last(),
@@ -10694,7 +10695,7 @@ fn commands_for_apply(app: &SolveApp, d: &Dialog, preview: bool) -> Result<Vec<(
                         _ => None,
                     })
                     .collect();
-                selected.sort_unstable();
+                selected.sort_erased();
                 selected.dedup();
                 if original == ProfileSel::All && selected == (0..ss.profiles.len()).collect::<Vec<_>>() && sels(d, 0).len() == selected.len() {
                     params["profiles"] = json!("all");
@@ -10748,7 +10749,7 @@ fn commands_for_apply(app: &SolveApp, d: &Dialog, preview: bool) -> Result<Vec<(
                     let taken: Vec<u64> = default_material_in(d, sec.sketch.0, ss).into_iter().map(|i| i as u64).collect();
                     let Some(list) = out.get("profiles").and_then(Value::as_array) else { continue };
                     let mut sent: Vec<u64> = list.iter().filter_map(Value::as_u64).collect();
-                    sent.sort_unstable();
+                    sent.sort_erased();
                     if sent.len() == list.len() && sent == taken {
                         out["profiles"] = json!({"type": "drawn_material"});
                     }
@@ -11593,7 +11594,7 @@ fn feature_commands(app: &SolveApp, d: &Dialog, preview: bool) -> Result<Vec<(St
                     _ => {}
                 }
             }
-            profile_sketches.sort_unstable();
+            profile_sketches.sort_erased();
             profile_sketches.dedup();
             if profile_sketches.len() + apexes + faces < 2 {
                 return Err("pick profiles in two or more sketches or flat faces of bodies, or a profile and a sketch point".into());
@@ -14397,7 +14398,7 @@ fn default_material_of(app: &SolveApp, feature: &solidcraft_engine::doc::Feature
             solidcraft_engine::doc::revolve_axis_profiles(&mut ss, solidcraft_engine::doc::SketchId(sketch), axis);
         }
         let mut material = profile_indices(&ss, sel);
-        material.sort_unstable();
+        material.sort_erased();
         out.insert(sketch, material);
     }
     out
@@ -14408,7 +14409,7 @@ fn default_material_of(app: &SolveApp, feature: &solidcraft_engine::doc::Feature
 fn default_material_in(d: &Dialog, sketch: u64, ss: &solidcraft_engine::doc::SolvedSketch) -> Vec<usize> {
     d.default_material.get(&sketch).cloned().unwrap_or_else(|| {
         let mut material = profile_indices(ss, &ProfileSel::DrawnMaterial);
-        material.sort_unstable();
+        material.sort_erased();
         material
     })
 }

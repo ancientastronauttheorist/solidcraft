@@ -1,5 +1,6 @@
 //! Assembly & Post-Modeling Joint Columns, Visual Mates, and Track Projections.
 
+use solidcraft_engine::geom::SliceSort as _;
 use super::canvas::{CHIP_HEIGHT, CHIP_WIDTH, COL_WIDTH, HEADER_BANNER_HEIGHT, HEADER_T1_HEIGHT, HEADER_T2_HEIGHT, HEADER_TOTAL_HEIGHT, ROW_HEIGHT};
 use super::state::Timeline2DState;
 use crate::SolveApp;
@@ -345,7 +346,7 @@ pub fn paint_assembly_section(
 
         let mut all_tracks = joint.secondary_track_indices.clone();
         all_tracks.push(joint.primary_track_idx);
-        all_tracks.sort_unstable();
+        all_tracks.sort_erased();
 
         if let (Some(&min_t), Some(&max_t)) = (all_tracks.first(), all_tracks.last()) {
             let y1 = content_tracks_top + min_t as f32 * ROW_HEIGHT + ROW_HEIGHT / 2.0;
@@ -387,7 +388,7 @@ pub fn paint_assembly_section(
 
         let mut all_tracks = joint.secondary_track_indices.clone();
         all_tracks.push(joint.primary_track_idx);
-        all_tracks.sort_unstable();
+        all_tracks.sort_erased();
         all_tracks.dedup();
 
         for &t_idx in &all_tracks {

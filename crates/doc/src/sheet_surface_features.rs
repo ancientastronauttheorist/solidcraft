@@ -394,7 +394,7 @@ fn hull_corners(pts: &[Vec2]) -> Vec<usize> {
         hull.push(i);
     }
     hull.pop();
-    hull.sort_unstable();
+    hull.sort_erased();
     hull.dedup();
     hull
 }
@@ -2451,7 +2451,7 @@ impl SurfaceSheet {
         } else {
             let mut rest: Vec<usize> = (0..chords.len()).filter(|c| is_chord(*c) && !picked.get(*c).copied().unwrap_or(true)).collect();
             let near_first = |x: &usize, y: &usize| gap(*x).total_cmp(&gap(*y)).then(along_way(*x).total_cmp(&along_way(*y)));
-            rest.sort_by(near_first);
+            rest.sort_by_erased(near_first);
             // The sets of more chords to try, fewest first, then nearest, then first along the
             // line; past a few chords, the nearest one, two, ... of them.
             let with = |set: &[usize]| {
@@ -2481,7 +2481,7 @@ impl SurfaceSheet {
                             *slot = start + (k - i);
                         }
                     }
-                    sets.sort_by(|a, b| reach(a).total_cmp(&reach(b)).then(first_along(a).total_cmp(&first_along(b))));
+                    sets.sort_by_erased(|a, b| reach(a).total_cmp(&reach(b)).then(first_along(a).total_cmp(&first_along(b))));
                     if let Some(set) = sets.iter().find(|set| parts(&with(set))) {
                         found = Some(with(set));
                         break;
@@ -2665,7 +2665,7 @@ impl SurfaceSheet {
             })
         };
         let mut order: Vec<usize> = (0..pieces.len()).filter(|k| hangs.get(*k).is_some_and(|h| !h.is_empty())).collect();
-        order.sort_by(|&x, &y| {
+        order.sort_by_erased(|&x, &y| {
             let at = |k: usize| {
                 let s = reach_of(hangs.get(k).map_or(&[][..], Vec::as_slice));
                 if way.dot(u) >= 0.0 { s.0 } else { -s.1 }
@@ -2683,7 +2683,7 @@ impl SurfaceSheet {
             // zone and two would close a ring of bends: refused. A gap that holds only a cut-out
             // is cut from the zone below.
             let mut along = cs.clone();
-            along.sort_by(|x, y| spans.get(*x).map_or(0.0, |s| s.0).total_cmp(&spans.get(*y).map_or(0.0, |s| s.0)));
+            along.sort_by_erased(|x, y| spans.get(*x).map_or(0.0, |s| s.0).total_cmp(&spans.get(*y).map_or(0.0, |s| s.0)));
             let intervening = along.windows(2).find_map(|pair| {
                 let &[before, after] = pair else { return None };
                 let &(_, left) = spans.get(before)?;
@@ -3852,7 +3852,7 @@ impl SurfaceSheet {
             }
         }
         breaks.retain(|s| (0.0..=len).contains(s));
-        breaks.sort_by(f64::total_cmp);
+        breaks.sort_by_erased(f64::total_cmp);
         let mut left: Vec<(f64, f64)> = Vec::new();
         for w in breaks.windows(2) {
             let (lo, hi) = (w[0], w[1]);
@@ -5218,7 +5218,7 @@ pub(crate) fn reaches(region: &Region2, band: &LapBand) -> Vec<(f64, f64)> {
         }
     }
     breaks.retain(|s| (0.0..=band.length).contains(s));
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     let mut out: Vec<(f64, f64)> = Vec::new();
     for w in breaks.windows(2) {
         let (lo, hi) = (w[0], w[1]);

@@ -711,7 +711,7 @@ fn manifest_content_sha256(manifest: &Manifest) -> std::result::Result<[u8; 32],
     hash.update(b"container\0");
     hash.update(digest_of(&manifest.document, "the document digest")?);
     let mut parts: Vec<&PartEntry> = manifest.parts.iter().collect();
-    parts.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    parts.sort_by_erased(|a, b| a.name.cmp(&b.name));
     for part in parts {
         hash.update((part.name.len() as u64).to_le_bytes());
         hash.update(part.name.as_bytes());

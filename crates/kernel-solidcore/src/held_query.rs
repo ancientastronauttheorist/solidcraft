@@ -7,6 +7,7 @@
 //! kernel that gives no topology is not asked (its ids are never guessed), and the record
 //! answers. A kernel that panics answers nothing (logged), as a query with no answer.
 
+use solidcraft_math::SliceSort as _;
 use solidcore_record::Vec3;
 use solidcraft_kernel_api::HeldQueries;
 use solidcraft_kernel_api::query::{AxialExtent, OutlineStretch, QueryRefused};
@@ -179,7 +180,7 @@ impl<'a> HeldQuery<'a> {
             .into_iter()
             .filter_map(|id| self.face_index(id))
             .collect();
-        faces.sort_unstable();
+        faces.sort_erased();
         faces
     }
 

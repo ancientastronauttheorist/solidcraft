@@ -7,6 +7,7 @@
 //! if the selected round had never been there. Every step is an exact modelling operation (fillet
 //! removal, the round), and the result is taken only where the body checks valid.
 
+use solidcraft_math::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use solidcore_record::Vec3;
@@ -84,7 +85,7 @@ fn across(rec: &Brep, f: usize) -> Vec<(usize, usize)> {
             out.extend(faces_of(edge).into_iter().filter(|&g| g != f).map(|g| (e, g)));
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     out.dedup();
     out
 }

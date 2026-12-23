@@ -7,6 +7,7 @@
 //! where three is the regular count), and a crease is a seam between two cage faces whose shared
 //! cage edges are all creased. A sharp cage point (a vertex crease) is not told apart: its seams
 //! keep the kind their vertices give.
+use solidcraft_geom::SliceSort as _;
 use super::Definition;
 use crate::{DocError, Result};
 use std::collections::BTreeSet;
@@ -100,7 +101,7 @@ fn seam_kinds(definition: &Definition, body: &crate::kernel::Body, patch_roots: 
     let faces: Vec<Vec<u32>> = (0..topology.edge_count())
         .map(|e| {
             let mut faces: Vec<u32> = topology.edge_uses(e).into_iter().flatten().map(|u| u.face).collect();
-            faces.sort_unstable();
+            faces.sort_erased();
             faces.dedup();
             faces
         })

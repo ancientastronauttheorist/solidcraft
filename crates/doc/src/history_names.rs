@@ -759,7 +759,7 @@ fn pushed_cap<'a>(roles: &[Vec<String>], sketch: &'a solidcraft_sketch::Sketch, 
 /// A face's name from what it came from; `None` when an origin cannot be named exactly.
 fn from_origins(face: &FaceProv, operands: &[OperandNames], fid: u64) -> Option<Named> {
     let mut origins: Vec<FaceOrigin> = face.origins.clone();
-    origins.sort_unstable();
+    origins.sort_erased();
     let mut names: Vec<Named> = Vec::with_capacity(origins.len());
     for origin in origins.iter().copied() {
         let named = match origin {
@@ -977,15 +977,15 @@ fn qualify_at(named: Vec<Named>, adjacent: &[(usize, usize)], centres: Option<&d
             let mut tied = tied;
             let ordinals: Option<Vec<usize>> = tied.iter().map(|i| named.get(*i).and_then(|x| x.ordinal)).collect();
             let along = ordinals.is_some_and(|mut o| {
-                o.sort_unstable();
+                o.sort_erased();
                 o.windows(2).all(|w| w[0] < w[1])
             });
             let origins: Vec<Option<&Vec<FaceOrigin>>> = tied.iter().map(|i| named.get(*i).and_then(|x| x.origins.as_ref())).collect();
             let distinct = along || (origins.iter().all(Option::is_some) && origins.iter().collect::<BTreeSet<_>>().len() == origins.len());
             if along {
-                tied.sort_by_key(|i| named.get(*i).and_then(|x| x.ordinal));
+                tied.sort_by_key_erased(|i| named.get(*i).and_then(|x| x.ordinal));
             } else if distinct && !by_place {
-                tied.sort_by_key(|i| named.get(*i).and_then(|x| x.origins.clone()));
+                tied.sort_by_key_erased(|i| named.get(*i).and_then(|x| x.origins.clone()));
             } else if distinct {
                 // By what they came from, but not by where it stood in its operand's face order:
                 // an operand that came out of a boolean can list its faces in another order on

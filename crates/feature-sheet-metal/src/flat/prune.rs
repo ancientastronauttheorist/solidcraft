@@ -127,7 +127,7 @@ pub(super) fn candidates(a: &[Option<Bx>], b: &[Option<Bx>], reach: f64) -> Opti
             j += 1;
         }
     }
-    out.sort_unstable();
+    out.sort_erased();
     Some(out)
 }
 

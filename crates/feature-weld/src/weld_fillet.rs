@@ -721,7 +721,7 @@ fn row_over(
         }
     }
     let mut firsts: Vec<usize> = path.clone();
-    firsts.sort_unstable();
+    firsts.sort_erased();
     firsts.dedup();
     let mut out: (Vec<([End; 2], Vec<Option<Vec<[f64; 2]>>>)>, Option<RowStart>, [Vec3; 2], Vec<PlacedSection>) =
         (Vec::new(), None, [Vec3::ZERO; 2], Vec::new());

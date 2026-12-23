@@ -235,45 +235,45 @@ fn delete_in_drawing(s: &mut Session, p: &Value, items: &[Sel]) -> Result<Value>
     }
     let mut gone = open.with_contents(all.into_iter().collect());
     gone.dimensions.extend(dimensions);
-    gone.dimensions.sort_unstable();
+    gone.dimensions.sort_erased();
     gone.dimensions.dedup();
     gone.balloons.extend(balloons);
-    gone.balloons.sort_unstable();
+    gone.balloons.sort_erased();
     gone.balloons.dedup();
     gone.notes.extend(notes);
-    gone.notes.sort_unstable();
+    gone.notes.sort_erased();
     gone.notes.dedup();
     gone.centre_marks.extend(centre_marks);
-    gone.centre_marks.sort_unstable();
+    gone.centre_marks.sort_erased();
     gone.centre_marks.dedup();
     gone.centre_lines.extend(centre_lines);
-    gone.centre_lines.sort_unstable();
+    gone.centre_lines.sort_erased();
     gone.centre_lines.dedup();
     gone.centre_circles.extend(centre_circles);
-    gone.centre_circles.sort_unstable();
+    gone.centre_circles.sort_erased();
     gone.centre_circles.dedup();
     // A tag sits on its sheet, never in a view, so none goes with a view: only those asked for.
     gone.tags.extend(tags);
-    gone.tags.sort_unstable();
+    gone.tags.sort_erased();
     gone.tags.dedup();
     gone.placed_symbols.extend(placed);
-    gone.placed_symbols.sort_unstable();
+    gone.placed_symbols.sort_erased();
     gone.placed_symbols.dedup();
     gone.images.extend(images);
-    gone.images.sort_unstable();
+    gone.images.sort_erased();
     gone.images.dedup();
     // A frame or datum on a deleted dimension goes with it.
     let on_gone = |c: &solidcraft_doc::drawing::gdt::Controls| c.dimension().is_some_and(|d| gone.dimensions.binary_search(&d).is_ok());
     frames.extend(open.feature_frames.iter().filter(|f| on_gone(&f.controls)).map(|f| f.id));
     datums.extend(open.datum_features.iter().filter(|x| on_gone(&x.controls)).map(|x| x.id));
     gone.feature_frames.extend(frames);
-    gone.feature_frames.sort_unstable();
+    gone.feature_frames.sort_erased();
     gone.feature_frames.dedup();
     gone.datum_features.extend(datums);
-    gone.datum_features.sort_unstable();
+    gone.datum_features.sort_erased();
     gone.datum_features.dedup();
     gone.tables.extend(tables);
-    gone.tables.sort_unstable();
+    gone.tables.sort_erased();
     gone.tables.dedup();
     if s.active_sheet_sketch.as_ref().is_some_and(|entry| entry.goes_with(open.id, &gone)) {
         return Err(bad(cmd, "finish or cancel the sketch being edited before deleting its view"));
@@ -399,7 +399,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         .flatten()
         .map(|value| super::joints::joint_id(s, Some(value), cmd))
         .collect::<Result<Vec<_>>>()?;
-    joints.sort_unstable();
+    joints.sort_erased();
     joints.dedup();
     if let Some(why) =
         joints.iter().find_map(|joint| super::component_link::linked_joint_refusal(s, *joint, super::component_link::LinkedJointAsk::Delete))

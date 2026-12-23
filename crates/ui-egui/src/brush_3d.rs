@@ -506,7 +506,7 @@ fn erase_contacts(app: &SolveApp, proj: &Proj, sketch: u64, from: Pos2, to: Pos2
         }
         contacts.extend(stroke.segments.iter().filter_map(|&[a, b]| sweep_contact(from, to, a, b)));
     }
-    contacts.sort_unstable_by(|a, b| a.distance_sq(from).total_cmp(&b.distance_sq(from)));
+    contacts.sort_by_erased(|a, b| a.distance_sq(from).total_cmp(&b.distance_sq(from)));
     contacts.dedup();
     Some(contacts)
 }

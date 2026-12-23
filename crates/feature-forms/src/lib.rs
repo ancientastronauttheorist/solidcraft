@@ -1,5 +1,6 @@
 //! Bounded Catmull-Clark mesh previews for the local Forms experiment.
 //! The control cage stays authoritative; subdivision creates a new quad mesh.
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cad_values::Vec3;
@@ -117,7 +118,7 @@ impl Cage {
                 return Err(bad("faces require 3..32 distinct vertices"));
             }
             let mut sorted = face.clone();
-            sorted.sort_unstable();
+            sorted.sort_erased();
             if sorted.windows(2).any(|w| w[0] == w[1]) || !unique.insert(sorted) {
                 return Err(bad("repeated vertex or duplicate face"));
             }

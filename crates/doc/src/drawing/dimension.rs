@@ -1055,7 +1055,7 @@ impl Document {
         let (body, face) = picker.face(pick).ok()?;
         let edges = solidcraft_kernel::face_edge_indices(&picker.state.bodies.get(body)?.body, face);
         let mut round: Vec<usize> = edges.into_iter().filter(|&edge| picker.round(body, edge).is_ok()).collect();
-        round.sort_unstable();
+        round.sort_erased();
         round.dedup();
         match round.as_slice() {
             [a, b] => Some([*a, *b]),
@@ -3246,7 +3246,7 @@ fn rim(b: &ModelBody, faces: &[usize]) -> Vec<usize> {
     let edges = faces.iter().filter_map(|f| topology.face_edge_loops(*f)).flatten().flatten();
     let bounds = |e: &usize| topology.edge_uses(*e).is_some_and(|mut uses| uses.len() < 2 || uses.any(|u| !faces.contains(&(u.face as usize))));
     let mut rim: Vec<usize> = edges.map(|(edge, _)| edge as usize).filter(bounds).collect();
-    rim.sort_unstable();
+    rim.sort_erased();
     rim.dedup();
     rim
 }

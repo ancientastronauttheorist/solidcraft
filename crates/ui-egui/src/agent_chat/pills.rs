@@ -7,6 +7,7 @@
 //! no pick is plain text. When the message is sent the numbers are made 1, 2, 3 in reading order and
 //! the agent gets the numbered groups after the message (see `Context::prompt_block`).
 
+use solidcraft_engine::geom::SliceSort as _;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontId, Stroke};
 
@@ -298,7 +299,7 @@ pub fn job_with_quotes(
         .filter_map(|span| look(span.id).map(|l| (span, l)))
         .chain(quote_spans(text).into_iter().filter_map(|span| quote_look(span.id).map(|l| (span, l))))
         .collect();
-    styled.sort_by_key(|(span, _)| span.start);
+    styled.sort_by_key_erased(|(span, _)| span.start);
     let mut at = 0;
     for (span, look) in styled {
         if span.start < at {

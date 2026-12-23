@@ -1,6 +1,7 @@
 //! Imported mesh bodies: parametric reconstruction, and a stack of sections sketched through
 //! one.
 
+use solidcraft_geom::SliceSort as _;
 use serde_json::{Value, json};
 use solidcraft_doc::expr::Kind;
 use solidcraft_doc::{FeatureKind, MeshConvertMethod};
@@ -408,7 +409,7 @@ fn section_stack(s: &mut Session, p: &Value) -> Result<Value> {
 
     let mut features: Vec<u64> = made.iter().map(|(id, _)| *id).collect();
     features.extend(slabs.iter().copied());
-    features.sort_unstable();
+    features.sort_erased();
     let folder_name: String = format!("{prefix} stack ({body})").chars().take(128).collect();
     let grouped = run(s, "timeline.group", &json!({"name": folder_name, "features": features}))?;
     let reply = MeshSectionStackResult {

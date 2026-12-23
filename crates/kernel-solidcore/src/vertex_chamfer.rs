@@ -7,6 +7,7 @@
 //! over the body alone: the chamfer face is made in place of the corner's three edges, as a
 //! chamfer's face is made in place of its edge.
 
+use solidcraft_math::SliceSort as _;
 use crate::body::Body;
 use crate::history::{Change, EdgeOrigin, EdgeProv, FaceOrigin, FaceProv, History, Side};
 use crate::{KernelError, Result};
@@ -137,7 +138,7 @@ fn cut_corner(body: &Body, cut: &solidcore_ops::vertex_chamfer::Cut, edges: Opti
         .map(|f| {
             let made = f.origins.iter().any(|o| matches!(o, FaceOrigin::Face { operand: 1, .. }));
             let mut origins: Vec<FaceOrigin> = f.origins.into_iter().flat_map(map).collect();
-            origins.sort_unstable();
+            origins.sort_erased();
             origins.dedup();
             let change = if made && origins.iter().all(|o| matches!(o, FaceOrigin::Edge { .. })) { Change::Generated } else { f.change };
             FaceProv { origins, change }

@@ -190,7 +190,7 @@ impl<'a> Target<'a> {
                 }
             }
             let mut members: Vec<usize> = found.iter().map(|(_, m)| *m).collect();
-            members.sort_unstable();
+            members.sort_erased();
             members.dedup();
             if members.len() >= NEAREST {
                 break;
@@ -424,7 +424,7 @@ fn moved_vertex(a: &solidcraft_kernel::Body, b: &solidcraft_kernel::Body, skip: 
     let unmatched = |from: &[([f64; 3], f64)], to: &[([f64; 3], f64)]| -> Option<[f64; 3]> {
         // Sorted along x, so each vertex looks only at those within reach of it along x.
         let mut sorted: Vec<&([f64; 3], f64)> = to.iter().collect();
-        sorted.sort_by(|p, q| p.0[0].total_cmp(&q.0[0]));
+        sorted.sort_by_erased(|p, q| p.0[0].total_cmp(&q.0[0]));
         let reach = to.iter().map(|p| p.1).fold(BASE_TOL, f64::max);
         from.iter().find_map(|(p, tp)| {
             let start = sorted.partition_point(|q| q.0[0] < p[0] - reach - tp - BASE_TOL);

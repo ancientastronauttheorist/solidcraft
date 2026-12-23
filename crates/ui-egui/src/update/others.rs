@@ -20,6 +20,7 @@
 //! about unsaved designs, so the Update window names the windows and asks the user to close them,
 //! and the update waits for that ([`ASKS_WINDOWS`]). If one stays open, the update says so.
 
+use solidcraft_engine::geom::SliceSort as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -213,7 +214,7 @@ pub fn describe(others: &[Other]) -> String {
     let servers = counted(Role::Background).count();
     let windows = counted(Role::Window).count();
     let mut clients: Vec<&str> = counted(Role::Background).filter_map(|o| o.started_by.as_deref()).collect();
-    clients.sort_unstable();
+    clients.sort_erased();
     clients.dedup();
     let mut parts = Vec::new();
     if servers > 0 {

@@ -967,9 +967,9 @@ impl Drawing {
         on.notes = self.notes.iter().filter(|n| n.anchor.within(Some(id), &on.views)).map(|n| n.id).collect();
         on.placed_symbols = self.placed_symbols.iter().filter(|p| p.anchor.within(Some(id), &on.views)).map(|p| p.id).collect();
         on.sketches = self.sketches.iter().filter(|record| self.sketch_sheet(record) == Some(id)).map(|record| record.id).collect();
-        on.sketches.sort_unstable();
+        on.sketches.sort_erased();
         on.fills = self.fills.iter().filter(|fill| on.sketches.binary_search(&fill.sketch).is_ok()).map(|fill| fill.id).collect();
-        on.fills.sort_unstable();
+        on.fills.sort_erased();
         on
     }
 
@@ -986,9 +986,9 @@ impl Drawing {
         let centre_circles = self.centre_circles.iter().filter(|circle| views.binary_search(&circle.view).is_ok()).map(|circle| circle.id).collect();
         let in_views = |record: &&Arc<SheetSketch>| record.owner.view().is_some_and(|view| views.binary_search(&view).is_ok());
         let mut sketches: Vec<u64> = self.sketches.iter().filter(in_views).map(|record| record.id).collect();
-        sketches.sort_unstable();
+        sketches.sort_erased();
         let mut fills: Vec<u64> = self.fills.iter().filter(|fill| sketches.binary_search(&fill.sketch).is_ok()).map(|fill| fill.id).collect();
-        fills.sort_unstable();
+        fills.sort_erased();
         let feature_frames = self.feature_frames.iter().filter(|f| views.binary_search(&f.view).is_ok()).map(|f| f.id).collect();
         let datum_features = self.datum_features.iter().filter(|d| views.binary_search(&d.view).is_ok()).map(|d| d.id).collect();
         OnSheet {
@@ -1367,7 +1367,7 @@ pub fn kept_by_number<T: Clone>(
         return Err(ByNumber::Twice);
     }
     let mut gone = remove.to_vec();
-    gone.sort_unstable();
+    gone.sort_erased();
     if gone.windows(2).any(|pair| pair.first() == pair.get(1)) {
         return Err(ByNumber::Twice);
     }

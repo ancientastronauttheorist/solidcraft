@@ -20,6 +20,7 @@
 //! kernel rig and any other caller that never asked keep the proofs, whatever the designs they
 //! open say.
 
+use solidcraft_math::SliceSort as _;
 pub use solidcraft_kernel_api::rigor::{
     CertifiedRetry, certified_retry_follows, follow_designs, following_designs, for_design, retry_follows, rigor, within_retry, worded_by_rigor,
 };
@@ -95,7 +96,7 @@ impl crate::Body {
     /// made the body: what a saved model gives back with the body's record.
     #[must_use]
     pub fn with_unchecked_faces(self, mut faces: Vec<usize>) -> crate::Body {
-        faces.sort_unstable();
+        faces.sort_erased();
         faces.dedup();
         if faces == self.placing.fast {
             return self;

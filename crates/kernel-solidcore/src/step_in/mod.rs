@@ -7,6 +7,7 @@
 //! untrusted: every count and nesting depth is capped, and what cannot be read becomes a
 //! warning rather than a failure wherever the rest of the file is still usable.
 
+use solidcraft_math::SliceSort as _;
 mod checks;
 pub mod p21;
 mod parallel;
@@ -952,7 +953,7 @@ impl Reader {
             }
         }
         let mut owned: Vec<(u64, Vec<u64>)> = self.pd_reps.iter().map(|(pd, reps)| (*pd, reps.clone())).collect();
-        owned.sort();
+        owned.sort_erased();
         for (pd, reps) in owned {
             for r in self.rep_closure(&reps) {
                 let owners = self.rep_owner.entry(r).or_default();
@@ -2042,7 +2043,7 @@ pub fn step_validate(text: &str) -> std::result::Result<usize, String> {
         }
     }
     let mut ids: Vec<&u64> = ex.entities.keys().collect();
-    ids.sort();
+    ids.sort_erased();
     for id in &ids {
         let mut out = Vec::new();
         if let Some(e) = ex.get(**id) {
@@ -2472,7 +2473,7 @@ impl LiveReading {
             rd.children.values().flatten().filter_map(|n| ex.get(*n).and_then(|e| e.params().get(4)).and_then(Param::as_ref_id)).collect();
         let mut roots: Vec<u64> =
             ex.entities.iter().filter(|(id, e)| e.name() == "PRODUCT_DEFINITION" && !child_pds.contains(id)).map(|(id, _)| *id).collect();
-        roots.sort();
+        roots.sort_erased();
         let templates = rd.mapped_template_products(&roots);
         let identity = IDENTITY;
         let mut tree = Vec::new();
@@ -2488,7 +2489,7 @@ impl LiveReading {
             .filter(|(_, i)| ex.get(*i).is_some_and(|e| solidcore_step::topology::is_solid_item(e.name()) || tessellated::is_item(e)))
             .map(|(r, _)| r)
             .collect();
-        loose.sort();
+        loose.sort_erased();
         loose.dedup();
         if !loose.is_empty() {
             let mut bodies = Vec::new();

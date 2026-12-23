@@ -9,6 +9,7 @@
 //! pair whose bodies have not changed or moved since a call answered it is answered as it was,
 //! without its contact test or boolean ([`PairCache`]).
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -402,10 +403,10 @@ pub(super) fn interference(s: &mut Session, p: &Value) -> Result<Value> {
     let intersected = jobs.len() + reused.len();
     #[cfg(test)]
     let checks = jobs.len();
-    jobs.sort_by(|x, y| y.cost.cmp(&x.cost).then(x.pair.cmp(&y.pair)));
+    jobs.sort_by_erased(|x, y| y.cost.cmp(&x.cost).then(x.pair.cmp(&y.pair)));
     // The pairs checked now, in the order `run_jobs` answers them: pair order.
     let mut ran: Vec<usize> = jobs.iter().map(|j| j.pair).collect();
-    ran.sort_unstable();
+    ran.sort_erased();
 
     let masses: Arc<[MassSlot]> = (0..bodies.len()).map(|_| OnceLock::new()).collect();
     let left = budget.saturating_sub(started.elapsed());
@@ -420,7 +421,7 @@ pub(super) fn interference(s: &mut Session, p: &Value) -> Result<Value> {
         .chain(reused.into_iter().map(|(k, names, shared, took)| (k, names, Answered::Before(shared, took))))
         .chain(contact_timeouts)
         .collect();
-    answered.sort_unstable_by_key(|x| x.0);
+    answered.sort_by_key_erased(|x| x.0);
 
     // Mesh bodies are not intersected: say so, rather than let `count: 0` read as "no overlap".
     let mut unchecked: Vec<PlacedUnchecked> = meshes_left
@@ -514,7 +515,7 @@ pub(super) fn interference(s: &mut Session, p: &Value) -> Result<Value> {
         let share = (waited_ms / (spent.boolean_ms + spent.tessellate_ms)).min(1.0);
         solidcraft_kernel::profile::credit(KernelTimes { boolean_ms: spent.boolean_ms * share, tessellate_ms: spent.tessellate_ms * share });
     }
-    timed.sort_by(|x, y| y.0.total_cmp(&x.0));
+    timed.sort_by_erased(|x, y| y.0.total_cmp(&x.0));
     let slowest: Vec<PairTime> = timed.into_iter().take(SLOWEST).map(|t| t.1).collect();
     // A threaded part in a tapped hole of its own thread is told apart (and left out when asked);
     // one in a tapped hole of its size but of the other hand stays, with the hand as the reason.
@@ -547,7 +548,7 @@ pub(super) fn interference(s: &mut Session, p: &Value) -> Result<Value> {
     let (total_volume_mm3, omitted) = match limit {
         Some(n) => {
             let total = hits.iter().map(|h| h.overlap.volume_mm3).sum::<f64>();
-            hits.sort_by(|x, y| y.overlap.volume_mm3.total_cmp(&x.overlap.volume_mm3));
+            hits.sort_by_erased(|x, y| y.overlap.volume_mm3.total_cmp(&x.overlap.volume_mm3));
             hits.truncate(n);
             (Some(total), Some(count - hits.len()))
         }
@@ -1169,7 +1170,7 @@ fn overlap_out_of_bounds(volume: f64, bbox: &Aabb3, (va, ba): (f64, &Aabb3), (vb
 /// `budget`) and how many worker threads ran them (0: this thread did).
 fn run_jobs(jobs: Vec<Job>, masses: Arc<[MassSlot]>, budget: std::time::Duration) -> (Vec<((String, String), Option<Done>)>, usize) {
     let mut order: Vec<(usize, usize, (String, String))> = jobs.iter().enumerate().map(|(k, j)| (j.pair, k, j.names.clone())).collect();
-    order.sort_unstable_by_key(|o| o.0);
+    order.sort_by_key_erased(|o| o.0);
     let (mut results, threads) = run_ordered(jobs, masses, budget);
     let out = order.into_iter().map(|(_, k, names)| (names, results.get_mut(k).and_then(Option::take))).collect();
     (out, threads)

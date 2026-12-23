@@ -1,4 +1,5 @@
 //! Editable Forms sessions, surface edits and persistent CAD feature creation.
+use solidcraft_geom::SliceSort as _;
 use super::CommandSpec;
 #[cfg(test)]
 use crate::forms_prototype::validation::validity_checks;
@@ -1200,10 +1201,10 @@ fn topology(s: &mut Session, p: &Value) -> Result<Value> {
         for &v in &args.vertices {
             vertices.extend(symmetry.orbit(v).map_err(|e| EngineError::Other(e.to_string()))?);
         }
-        edges.iter_mut().for_each(|e| e.sort_unstable());
-        edges.sort_unstable();
+        edges.iter_mut().for_each(|e| e.sort_erased());
+        edges.sort_erased();
         edges.dedup();
-        vertices.sort_unstable();
+        vertices.sort_erased();
         vertices.dedup();
         args.edges = edges;
         args.vertices = vertices;

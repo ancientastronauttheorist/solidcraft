@@ -3,6 +3,7 @@
 //! record (`solidcraft_kernel::brep_record`, in the body's own face, edge and vertex order) each
 //! edge's corners and the NURBS nets, the naming every name.
 
+use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use solidcraft_doc::{Document, ModelBody};
 use solidcraft_geom::prelude::*;
@@ -189,7 +190,7 @@ fn is_closed(triangles: &[[u32; 3]]) -> bool {
         return false;
     }
     let mut sides: Vec<(u32, u32)> = triangles.iter().flat_map(|[a, b, c]| [(*a, *b), (*b, *c), (*c, *a)]).collect();
-    sides.sort_unstable();
+    sides.sort_erased();
     if sides.windows(2).any(|w| w[0] == w[1]) {
         return false;
     }

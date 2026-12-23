@@ -28,6 +28,7 @@
 //! - **Hover and selection** look as they do in a sketch: what the pointer is over, and what is
 //!   selected, is drawn in the accent colour, with no box round it.
 
+use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 mod centre_ends;
@@ -2171,7 +2172,7 @@ impl Marks {
         // An object both selected and hovered is named twice; in any order, the same objects are
         // the same highlight.
         let mut owners = lit.to_vec();
-        owners.sort_unstable();
+        owners.sort_erased();
         owners.dedup();
         let only = Only { owners: &owners, labels: &[] };
         let Some(mut kept) = (!self.pictured(Some(only))).then(|| self.lit.lock().ok()).flatten() else {
@@ -2684,7 +2685,7 @@ impl PictureTextures {
                 (*source, json!({"source": source, "view": view, "shown": shown, "tiles": u.tiles.len(), "stale": u.stale, "why": u.why}))
             })
             .collect();
-        out.sort_by_key(|(source, _)| *source);
+        out.sort_by_key_erased(|(source, _)| *source);
         out.into_iter().map(|(_, v)| v).collect()
     }
 }

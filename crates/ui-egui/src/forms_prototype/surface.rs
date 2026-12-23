@@ -1,5 +1,4 @@
 //! Picking and feedback use evaluated logical elements, never tessellation triangle IDs.
-use solidcraft_engine::geom::SliceSort as _;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -33,6 +33,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
@@ -161,7 +162,7 @@ pub fn edge_points(curve: Option<&Curve>, interval: [f64; 2]) -> Option<([Vec3; 
 /// A walls' faces and rims together, ascending and without repeats.
 fn union(a: &[usize], b: &[usize]) -> Vec<usize> {
     let mut all: Vec<usize> = a.iter().chain(b).copied().collect();
-    all.sort_unstable();
+    all.sort_erased();
     all.dedup();
     all
 }
@@ -439,7 +440,7 @@ impl FeetGrid {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         Some(out)
     }
 
@@ -552,7 +553,7 @@ impl Mates {
                 }
             }
         }
-        out.sort_unstable();
+        out.sort_erased();
         out
     }
 }
@@ -1004,7 +1005,7 @@ pub fn stacks(bodies: &[&[Bore]], o: &Options) -> Result<Stacks> {
                 Some((c, half, i))
             })
             .collect();
-        spans.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+        spans.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
         let mut run: Vec<usize> = Vec::new();
         let mut lo = f64::NEG_INFINITY;
         let mut hi = f64::INFINITY;
@@ -1036,7 +1037,7 @@ pub fn stacks(bodies: &[&[Bore]], o: &Options) -> Result<Stacks> {
                 pieces.push((t0, t1, m));
             }
         }
-        pieces.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        pieces.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let mut runs: Vec<Vec<(f64, f64, usize)>> = Vec::new();
         let mut reach = f64::NEG_INFINITY;
         for piece in pieces {
@@ -1101,7 +1102,7 @@ pub fn stacks(bodies: &[&[Bore]], o: &Options) -> Result<Stacks> {
             });
         }
     }
-    out.sort_by(|a, b| a.start.x.total_cmp(&b.start.x).then(a.start.y.total_cmp(&b.start.y)).then(a.start.z.total_cmp(&b.start.z)));
+    out.sort_by_erased(|a, b| a.start.x.total_cmp(&b.start.x).then(a.start.y.total_cmp(&b.start.y)).then(a.start.z.total_cmp(&b.start.z)));
     let lone = (0..refs.len())
         .filter(|i| !in_stack.get(*i).copied().unwrap_or(true))
         .filter_map(|i| {
@@ -1316,7 +1317,7 @@ fn join_reached_slots(
     let mut pieces: Vec<(f64, f64, Option<usize>)> = members.iter().filter_map(|&m| stretch_of(m)).map(|(t0, t1)| (t0, t1, None)).collect();
     pieces.extend(taken.iter().enumerate().map(|(k, &(_, (t0, t1)))| (t0, t1, Some(k))));
     pieces.retain(|p| !p.0.is_nan() && !p.1.is_nan());
-    pieces.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    pieces.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let mut joined = vec![false; taken.len()];
     // A run's slots join when a member's stretch was in it.
     let mut close = |run: &mut Vec<usize>, held: bool| {

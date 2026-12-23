@@ -20,6 +20,7 @@
 //! A drawing view's tangent edges are wider ([`tangent_joins`]): every join whose faces meet
 //! with one tangent plane (G1) at every station, a fillet's boundary included, and never an
 //! authored split.
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_ops::eval_curve::ExactCurve;
 use solidcore_ops::eval_surface::ExactSurface;
@@ -288,9 +289,9 @@ fn same_faces(record: &Brep, mesh: &Mesh, e: usize) -> bool {
     let (Some(edge), Some(listed)) = (record.edges.get(e), mesh.edge_faces.get(e)) else { return false };
     let mut used: Vec<u32> = edge.uses.iter().map(|u| u.face).collect();
     let mut listed = listed.clone();
-    used.sort_unstable();
+    used.sort_erased();
     used.dedup();
-    listed.sort_unstable();
+    listed.sort_erased();
     listed.dedup();
     used == listed
 }
@@ -360,7 +361,7 @@ fn whole_joins(record: &Brep, measured: &[usize], smooth: &mut [bool], mut work:
         let Some(edge) = record.edges.get(e) else { continue };
         let Some(curve) = ExactCurve::read(edge.parameters()).ok() else { continue };
         let mut faces: Vec<u32> = edge.uses.iter().map(|u| u.face).collect();
-        faces.sort_unstable();
+        faces.sort_erased();
         faces.dedup();
         let [t0, t1] = edge.interval;
         for (vertex, t, sign) in [(edge.vertices[0], t0, 1.), (edge.vertices[1], t1, -1.)] {

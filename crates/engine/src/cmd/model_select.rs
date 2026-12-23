@@ -9,6 +9,7 @@
 //! [`super::inspect::edge_rows`]); directions are the kernel's exact surfaces and curves, and the
 //! vector maths is solidcore's (`cad_geom::vector`). This file only composes them.
 
+use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cad_geom::vector::{EFF_ZERO_SQ, angle_between, arc_reach_along, direction_between, reach_along, unit};
@@ -283,7 +284,7 @@ impl Topology {
         let edge_faces: Vec<Vec<usize>> = (0..t.edge_count())
             .map(|e| {
                 let mut faces = t.edge_faces(e);
-                faces.sort_unstable();
+                faces.sort_erased();
                 faces.dedup();
                 for &f in &faces {
                     if let Some(list) = face_edges.get_mut(f) {

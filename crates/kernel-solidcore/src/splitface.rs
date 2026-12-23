@@ -17,6 +17,7 @@
 //! point. Every patch's normal points to the tool's positive side: a plane's normal, a face's
 //! outward side, the left of a sketch curve (inside a closed one, counter-clockwise).
 
+use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::f64::consts::TAU;
@@ -1214,7 +1215,7 @@ pub fn split_body_by_faces(body: &Body, sheet: &Body, face: usize, faces: &[usiz
     body.require_brep(SPLIT_BODY)?;
     sheet.require_brep("a split tool")?;
     let mut picked: Vec<usize> = faces.iter().copied().chain([face]).collect();
-    picked.sort_unstable();
+    picked.sort_erased();
     picked.dedup();
     if let Some(missing) = picked.iter().find(|f| **f >= sheet.face_count()) {
         return Err(invalid(format!("the tool body has no face {missing}")));
@@ -1494,7 +1495,7 @@ fn smooth_sheet(sheet: &Body, face: usize) -> Result<Vec<usize>> {
     let mut joined = solidcore_ops::tangent::tangent_face_chain_ordered(ops, order, &[face], crate::smooth_edges::ANGLE)
         .map_err(|e| crate::body::ops_failure("the smooth faces of a split tool", e))?
         .members;
-    joined.sort_unstable();
+    joined.sort_erased();
     joined.dedup();
     Ok(joined)
 }

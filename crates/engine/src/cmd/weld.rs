@@ -1,5 +1,6 @@
 //! Welds: saved and undoable, with no timeline feature. Each weld that builds has its beads drawn,
 //! display only ([`crate::weld_beads`]): they are not bodies.
+use solidcraft_geom::SliceSort as _;
 use super::CommandSpec;
 use super::remove_history::{FrozenPayload, try_freeze_native};
 use crate::params::{bad, req_expr};
@@ -360,7 +361,7 @@ fn size_up_to(s: &mut Session, p: &Value) -> Result<Value> {
     let target: WeldPick = crate::schema::path_de::from_value(target).map_err(|e| bad(CMD, e.to_string()))?;
     let state = s.world_state().map_err(|e| bad(CMD, e.to_string()))?;
     let mut names: Vec<&str> = settings.picks.values().flatten().chain([&target]).filter_map(|pick| pick.body.as_deref()).collect();
-    names.sort_unstable();
+    names.sort_erased();
     names.dedup();
     let mut parts = Vec::new();
     for name in names {

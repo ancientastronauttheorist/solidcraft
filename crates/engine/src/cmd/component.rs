@@ -3,6 +3,7 @@
 //! belong to their feature's component unless moved; occurrences place components (instances
 //! share contents, "paste new" copies them) and can be grounded and moved.
 
+use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -1035,7 +1036,7 @@ pub(super) fn delete_components(s: &mut Session, ids: &[u64], cmd: &str) -> Resu
         f.pin_body_names(&made, &[], None);
         if let FeatureKind::Import { skip, .. } = &mut f.kind {
             skip.extend(skipped);
-            skip.sort_unstable();
+            skip.sort_erased();
             skip.dedup();
         }
     }
@@ -2495,7 +2496,7 @@ pub fn pin_picked_placements_in(s: &Session, kind: &mut FeatureKind, own: u64, s
     let doc = s.design_document();
     let Some(inverse) = solidcraft_doc::mat_inverse(&doc.component_transform(own)) else { return };
     let mut owners = s.doc.model_body_components(state);
-    owners.sort_unstable();
+    owners.sort_erased();
     owners.dedup();
     for component in owners.into_iter().filter(|c| *c != own) {
         let placement = solidcraft_doc::mat_mul(&inverse, &doc.component_transform(component));

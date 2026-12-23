@@ -1,5 +1,6 @@
 //! Timeline evaluation.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
 #[path = "eval_overlap.rs"]
@@ -1324,7 +1325,7 @@ impl ModelBody {
         }
         let Some((_, known)) = cache.first_mut() else { return work(edges) };
         let mut missing: Vec<usize> = edges.iter().copied().filter(|e| !known.contains_key(e)).collect();
-        missing.sort_unstable();
+        missing.sort_erased();
         missing.dedup();
         if !missing.is_empty() {
             match work(&missing) {
@@ -1573,7 +1574,7 @@ fn without_unusable_fit(why: &str, limit: f64) -> String {
 /// The warning of a fillet whose radius `asked` was reduced to `used` (per edge).
 fn reduced_note(used: &[f64], asked: f64) -> String {
     let mut values: Vec<f64> = used.iter().copied().filter(|r| *r < asked).collect();
-    values.sort_by(f64::total_cmp);
+    values.sort_by_erased(f64::total_cmp);
     values.dedup();
     let shown = values.iter().map(|v| show_mm(*v)).collect::<Vec<_>>().join(", ");
     let n = used.iter().filter(|r| **r < asked).count();
@@ -4512,7 +4513,7 @@ fn param_names(f: &Feature) -> Vec<String> {
         }
         _ => {}
     }
-    names.sort();
+    names.sort_erased();
     names.dedup();
     names
 }
@@ -7446,7 +7447,7 @@ fn hole_reads(vals: &BTreeMap<String, Value>, f: &Feature, st: &ModelState) -> O
     for name in f.face_names.iter().filter(|n| !n.is_empty()) {
         read.push(crate::name_lookup::sole_exact_face_body(st, name, p)?);
     }
-    read.sort_unstable();
+    read.sort_erased();
     read.dedup();
     let extra = hole_extra(st, f, size, reach, &read);
     Some(Reads { bodies: read, sketches: Vec::new(), import: false, extra })
@@ -7569,7 +7570,7 @@ fn blend_candidates(st: &ModelState, edges: &[Vec3]) -> Option<Vec<usize>> {
         }
         all.extend(near);
     }
-    all.sort_unstable();
+    all.sort_erased();
     all.dedup();
     Some(all)
 }
@@ -7728,7 +7729,7 @@ impl Feature {
                 let mut read = named(&crate::plain::<String, _>(copied))?;
                 if *join {
                     read.extend(st.bodies.iter().enumerate().filter(|(_, b)| copied.iter().any(|n| *n == b.name)).map(|(i, _)| i));
-                    read.sort_unstable();
+                    read.sort_erased();
                     read.dedup();
                 }
                 bodies(read)
@@ -7796,9 +7797,9 @@ impl Feature {
                 if *join {
                     read.bodies.extend(st.bodies.iter().enumerate().filter(|(_, b)| features.iter().any(|g| g.0 == b.feature)).map(|(i, _)| i));
                 }
-                read.bodies.sort_unstable();
+                read.bodies.sort_erased();
                 read.bodies.dedup();
-                read.sketches.sort_unstable();
+                read.sketches.sort_erased();
                 read.sketches.dedup();
                 Some(read)
             }
@@ -7869,7 +7870,7 @@ impl Feature {
                     thread_target_bodies(doc, st, &self.kind).ok()??;
                     let mut read: Vec<usize> =
                         target_bodies.iter().map(|n| st.bodies.iter().position(|b| b.name == n.as_ref())).collect::<Option<_>>()?;
-                    read.sort_unstable();
+                    read.sort_erased();
                     read.dedup();
                     // A modelled thread names its faces from the bodies standing in its box; a
                     // cosmetic one makes no body.
@@ -7891,7 +7892,7 @@ impl Feature {
                         return None;
                     }
                 }
-                read.sort_unstable();
+                read.sort_erased();
                 read.dedup();
                 bodies(read)
             }
@@ -7916,9 +7917,9 @@ impl Feature {
                         read.sketches.push(pierced);
                     }
                 }
-                read.bodies.sort_unstable();
+                read.bodies.sort_erased();
                 read.bodies.dedup();
-                read.sketches.sort_unstable();
+                read.sketches.sort_erased();
                 read.sketches.dedup();
                 Some(read)
             }
@@ -7938,7 +7939,7 @@ impl Feature {
                         read_bodies = (0..st.bodies.len()).collect();
                     } else {
                         read_bodies.extend(through_all_bodies(targets)?);
-                        read_bodies.sort_unstable();
+                        read_bodies.sort_erased();
                         read_bodies.dedup();
                     }
                 }
@@ -7956,7 +7957,7 @@ impl Feature {
             FeatureKind::Revolve { sketch: s, axis, to: None, .. } => {
                 let mut read = Reads { bodies: operated(self, feature_op(self))?, ..sketch(s)? };
                 revolve_axis_reads(axis, &mut read)?;
-                read.sketches.sort_unstable();
+                read.sketches.sort_erased();
                 read.sketches.dedup();
                 Some(read)
             }
@@ -8018,7 +8019,7 @@ impl Feature {
                     read.bodies = (0..st.bodies.len()).collect();
                 } else {
                     read.bodies.extend(hole_axis_reads(self, vals, st)?);
-                    read.bodies.sort_unstable();
+                    read.bodies.sort_erased();
                     read.bodies.dedup();
                 }
                 // What else its result depends on, as for a hole at a position ([`hole_reads`]).
@@ -8216,7 +8217,7 @@ fn import_blocked_names(before: &ModelState, made: &[ModelBody], stored: &[bool]
             blocked.push(b.name.clone());
         }
     }
-    blocked.sort();
+    blocked.sort_erased();
     blocked.dedup();
     blocked.into()
 }
@@ -8466,7 +8467,7 @@ fn with_overlapping_bodies(
             read.push(j);
         }
     }
-    read.sort_unstable();
+    read.sort_erased();
     read.dedup();
     Some(read)
 }
@@ -9397,7 +9398,7 @@ fn hash_pinned_components(
     // fingerprint differ on every call, so a design with such a pick never matched its model and
     // never saved its cache. The evaluation and `is_current` must hash the same order.
     let mut owners: Vec<u64> = doc.body_owners(st).into_iter().collect();
-    owners.sort_unstable();
+    owners.sort_erased();
     for c in owners {
         if c == author {
             continue;
@@ -9501,7 +9502,7 @@ fn placement_digest(doc: &Document, f: &Feature, st: Option<&ModelState>, compon
     if ids.is_empty() {
         return digest;
     }
-    ids.sort_unstable();
+    ids.sort_erased();
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (digest, ids, placements_hash(doc, components)).hash(&mut h);
     h.finish() | 1
@@ -15259,7 +15260,7 @@ fn tools_clearly_apart(bodies: &[Body]) -> bool {
     }
     let Some(boxes) = bodies.iter().map(more::exact_box).collect::<Option<Vec<_>>>() else { return false };
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&i, &j| boxes.get(i).map_or(0.0, |b| b.min.x).total_cmp(&boxes.get(j).map_or(0.0, |b| b.min.x)));
+    order.sort_by_erased(|&i, &j| boxes.get(i).map_or(0.0, |b| b.min.x).total_cmp(&boxes.get(j).map_or(0.0, |b| b.min.x)));
     let mut close = Vec::new();
     for (k, &i) in order.iter().enumerate() {
         let Some(a) = boxes.get(i) else { return false };
@@ -15908,7 +15909,7 @@ fn apply_traced_with(
                 // The pieces split off take the names stored for them in this feature's
                 // `split_names` (#30840), in the order of the bodies they came from.
                 let mut names = joined.names;
-                names.sort_by_key(|n| state.bodies.iter().position(|b| b.name == *n));
+                names.sort_by_key_erased(|n| state.bodies.iter().position(|b| b.name == *n));
                 let (mut extra, mut split) = (0usize, Vec::new());
                 for name in names {
                     kept = kept.max(separate_touching(state, f.id, &name, &f.split_names, &mut extra, &mut split, separate_disjoint)?);
@@ -16530,7 +16531,7 @@ fn separate_touching(
         }
     }
     let mut kept: Vec<usize> = groups.iter().zip(&stays).filter(|(_, s)| **s).flat_map(|(g, _)| g.iter().copied()).collect();
-    kept.sort_unstable();
+    kept.sort_erased();
     let touching_pieces: Vec<bool> = touches.iter().zip(&stays).filter(|(_, stays)| !**stays).map(|(contacts, _)| !contacts.is_empty()).collect();
     let parts: Vec<Vec<usize>> = std::iter::once(kept).chain(groups.into_iter().zip(&stays).filter(|(_, s)| !**s).map(|(g, _)| g)).collect();
     let pieces = mb.body.parts(&parts)?;
@@ -16870,7 +16871,7 @@ fn shell_picks_on_several_bodies(st: &ModelState, i: usize, picks: &[Vec3]) -> O
             hit.push(j);
         }
     }
-    hit.sort_unstable();
+    hit.sort_erased();
     let names: Vec<&str> = hit.iter().filter_map(|&j| st.bodies.get(j)).map(|b| b.name.as_str()).collect();
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => {
@@ -17158,7 +17159,7 @@ fn faces_near(st: &ModelState, p: Vec3, reach: f64, scope: &[String]) -> Vec<Nea
             out.push((closest.distance, i, face as u32, normal));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     out
 }
 
@@ -17809,7 +17810,7 @@ fn edge_maker_ids(name: &str) -> Vec<u64> {
             }
         }
     }
-    ids.sort_unstable();
+    ids.sort_erased();
     ids.dedup();
     ids
 }
@@ -17929,7 +17930,7 @@ fn body_on_edge_noted(st: &ModelState, p: Vec3) -> (Option<usize>, Option<String
     let mut names: Vec<&str> =
         near.iter().filter(|(_, d)| *d <= 2.0 * d_min + 1e-3).filter_map(|(i, _)| Some(st.bodies.get(*i)?.name.as_str())).collect();
     let first = st.bodies.get(chosen).map(|b| b.name.as_str()).unwrap_or_default();
-    names.sort_by_key(|n| *n != first);
+    names.sort_by_key_erased(|n| *n != first);
     let note = match names.split_last() {
         Some((last, others)) if !others.is_empty() => Some(format!(
             "[{}, {}, {}] lies on edges of {} bodies, {} and {last}: `{first}` is blended; name the one to blend with `body`",
@@ -18289,7 +18290,7 @@ pub fn lost_blend_picks(doc: &Document, st: &ModelState, f: &Feature) -> Result<
         let placed = bodies_placed_before(doc, f, mb);
         lost.extend(blend_edges_on(doc, mb, f, edges, idx, placed, single_solid && !mb.body.is_mesh(), true)?.lost);
     }
-    lost.sort_unstable();
+    lost.sort_erased();
     lost.dedup();
     Ok(lost)
 }
@@ -20175,7 +20176,7 @@ fn parallel_tapped_wall(st: &ModelState, entry: Vec3, inward: Vec3, radius: f64,
             }
         }
     }
-    walls.sort_by(|a, b| a.0.total_cmp(&b.0));
+    walls.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     walls
 }
 
@@ -20881,7 +20882,7 @@ fn hole_last_exit(st: &ModelState, position: &Vec3, dir: Vec3, reach: f64, cut: 
     };
     let inside = |t: f64| classes(t).is_ok_and(|c| c.contains(&kernel::PointClass::Inside));
     let outside = |t: f64| classes(t).is_ok_and(|c| c.iter().all(|c| *c == kernel::PointClass::Outside));
-    candidates.sort_by(|a, b| b.total_cmp(a));
+    candidates.sort_by_erased(|a, b| b.total_cmp(a));
     candidates.dedup();
     if let Some(t) = candidates.iter().copied().find(|t| inside(t - probe) && outside(t + probe)) {
         return FarExit::At(t);
@@ -26245,7 +26246,7 @@ pub fn pattern_marker_info_within(
             }
         }
     }
-    markers.sort_by_key(|marker| marker.slot);
+    markers.sort_by_key_erased(|marker| marker.slot);
     let mut seen = std::collections::BTreeSet::new();
     markers.retain(|marker| seen.insert(marker.member.clone()));
     Ok(crate::PatternMarkerInfo { groups, markers, unavailable_members })
@@ -28163,7 +28164,7 @@ fn warn_unlisted_pattern_sources(doc: &Document, f: &Feature, features: &[Featur
     if missing.is_empty() {
         return;
     }
-    missing.sort_by_key(|g| doc.features.iter().position(|x| x.id == g.id).unwrap_or(usize::MAX));
+    missing.sort_by_key_erased(|g| doc.features.iter().position(|x| x.id == g.id).unwrap_or(usize::MAX));
     let sources: Vec<&str> = missing.iter().map(|g| g.name.as_str()).collect();
     let verb = if matches!(f.kind, FeatureKind::Mirror { .. }) { "mirror" } else { "repeat" };
     let made = names(&patterns);
@@ -28509,7 +28510,7 @@ type FeatureCopies<'a> = (&'a Feature, Vec<PatternPlacement>, usize);
 /// be built on a sketch of its own.
 fn copy_order(doc: &Document, features: &[FeatureId]) -> Result<Vec<FeatureId>> {
     let mut features = features.to_vec();
-    features.sort_by_cached_key(|id| doc.features.iter().position(|x| x.id == id.0).unwrap_or(usize::MAX));
+    features.sort_by_cached_key_erased(|id| doc.features.iter().position(|x| x.id == id.0).unwrap_or(usize::MAX));
     features.dedup();
     let sketch = |id: &FeatureId| doc.feature(id.0).filter(|x| matches!(x.kind, FeatureKind::Sketch { .. }));
     if features.iter().any(|id| sketch(id).is_none()) {
@@ -28932,7 +28933,7 @@ fn replayed_body_copies(st: &ModelState, pattern: u64, seed: &ModelBody) -> Vec<
             copies.push((instance, i, live && !rebuilt));
         }
     }
-    copies.sort_unstable();
+    copies.sort_erased();
     copies.dedup();
     copies
 }
@@ -28972,7 +28973,7 @@ fn copies_of_itself(st: &ModelState, pattern: u64, seed: &ModelBody, src: &Featu
             copies.push((instance, i));
         }
     }
-    copies.sort_unstable();
+    copies.sort_erased();
     Ok(copies)
 }
 
@@ -28980,7 +28981,7 @@ fn copies_of_itself(st: &ModelState, pattern: u64, seed: &ModelBody, src: &Featu
 /// positions alone cannot distinguish a copy from an unrelated coincident body.
 fn replayed_face_owners(st: &ModelState, pattern: u64, seed: &ModelBody) -> Vec<(usize, usize)> {
     let mut copies: Vec<(usize, usize)> = replayed_body_copies(st, pattern, seed).into_iter().map(|(inst, i, _)| (inst, i)).collect();
-    copies.sort_unstable();
+    copies.sort_erased();
     copies.dedup();
     copies
 }
@@ -29639,7 +29640,7 @@ fn boxes_self_apart(boxes: &[solidcraft_geom::Aabb3]) -> bool {
         return true;
     }
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&i, &j| boxes[i].min.x.total_cmp(&boxes[j].min.x));
+    order.sort_by_erased(|&i, &j| boxes[i].min.x.total_cmp(&boxes[j].min.x));
     for (k, &i) in order.iter().enumerate() {
         let a = &boxes[i];
         for &j in order.iter().skip(k + 1) {
@@ -30172,7 +30173,7 @@ fn motion_of(doc: &Document, st: &ModelState, src: &Feature, own: u64, from: usi
     if moves.is_empty() {
         return None;
     }
-    moves.sort_by_key(|(i, _)| *i);
+    moves.sort_by_key_erased(|(i, _)| *i);
     // Every body there now, for a feature that names none, is every body of its default scope
     // (its component's, as a boolean takes them) made before it: one made later, or in another
     // component, is none of its bodies, and its Moves or transfers do not carry the feature.
@@ -31231,7 +31232,7 @@ fn replay_planned(
                     }
                 }
             }
-            gone.sort_unstable();
+            gone.sort_erased();
             // A removed copy gives up its output slot too, so the copies left keep their names.
             if keep_output_slots {
                 let made: Vec<usize> = st.bodies.iter().enumerate().filter(|(_, b)| b.feature == f.id).map(|(i, _)| i).collect();
@@ -33557,7 +33558,7 @@ pub fn tangent_face_chain(b: &ModelBody, picks: &[Vec3]) -> Vec<(usize, Vec3)> {
             .and_then(|(_, n)| n.normalized())
     };
     let mut chosen: Vec<u32> = picks.iter().filter_map(|p| face_of(*p).map(|f| f as u32)).collect();
-    chosen.sort_unstable();
+    chosen.sort_erased();
     chosen.dedup();
     let mut k = 0;
     while k < chosen.len() && chosen.len() < 10_000 {
@@ -34483,7 +34484,7 @@ const RETAINED_NOTE_END: &str = "'s last outline: its projected geometry could n
 /// says so on its own row, not only on the sketch's. `st` is the state after the feature.
 fn retained_outline_notes(doc: &Document, f: &Feature, st: &ModelState) -> Vec<String> {
     let mut ids = f.kind.input_sketches();
-    ids.sort_unstable();
+    ids.sort_erased();
     ids.dedup();
     ids.into_iter()
         .filter_map(|id| st.sketch(id))
@@ -35074,7 +35075,7 @@ fn eval_feature_kind(
                 let reach = shell_pick_reach(&mb);
                 let picked: Option<Vec<_>> = picks.iter().map(|p| mb.body.nearest_face(*p).filter(|(d, _)| *d < reach).map(|(_, f)| f)).collect();
                 if let Some(mut picked) = picked {
-                    picked.sort_unstable();
+                    picked.sort_erased();
                     picked.dedup();
                     if picked.len() == face_count {
                         return Err(DocError::Invalid(
@@ -36367,7 +36368,7 @@ fn eval_feature_kind(
             if each_r.is_some() {
                 // The blended edges in pick order, each with its own radius: pattern and mirror
                 // copies read the radius at the same index as the edge (as a fitted fillet's).
-                by_pick.sort_by_key(|(i, _, _)| *i);
+                by_pick.sort_by_key_erased(|(i, _, _)| *i);
                 found = by_pick.iter().map(|(_, m, _)| *m).collect();
                 fitted = by_pick.iter().map(|(_, _, x)| *x).collect();
                 reduced = true;
@@ -38171,7 +38172,7 @@ pub fn face_point_names(doc: &Document, st: &ModelState, kind: &FeatureKind, com
                     (d <= (b.body.size() * 1e-3).max(1e-3)).then_some((d, bi, fi))
                 })
                 .collect();
-            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            at.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
             // Faces of several bodies at the point (bodies made from one sketch, a cut that kept its
             // tool) are all as near as rounding: which is nearest is chance (#26084). The face kept is
             // the nearest whose name finds it again, as the feature looks it up when it is built; a

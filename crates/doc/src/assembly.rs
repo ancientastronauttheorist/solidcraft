@@ -8,6 +8,7 @@
 //! gathered for display, measuring and export (`world_bodies`). Commands take world coordinates
 //! and the engine maps a new feature's geometry into the active component's frame.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec3};
 use serde::{Deserialize, Serialize};
@@ -1521,7 +1522,7 @@ impl Document {
         }
         let mut held: Vec<u64> =
             self.features.iter().map(|f| f.component).chain(self.occurrences.iter().map(|o| o.parent)).filter(|id| virtuals.contains(id)).collect();
-        held.sort_unstable();
+        held.sort_erased();
         held.dedup();
         held
     }

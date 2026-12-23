@@ -14,6 +14,7 @@
 //! linkage, a slider-crank) are met by moving the values of the other joints around the loop;
 //! those that still disagree are reported.
 
+use solidcraft_geom::SliceSort as _;
 use cad_geom::det;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -3562,7 +3563,7 @@ fn local_loop_reach(
             Some((tier, vars.len(), idx))
         })
         .collect();
-    picks.sort_unstable();
+    picks.sort_erased();
     let (mut closers, mut around) = (Vec::new(), BTreeSet::new());
     for (_, _, idx) in picks {
         if closers.len() >= MAX_LOOPS {
@@ -4374,7 +4375,7 @@ fn solve_built(
             if !driven_placed.is_empty() {
                 let index = OccurrenceIndex::new(doc);
                 let mut ordered: Vec<u64> = driven_placed.iter().map(|&(copy, _)| copy).collect();
-                ordered.sort_by_key(|&copy| (index.depth(copy), copy));
+                ordered.sort_by_key_erased(|&copy| (index.depth(copy), copy));
                 // Refresh pattern copies parent-first and re-place downstream joints until no copy
                 // moves, so copies contained inside joint-dependent descendants of earlier copies
                 // also pick up the refreshed ancestor transforms.
@@ -5164,7 +5165,7 @@ impl Document {
             d
         };
         let mut order: Vec<(usize, u64, &Mat)> = sol.world.iter().map(|(occ, world)| (depth(*occ), *occ, world)).collect();
-        order.sort_by_key(|&(d, occ, _)| (d, occ));
+        order.sort_by_key_erased(|&(d, occ, _)| (d, occ));
         for (_, occ, world) in order {
             let occ = &occ;
             let parent = parents.get(occ).copied().unwrap_or(0);

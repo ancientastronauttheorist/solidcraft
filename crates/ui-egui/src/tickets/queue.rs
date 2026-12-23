@@ -92,7 +92,7 @@ pub fn list(dir: &Path) -> Vec<PathBuf> {
 /// A waiting report with its files.
 pub fn load(folder: &Path) -> Result<Outgoing, String> {
     let text = std::fs::read(folder.join("report.json")).map_err(|e| e.to_string())?;
-    let mut report: Outgoing = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
+    let mut report: Outgoing = solidcraft_engine::doc::json_layout::from_json_bytes(&text).map_err(|e| e.to_string())?;
     for (i, file) in report.files.iter_mut().enumerate() {
         if !file.done {
             file.bytes = std::fs::read(folder.join(format!("file-{i}"))).map_err(|e| e.to_string())?;

@@ -61,7 +61,7 @@ impl std::io::Write for BoundedBytes {
 }
 fn encode(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, String> {
     let mut out = BoundedBytes { bytes: Vec::new(), limit };
-    serde_json::to_writer(&mut out as &mut dyn std::io::Write, value)
+    solidcraft_engine::doc::json_layout::write_compact(&mut out, value)
         .map_err(|error| if error.is_io() { TOO_LARGE.to_owned() } else { error.to_string() })?;
     Ok(out.bytes)
 }
@@ -105,7 +105,7 @@ impl BrowserGearPreview {
         if bytes.len() > Self::MAX_REQUEST {
             return Err(TOO_LARGE.into());
         }
-        let input: Input = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        let input: Input = solidcraft_engine::doc::json_layout::from_json_bytes(bytes).map_err(|error| error.to_string())?;
         if input.commands.len() != 1 || !input.commands.iter().all(|(command, _)| matches!(command.as_str(), "gear.insert" | "gear.edit")) {
             return Err("expected one gear preview command".into());
         }
@@ -147,7 +147,7 @@ impl BrowserGearPreview {
         if bytes.len() > Self::MAX_REPLY {
             return Err(TOO_LARGE.into());
         }
-        serde_json::from_slice(bytes).map_err(|error| error.to_string())?
+        solidcraft_engine::doc::json_layout::from_json_bytes(bytes).map_err(|error| error.to_string())?
     }
 
     fn into_built(self, colors: Colors) -> Built {

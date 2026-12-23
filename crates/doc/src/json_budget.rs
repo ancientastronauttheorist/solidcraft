@@ -59,12 +59,8 @@ pub fn from_str_bounded(s: &str, budget: usize) -> std::result::Result<Value, se
 
 /// Deserialize a `serde_json::Value` from UTF-8 `bytes`, aborting before heap usage can exceed `budget`.
 pub fn from_slice_bounded(bytes: &[u8], budget: usize) -> std::result::Result<Value, serde_json::Error> {
-    let mut remaining = budget;
-    charge::<serde_json::Error>(&mut remaining, VALUE_SIZE)?;
-    let mut de = serde_json::Deserializer::from_slice(bytes);
-    let value = BoundedValueSeed(&mut remaining).deserialize(&mut de)?;
-    de.end()?;
-    Ok(value)
+    let text = std::str::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::new(io::ErrorKind::InvalidData, why)))?;
+    from_str_bounded(text, budget)
 }
 
 /// Deserialize a `serde_json::Value` with an explicit estimated heap byte budget.

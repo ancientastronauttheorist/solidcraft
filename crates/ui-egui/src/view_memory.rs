@@ -120,7 +120,7 @@ fn parse_saved(saved: Option<&str>) -> Vec<(String, Value)> {
 
 /// The remembered designs in a saved list, oldest first. Anything unreadable gives none.
 fn parse(bytes: &[u8]) -> Vec<(String, Value)> {
-    let Ok(Value::Array(items)) = serde_json::from_slice(bytes) else {
+    let Ok(Value::Array(items)) = solidcraft_engine::doc::json_layout::from_json_bytes(bytes) else {
         return Vec::new();
     };
     let mut entries: Vec<(String, Value)> =

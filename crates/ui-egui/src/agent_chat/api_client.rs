@@ -1855,7 +1855,7 @@ impl Worker {
                 Err(_) => return Err("the request ended without an answer".into()),
             }
         };
-        Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
+        Ok((status, solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or(Value::Null)))
     }
 
     /// Runs a streaming SSE request on its own thread, emitting live chunks as lines arrive and
@@ -1902,7 +1902,7 @@ impl Worker {
                         StreamOutcome::Streamed(parser.into_reply(&mut emit_chunk))
                     }
                 } else {
-                    StreamOutcome::Json(resp.status, serde_json::from_slice(&resp.body).unwrap_or(Value::Null))
+                    StreamOutcome::Json(resp.status, solidcraft_engine::doc::json_layout::from_json_bytes(&resp.body).unwrap_or(Value::Null))
                 }
             });
             let _ = tx.send(outcome);
@@ -3003,7 +3003,7 @@ fn anthropic_headers(base_url: &str, key: Option<&str>) -> Result<Vec<(String, S
 pub fn anthropic_model_list(http: &HttpFn, base_url: &str, key: Option<&str>) -> Result<Vec<ModelInfo>, String> {
     let req = HttpRequest { method: "GET", url: endpoint(base_url, "models"), headers: anthropic_headers(base_url, key)?, body: None, timeout_s: 15 };
     let (status, bytes) = http(&req)?;
-    let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let v: Value = solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or(Value::Null);
     if status != 200 {
         return Err(http_error(status, &v));
     }
@@ -3031,7 +3031,7 @@ pub fn test_anthropic_endpoint(http: &HttpFn, base_url: &str, key: Option<&str>,
         timeout_s: TEST_TIMEOUT_S,
     };
     let (status, bytes) = http(&req)?;
-    let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let v: Value = solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or(Value::Null);
     if status != 200 {
         return Err(http_error(status, &v));
     }
@@ -3297,7 +3297,7 @@ fn listed_models(body: &Value, name_key: &str) -> Result<Vec<(String, Option<Str
 fn model_entries(http: &HttpFn, base_url: &str, headers: Vec<(String, String)>) -> Result<Vec<ModelInfo>, String> {
     let req = HttpRequest { method: "GET", url: format!("{base_url}/models"), headers, body: None, timeout_s: 15 };
     let (status, bytes) = http(&req)?;
-    let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let v: Value = solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or(Value::Null);
     if status != 200 {
         return Err(http_error(status, &v));
     }
@@ -3359,7 +3359,7 @@ pub fn test_responses_endpoint(
     let req =
         HttpRequest { method: "POST", url: responses_url(base_url), headers, body: Some(body.to_string().into_bytes()), timeout_s: TEST_TIMEOUT_S };
     let (status, bytes) = http(&req)?;
-    let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let value = solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or(Value::Null);
     if status != 200 {
         return Err(http_error(status, &value));
     }

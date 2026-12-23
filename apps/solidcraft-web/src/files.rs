@@ -396,7 +396,7 @@ pub fn start(files: &Rc<Files>, suppress_recovery_after_leave: bool) {
                 let meta = all
                     .iter()
                     .find(|(name, _, _)| name == RECOVERY_META)
-                    .and_then(|(_, bytes, _)| serde_json::from_slice::<serde_json::Value>(bytes).ok());
+                    .and_then(|(_, bytes, _)| solidcraft_engine::doc::json_layout::from_json_bytes::<serde_json::Value>(bytes).ok());
                 let payload = all.iter().find(|(name, _, _)| name == RECOVERY).map(|(_, bytes, _)| bytes.as_slice());
                 let given_up = match (meta.as_ref(), payload) {
                     (Some(meta), Some(bytes)) => {
@@ -415,7 +415,7 @@ pub fn start(files: &Rc<Files>, suppress_recovery_after_leave: bool) {
                         continue;
                     }
                     if name == RECOVERY_META {
-                        let meta: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+                        let meta: serde_json::Value = solidcraft_engine::doc::json_layout::from_json_bytes(&bytes).unwrap_or_default();
                         let n = meta["name"].as_str().unwrap_or("Untitled").to_string();
                         *files.recovery.borrow_mut() = Some((n, meta["path"].as_str().map(str::to_string)));
                         continue;

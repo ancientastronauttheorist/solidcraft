@@ -99,7 +99,7 @@ pub fn read(doc: &Document, id: &str, caller: Option<&StorageCaller>) -> Storage
     let data = &doc.plugin_data;
     let stored = data.contains_key(&format!("{id}/{META}")) || data.contains_key(&format!("{id}/{DATA}")) || !blobs(data, id).is_empty();
     let meta = plugin_data::meta(data, id);
-    let document = plugin_data::file(data, id, DATA).and_then(|bytes| serde_json::from_slice(bytes).ok()).unwrap_or(Value::Null);
+    let document = plugin_data::file(data, id, DATA).and_then(|bytes| solidcraft_doc::json_layout::from_json_bytes(bytes).ok()).unwrap_or(Value::Null);
     let plugin_format = caller.filter(|caller| caller.id == id).map(|caller| caller.data_format);
     StorageData {
         plugin: id.to_string(),

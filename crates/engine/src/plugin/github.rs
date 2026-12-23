@@ -133,7 +133,7 @@ pub fn package_release(json: &[u8], repo: &str) -> Result<Offer, FetchError> {
 
 fn release(json: &[u8], repo: &str, id: Option<&str>) -> Result<Offer, FetchError> {
     let failed = |s: &str| FetchError::Failed(s.into());
-    let v: Value = serde_json::from_slice(json).map_err(|e| FetchError::Failed(e.to_string()))?;
+    let v: Value = solidcraft_doc::json_layout::from_json_bytes(json).map_err(|e| FetchError::Failed(e.to_string()))?;
     let flag = |key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
     if flag("draft") || flag("prerelease") {
         return Err(failed("the latest release is a prerelease"));

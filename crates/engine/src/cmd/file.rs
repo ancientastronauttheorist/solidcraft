@@ -2276,7 +2276,7 @@ const MAX_KICAD_VARIABLE_BYTES: usize = 4096;
 /// The `text_variables` table of a `.kicad_pro`, as text; anything unexpected, or too long to be
 /// part of a path, is no variable.
 fn kicad_project_variables_of(bytes: &[u8]) -> Vec<(String, String)> {
-    let Ok(json) = serde_json::from_slice::<Value>(bytes) else { return Vec::new() };
+    let Ok(json) = solidcraft_doc::json_layout::from_json_bytes::<Value>(bytes) else { return Vec::new() };
     let Some(vars) = json.get("text_variables").and_then(Value::as_object) else { return Vec::new() };
     vars.iter()
         .filter_map(|(name, value)| value.as_str().filter(|text| !text.is_empty()).map(|text| (name, text)))
@@ -2351,7 +2351,7 @@ fn kicad_configured_variables() -> Vec<(String, String)> {
 /// (The browser reads no KiCad settings, so there this is only the tests' entry point.)
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn kicad_variables_of(bytes: &[u8]) -> Vec<(String, String)> {
-    let Ok(json) = serde_json::from_slice::<Value>(bytes) else { return Vec::new() };
+    let Ok(json) = solidcraft_doc::json_layout::from_json_bytes::<Value>(bytes) else { return Vec::new() };
     let Some(vars) = json.get("environment").and_then(|e| e.get("vars")).and_then(Value::as_object) else { return Vec::new() };
     vars.iter()
         .filter_map(|(name, value)| value.as_str().filter(|text| !text.is_empty()).map(|text| (name.clone(), text.to_string())))

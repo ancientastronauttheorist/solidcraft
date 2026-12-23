@@ -63,7 +63,7 @@ pub struct Meta {
 impl Meta {
     /// Reads `bytes` as a meta record; `None` when they are not a JSON object.
     pub fn parse(bytes: &[u8]) -> Option<Self> {
-        let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let value: serde_json::Value = crate::json_layout::from_json_bytes(bytes).ok()?;
         let object = value.as_object()?;
         let text = |key: &str, max: usize| -> String {
             object

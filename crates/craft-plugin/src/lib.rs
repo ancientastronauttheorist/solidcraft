@@ -1639,7 +1639,8 @@ pub fn parse_manifest_with_layouts(
     // A plugin from before capabilities names its API in `runtime.api`: say so plainly.
     // Read with each schema's declared property order stored beside it: expansion below works on
     // a sorted JSON value, and a schema's order would be alphabetical by then.
-    let mut parsed = serde_json::from_slice::<schema_order::MarkedManifest>(text).ok().map(|marked| marked.0);
+    let text_str = std::str::from_utf8(text).map_err(|error| invalid("manifest", error.to_string()))?;
+    let mut parsed = serde_json::from_str::<schema_order::MarkedManifest>(text_str).ok().map(|marked| marked.0);
     if let Some(value) = &parsed {
         if let Some(minimum) = value.get("min_host_version") {
             let minimum = minimum.as_str().ok_or_else(|| invalid("min_host_version", "must be a semantic version string, e.g. \"1.2.3\""))?;
@@ -1679,7 +1680,7 @@ pub fn parse_manifest_with_layouts(
             schema_order::take_orders(&mut value);
             serde_json::from_value(value)
         }
-        None => serde_json::from_slice(text),
+        None => serde_json::from_str(text_str),
     }
     .map_err(|error| invalid("manifest", error.to_string()))?;
     manifest.name = manifest.name.trim().to_string();

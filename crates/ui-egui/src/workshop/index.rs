@@ -213,7 +213,7 @@ pub fn verify_with(keys: &[(&str, &str)], body: &[u8], signature: Option<&str>, 
     let key = VerifyingKey::from_bytes(&key).map_err(|_| Refusal::Untrusted)?;
     let signature: [u8; 64] = hex(signature, 64).and_then(|s| s.try_into().ok()).ok_or(Refusal::Untrusted)?;
     key.verify_strict(body, &Signature::from_bytes(&signature)).map_err(|_| Refusal::Untrusted)?;
-    let index: Index = serde_json::from_slice(body).map_err(|e| Refusal::BadIndex(e.to_string()))?;
+    let index: Index = solidcraft_engine::doc::json_layout::from_json_bytes(body).map_err(|e| Refusal::BadIndex(e.to_string()))?;
     if index.format != FORMAT {
         return Err(Refusal::BadIndex(format!("format {}", index.format)));
     }

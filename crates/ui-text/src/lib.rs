@@ -239,11 +239,11 @@ impl Catalog {
 
     /// Inflate and install a zlib-compressed reading-order JSON catalog fetched at run time.
     pub fn load_packed_source(&self, packed: &[u8]) -> Result<(), String> {
-        let mut json = Vec::new();
-        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(packed), &mut json)
+        let mut json = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::ZlibDecoder::new(packed), &mut json)
             .map_err(|error| format!("invalid packed {} message catalog: {error}", self.id))?;
         let messages: Messages =
-            serde_json::from_slice(&json).map_err(|error| format!("invalid {} message catalog JSON: {error}", self.id))?;
+            serde_json::from_str(&json).map_err(|error| format!("invalid {} message catalog JSON: {error}", self.id))?;
         if self.messages.set(messages).is_ok() {
             CATALOG_REVISION.fetch_add(1, Ordering::Relaxed);
         }
@@ -260,9 +260,9 @@ impl Catalog {
             let parsed = if !self.source.is_empty() {
                 serde_json::from_str(self.source)
             } else if !self.packed_source.is_empty() {
-                let mut json = Vec::new();
-                match std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(self.packed_source), &mut json) {
-                    Ok(_) => serde_json::from_slice(&json),
+                let mut json = String::new();
+                match std::io::Read::read_to_string(&mut flate2::read::ZlibDecoder::new(self.packed_source), &mut json) {
+                    Ok(_) => serde_json::from_str(&json),
                     Err(error) => {
                         log::error!("invalid packed {} message catalog: {error}", self.id);
                         return Messages::new();

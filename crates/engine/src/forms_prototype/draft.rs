@@ -104,7 +104,7 @@ impl Draft {
 
     pub(crate) fn encode(mut self) -> Result<Vec<u8>> {
         let mut bytes = BoundedBytes(Vec::new());
-        if let Err(first) = serde_json::to_writer(&mut bytes, &self) {
+        if let Err(first) = solidcraft_doc::json_layout::write_compact(&mut bytes, &self) {
             if self.undo.is_empty() && self.redo.is_empty() {
                 return Err(error(first));
             }
@@ -113,7 +113,7 @@ impl Draft {
             self.undo.clear();
             self.redo.clear();
             bytes.0.clear();
-            serde_json::to_writer(&mut bytes, &self).map_err(error)?;
+            solidcraft_doc::json_layout::write_compact(&mut bytes, &self).map_err(error)?;
         }
         Ok(bytes.0)
     }
@@ -122,7 +122,7 @@ impl Draft {
         if bytes.len() > MAX_BYTES {
             return Err(error("Form recovery source exceeds its size limit"));
         }
-        let draft: Self = serde_json::from_slice(bytes).map_err(error)?;
+        let draft: Self = solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(error)?;
         if draft.version != VERSION || draft.undo.len() > MAX_HISTORY || draft.redo.len() > MAX_HISTORY {
             return Err(error("unsupported Form recovery version or history length"));
         }

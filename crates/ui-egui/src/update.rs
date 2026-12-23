@@ -350,7 +350,7 @@ fn same_or_inside(a: &Path, b: &Path, ignore_case: bool) -> bool {
 /// entry's `path` (the exe, the AppImage, the `.app`, or the folder of an unpacked tarball) is one
 /// of `places` or contains one.
 pub fn record_matches(bytes: &[u8], places: &[PathBuf], ignore_case: bool) -> bool {
-    let Ok(json) = serde_json::from_slice::<Value>(bytes) else { return false };
+    let Ok(json) = solidcraft_engine::doc::json_layout::from_json_bytes::<Value>(bytes) else { return false };
     let Some(path) = json.get("apps").and_then(|a| a.get(LAUNCHER_APP_ID)).and_then(|r| r.get("path")).and_then(Value::as_str) else {
         return false;
     };
@@ -548,7 +548,7 @@ impl Release {
         if json.len() > MAX_RELEASE_BYTES {
             return Err(FetchError::Failed("release response is too large".into()));
         }
-        let v: Value = serde_json::from_slice(json).map_err(|e| FetchError::Failed(format!("unexpected answer from GitHub: {e}")))?;
+        let v: Value = solidcraft_engine::doc::json_layout::from_json_bytes(json).map_err(|e| FetchError::Failed(format!("unexpected answer from GitHub: {e}")))?;
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         if v.get("draft").and_then(Value::as_bool).unwrap_or(false) || v.get("prerelease").and_then(Value::as_bool).unwrap_or(false) {
             return Err(FetchError::Failed("the latest release is a prerelease".into()));

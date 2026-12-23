@@ -354,11 +354,27 @@ impl std::io::Write for JsonBytes {
 
 fn json_context(value: &impl serde::Serialize, limit: usize) -> String {
     let mut bytes = JsonBytes { value: Vec::new(), limit };
-    let truncated = serde_json::to_writer_pretty(&mut bytes, value).is_err();
-    let mut value = String::from_utf8_lossy(&bytes.value).into_owned();
-    if truncated {
-        value.push_str("\n[truncated]");
+    let compact_truncated = solidcraft_engine::doc::json_layout::write_compact(&mut bytes, value).is_err();
+    format_json_context_bytes(&bytes.value, compact_truncated, limit)
+}
+
+#[inline(never)]
+fn format_json_context_bytes(compact: &[u8], compact_truncated: bool, limit: usize) -> String {
+    if !compact_truncated
+        && let Ok(parsed) = solidcraft_engine::doc::json_layout::from_json_bytes::<serde_json::Value>(compact)
+    {
+        let mut pretty = JsonBytes { value: Vec::new(), limit };
+        let truncated = serde_json::to_writer_pretty(&mut pretty, &parsed).is_err();
+        let mut value = String::from_utf8_lossy(&pretty.value).into_owned();
+        if truncated {
+            value.push_str("\n[truncated]");
+        }
+        return value;
     }
+    let text = String::from_utf8_lossy(compact);
+    let mut value = solidcraft_engine::doc::json_layout::pretty(&text);
+    truncate(&mut value, limit);
+    value.push_str("\n[truncated]");
     value
 }
 

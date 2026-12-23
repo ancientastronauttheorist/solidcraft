@@ -75,7 +75,7 @@ pub fn encode_precomputed_schemas(schemas: &PrecomputedSchemas) -> std::result::
 pub fn decode_precomputed_schemas(packed: &[u8]) -> std::result::Result<PrecomputedSchemas, String> {
     let mut raw = Vec::new();
     std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(packed), &mut raw).map_err(|e| e.to_string())?;
-    serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    solidcraft_doc::json_layout::from_json_bytes(&raw).map_err(|e| e.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]

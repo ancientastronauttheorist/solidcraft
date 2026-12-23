@@ -105,7 +105,7 @@ impl Entry {
         if !valid_id(id) || bytes.len() > MAX_META_BYTES {
             return None;
         }
-        let v: Value = serde_json::from_slice(bytes).ok()?;
+        let v: Value = solidcraft_engine::doc::json_layout::from_json_bytes(bytes).ok()?;
         let name = v.get("name")?.as_str()?.chars().take(MAX_NAME).collect::<String>();
         let path = match v.get("path") {
             None | Some(Value::Null) => None,

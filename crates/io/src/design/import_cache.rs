@@ -146,7 +146,7 @@ impl ImportCache {
             return None;
         }
         let mut reader = DesignContainerReader::new(file).ok()?;
-        let binding: Value = serde_json::from_slice(&reader.reader.limited_part(BINDING, MAX_BINDING).ok()?).ok()?;
+        let binding: Value = solidcraft_doc::json_layout::from_json_bytes(&reader.reader.limited_part(BINDING, MAX_BINDING).ok()?).ok()?;
         if binding.get("key").and_then(Value::as_str) != Some(key) {
             return None;
         }
@@ -230,7 +230,7 @@ impl ImportCache {
             return None;
         }
         let mut reader = DesignContainerReader::new(file).ok()?;
-        let binding: Value = serde_json::from_slice(&reader.reader.limited_part(BINDING, MAX_BINDING).ok()?).ok()?;
+        let binding: Value = solidcraft_doc::json_layout::from_json_bytes(&reader.reader.limited_part(BINDING, MAX_BINDING).ok()?).ok()?;
         if binding.get("key").and_then(Value::as_str) != Some(key) {
             return None;
         }

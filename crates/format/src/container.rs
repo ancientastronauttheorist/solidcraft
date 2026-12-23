@@ -579,7 +579,8 @@ impl Thumbnail {
     /// The picture, when it was written (by any build, in this format) for exactly the file's own part (`document.json`,
     /// read within `document_limit`).
     pub fn read<R: Read + Seek>(&self, reader: &mut Reader<R>, document_limit: usize) -> Result<Vec<u8>, FormatError> {
-        let key: Value = serde_json::from_slice(&reader.limited_part("cache/thumbnail.json", 4096)?).map_err(invalid)?;
+        let key_bytes = reader.limited_part("cache/thumbnail.json", 4096)?;
+        let key: Value = std::str::from_utf8(&key_bytes).map_err(invalid).and_then(|s| serde_json::from_str(s).map_err(invalid))?;
         let document = reader.document(document_limit)?;
         if key.get("format").and_then(Value::as_str) != Some(self.format)
             || key.get("document").and_then(Value::as_str) != Some(digest(&document).as_str())

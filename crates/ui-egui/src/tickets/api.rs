@@ -111,7 +111,7 @@ impl Failure {
 /// An answer's JSON, or why there isn't one.
 pub fn answer(reply: Result<(u16, Vec<u8>), String>) -> Result<Value, Failure> {
     let (status, body) = reply.map_err(Failure::Offline)?;
-    let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let value: Value = solidcraft_engine::doc::json_layout::from_json_bytes(&body).unwrap_or(Value::Null);
     match status {
         200..=299 => Ok(value),
         401 => Err(Failure::SignedOut),

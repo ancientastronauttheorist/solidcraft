@@ -286,7 +286,7 @@ pub(super) fn format_limits(session: &super::Session, folder: &str) -> Option<se
     super::with_installed(session, folder, || {
         let path = std::path::Path::new(folder).join("plugin.json");
         let bytes = solidcraft_io::vfs::read(&path.to_string_lossy(), craft_plugin::MAX_MANIFEST_BYTES).ok()?;
-        serde_json::from_slice::<serde_json::Value>(&bytes).ok()?.pointer("/runtime/limits").cloned()
+        solidcraft_doc::json_layout::from_json_bytes::<serde_json::Value>(&bytes).ok()?.pointer("/runtime/limits").cloned()
     })
 }
 

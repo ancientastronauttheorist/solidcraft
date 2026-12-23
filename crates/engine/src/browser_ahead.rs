@@ -61,7 +61,7 @@ fn read_request(bytes: &[u8]) -> Result<(Vec<(String, Value)>, solidcraft_doc::D
     let (length, rest) = rest.split_at_checked(4).ok_or_else(|| bad("truncated request"))?;
     let length = u32::from_le_bytes(length.try_into().map_err(|_| bad("truncated request"))?) as usize;
     let (listed, design) = rest.split_at_checked(length).ok_or_else(|| bad("truncated request"))?;
-    let listed: Vec<(String, Value)> = serde_json::from_slice(listed).map_err(|e| bad(e.to_string()))?;
+    let listed: Vec<(String, Value)> = solidcraft_doc::json_layout::from_json_bytes(listed).map_err(|e| bad(e.to_string()))?;
     if listed.len() > MAX_COMMANDS {
         return Err(bad("too many commands"));
     }

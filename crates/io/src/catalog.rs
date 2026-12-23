@@ -78,7 +78,7 @@ impl Catalog {
         }
         // Keep the v1 wire schema strict, including newly recognized null fields.
         // This bounded raw preflight is not arbitrary JSON canonicalization.
-        let raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| invalid(format!("invalid library: {e}")))?;
+        let raw: serde_json::Value = solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(|e| invalid(format!("invalid library: {e}")))?;
         if raw.get("format").and_then(serde_json::Value::as_str) == Some(V1_FORMAT)
             && let Some(entries) = raw.get("entries").and_then(serde_json::Value::as_array)
         {
@@ -95,7 +95,7 @@ impl Catalog {
             }
         }
         drop(raw);
-        let catalog: Self = serde_json::from_slice(bytes).map_err(|e| invalid(format!("invalid material library: {e}")))?;
+        let catalog: Self = solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(|e| invalid(format!("invalid material library: {e}")))?;
         catalog.validate()?;
         Ok(catalog)
     }

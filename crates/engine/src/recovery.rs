@@ -159,7 +159,7 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     if bytes.len() > MAX_ENTRY_BYTES {
         return None;
     }
-    serde_json::from_slice(&bytes).ok()
+    solidcraft_doc::json_layout::from_json_bytes(&bytes).ok()
 }
 
 /// Which drawings are kept in drawing files of their own, by drawing id.
@@ -174,7 +174,7 @@ const MAX_DRAWINGS_BYTES: u64 = 9 << 20;
 pub(crate) fn drawing_files(dir: &Path, id: &str, doc: &Document) -> DrawingFiles {
     let path = file(dir, id, DRAWINGS_EXT);
     let small = fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_DRAWINGS_BYTES);
-    let mut list: DrawingFiles = small.then(|| fs::read(&path).ok()).flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut list: DrawingFiles = small.then(|| fs::read(&path).ok()).flatten().and_then(|b| solidcraft_doc::json_layout::from_json_bytes(&b).ok()).unwrap_or_default();
     list.retain(|id, path| doc.drawing(*id).is_some() && solidcraft_io::is_drawing_path(path));
     list
 }
@@ -298,9 +298,9 @@ pub fn capture_bytes(session: &Session) -> Result<Vec<u8>> {
 }
 
 /// Write the accepted Form without history for a preview on an isolated host.
-pub fn write_form_preview_source(session: &Session, target: impl Write) -> Result<()> {
+pub fn write_form_preview_source(session: &Session, mut target: impl Write) -> Result<()> {
     let form = session.forms_prototype.as_ref().ok_or_else(|| EngineError::Other("create a Form first".into()))?;
-    serde_json::to_writer(target, &Draft::capture_source(form, false)).map_err(|e| EngineError::Other(e.to_string()))
+    solidcraft_doc::json_layout::write_compact(&mut target, &Draft::capture_source(form, false)).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 fn capture_draft(s: &Session) -> Option<Draft> {
@@ -471,7 +471,7 @@ pub fn open_designs_of(dir: &Path, run: &Run) -> Option<OpenDesigns> {
             continue;
         }
         let read = fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() <= MAX_ENTRY_BYTES as u64).and_then(|_| fs::read(&p).ok());
-        let Some(mut open) = read.and_then(|b| serde_json::from_slice::<OpenDesigns>(&b).ok()) else { continue };
+        let Some(mut open) = read.and_then(|b| solidcraft_doc::json_layout::from_json_bytes::<OpenDesigns>(&b).ok()) else { continue };
         let recorded = open.files.len();
         open.files.retain(|f| f.len() <= 4096 && Path::new(f).is_file());
         open.missing = recorded - open.files.len();
@@ -542,7 +542,7 @@ fn read_reopen_marker(dir: &Path) -> Option<Vec<String>> {
     if !meta.is_file() || meta.len() > MAX_ENTRY_BYTES as u64 {
         return None;
     }
-    serde_json::from_slice(&fs::read(&path).ok()?).ok()
+    solidcraft_doc::json_layout::from_json_bytes(&fs::read(&path).ok()?).ok()
 }
 
 /// One open design's autosaver. Keep it with that design when switching tabs.

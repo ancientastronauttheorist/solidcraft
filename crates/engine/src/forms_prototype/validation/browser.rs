@@ -71,12 +71,12 @@ impl BrowserCheck {
 
     pub fn decode_reply(bytes: &[u8]) -> Reply {
         check_length(bytes).map_err(|error| error.to_string())?;
-        serde_json::from_slice(bytes).map_err(|error| error.to_string())?
+        solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(|error| error.to_string())?
     }
 
     fn decode(bytes: &[u8]) -> Result<Self> {
         check_length(bytes)?;
-        serde_json::from_slice(bytes).map_err(|e| error(&e.to_string()))
+        solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(|e| error(&e.to_string()))
     }
 
     fn check(self) -> Result<params::ValidationReply> {
@@ -153,6 +153,6 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
         }
     }
     let mut buffer = Buffer(Vec::new());
-    serde_json::to_writer(&mut buffer, value).map_err(|e| error(&e.to_string()))?;
+    solidcraft_doc::json_layout::write_compact(&mut buffer, value).map_err(|e| error(&e.to_string()))?;
     Ok(buffer.0)
 }

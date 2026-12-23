@@ -52,13 +52,20 @@ impl serde_json::ser::Formatter for Fragments<'_> {
 }
 
 /// Stream compact JSON into `writer` through the document crate's single canonical serializer type.
-pub(crate) fn write_compact(writer: &mut dyn Write, value: &impl serde::Serialize) -> serde_json::Result<()> {
+pub fn write_compact(writer: &mut dyn Write, value: &impl serde::Serialize) -> serde_json::Result<()> {
     let written = Cell::new(0);
     let mut serializer = serde_json::Serializer::with_formatter(
         CountingWriter { inner: writer, written: &written },
         Fragments { written: &written, spans: None },
     );
     value.serialize(&mut serializer)
+}
+
+/// Deserialize JSON from UTF-8 bytes through `serde_json::from_str` so callers share the
+/// canonical `StrRead` deserializer instead of monomorphizing `SliceRead` duplicates.
+pub fn from_json_bytes<'de, T: serde::Deserialize<'de>>(bytes: &'de [u8]) -> serde_json::Result<T> {
+    let text = std::str::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::new(io::ErrorKind::InvalidData, why)))?;
+    serde_json::from_str(text)
 }
 
 /// Serialize `value` to compact JSON text through the document crate's canonical serializer.
@@ -73,7 +80,7 @@ pub fn to_compact_json(value: &impl serde::Serialize) -> serde_json::Result<Stri
 pub fn to_json_value(value: &impl serde::Serialize) -> serde_json::Result<serde_json::Value> {
     let mut bytes = Vec::new();
     write_compact(&mut bytes, value)?;
-    serde_json::from_slice(&bytes)
+    from_json_bytes(&bytes)
 }
 
 /// Lay out a serialized design without reformatting values supplied as raw JSON.

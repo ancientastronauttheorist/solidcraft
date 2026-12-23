@@ -343,7 +343,7 @@ pub fn build_via(form: &Form, ticks: Ticks, evidence: &Evidence, client: &str, v
 
 /// The SolidCraft and solidcore commits a kernel case ran on, as its entry names them.
 fn commits(case: &solidcraft_engine::kernel_case::KernelCase) -> (String, String) {
-    let entry: Value = serde_json::from_slice(&case.entry).unwrap_or_default();
+    let entry: Value = solidcraft_engine::doc::json_layout::from_json_bytes(&case.entry).unwrap_or_default();
     let text = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     (text("solidcraft"), text("solidcore"))
 }

@@ -89,7 +89,8 @@ fn open(path: &Path) -> Option<zip::ZipArchive<File>> {
     if archive.len() > MAX_ENTRIES {
         return None;
     }
-    let container: Container = serde_json::from_slice(&part(&mut archive, "container.json", MAX_CONTAINER_JSON)?).ok()?;
+    let container_bytes = part(&mut archive, "container.json", MAX_CONTAINER_JSON)?;
+    let container: Container = std::str::from_utf8(&container_bytes).ok().and_then(|s| serde_json::from_str(s).ok())?;
     CONTAINERS.contains(&container.format.as_str()).then_some(archive)
 }
 

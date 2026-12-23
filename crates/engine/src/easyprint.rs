@@ -41,7 +41,7 @@ pub fn multipart(file_name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
 
 /// The address to open from EasyPrint's answer to an upload, or why there is none.
 pub fn parse_import_response(status: u16, body: &[u8]) -> Result<String, String> {
-    let json: Option<Value> = serde_json::from_slice(body).ok();
+    let json: Option<Value> = solidcraft_doc::json_layout::from_json_bytes(body).ok();
     if !(200..300).contains(&status) {
         let code = json.as_ref().and_then(|j| j.get("error")).and_then(Value::as_str);
         return Err(match code {

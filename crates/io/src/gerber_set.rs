@@ -163,7 +163,7 @@ pub fn classify_set(source: String, files: Vec<(String, Vec<u8>)>) -> GerberSet 
     let mut job_roles: Vec<(String, SetRole)> = Vec::new();
     for (name, bytes) in &files {
         if ext_of(name) == "gbrjob"
-            && let Ok(v) = serde_json::from_slice::<Value>(bytes)
+            && let Ok(v) = solidcraft_doc::json_layout::from_json_bytes::<Value>(bytes)
         {
             let (job, roles) = read_job(&v);
             if set.job.is_none() {

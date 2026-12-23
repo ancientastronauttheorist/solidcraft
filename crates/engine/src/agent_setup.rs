@@ -421,7 +421,7 @@ fn scan_object(b: &[u8], open: usize, depth: usize) -> Result<Obj, String> {
             Some(b',') => i = skip_ws(b, i + 1)?,
             Some(b'"') => {
                 let end = scan_string(b, i)?;
-                let key: String = serde_json::from_slice(b.get(i..end).unwrap_or_default()).map_err(|e| e.to_string())?;
+                let key: String = solidcraft_doc::json_layout::from_json_bytes(b.get(i..end).unwrap_or_default()).map_err(|e| e.to_string())?;
                 let colon = skip_ws(b, end)?;
                 if b.get(colon) != Some(&b':') {
                     return Err(format!("a `:` was expected at byte {colon}"));

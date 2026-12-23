@@ -426,7 +426,7 @@ pub fn read_file(file: &Path) -> Option<Lock> {
     if bytes.len() as u64 > MAX_LOCK_BYTES {
         return None;
     }
-    serde_json::from_slice(&bytes).ok()
+    solidcraft_doc::json_layout::from_json_bytes(&bytes).ok()
 }
 
 /// Another app's fresh lock on the design at `path` at `now`: it is open elsewhere. A lock this

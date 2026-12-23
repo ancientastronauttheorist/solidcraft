@@ -1328,7 +1328,7 @@ impl JournalRead {
                 }
                 let mut bytes = Vec::new();
                 File::open(entry.path()).ok()?.take(MAX_JOURNAL_BYTES + (8 << 10)).read_to_end(&mut bytes).ok()?;
-                let work: UnfinishedCompute = serde_json::from_slice(&bytes).ok()?;
+                let work: UnfinishedCompute = solidcraft_doc::json_layout::from_json_bytes(&bytes).ok()?;
                 if native_thread.is_some_and(|thread| work.thread.as_deref() != Some(thread)) {
                     return None;
                 }
@@ -1481,7 +1481,7 @@ pub fn dead_session(dir: &Path, run: &crate::recovery::Run) -> Option<DeadSessio
             f.take(MAX_NATIVE_BYTES + 1).read_to_end(&mut bytes).ok()?;
             (bytes.len() as u64 <= MAX_NATIVE_BYTES).then_some(bytes)
         })
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|b| solidcraft_doc::json_layout::from_json_bytes::<Value>(&b).ok())
         .filter(Value::is_object);
     let step = j.phase.as_ref().map(|(p, _)| p.as_str()).filter(|p| *p != RUNNING);
     let module = native.as_ref().and_then(|n| n.get("module")).and_then(Value::as_str).unwrap_or_default();
@@ -1577,7 +1577,7 @@ fn dead_journals(dir: &Path) -> Vec<PathBuf> {
 fn unclean_exit(dir: &Path, build: &Build, journal: &Path) {
     let mut j = read_journal(journal);
     let (native_file, dump_file) = native_paths_for(journal);
-    let native = fs::read(&native_file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(Value::is_object);
+    let native = fs::read(&native_file).ok().and_then(|b| solidcraft_doc::json_layout::from_json_bytes::<Value>(&b).ok()).filter(Value::is_object);
     if j.reported {
         return;
     }

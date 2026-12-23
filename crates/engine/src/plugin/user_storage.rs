@@ -75,7 +75,7 @@ fn load_snapshot(settings: &Path, id: &str) -> Result<(Data, Option<[u8; 32]>, O
     if bytes.len() > MAX_USER_STORAGE_BYTES {
         return Err(HostError::LimitExceeded { limit: "user-storage total bytes (65536)".into() });
     }
-    let data: Data = serde_json::from_slice(&bytes).map_err(invalid)?;
+    let data: Data = solidcraft_doc::json_layout::from_json_bytes(&bytes).map_err(invalid)?;
     check_user_storage(&data)?;
     let hash = Sha256::digest(&bytes).into();
     Ok((data, Some(hash), Some(bytes)))

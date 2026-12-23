@@ -531,7 +531,8 @@ pub(super) fn decode(bytes: &[u8]) -> Result<StepImport> {
     }
     let mut len = [0u8; 8];
     rest.read_exact(&mut len).map_err(invalid)?;
-    let kept: Kept = serde_json::from_slice(take(&mut rest, u64::from_le_bytes(len))?).map_err(invalid)?;
+    let kept_text = std::str::from_utf8(take(&mut rest, u64::from_le_bytes(len))?).map_err(invalid)?;
+    let kept: Kept = serde_json::from_str(kept_text).map_err(invalid)?;
     let count = kept.bodies.len();
     let healed = kept.check.as_ref().map_or(0, |c| c.healed.len());
     if count > super::MAX_BODIES || healed > count || kept.shares.len() > count + healed {
@@ -683,7 +684,8 @@ pub(super) fn decode_serial(bytes: &[u8]) -> Result<StepImport> {
     let mut len = [0u8; 8];
     rest.read_exact(&mut len).map_err(invalid)?;
     let record = take(&mut rest, u64::from_le_bytes(len))?;
-    let kept: Kept = serde_json::from_slice(&record).map_err(invalid)?;
+    let record_text = std::str::from_utf8(&record).map_err(invalid)?;
+    let kept: Kept = serde_json::from_str(record_text).map_err(invalid)?;
     let (count, healed) = (kept.bodies.len(), kept.check.as_ref().map_or(0, |c| c.healed.len()));
     if count > super::MAX_BODIES || healed > count || kept.shares.len() > count + healed {
         return Err(invalid("too many bodies"));

@@ -52,13 +52,13 @@ pub fn file_kind(bytes: &[u8]) -> Result<FileKind> {
     struct Format {
         format: Option<String>,
     }
-    let format = serde_json::from_slice::<Format>(bytes).ok().and_then(|f| f.format);
+    let format = solidcraft_doc::json_layout::from_json_bytes::<Format>(bytes).ok().and_then(|f| f.format);
     Ok(if format.is_some_and(|f| DRAWING.version_of(&f).is_some()) { FileKind::Drawing } else { FileKind::Design })
 }
 
 /// What a container holds, by its `container.json`: no `content` is a design.
 pub(super) fn container_kind<R: Read + Seek>(reader: &mut PackageReader<R>) -> Result<FileKind> {
-    let container: Value = serde_json::from_slice(&reader.limited_part("container.json", 4096)?).map_err(invalid)?;
+    let container: Value = solidcraft_doc::json_layout::from_json_bytes(&reader.limited_part("container.json", 4096)?).map_err(invalid)?;
     if !container.get("format").and_then(Value::as_str).is_some_and(super::is_container_version) {
         return Err(invalid("unsupported container version"));
     }
@@ -502,7 +502,8 @@ fn extract_drawing_meta(bytes: &[u8]) -> std::result::Result<DrawingMeta, serde_
         }
     }
 
-    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let text = std::str::from_utf8(bytes).map_err(|e| serde_json::Error::io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
+    let mut de = serde_json::Deserializer::from_str(text);
     let meta = de.deserialize_any(RootVisitor)?;
     de.end()?;
     Ok(meta)
@@ -573,7 +574,8 @@ fn blob_names_in_json(bytes: &[u8]) -> Result<std::collections::BTreeSet<String>
     }
 
     let mut names = std::collections::BTreeSet::new();
-    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let text = std::str::from_utf8(bytes).map_err(invalid)?;
+    let mut de = serde_json::Deserializer::from_str(text);
     BlobSeed(&mut names).deserialize(&mut de).and_then(|()| de.end()).map_err(invalid)?;
     Ok(names)
 }

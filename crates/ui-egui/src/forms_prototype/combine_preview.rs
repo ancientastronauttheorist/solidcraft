@@ -57,8 +57,8 @@ mod browser {
 
     #[derive(Serialize, Deserialize)]
     #[serde(deny_unknown_fields)]
-    struct Input<D> {
-        document: D,
+    struct Input {
+        document: String,
         params: serde_json::Value,
         validation: doc::kernel::Validation,
         param_check: String,
@@ -110,14 +110,18 @@ mod browser {
                 return Err(SOURCE_LIMIT.into());
             }
             // Bounded streaming on the page. All feature evaluation and meshing happen in the worker.
+            let document = doc::json_layout::to_compact_json(session.doc.as_ref()).map_err(|_| SOURCE_LIMIT.to_owned())?;
+            if document.len() > Self::MAX_REQUEST {
+                return Err(SOURCE_LIMIT.into());
+            }
             let mut wire = BoundedBytes { bytes: vec![0; 4], limit: Self::MAX_REQUEST };
             let input = Input {
-                document: session.doc.as_ref(),
+                document,
                 params,
                 validation: session.validation(),
                 param_check: session.param_check.name().to_owned(),
             };
-            serde_json::to_writer(&mut wire, &input).map_err(|_| SOURCE_LIMIT.to_owned())?;
+            doc::json_layout::write_compact(&mut wire, &input).map_err(|_| SOURCE_LIMIT.to_owned())?;
             let size = u32::try_from(wire.bytes.len() - 4).map_err(|error| error.to_string())?;
             wire.bytes.get_mut(..4).ok_or("missing Form preview header")?.copy_from_slice(&size.to_le_bytes());
             recovery::write_form_preview_source(session, &mut wire).map_err(|_| SOURCE_LIMIT.to_owned())?;
@@ -127,8 +131,10 @@ mod browser {
         pub fn run(bytes: &[u8]) -> Result<Vec<u8>, String> {
             let outcome = Self::compute(bytes);
             let mut wire = BoundedBytes { bytes: Vec::new(), limit: Self::MAX_REPLY };
-            if serde_json::to_writer(&mut wire, &outcome).is_err() {
-                return serde_json::to_vec(&Err::<Self, _>(DISPLAY_LIMIT)).map_err(|error| error.to_string());
+            if doc::json_layout::write_compact(&mut wire, &outcome).is_err() {
+                return doc::json_layout::to_compact_json(&Err::<Self, _>(DISPLAY_LIMIT))
+                    .map(String::into_bytes)
+                    .map_err(|error| error.to_string());
             }
             Ok(wire.bytes)
         }
@@ -141,7 +147,9 @@ mod browser {
             let size = u32::from_le_bytes(header.try_into().map_err(|_| "invalid Form preview header")?) as usize;
             let (input, draft) = bytes.split_at_checked(size).ok_or("incomplete Form preview document")?;
             let Input { document, params, validation, param_check } =
-                serde_json::from_slice(input).map_err(|error| format!("invalid Form preview document: {error}"))?;
+                doc::json_layout::from_json_bytes(input).map_err(|error| format!("invalid Form preview document: {error}"))?;
+            let document: doc::Document = doc::json_budget::from_str_bounded_typed(&document, doc::json_budget::MAX_VALUE_MEMORY_BYTES)
+                .map_err(|error| format!("invalid Form preview document: {error}"))?;
             if !independent_design(&document) {
                 return Err(SOURCE_LIMIT.into());
             }
@@ -170,7 +178,7 @@ mod browser {
             if bytes.len() > Self::MAX_REPLY {
                 return Err(DISPLAY_LIMIT.into());
             }
-            serde_json::from_slice(bytes).map_err(|error| format!("invalid Form preview result: {error}"))?
+            doc::json_layout::from_json_bytes(bytes).map_err(|error| format!("invalid Form preview result: {error}"))?
         }
 
         pub(super) fn into_preview(self) -> Preview {

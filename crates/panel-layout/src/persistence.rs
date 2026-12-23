@@ -654,7 +654,8 @@ fn unknown_wire(saved: &serde_json::Value, current: &serde_json::Value) -> Optio
 }
 
 fn refresh_recovery_wire(envelope: &mut LayoutEnvelope, encoded: &[u8]) -> PanelResult<()> {
-    let raw = serde_json::from_slice(encoded).map_err(|_| error(Rule::Schema, "invalid canonical panel wire"))?;
+    let text = std::str::from_utf8(encoded).map_err(|_| error(Rule::Schema, "invalid canonical panel wire"))?;
+    let raw = serde_json::from_str(text).map_err(|_| error(Rule::Schema, "invalid canonical panel wire"))?;
     retain_unknown_wire(envelope, raw)
 }
 
@@ -1689,7 +1690,8 @@ pub fn decode_retained_record(bytes: &[u8], registry: &PanelRegistry) -> PanelRe
     if bytes.len() > MAX_ENVELOPE_BYTES {
         return Err(error(Rule::CollectionLimit, "panel envelope exceeds byte cap"));
     }
-    let mut raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
+    let mut raw: serde_json::Value = serde_json::from_str(text).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
     bounded_json(&raw)?;
     let migrated_v1 = raw.get("version").and_then(|v| v.as_u64()) == Some(1);
     migrate_wire(&mut raw, registry)?;
@@ -1747,7 +1749,8 @@ fn decode_inner(bytes: &[u8], registry: &PanelRegistry, workspace: &WorkspaceId,
     }
     // serde_json's recursion limit remains enabled. Parsing starts only after the
     // byte bound, so oversized arrays/strings cannot allocate without a bound.
-    let mut raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
+    let mut raw: serde_json::Value = serde_json::from_str(text).map_err(|_| error(Rule::Schema, "invalid panel envelope JSON"))?;
     bounded_json(&raw)?;
     let migrated_v1 = raw.get("version").and_then(|v| v.as_u64()) == Some(1);
     migrate_wire(&mut raw, registry)?;
@@ -2106,7 +2109,8 @@ pub fn decode_action(bytes: &[u8]) -> PanelResult<LayoutAction> {
     if bytes.len() > MAX_ENVELOPE_BYTES {
         return Err(error(Rule::CollectionLimit, "action byte cap"));
     }
-    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| error(Rule::Schema, "invalid action JSON"))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| error(Rule::Schema, "invalid action JSON"))?;
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| error(Rule::Schema, "invalid action JSON"))?;
     bounded_json(&value)?;
     let action: LayoutAction = serde_json::from_value(value).map_err(|_| error(Rule::Schema, "invalid action shape"))?;
     if let LayoutAction::Apply { mutations, .. } = &action

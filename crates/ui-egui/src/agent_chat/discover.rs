@@ -555,7 +555,7 @@ pub(super) fn ollama_tools(http: &super::backend::HttpFn, base_url: &str, model:
         if !(200..300).contains(&status) || bytes.len() > 4 * 1024 * 1024 {
             return None;
         }
-        serde_json::from_slice::<serde_json::Value>(&bytes).ok()
+        solidcraft_engine::doc::json_layout::from_json_bytes::<serde_json::Value>(&bytes).ok()
     };
     if !known_ollama {
         let version = request("GET", "version", None)?;

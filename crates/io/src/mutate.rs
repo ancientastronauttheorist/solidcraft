@@ -332,7 +332,7 @@ fn paper_scenes_survive_mutation_into_svg() {
     let scene = Scene::new(p(420.0, 297.0), vec![Group { object: 7, kind: ObjectKind::DrawingBorder, items }]);
     let json = serde_json::to_vec(&scene).unwrap();
     let write = |b: &[u8]| -> Option<usize> {
-        let scene: Scene = serde_json::from_slice(b).ok()?;
+        let scene: Scene = solidcraft_doc::json_layout::from_json_bytes(b).ok()?;
         let prepared = scene.prepare().ok()?;
         crate::paper::paper_svg(&prepared, &Grey, 25.0).ok().map(|(bytes, _)| bytes.len())
     };
@@ -358,7 +358,7 @@ fn paper_scenes_with_clips_survive_mutation() {
         let json = serde_json::to_vec(&scene).unwrap();
         let options = crate::paper::PngOptions { dpi: 25.0, colour: crate::paper::PngColour::Grey };
         let write = |b: &[u8]| -> Option<usize> {
-            let scene: Scene = serde_json::from_slice(b).ok()?;
+            let scene: Scene = solidcraft_doc::json_layout::from_json_bytes(b).ok()?;
             let prepared = scene.prepare().ok()?;
             let svg = crate::paper::paper_svg(&prepared, &Grey, 25.0).ok()?.0.len();
             let mut out = Vec::new();
@@ -395,7 +395,7 @@ fn paper_scenes_survive_mutation_into_png() {
     let json = serde_json::to_vec(&scene).unwrap();
     let options = crate::paper::PngOptions { dpi: 25.0, colour: crate::paper::PngColour::Grey };
     let write = |b: &[u8]| -> Option<usize> {
-        let scene: Scene = serde_json::from_slice(b).ok()?;
+        let scene: Scene = solidcraft_doc::json_layout::from_json_bytes(b).ok()?;
         let prepared = scene.prepare().ok()?;
         let mut out = Vec::new();
         crate::paper::paper_png(&prepared, options, &Grey, &mut out).ok().map(|_| out.len())
@@ -436,7 +436,7 @@ fn paper_scenes_survive_mutation_into_pdf() {
         text: crate::paper::PdfText::Outlines,
     };
     let write = |b: &[u8]| -> Option<usize> {
-        let scene: Scene = serde_json::from_slice(b).ok()?;
+        let scene: Scene = solidcraft_doc::json_layout::from_json_bytes(b).ok()?;
         crate::paper::paper_pdf(&scene.prepare().ok()?, &options).ok().map(|(bytes, _)| bytes.len())
     };
     assert!(write(&json).is_some());

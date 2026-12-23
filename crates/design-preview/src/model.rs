@@ -59,7 +59,7 @@ pub fn model(path: &Path) -> Option<Model> {
 
 /// The model the display cache's `manifest` and `data` describe.
 pub fn decode(manifest: &[u8], data: &[u8]) -> Option<Model> {
-    let manifest: Manifest = serde_json::from_slice(manifest).ok()?;
+    let manifest: Manifest = std::str::from_utf8(manifest).ok().and_then(|s| serde_json::from_str(s).ok())?;
     // The build that wrote it doesn't matter here: an older mesh still shows the design's shape.
     let copies = manifest.format == FORMAT;
     if !(copies || manifest.format == FORMAT_WITHOUT_COPIES) || manifest.meshes.is_empty() || manifest.meshes.len() > MAX_BODIES {

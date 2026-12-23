@@ -592,7 +592,7 @@ fn newer(e: &serde_json::Error) -> bool {
 }
 
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Reason> {
-    serde_json::from_slice(bytes).map_err(|e| if newer(&e) { Reason::NewerFormat } else { Reason::Invalid(e.to_string()) })
+    solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(|e| if newer(&e) { Reason::NewerFormat } else { Reason::Invalid(e.to_string()) })
 }
 
 fn read_header(bytes: &[u8]) -> Result<Header, Reason> {
@@ -691,7 +691,7 @@ fn named_id(bytes: &[u8]) -> Option<String> {
     struct Named {
         id: String,
     }
-    serde_json::from_slice::<Named>(bytes).ok().map(|n| n.id)
+    solidcraft_doc::json_layout::from_json_bytes::<Named>(bytes).ok().map(|n| n.id)
 }
 
 /// Two files with one entry id: neither is used, and each names the others by kind folder and file name

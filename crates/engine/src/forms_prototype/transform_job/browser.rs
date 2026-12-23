@@ -113,7 +113,7 @@ impl Write for Buffer {
 }
 fn encode(value: &impl Serialize, limit: usize) -> Result<Vec<u8>> {
     let mut buffer = Buffer { bytes: Vec::new(), limit };
-    serde_json::to_writer(&mut buffer, value).map_err(error)?;
+    solidcraft_doc::json_layout::write_compact(&mut buffer, value).map_err(error)?;
     Ok(buffer.bytes)
 }
 fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -222,7 +222,7 @@ impl BrowserTransform {
     }
 
     fn compute(bytes: &[u8]) -> Result<Answer> {
-        let input: Input = serde_json::from_slice(bytes).map_err(error)?;
+        let input: Input = solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(error)?;
         if input.version != VERSION || !bounded_definition(&input.definition, input.levels) {
             return Err(error("invalid or oversized browser Form transform source"));
         }
@@ -309,7 +309,7 @@ impl FormTransformJob {
             return Err(error("Form transform exceeds the browser reply limit"));
         }
         let expected = digest(&self.browser_request()?);
-        let output: Output = serde_json::from_slice(bytes).map_err(error)?;
+        let output: Output = solidcraft_doc::json_layout::from_json_bytes(bytes).map_err(error)?;
         if output.version != VERSION || output.input != expected {
             return Err(error("browser Form transform reply does not match its input"));
         }

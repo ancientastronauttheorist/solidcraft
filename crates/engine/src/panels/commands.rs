@@ -918,7 +918,7 @@ pub fn execute_command(command: PanelCommand, context: &mut PanelCommandContext<
             revision(p.expected_revision, &state)?;
             let stored = next.preset(&preset_name(&p.name)?)?;
             let mut envelope: LayoutEnvelope =
-                serde_json::from_slice(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid registered envelope"))?;
+                solidcraft_doc::json_layout::from_json_bytes(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid registered envelope"))?;
             // Decode using its original workspace before rebinding to the current one.
             envelope = stored.project_envelope(context.registry, &envelope.layout.workspace)?;
             let mut envelope = merge_envelopes(&current, envelope, context.registry)?;
@@ -934,7 +934,7 @@ pub fn execute_command(command: PanelCommand, context: &mut PanelCommandContext<
                 .get(&state.layout.workspace)
                 .ok_or_else(|| error(Rule::Capability, "selected workspace has no registered default"))?;
             let stored = next.preset(&descriptor.default_preset)?;
-            let raw: LayoutEnvelope = serde_json::from_slice(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid default envelope"))?;
+            let raw: LayoutEnvelope = solidcraft_doc::json_layout::from_json_bytes(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid default envelope"))?;
             let mut envelope = merge_envelopes(&current, stored.project_envelope(context.registry, &raw.layout.workspace)?, context.registry)?;
             restore_quarantine(&mut envelope, context.registry)?;
             let recovery = merge_recovery(recovery, stored.rejected.clone())?;
@@ -952,7 +952,7 @@ pub fn execute_command(command: PanelCommand, context: &mut PanelCommandContext<
                 Some(stored) => (stored, wire::WorkspaceSource::Remembered),
                 None => (next.preset(&descriptor.default_preset)?, wire::WorkspaceSource::DefaultPreset),
             };
-            let raw: LayoutEnvelope = serde_json::from_slice(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid workspace envelope"))?;
+            let raw: LayoutEnvelope = solidcraft_doc::json_layout::from_json_bytes(stored.bytes()).map_err(|_| error(Rule::Schema, "invalid workspace envelope"))?;
             let mut envelope = stored.project_envelope(context.registry, &raw.layout.workspace)?;
             envelope.layout.workspace = p.workspace;
             restore_quarantine(&mut envelope, context.registry)?;

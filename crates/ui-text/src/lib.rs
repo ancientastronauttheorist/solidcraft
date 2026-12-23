@@ -12,6 +12,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod bidi;
 pub mod numbered;
@@ -71,6 +72,18 @@ pub fn merge_shared(language: &str, messages: &mut Messages) -> Vec<String> {
     both
 }
 
+/// Monotonic counter bumped whenever an on-demand catalog finishes loading, so caches keyed on
+/// [`language`] rebuild once the fetched translations arrive.
+static CATALOG_REVISION: AtomicU64 = AtomicU64::new(0);
+
+/// Shared empty map returned by an unloaded on-demand catalog without locking its [`OnceLock`].
+static EMPTY_MESSAGES: OnceLock<Messages> = OnceLock::new();
+
+/// Revision incremented whenever an on-demand catalog is populated at run time.
+pub fn catalog_revision() -> u64 {
+    CATALOG_REVISION.load(Ordering::Relaxed)
+}
+
 /// One language's messages, parsed from JSON (`{"id": "text", …}`) the first time they are read.
 pub struct Catalog {
     pub id: &'static str,
@@ -83,6 +96,10 @@ pub struct Catalog {
     /// The catalog's table of numbered texts ([`numbered`]) deflated (zlib), or empty when the
     /// host has none.
     packed_table: &'static [u8],
+    /// Loaded lazily at run time (e.g. fetched over HTTP on `wasm32`) rather than embedded.
+    on_demand: bool,
+    /// Whether an on-demand catalog also needs a reading-order JSON source (RTL catalogs).
+    needs_reading_source: bool,
     /// [`Self::packed_table`] inflated, the first time it is read.
     table: OnceLock<Vec<u8>>,
     messages: OnceLock<Messages>,
@@ -104,6 +121,8 @@ impl Catalog {
             source,
             packed_source: &[],
             packed_table: &[],
+            on_demand: false,
+            needs_reading_source: false,
             table: OnceLock::new(),
             messages: OnceLock::new(),
             shown: OnceLock::new(),
@@ -138,6 +157,8 @@ impl Catalog {
             source,
             packed_source,
             packed_table,
+            on_demand: false,
+            needs_reading_source: false,
             table: OnceLock::new(),
             messages: OnceLock::new(),
             shown: OnceLock::new(),
@@ -147,9 +168,94 @@ impl Catalog {
         }
     }
 
+    /// A catalog whose numbered table is fetched at run time and populated via
+    /// [`Self::load_packed_table`]. Until loaded, lookups fall back to English.
+    pub const fn on_demand(id: &'static str, name: &'static str) -> Self {
+        Self {
+            id,
+            name,
+            source: "",
+            packed_source: &[],
+            packed_table: &[],
+            on_demand: true,
+            needs_reading_source: false,
+            table: OnceLock::new(),
+            messages: OnceLock::new(),
+            shown: OnceLock::new(),
+            label_ids: OnceLock::new(),
+            ids: OnceLock::new(),
+            ids_fingerprint: OnceLock::new(),
+        }
+    }
+
+    /// An on-demand right-to-left catalog whose display-order table and reading-order JSON source
+    /// are populated at run time via [`Self::load_packed_table`] and [`Self::load_packed_source`].
+    pub const fn on_demand_rtl(id: &'static str, name: &'static str) -> Self {
+        Self {
+            id,
+            name,
+            source: "",
+            packed_source: &[],
+            packed_table: &[],
+            on_demand: true,
+            needs_reading_source: true,
+            table: OnceLock::new(),
+            messages: OnceLock::new(),
+            shown: OnceLock::new(),
+            label_ids: OnceLock::new(),
+            ids: OnceLock::new(),
+            ids_fingerprint: OnceLock::new(),
+        }
+    }
+
+    /// Whether this catalog's data is already available (always `true` for embedded catalogs).
+    pub fn is_loaded(&self) -> bool {
+        if !self.on_demand {
+            return true;
+        }
+        self.table.get().is_some() && (!self.needs_reading_source || self.messages.get().is_some())
+    }
+
+    /// Whether an on-demand host should also fetch this catalog's reading-order JSON source.
+    pub const fn needs_reading_source(&self) -> bool {
+        self.needs_reading_source
+    }
+
+    /// Inflate and install a zlib-compressed numbered table fetched at run time.
+    /// Rejects corrupt data or a table whose id fingerprint does not match the installed English
+    /// catalog without locking the slot.
+    pub fn load_packed_table(&self, packed: &[u8]) -> Result<(), String> {
+        let mut table = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(packed), &mut table)
+            .map_err(|error| format!("invalid packed {} message table: {error}", self.id))?;
+        if !numbered::table_matches(&table, english().ids_fingerprint()) {
+            return Err(format!("packed {} message table does not match the installed English catalog", self.id));
+        }
+        if self.table.set(table).is_ok() {
+            CATALOG_REVISION.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
+    /// Inflate and install a zlib-compressed reading-order JSON catalog fetched at run time.
+    pub fn load_packed_source(&self, packed: &[u8]) -> Result<(), String> {
+        let mut json = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(packed), &mut json)
+            .map_err(|error| format!("invalid packed {} message catalog: {error}", self.id))?;
+        let messages: Messages =
+            serde_json::from_slice(&json).map_err(|error| format!("invalid {} message catalog JSON: {error}", self.id))?;
+        if self.messages.set(messages).is_ok() {
+            CATALOG_REVISION.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
     /// The messages in reading order, as the catalog holds them. An invalid catalog is logged and
     /// reads as empty.
     pub fn messages(&'static self) -> &'static Messages {
+        if self.on_demand {
+            return self.messages.get().unwrap_or_else(|| EMPTY_MESSAGES.get_or_init(Messages::new));
+        }
         self.messages.get_or_init(|| {
             let parsed = if !self.source.is_empty() {
                 serde_json::from_str(self.source)
@@ -219,6 +325,9 @@ impl Catalog {
     /// none. A table that does not inflate is logged and reads as empty, so its messages fall back
     /// to English.
     fn table(&'static self) -> &'static [u8] {
+        if self.on_demand {
+            return self.table.get().map_or(&[], Vec::as_slice);
+        }
         self.table.get_or_init(|| {
             if self.packed_table.is_empty() {
                 return Vec::new();
@@ -317,6 +426,17 @@ fn same_catalogs(a: &[&Catalog], b: &[&Catalog]) -> bool {
 /// The installed catalogs, in the host's order (none before [`install`]).
 pub fn locales() -> &'static [&'static Catalog] {
     INSTALLED.get().map_or(&[], |installed| installed.locales)
+}
+
+/// Look up an installed catalog by id (case-insensitive, normalizing `_` and legacy `iw`).
+pub fn catalog(id: &str) -> Option<&'static Catalog> {
+    let id = normalize_legacy_id(id.trim()).replace('_', "-");
+    locales().iter().copied().find(|catalog| catalog.id.eq_ignore_ascii_case(&id))
+}
+
+/// Whether `id` names an installed on-demand catalog that has not finished loading yet.
+pub fn needs_loading(id: &str) -> bool {
+    catalog(id).is_some_and(|catalog| !catalog.is_loaded())
 }
 
 fn english() -> &'static Catalog {
@@ -473,6 +593,9 @@ impl Locale {
     /// This catalog's own text for `id`, as it is shown: from its table when it has one, else from
     /// its JSON. No fall back to English.
     fn own(self, id: &str) -> Option<&'static str> {
+        if self.0.on_demand {
+            return numbered::lookup(self.0.table(), Msg::of(id)?);
+        }
         if self.0.packed_table.is_empty() {
             return self.0.shown().get(id).map(String::as_str);
         }
@@ -485,6 +608,12 @@ impl Locale {
     /// one that left it out (a release build) reads its table, which holds reading order for every
     /// language but a right-to-left one, so those must embed their JSON.
     pub fn reading(self, id: &str) -> Option<&'static str> {
+        if self.0.on_demand {
+            if let Some(messages) = self.0.messages.get() {
+                return messages.get(id).map(String::as_str);
+            }
+            return numbered::lookup(self.0.table(), Msg::of(id)?);
+        }
         if !self.0.source.is_empty() || !self.0.packed_source.is_empty() {
             return self.0.messages().get(id).map(String::as_str);
         }
@@ -815,6 +944,49 @@ mod tests {
         let broken: &'static Catalog = Box::leak(Box::new(Catalog::numbered_packed("he", "עברית", "", b"bad", &[])));
         assert!(broken.messages().is_empty());
         assert_eq!(Locale::new(broken).reading("ui.open"), None);
+    }
+
+    /// An on-demand catalog falls back to English before its packed bytes arrive (without locking
+    /// its slot), rejects corrupt or mismatched tables, and serves translations once loaded.
+    #[test]
+    fn an_on_demand_catalog_loads_at_runtime_without_poisoning() {
+        installed();
+        let catalog: &'static Catalog = Box::leak(Box::new(Catalog::on_demand("fr", "Français")));
+        let fr = Locale::new(catalog);
+        assert!(!catalog.is_loaded());
+        assert!(!catalog.needs_reading_source());
+        // Reading before load falls back to English without permanently locking the OnceLock.
+        assert_eq!(fr.text("ui.cancel"), "Cancel");
+        assert_eq!(fr.tr(Msg::of("ui.cancel").unwrap()), "Cancel");
+        assert_eq!(fr.reading("ui.cancel"), None);
+        // Corrupt bytes and a table with the wrong id fingerprint are refused without locking.
+        assert!(catalog.load_packed_table(b"not zlib").is_err());
+        let stale = numbered::encode(&["other.id"], |_| Some("Autre")).unwrap();
+        assert!(catalog.load_packed_table(deflated(&stale)).is_err());
+        assert!(!catalog.is_loaded());
+        // A valid packed table installs cleanly and bumps catalog_revision().
+        let rev_before = catalog_revision();
+        let table = numbered::encode(ENGLISH.ids(), |id| (id == "ui.cancel").then_some("Annuler")).unwrap();
+        catalog.load_packed_table(deflated(&table)).unwrap();
+        assert!(catalog.is_loaded());
+        assert!(catalog_revision() > rev_before);
+        assert_eq!(fr.text("ui.cancel"), "Annuler");
+        assert_eq!(fr.tr(Msg::of("ui.cancel").unwrap()), "Annuler");
+        assert_eq!(fr.reading("ui.cancel"), Some("Annuler"));
+        assert_eq!(fr.text("ui.open"), "Open");
+
+        // An RTL on-demand catalog needs both display-order table and reading-order JSON source.
+        let rtl: &'static Catalog = Box::leak(Box::new(Catalog::on_demand_rtl("he", "עברית")));
+        assert!(rtl.needs_reading_source());
+        assert!(!rtl.is_loaded());
+        let rtl_table = numbered::encode(ENGLISH.ids(), |id| (id == "ui.cancel").then_some("ןולח לוטיב")).unwrap();
+        rtl.load_packed_table(deflated(&rtl_table)).unwrap();
+        assert!(!rtl.is_loaded(), "still waiting for reading-order source");
+        let rtl_json = r#"{"ui.cancel":"ביטול חלון"}"#;
+        rtl.load_packed_source(deflated(rtl_json.as_bytes())).unwrap();
+        assert!(rtl.is_loaded());
+        assert_eq!(Locale::new(rtl).tr(Msg::of("ui.cancel").unwrap()), "ןולח לוטיב");
+        assert_eq!(Locale::new(rtl).reading("ui.cancel"), Some("ביטול חלון"));
     }
 
     #[test]

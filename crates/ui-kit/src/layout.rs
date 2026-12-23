@@ -875,19 +875,20 @@ pub fn section_with_key<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open:
     section_with_key_and_badge(ui, id, title, default_open, (None, false, false), add)
 }
 
-fn section_with_key_and_badge<R>(
-    ui: &mut Ui,
-    id: egui::Id,
-    title: &str,
-    default_open: bool,
-    badge: (Option<String>, bool, bool),
-    add: impl FnOnce(&mut Ui) -> R,
-) -> Option<R> {
+enum SectionState {
+    /// Search suppressed the chrome, so draw the body directly without a header or id push.
+    Unwrapped,
+    Open,
+    Closed,
+}
+
+#[inline(never)]
+fn section_header_state(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, badge: (Option<String>, bool, bool)) -> SectionState {
     let (count, pending, compact) = badge;
     // A search still walks the body, so a setting inside a folded section can match, without
     // leaving the folded heading on screen for every query.
     if super::settings_search::querying(ui) && super::settings_search::suppress_chrome(ui) && !super::settings_search::texts_hit(ui, &[title]) {
-        return Some(add(ui));
+        return SectionState::Unwrapped;
     }
     let searching = super::settings_search::querying(ui);
     let t = Tokens::get();
@@ -966,20 +967,35 @@ fn section_with_key_and_badge<R>(
     if !searching {
         ui.ctx().data_mut(|data| data.insert_persisted(id, open));
     }
-    open.then(|| {
-        ui.push_id(id, |ui| {
-            if compact {
-                ui.spacing_mut().item_spacing.y = t.space_6;
-            }
-            add(ui)
-        })
-        .inner
-    })
+    if open { SectionState::Open } else { SectionState::Closed }
 }
 
-/// Shortcut matches during Preferences search. Closed until opened, and closed again when the
-/// query changes, so a short word does not lay out every command.
-pub fn search_fold<R>(ui: &mut Ui, title: &str, count: usize, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+fn section_with_key_and_badge<R>(
+    ui: &mut Ui,
+    id: egui::Id,
+    title: &str,
+    default_open: bool,
+    badge: (Option<String>, bool, bool),
+    add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    let compact = badge.2;
+    match section_header_state(ui, id, title, default_open, badge) {
+        SectionState::Unwrapped => Some(add(ui)),
+        SectionState::Open => Some(
+            ui.push_id(id, |ui| {
+                if compact {
+                    ui.spacing_mut().item_spacing.y = Tokens::get().space_6;
+                }
+                add(ui)
+            })
+            .inner,
+        ),
+        SectionState::Closed => None,
+    }
+}
+
+#[inline(never)]
+fn search_fold_header_open(ui: &mut Ui, title: &str, count: usize) -> bool {
     let t = Tokens::get();
     let id = egui::Id::unique(("prefs_search_fold", title));
     let query = super::settings_search::query(ui);
@@ -1042,7 +1058,13 @@ pub fn search_fold<R>(ui: &mut Ui, title: &str, count: usize, add: impl FnOnce(&
         data.insert_temp(id.with("query"), query);
         data.insert_temp(id, open);
     });
-    open.then(|| {
+    open
+}
+
+/// Shortcut matches during Preferences search. Closed until opened, and closed again when the
+/// query changes, so a short word does not lay out every command.
+pub fn search_fold<R>(ui: &mut Ui, title: &str, count: usize, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    search_fold_header_open(ui, title, count).then(|| {
         super::settings_search::push_force(ui);
         let result = add(ui);
         super::settings_search::pop_force(ui);

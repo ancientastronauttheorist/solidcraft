@@ -3483,13 +3483,13 @@ impl Session {
         }
     }
 
-    /// Change the drawing open, for `cmd`: kept when it still keeps the record's rules, and only
-    /// when it changed (one undo step of the drawing, through `execute`; the design's other
-    /// drawings shared).
-    pub fn edit_drawing<T>(&mut self, cmd: &str, change: impl FnOnce(&mut solidcraft_doc::drawing::Drawing) -> Result<T>) -> Result<T> {
-        let open = self.drawing(cmd)?;
-        let mut d = (**open).clone();
-        let out = change(&mut d)?;
+    fn start_edit_drawing(&self, cmd: &str) -> Result<(Arc<solidcraft_doc::drawing::Drawing>, solidcraft_doc::drawing::Drawing)> {
+        let open = Arc::clone(self.drawing(cmd)?);
+        let d = (*open).clone();
+        Ok((open, d))
+    }
+
+    fn finish_edit_drawing(&mut self, cmd: &str, open: &solidcraft_doc::drawing::Drawing, mut d: solidcraft_doc::drawing::Drawing) -> Result<()> {
         if d.id != open.id {
             return Err(params::bad(cmd, "a drawing keeps its id"));
         }
@@ -3502,7 +3502,7 @@ impl Session {
             .filter_map(|previous| d.sheet_sketch(previous.id).filter(|next| previous.sketch != next.sketch).map(|_| previous.id))
             .collect();
         if !affected.is_empty() && !d.fills.is_empty() {
-            let mut previous = (**open).clone();
+            let mut previous = open.clone();
             previous.refresh_fill_regions(&self.doc, &affected).map_err(|error| params::bad(cmd, error.to_string()))?;
             for slot in &mut d.fills {
                 if let Some(saved) = previous.sheet_fill(slot.id)
@@ -3518,9 +3518,19 @@ impl Session {
             d.refresh_fill_regions(&self.doc, &affected).map_err(|error| params::bad(cmd, error.to_string()))?;
         }
         d.validate().map_err(|e| params::bad(cmd, e.to_string()))?;
-        if d != **open {
+        if d != *open {
             self.doc_mut().put_drawing(Arc::new(d));
         }
+        Ok(())
+    }
+
+    /// Change the drawing open, for `cmd`: kept when it still keeps the record's rules, and only
+    /// when it changed (one undo step of the drawing, through `execute`; the design's other
+    /// drawings shared).
+    pub fn edit_drawing<T>(&mut self, cmd: &str, change: impl FnOnce(&mut solidcraft_doc::drawing::Drawing) -> Result<T>) -> Result<T> {
+        let (open, mut d) = self.start_edit_drawing(cmd)?;
+        let out = change(&mut d)?;
+        self.finish_edit_drawing(cmd, &open, d)?;
         Ok(out)
     }
 

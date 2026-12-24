@@ -274,7 +274,7 @@ impl SheetRule {
 }
 
 /// The design's sheet metal rules and the one new sheet bodies use.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SheetSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SheetRule>,
@@ -769,7 +769,7 @@ pub const MAX_PATH_LINES: usize = 64;
 
 /// A straight round bore of panel `panel`, in that panel's chart (see `SurfaceSheet::bores`): a
 /// cylinder from `base` along the unit `axis` for `height`, cut only from that panel's material.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SheetBore {
     pub panel: usize,
     pub base: Vec3,
@@ -781,7 +781,7 @@ pub struct SheetBore {
 }
 
 /// What drilled a bore and its role (e.g. `point:p2:bore`), when drilled at a sketch point.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub(crate) struct BoreSource {
     pub feature: u64,
     pub role: String,
@@ -813,7 +813,7 @@ pub struct SheetPerforation {
 /// The mounting hole of press-in hardware (a self-clinching nut, stud or standoff) in the flat
 /// (#17752): the hardware the hole is for, and the hole's circle, in the flat's own coordinates as
 /// the sheet keeps them (`SurfaceSheet::shown` reads them as the flat pattern is read).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SheetHardware {
     /// The hole feature that cut it (or the pattern or mirror that copied it).
     pub feature: u64,
@@ -836,7 +836,7 @@ pub struct SheetHardware {
 /// everywhere, folded or flat; its bottom is the face one thickness into the material. A Convert
 /// pick names which face is the surface, `flip` reverses it, and a sketch sheet's surface faces
 /// along its sketch's normal. Nothing about a sheet's faces is a spatial z.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SheetPocket {
     pub region: Region2,
     pub z0: f64,

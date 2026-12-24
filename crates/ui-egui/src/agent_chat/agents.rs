@@ -145,7 +145,7 @@ pub(super) fn is_opencode_go(base_url: &str) -> bool {
 }
 
 /// A model discovered for a harness/agent and persisted across restarts.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub struct CachedAgentModel {
     pub id: String,
@@ -155,7 +155,7 @@ pub struct CachedAgentModel {
 }
 
 /// An agent the user added.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub struct AgentConfig {
     pub id: String,

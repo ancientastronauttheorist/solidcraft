@@ -24,7 +24,7 @@ const INVALID_VALUES: &str = "sheet.personal_rules.invalid_values";
 /// A personal rule: a rule's name and values. Every length carries its unit, so the rule gives
 /// the same sheet in a millimetre or an inch design; `Thickness` and other expressions are kept
 /// as written.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 struct Rule {
     name: String,
     thickness: String,

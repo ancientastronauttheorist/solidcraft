@@ -371,7 +371,7 @@ pub enum Units {
 }
 
 /// One sheet of a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Sheet {
     #[serde(with = "crate::ids")]

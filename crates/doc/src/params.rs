@@ -1274,7 +1274,7 @@ impl Document {
 }
 
 /// A named group in the Parameters window, in creation order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct UserParameterGroup {
     pub id: u64,
     pub name: String,
@@ -1286,7 +1286,7 @@ pub struct UserParameterGroup {
 }
 
 /// Document organization for the Named view.
-#[derive(Clone, Debug, Default, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct UserParameterGroups {
     #[serde(default)]
     groups: Vec<UserParameterGroup>,

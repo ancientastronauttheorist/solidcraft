@@ -25,7 +25,7 @@ pub struct PanelLayoutPreferences {
 }
 
 /// Fields a newer build adds are ignored, never a reason to set every saved layout aside.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub(super) struct PreferenceRecord {
     pub version: u32,
     pub selected: WorkspaceId,
@@ -44,7 +44,7 @@ pub(super) struct PreferenceRecord {
 }
 
 /// One stored layout that could not be restored, byte for byte.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub(super) struct UnreadEntry {
     /// `builtin`, `user`, `remembered` or `native`.
@@ -234,7 +234,7 @@ pub enum LegacyPanelRole {
 
 /// Only placement inputs are retained. Tree, chat and tool content stay owned by
 /// their existing preferences. Explicit bindings avoid guessed product kind IDs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct LegacyPanelPlacements {
     browser_width: f32,

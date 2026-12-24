@@ -1,14 +1,14 @@
 //! Gear preview evaluation in the browser's existing compute worker.
 //! Only display data returns; the worker never replaces the live document.
 use super::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 pub type BrowserGearOutcome = Result<BrowserGearPreview, String>;
 
 const TOO_LARGE: &str = "gear.preview_too_large";
 const UNAVAILABLE: &str = "gear.preview_unavailable";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 struct Input {
     document: String,
     commands: Vec<(String, Value)>,
@@ -22,7 +22,7 @@ struct Input {
 }
 
 /// CPU display buffers only, with their own palette and bounds.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 pub struct BrowserGearPreview {
     palette: Vec<[u8; 4]>,
     buffers: [Vec<u8>; 8],
@@ -34,7 +34,7 @@ pub struct BrowserGearPreview {
 }
 
 // These display flags are deliberately not part of Mesh's saved geometry JSON.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 struct Outline {
     name: String,
     mesh: Arc<Mesh>,

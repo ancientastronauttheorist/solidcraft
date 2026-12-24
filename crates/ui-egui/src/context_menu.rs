@@ -31,7 +31,7 @@ use crate::SolveApp;
 pub use crate::context_menu_selection::delete;
 
 /// What a menu is about.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, serde::Deserialize)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Target {
     /// The viewport: the selection, or empty space.

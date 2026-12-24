@@ -83,7 +83,7 @@ pub enum Match {
 ///
 /// `ctrl` is the persisted field name for **primary** (Ctrl on Windows/Linux, Cmd on macOS).
 /// Matching uses [`Held::primary`] (`Modifiers::command`), not physical Ctrl on macOS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, solidcraft_derive::DeserializePath)]
 pub struct ModifierCombo {
     pub shift: bool,
     /// Primary: Ctrl (Windows/Linux) or Cmd (macOS). Serde key stays `ctrl` for prefs stability.

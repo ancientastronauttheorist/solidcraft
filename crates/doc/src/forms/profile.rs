@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{DocError, ModelBody, ModelState, Result, kernel};
 use cad_geom::det::DetMath;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_feature_forms::Cage;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::Vec3;
@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 mod partition;
 pub(super) mod quilt;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     #[serde(default, skip_serializing_if = "is_false")]

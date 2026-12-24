@@ -86,7 +86,7 @@ pub struct Mate {
 }
 
 /// One retained end cut: the treated end, its cutters and how far it reaches into the stock.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, solidcraft_derive::DeserializePath)]
 pub struct Cut {
     pub end: End,
     pub cylinders: Vec<Cylinder>,

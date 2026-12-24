@@ -18,7 +18,7 @@ pub enum OpticalBoundary {
     #[default]
     ClosedMesh,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct OpticalMaterial {
     #[serde(skip_serializing_if = "Option::is_none")]

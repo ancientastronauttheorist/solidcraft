@@ -27,7 +27,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::{Align, Color32, ColorImage, Id, Layout, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2, pos2, vec2};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use solidcraft_kernel::api::record::Vec3;
 use solidcraft_theme::Tokens;
@@ -70,7 +69,7 @@ impl Filter {
 }
 
 /// One message of a markup's thread, as `markup.list` gives it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Said {
     pub by: String,
@@ -80,7 +79,7 @@ pub(crate) struct Said {
 }
 
 /// Where a markup's anchor stands now, as `markup.list` gives it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Found {
     pub state: String,
@@ -90,7 +89,7 @@ pub(crate) struct Found {
 }
 
 /// The camera a markup was marked from.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Seen {
     pub target: [f64; 3],
@@ -108,7 +107,7 @@ impl Seen {
 }
 
 /// A picture of a markup.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Picture {
     /// Its entry in the design.
@@ -119,7 +118,7 @@ pub(crate) struct Picture {
 }
 
 /// How a closed markup ended.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Ended {
     pub by: String,
@@ -127,7 +126,7 @@ pub(crate) struct Ended {
 }
 
 /// One markup, as `markup.list` gives it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Row {
     pub id: u64,
@@ -208,7 +207,7 @@ fn point(v: &Value) -> Option<[f64; 3]> {
 }
 
 /// The set as last listed.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub(crate) struct Listing {
     pub set: String,

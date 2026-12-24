@@ -11,7 +11,7 @@ use solidcraft_ui_text::tr;
 
 pub(super) const COMMAND: &str = "assistant.review_hole";
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
     target: String,

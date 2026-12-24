@@ -76,7 +76,7 @@ pub const MAX_PATH_IDS: usize = 4_096;
 pub const MAX_BODY_NAME: usize = 128;
 
 /// One view of a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct View {
     #[serde(with = "crate::ids")]

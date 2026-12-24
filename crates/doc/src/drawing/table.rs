@@ -55,7 +55,7 @@ pub enum Kind {
 }
 
 /// The bill of materials view a parts list lists, in the words [`crate::bom::ItemNumbers`] saves.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct PartsList {
     /// The component listed (0: the design). Absent in a template, until its design is chosen.

@@ -1,5 +1,4 @@
 //! HDR selection is local until the engine captures its verified bytes into the design.
-use serde::Deserialize;
 use serde_json::{Value, json};
 use solidcraft_engine::doc::render_resources::HdrId;
 
@@ -12,7 +11,7 @@ pub(super) enum Target {
     Gpu,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath)]
 pub(super) struct Metadata {
     pub sha256: HdrId,
     pub width: u32,

@@ -79,7 +79,7 @@ impl RenderJob {
 
 /// CPU values have the runtime renderer's units and limits. Exposure belongs to RenderSetup.
 /// These explicit fields exclude name/ordinal bindings and external paths; HDR refers to document bytes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct CpuJob {
     /// Zero selects a bounded native worker count; one retains serial transport.
@@ -263,7 +263,7 @@ impl CpuJob {
 }
 
 /// Progressive values without a second exposure authority or captured GPU bindings.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct GpuJob {
     /// Explicit ray-footprint mip and bounded anisotropic texture filtering.

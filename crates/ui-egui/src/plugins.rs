@@ -9,7 +9,6 @@ use solidcraft_engine::geom::SliceSort as _;
 use std::path::Path;
 
 use egui::RichText;
-use serde::Deserialize;
 
 use crate::SolveApp;
 use crate::ui_kit::BackingTooltipExt as _;
@@ -132,7 +131,7 @@ pub struct Skipped {
     pub reason: String,
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     id: String,

@@ -1668,12 +1668,12 @@ pub fn read_container_bytes(path: &str) -> Option<Vec<u8>> {
 pub fn read_design_link_paths(path: &str) -> Result<Vec<String>> {
     use serde::Deserialize;
     /// The part of a design's JSON that names its links' files.
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Links {
         #[serde(default)]
         links: BTreeMap<String, Link>,
     }
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Link {
         #[serde(default)]
         path: String,
@@ -2973,17 +2973,17 @@ fn check_hdr_manifest(bytes: &[u8]) -> Result<()> {
         de::{MapAccess, Visitor},
     };
     use solidcraft_doc::render_resources::{HdrId, MAX_HDR_RESOURCES};
-    #[derive(Default, Deserialize)]
+    #[derive(Default, solidcraft_derive::DeserializePath)]
     struct Render {
         #[serde(default, deserialize_with = "resources")]
         resources: (),
     }
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Metadata {
         #[serde(default)]
         render: Render,
     }
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     #[serde(deny_unknown_fields)]
     struct Entry {
         #[serde(deserialize_with = "kind")]
@@ -3095,12 +3095,12 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         render_resources::HdrId,
         render_texture_resources::{MAX_TEXTURE_RESOURCES, TextureProvenance},
     };
-    #[derive(Default, Deserialize)]
+    #[derive(Default, solidcraft_derive::DeserializePath)]
     struct Render {
         #[serde(default, deserialize_with = "resources")]
         texture_resources: (),
     }
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Metadata {
         #[serde(default)]
         render: Render,
@@ -3143,7 +3143,7 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         let value: TextureProvenance = serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)?;
         value.validate().map_err(serde::de::Error::custom)
     }
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     #[serde(deny_unknown_fields)]
     struct Entry {
         #[serde(deserialize_with = "kind")]

@@ -67,7 +67,7 @@ fn named_runout(text: &str) -> bool {
 /// A clearance hole for a bolt (the Clearance tap type): the size and fit the command takes,
 /// the diameter only when it is not the table's for them, and a counterbore's cap screw head
 /// (the command's `head`) when it is sized to one.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 struct Clearance {
     size: String,
     fit: String,
@@ -77,7 +77,7 @@ struct Clearance {
     head: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 struct Preset {
     name: String,
     style: Style,

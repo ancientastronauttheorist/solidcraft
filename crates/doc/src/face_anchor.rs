@@ -6,7 +6,7 @@ use crate::config::ConfigFaceTarget;
 use crate::{DocError, Document, EmbossFace, FeatureKind, Model, ModelBody, ModelState, PlaneRef, Result};
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use solidcraft_geom::prelude::*;
 
@@ -14,7 +14,7 @@ use solidcraft_geom::prelude::*;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rebind_tests;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct FaceAnchor {
     pub target: ConfigFaceTarget,

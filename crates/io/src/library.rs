@@ -124,7 +124,7 @@ impl Place {
 }
 
 /// One of the user's places: where, and whether SolidCraft may change the libraries there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct PlaceRow {
     pub place: Place,
     pub read_only: bool,
@@ -180,7 +180,7 @@ fn place_key(path: &str) -> String {
 }
 
 /// A library folder's manifest.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
     pub format: String,
@@ -687,7 +687,7 @@ fn read_capped(path: &str, cap: Cap, limit: u64) -> Result<Vec<u8>, Reason> {
 
 /// The `id` of an entry file this version refuses, when it is JSON that names one.
 fn named_id(bytes: &[u8]) -> Option<String> {
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Named {
         id: String,
     }
@@ -1015,7 +1015,7 @@ mod curated {
 }
 
 /// A curated file: its entry id, the local id of the built-in appearance it looks like, and its card.
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct Curated {
     id: String,

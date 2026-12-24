@@ -229,7 +229,7 @@ fn compute(copy: solidcraft_engine::Session, parameters: serde_json::Value, stop
         Ok(prepared) => {
             let geometry = (|| -> Geometry {
                 let seams = prepared.form_loop_seams().map_err(|error| error.to_string())?;
-                let expected: BTreeSet<_> = seams.iter().copied().collect();
+                let expected: BTreeSet<_> = seams.iter().copied().collect_btree_set();
                 let form = prepared.form_preview().ok_or_else(|| stopped.to_owned())?;
                 let mut curves = std::collections::BTreeMap::new();
                 for (edge, path) in &form.surface.boundaries {

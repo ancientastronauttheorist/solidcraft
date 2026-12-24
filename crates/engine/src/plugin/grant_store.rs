@@ -8,6 +8,7 @@
 //! large, names no valid plugin id or holds more than an installation can approve is ignored: the
 //! plugin then runs with nothing granted.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{COMMAND_GROUPS, Grants, MAX_APPROVED_FUEL, MAX_MEMORY_MIB, valid_id};
 use std::collections::{BTreeMap, BTreeSet};
@@ -179,7 +180,7 @@ impl Synced {
         }
         // Read after taking the stamp: a change made while reading leaves a newer one.
         let stored = read_all(plugins);
-        let ids: BTreeSet<&String> = stored.keys().chain(self.grants.keys()).collect();
+        let ids: BTreeSet<&String> = stored.keys().chain(self.grants.keys()).collect_btree_set();
         for id in ids {
             if stored.get(id) != self.grants.get(id) {
                 match stored.get(id) {
@@ -217,7 +218,7 @@ impl Synced {
         }
         #[cfg(test)]
         perf_tests::count(working.len() + self.grants.len());
-        let ids: Vec<String> = working.keys().chain(self.grants.keys()).cloned().collect::<BTreeSet<_>>().into_iter().collect();
+        let ids: Vec<String> = working.keys().chain(self.grants.keys()).cloned().collect_btree_set().into_iter().collect();
         let mut failed = None;
         for id in ids {
             let (now, seen) = (working.get(&id), self.grants.get(&id));

@@ -25,6 +25,7 @@
 //! came from apart: its name lists the faces around it, not the qualifiers of the pieces
 //! before it, so a name does not grow with every split.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -81,7 +82,7 @@ impl Names {
     pub(crate) fn answers_to(&self, maker: u64) -> bool {
         let makers = self.makers.get_or_init(|| {
             let others = self.info.iter().flat_map(|i| i.synonyms.iter().chain(&i.aliases).chain(&i.former));
-            let made: BTreeSet<u64> = self.faces.iter().chain(others).filter_map(|name| crate::persistent_name::made_by(name)).collect();
+            let made: BTreeSet<u64> = self.faces.iter().chain(others).filter_map(|name| crate::persistent_name::made_by(name)).collect_btree_set();
             made.into_iter().collect()
         });
         makers.binary_search(&maker).is_ok()
@@ -144,7 +145,7 @@ pub(crate) fn derive(b: &ModelBody, o: &NamingOrigin, lineage: &Lineage) -> Opti
         // gives that name to a face of this body, the guess would share it with the face that owns
         // it and leave both without a name of their own (the untouched end face of a threaded
         // part, #18460): the tool's face is named by its place instead, still unverified.
-        let exact: BTreeSet<String> = named.iter().flatten().map(|n| crate::naming::strip_piece(&n.name).to_string()).collect();
+        let exact: BTreeSet<String> = named.iter().flatten().map(|n| crate::naming::strip_piece(&n.name).to_string()).collect_btree_set();
         for (fi, (slot, name)) in named.iter_mut().zip(geometric).enumerate() {
             if slot.is_some() {
                 continue;
@@ -304,7 +305,7 @@ fn fold_cap_pieces(mut names: Names, parents: &[(String, bool)], roles: &[Option
             continue;
         }
         let (stem, inherited, _) = split_piece(parent);
-        let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect();
+        let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect_btree_set();
         key.extend(own.iter().map(String::as_str));
         let key: Vec<&str> = key.into_iter().collect();
         renamed.push((i, piece_name(&stem, &key, None)));
@@ -313,7 +314,7 @@ fn fold_cap_pieces(mut names: Names, parents: &[(String, bool)], roles: &[Option
     for (_, name) in &renamed {
         *count.entry(name.as_str()).or_default() += 1;
     }
-    let taken: BTreeSet<&str> = faces.iter().map(String::as_str).collect();
+    let taken: BTreeSet<&str> = faces.iter().map(String::as_str).collect_btree_set();
     let keep: Vec<(usize, String)> =
         renamed.iter().filter(|(_, n)| count.get(n.as_str()) == Some(&1) && !taken.contains(n.as_str())).cloned().collect();
     for (i, name) in keep {
@@ -360,7 +361,7 @@ fn split_pieces(
         info.verified = *exact;
         let marker = format!("F{fid}:{SPLIT_ROLE}{role}");
         let (stem, inherited, tie) = split_piece(parent);
-        let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect();
+        let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect_btree_set();
         key.insert(marker.as_str());
         let key: Vec<&str> = key.into_iter().collect();
         let name = piece_name(&stem, &key, tie.as_deref());
@@ -840,14 +841,14 @@ fn merged(names: Vec<Named>) -> Option<Named> {
 fn common_piece(names: &[Named]) -> Option<String> {
     let first = names.first()?.name.as_str();
     let (stem, around, tie) = split_piece(first);
-    let mut shared: BTreeSet<String> = around.into_iter().collect();
+    let mut shared: BTreeSet<String> = around.into_iter().collect_btree_set();
     let mut same_tie = tie;
     for n in names.iter().skip(1) {
         let (other_stem, around, other_tie) = split_piece(&n.name);
         if other_stem != stem {
             return None;
         }
-        let around: BTreeSet<String> = around.into_iter().collect();
+        let around: BTreeSet<String> = around.into_iter().collect_btree_set();
         shared = shared.intersection(&around).cloned().collect();
         if same_tie != other_tie {
             same_tie = None;
@@ -956,7 +957,7 @@ fn qualify_at(named: Vec<Named>, adjacent: &[(usize, usize)], centres: Option<&d
                 // apart: the name says which piece of the face it is without repeating the
                 // qualifiers of the pieces before it (the name grew with every split
                 // otherwise, #5860).
-                let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect();
+                let mut key: BTreeSet<&str> = inherited.iter().map(String::as_str).collect_btree_set();
                 key.extend(own.iter().map(|s| s.as_str()));
                 let key: Vec<&str> = key.into_iter().collect();
                 piece_name(&stem, &key, tie.as_deref())
@@ -981,7 +982,7 @@ fn qualify_at(named: Vec<Named>, adjacent: &[(usize, usize)], centres: Option<&d
                 o.windows(2).all(|w| w[0] < w[1])
             });
             let origins: Vec<Option<&Vec<FaceOrigin>>> = tied.iter().map(|i| named.get(*i).and_then(|x| x.origins.as_ref())).collect();
-            let distinct = along || (origins.iter().all(Option::is_some) && origins.iter().collect::<BTreeSet<_>>().len() == origins.len());
+            let distinct = along || (origins.iter().all(Option::is_some) && origins.iter().collect_btree_set().len() == origins.len());
             if along {
                 tied.sort_by_key_erased(|i| named.get(*i).and_then(|x| x.ordinal));
             } else if distinct && !by_place {

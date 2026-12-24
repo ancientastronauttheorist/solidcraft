@@ -4,6 +4,7 @@
 //! touch through placements known to be clear ([`ContactGeometry::gap`]), flat parts such as plates
 //! and pins on their outlines ([`solidcraft_feature_contact`]). Interference depth reads the
 //! exact bodies. The gap report still measures the bodies' contact meshes.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::body_values::Penetration;
@@ -754,7 +755,7 @@ impl ContactGeometry {
 
     /// How many pairs of set members are checked against each other.
     pub(super) fn pair_count(&self) -> usize {
-        self.pairs.iter().map(|(_, _, a, b)| member_pair(&a.0, &b.0)).collect::<BTreeSet<_>>().len()
+        self.pairs.iter().map(|(_, _, a, b)| member_pair(&a.0, &b.0)).collect_btree_set().len()
     }
 
     fn frame(body: &CachedBody, s: &Session) -> Result<Mat> {

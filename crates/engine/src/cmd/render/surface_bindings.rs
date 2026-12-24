@@ -1,5 +1,6 @@
 //! Resolve portable surface intent into the existing captured GPU texture contract.
 //! Definition/feature/occurrence identities are checked on every Check and Start.
+use solidcraft_geom::CollectBTree as _;
 use crate::schema::TypedContract;
 use crate::schema::render_bindings::{SurfaceBindParams, SurfaceBindingSaved, SurfaceUnbindParams};
 use crate::{Result, Session, params::bad};
@@ -81,8 +82,8 @@ pub(super) fn resolve(s: &Session, scene: &ProductScene, bindings: &SurfaceBindi
     }
     let identities = targets(s, command)?;
     let world = s.world_state()?;
-    let world_by_name: BTreeMap<_, _> = world.bodies.iter().map(|body| (body.name.as_str(), body)).collect();
-    let visible: BTreeMap<_, _> = scene.meshes.iter().enumerate().map(|(i, body)| (body.name.as_str(), i)).collect();
+    let world_by_name: BTreeMap<_, _> = world.bodies.iter().map(|body| (body.name.as_str(), body)).collect_btree_map();
+    let visible: BTreeMap<_, _> = scene.meshes.iter().enumerate().map(|(i, body)| (body.name.as_str(), i)).collect_btree_map();
     let mut result = Vec::new();
     result.try_reserve_exact(bindings.len()).map_err(|_| bad(command, "could not reserve saved surface lowering"))?;
     for binding in bindings.iter() {

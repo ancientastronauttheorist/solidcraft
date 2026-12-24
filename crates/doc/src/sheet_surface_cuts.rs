@@ -42,6 +42,7 @@
 //! chart: each piece folds and lies flat where the panel does. A cut that leaves the sheet in
 //! several pieces says nothing of it: every piece is as much the sheet as any other.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -2132,7 +2133,7 @@ fn left(
             .fold(f64::MAX, f64::min)
     };
     let holder = |p: Vec2| (0..left.len()).min_by(|&i, &j| gap(&left[i], p).total_cmp(&gap(&left[j], p)));
-    let held: BTreeSet<usize> = holders.iter().filter_map(|p| holder(*p)).collect();
+    let held: BTreeSet<usize> = holders.iter().filter_map(|p| holder(*p)).collect_btree_set();
     let keep = match held.len() {
         0 => largest(&left, tol),
         1 => held.first().copied().unwrap_or(0),
@@ -2385,7 +2386,7 @@ fn onto_panels(
         if strict && here.is_empty() && bands.is_empty() && untouched(&before, &after, tol) {
             continue;
         }
-        let cs_faces: BTreeSet<usize> = after.countersinks.iter().flat_map(|(_, faces)| faces.iter().copied()).collect();
+        let cs_faces: BTreeSet<usize> = after.countersinks.iter().flat_map(|(_, faces)| faces.iter().copied()).collect_btree_set();
         let others: Vec<usize> = here.iter().copied().filter(|f| !bored.contains(f) && !cs_faces.contains(f)).collect();
         // A wall that leans by so little that it moves no farther across the thickness than the
         // outline's ends are joined within ([`Lean::Slight`]) is square, its faces' outlines one

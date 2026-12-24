@@ -11,6 +11,7 @@
 //! state; [`items`] lists them and [`run_item`] runs one, so the control channel (`ui.menu`,
 //! `ui.menuPick`) and tests reach everything a click does.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 #[cfg(test)]
 use crate::ui_kit::LIST_W;
@@ -724,7 +725,7 @@ fn isolates_nothing(app: &SolveApp, item: &Item) -> bool {
     };
     let Ok(world) = app.session.world_state() else { return false };
     let shown: std::collections::BTreeSet<&str> =
-        world.bodies.iter().map(|body| body.name.as_str()).filter(|name| app.session.body_visible(name)).collect();
+        world.bodies.iter().map(|body| body.name.as_str()).filter(|name| app.session.body_visible(name)).collect_btree_set();
     !bodies.is_empty() && shown == bodies.iter().map(String::as_str).collect()
 }
 
@@ -2422,7 +2423,7 @@ fn bodies_hidden(app: &SolveApp) -> bool {
 fn sketches_hidden(app: &SolveApp) -> bool {
     let s = &app.session;
     let groups: Vec<String> = s.doc.browser_groups.iter().filter(|g| g.folder == "sketches").map(|g| format!("/g{}", g.id)).collect();
-    let held: std::collections::BTreeSet<u64> = s.model.state().sketches.iter().map(|x| x.feature).collect();
+    let held: std::collections::BTreeSet<u64> = s.model.state().sketches.iter().map(|x| x.feature).collect_btree_set();
     s.doc.features.iter().any(|f| matches!(f.kind, FeatureKind::Sketch { .. }) && held.contains(&f.id) && !crate::browser::sketch_visible(app, f.id))
         || s.visibility.hidden_folders.iter().any(|k| k.ends_with("/sketches") || groups.iter().any(|g| k.ends_with(g.as_str())))
 }

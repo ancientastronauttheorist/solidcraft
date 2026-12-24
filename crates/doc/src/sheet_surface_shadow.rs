@@ -25,6 +25,7 @@
 //! single panel at a slant, on a roll, laid out flat, or at a slant to every flat panel, and walls
 //! whose shapes in the flat overlap.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_geom::loop_close::{OpenChain, close_chains, orient_open_chain as orient_chain};
@@ -796,7 +797,7 @@ pub(crate) fn shadow(
     sag: f64,
 ) -> Result<Vec<Region2>, String> {
     let rec = q.record();
-    let mine: BTreeSet<usize> = walls.iter().copied().collect();
+    let mine: BTreeSet<usize> = walls.iter().copied().collect_btree_set();
     let wall = |f: usize, face: &solidcraft_kernel::api::record::brep::Face| -> Option<Wall> {
         let surface = RecordEvaluator::default().surface(&face.surface).ok()?;
         // Its side from a point of its edges where the record's own normal is had.

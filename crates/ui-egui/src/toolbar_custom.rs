@@ -15,6 +15,7 @@
 //! The quick-access command inventory (#10223) is kept here too. The application bar's saved
 //! item list owns their order, zones and visibility. The inventory is empty until a command is added.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -320,7 +321,7 @@ impl ToolbarCustom {
                 }
             }
         }
-        let touched: BTreeSet<_> = pins.keys().chain(removals.keys()).cloned().collect();
+        let touched: BTreeSet<_> = pins.keys().chain(removals.keys()).cloned().collect_btree_set();
         for k in touched {
             if self.panels.contains_key(&k) {
                 continue;

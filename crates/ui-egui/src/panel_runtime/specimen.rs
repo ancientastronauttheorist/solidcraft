@@ -1,5 +1,6 @@
 //! Bounded, explicitly enabled synthetic content in the real SolveApp host.
 //! This is an evidence seam, never a production registration or saved preference.
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -149,7 +150,7 @@ fn specimen_layout(name: &str) -> PanelResult<(Layout, PanelRegistry)> {
         ("fixture.fill", "ui.panel_fixture.fill", false, true, false),
         ("fixture.pin", "ui.panel_fixture.pin", true, false, false),
     ] {
-        let mut allowed_zones = [Zone::Left, Zone::Right, Zone::Bottom, Zone::Floating].into_iter().collect::<std::collections::BTreeSet<_>>();
+        let mut allowed_zones = [Zone::Left, Zone::Right, Zone::Bottom, Zone::Floating].into_iter().collect_btree_set();
         if pinned {
             allowed_zones.remove(&Zone::Bottom);
         }

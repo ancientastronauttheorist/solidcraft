@@ -30,6 +30,7 @@
 //!   times tan(angle). Each side's neutral plane is `H` from the parting plane on its side: the
 //!   taller side's far end, and for the shorter side a plane beyond its end. The taller side's
 //!   far end keeps its size; the shorter side's end comes out oversize. There is never a step.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -288,7 +289,7 @@ fn made_by(doc: &Document, mb: &ModelBody, name: &str) -> Option<(usize, String,
     let body_at = doc.features.iter().position(|f| f.id == mb.feature);
     let later = body_at.is_some_and(|b| {
         at > b && goes_after_the_draft(feature) && {
-            let on_body: BTreeSet<u64> = crate::naming::face_names(mb).iter().filter_map(|n| feature_id(n)).collect();
+            let on_body: BTreeSet<u64> = crate::naming::face_names(mb).iter().filter_map(|n| feature_id(n)).collect_btree_set();
             !doc.features.iter().skip(at + 1).any(|g| on_body.contains(&g.id) && shapes_the_body(g))
         }
     });
@@ -901,7 +902,7 @@ pub(crate) fn evaluate(
         if !sorted.refused.is_empty() {
             return Err(DocError::Invalid(refusal_message(doc, &mb, &sorted.refused, a, &mb_facts)));
         }
-        let done: BTreeMap<usize, Done> = sorted.done.iter().copied().enumerate().collect();
+        let done: BTreeMap<usize, Done> = sorted.done.iter().copied().enumerate().collect_btree_map();
         let faces = report(&mb, &done);
         // Nothing is cut, so every wall keeps its name.
         let kept = kept_names(doc, &mb, &done);
@@ -968,7 +969,7 @@ pub(crate) fn evaluate(
     let neg = next_side()?;
     // The faces the plane cuts: those with a piece on each side. Only their pieces get side tags
     // (`#[F<n>:split:pos]`); a wall on one side is only tilted and keeps its name.
-    let crossing: BTreeSet<usize> = pos.input_faces().intersection(&neg.input_faces()).copied().collect();
+    let crossing: BTreeSet<usize> = pos.input_faces().intersection(&neg.input_faces()).copied().collect_btree_set();
 
     if split {
         let named = |k: usize, fallback: String| -> String { f.body_names.get(k).filter(|n| !n.trim().is_empty()).cloned().unwrap_or(fallback) };

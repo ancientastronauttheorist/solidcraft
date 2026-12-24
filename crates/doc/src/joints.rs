@@ -14,6 +14,7 @@
 //! linkage, a slider-crank) are met by moving the values of the other joints around the loop;
 //! those that still disagree are reported.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det;
 use cad_geom::det::DetMath;
@@ -1380,7 +1381,7 @@ pub fn expressed_limits(params: &Params, j: &Joint) -> Result<Vec<Option<(f64, f
 
 /// Values the loop solver leaves alone: those a motion link sets and those an expression does.
 fn set_values(asm: &Assembly) -> BTreeSet<(u64, usize)> {
-    let mut set: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect();
+    let mut set: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect_btree_set();
     for j in &asm.joints {
         set.extend(j.exprs.values.iter().enumerate().filter(|(_, e)| e.is_some()).map(|(i, _)| (j.id, i)));
     }
@@ -2604,7 +2605,7 @@ fn apply_links(asm: &Assembly, vals: &mut Values) {
             let (lo, hi) = asm.joints.iter().find(|j| j.id == l.b)?.limits.get(l.ib).copied().flatten()?;
             Some(((l.b, l.ib), (lo.min(hi), hi.max(lo))))
         })
-        .collect();
+        .collect_btree_map();
     // The linked values, to see whether a pass changed any (several links writing one value
     // change it within a pass, but settle from one pass to the next).
     let linked = |vals: &Values| -> Vec<Option<f64>> { asm.links.iter().map(|l| vals.get(&l.b).and_then(|q| q.get(l.ib)).copied()).collect() };
@@ -2918,11 +2919,11 @@ pub type Held = BTreeMap<(u64, usize), f64>;
 fn link_chains(asm: &Assembly, tree: &Tree, around: &BTreeSet<u64>, linked: &BTreeSet<(u64, usize)>) -> (BTreeSet<(u64, usize)>, Vec<(u64, usize)>) {
     let (mut feeds, mut starts) = (BTreeSet::new(), Vec::new());
     let mut frontier: BTreeSet<(u64, usize)> =
-        around.iter().filter_map(|id| tree.joints.get(id)).flat_map(|j| (0..j.kind.dofs().len()).map(|i| (j.id, i))).collect();
+        around.iter().filter_map(|id| tree.joints.get(id)).flat_map(|j| (0..j.kind.dofs().len()).map(|i| (j.id, i))).collect_btree_set();
     let mut seen = frontier.clone();
     for _ in 0..MAX_LINK_PASSES {
         let next: BTreeSet<(u64, usize)> =
-            asm.links.iter().filter(|l| frontier.contains(&(l.b, l.ib))).map(|l| (l.a, l.ia)).filter(|v| !seen.contains(v)).collect();
+            asm.links.iter().filter(|l| frontier.contains(&(l.b, l.ib))).map(|l| (l.a, l.ia)).filter(|v| !seen.contains(v)).collect_btree_set();
         if next.is_empty() {
             break;
         }
@@ -2951,10 +2952,10 @@ fn link_sources(asm: &Assembly) -> BTreeMap<(u64, usize), BTreeSet<(u64, usize)>
         return sources;
     }
     // A link from a value its joint doesn't have (a hand-edited design) moves nothing.
-    let real: BTreeSet<(u64, usize)> = asm.joints.iter().flat_map(|j| (0..j.kind.dofs().len()).map(|i| (j.id, i))).collect();
+    let real: BTreeSet<(u64, usize)> = asm.joints.iter().flat_map(|j| (0..j.kind.dofs().len()).map(|i| (j.id, i))).collect_btree_set();
     for &v in into.keys() {
         // Back along the links, as far as a link chain carries a value (`MAX_LINK_PASSES`).
-        let (mut from, mut seen) = (BTreeSet::new(), BTreeSet::from([v]));
+        let (mut from, mut seen) = (BTreeSet::new(), solidcraft_geom::btree_set_from([v]));
         let mut frontier = vec![v];
         for _ in 0..MAX_LINK_PASSES {
             let mut next = Vec::new();
@@ -3132,7 +3133,7 @@ fn one_loop(tree: &Tree, id: u64, asm: &Assembly, linked: &BTreeSet<(u64, usize)
         return None;
     }
     let side = |occ: u64| -> BTreeSet<u64> { tree.path(occ).1.iter().map(|(k, _)| *k).collect() };
-    let mut around: BTreeSet<u64> = side(j.a.occurrence).symmetric_difference(&side(j.b.occurrence)).copied().collect();
+    let mut around: BTreeSet<u64> = side(j.a.occurrence).symmetric_difference(&side(j.b.occurrence)).copied().collect_btree_set();
     around.insert(id);
     let mut touches = link_chains(asm, tree, &around, linked).0;
     touches.extend(around.iter().filter_map(|id| tree.joints.get(id)).flat_map(|j| (0..j.kind.dofs().len()).map(|i| (j.id, i))));
@@ -3156,7 +3157,7 @@ fn moving_loops_values(
     vals: &Values,
     scale: f64,
 ) -> Option<Vec<(u64, usize)>> {
-    let moved: BTreeSet<(u64, usize)> = moves.iter().map(|(id, i, ..)| (*id, *i)).collect();
+    let moved: BTreeSet<(u64, usize)> = moves.iter().map(|(id, i, ..)| (*id, *i)).collect_btree_set();
     let mut gaps = Vec::with_capacity(closing.len() * 9);
     closure_gaps(&mut PlacementWorkspace::new(tree), closing, vals, scale, &mut gaps)?;
     let loose = loose_gap(scale);
@@ -3178,8 +3179,8 @@ fn moving_loops_values(
     // loop runs through them, but a motion link setting one moves the value its chain starts from,
     // and the loops through that follow the same way.
     while vars.len() <= MAX_LOOP_VALUES {
-        let moving: BTreeSet<(u64, usize)> = vars.iter().copied().collect();
-        let follow: BTreeSet<u64> = others.iter().filter(|(_, touches)| !touches.is_disjoint(&moving)).map(|(id, _)| *id).collect();
+        let moving: BTreeSet<(u64, usize)> = vars.iter().copied().collect_btree_set();
+        let follow: BTreeSet<u64> = others.iter().filter(|(_, touches)| !touches.is_disjoint(&moving)).map(|(id, _)| *id).collect_btree_set();
         others.retain(|(id, _)| !follow.contains(id));
         let before = vars.len();
         for v in unknowns(tree, &follow, asm, linked, held) {
@@ -3345,7 +3346,7 @@ fn loop_dof(tree: &Tree, closing: &[u64], asm: &Assembly, vals: &Values, dof: &m
     // The joints loops depend on: those around them, those whose values they read, and those a
     // motion link carries any of these values into. Built from all groups (including oversized
     // ones) so occurrences in large merged groups still enter the local fallback below.
-    let mut relevant: BTreeSet<u64> = all_groups.iter().flat_map(|(_, a, t)| a.iter().copied().chain(t.iter().map(|(j, _)| *j))).collect();
+    let mut relevant: BTreeSet<u64> = all_groups.iter().flat_map(|(_, a, t)| a.iter().copied().chain(t.iter().map(|(j, _)| *j))).collect_btree_set();
     for _ in 0..MAX_LINK_PASSES {
         let more: Vec<u64> = asm.links.iter().filter(|l| relevant.contains(&l.a) && !relevant.contains(&l.b)).map(|l| l.b).collect();
         if more.is_empty() {
@@ -3365,7 +3366,7 @@ fn loop_dof(tree: &Tree, closing: &[u64], asm: &Assembly, vals: &Values, dof: &m
         }
     }
     // Tree occurrences that have children, and closing joints incident to each occurrence.
-    let has_children: BTreeSet<u64> = tree.parent.values().map(|&(from, _, _)| from).collect();
+    let has_children: BTreeSet<u64> = tree.parent.values().map(|&(from, _, _)| from).collect_btree_set();
     let mut incident_closing: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     for &cid in closing {
         if let Some(j) = tree.joints.get(&cid) {
@@ -3375,7 +3376,7 @@ fn loop_dof(tree: &Tree, closing: &[u64], asm: &Assembly, vals: &Values, dof: &m
             }
         }
     }
-    let linked_joints: BTreeSet<u64> = asm.links.iter().flat_map(|l| [l.a, l.b]).collect();
+    let linked_joints: BTreeSet<u64> = asm.links.iter().flat_map(|l| [l.a, l.b]).collect_btree_set();
     let mut single_loops_cache: Option<Vec<SingleLoop>> = None;
     let (mut spent, mut counted) = (0usize, 0usize);
     // A pose nearby, when one differs.
@@ -3498,7 +3499,7 @@ fn fixed_leaf_reach(
             return None;
         }
     }
-    let mut around = BTreeSet::from([parent_joint]);
+    let mut around = solidcraft_geom::btree_set_from([parent_joint]);
     around.extend(incident_closers.iter().copied());
     let mut values = Vec::new();
     for j in around.iter().filter_map(|id| tree.joints.get(id)) {
@@ -3531,7 +3532,7 @@ fn local_loop_reach(
             return None;
         }
     }
-    let on_path: BTreeSet<u64> = path.iter().copied().collect();
+    let on_path: BTreeSet<u64> = path.iter().copied().collect_btree_set();
     for v in link_chains(asm, tree, &on_path, linked).1 {
         if have.insert(v) {
             values.push(v);
@@ -3608,7 +3609,7 @@ fn parallel_pair_reach(
     if parallel.is_empty() || parallel.len() > MAX_LOOPS {
         return None;
     }
-    let mut around = BTreeSet::from([parent_joint]);
+    let mut around = solidcraft_geom::btree_set_from([parent_joint]);
     around.extend(parallel.iter().copied());
     let values = unknowns(tree, &around, asm, linked, &Held::new());
     (!values.is_empty() && values.len() <= MAX_LOOP_VALUES).then_some(LoopReach { values, closers: parallel, around })
@@ -3650,7 +3651,7 @@ fn loop_reach(tree: &Tree, asm: &Assembly, groups: &[Group], linked: &BTreeSet<(
         return None;
     }
     // A value on the path a motion link sets moves with the values its link chain starts from.
-    let on_path: BTreeSet<u64> = path.iter().copied().collect();
+    let on_path: BTreeSet<u64> = path.iter().copied().collect_btree_set();
     for v in link_chains(asm, tree, &on_path, linked).1 {
         add(&mut values, v);
     }
@@ -4854,7 +4855,7 @@ fn build<'a>(
     // a count of the values no link reads or sets, which no other path value can repeat, and the
     // set of the ones that may be repeated (links' sources).
     let sources = link_sources(asm);
-    let shared: BTreeSet<(u64, usize)> = sources.values().flatten().copied().collect();
+    let shared: BTreeSet<(u64, usize)> = sources.values().flatten().copied().collect_btree_set();
     let mut moved_by: BTreeMap<u64, (usize, BTreeSet<(u64, usize)>)> = BTreeMap::new();
 
     // Adjacency list: each occurrence's joints, in joint definition order. The FIFO tie-break uses
@@ -5081,7 +5082,7 @@ fn build<'a>(
             sol.errors.push((j.id, j.name.clone(), "nothing fixed or held reaches its parts, so the joint places neither".into()));
         }
     }
-    let jointed_copies: BTreeSet<u64> = doc.pattern_occurrence_seeds().keys().copied().filter(|copy| tree.parent.contains_key(copy)).collect();
+    let jointed_copies: BTreeSet<u64> = doc.pattern_occurrence_seeds().keys().copied().filter(|copy| tree.parent.contains_key(copy)).collect_btree_set();
     Built { tree, placed, closing, dof, afloat, driven_placed, jointed_copies }
 }
 
@@ -5143,7 +5144,7 @@ impl Document {
             }
         }
         let design = doc.read();
-        let parents: BTreeMap<u64, u64> = design.occurrences.iter().map(|o| (o.id, o.parent)).collect();
+        let parents: BTreeMap<u64, u64> = design.occurrences.iter().map(|o| (o.id, o.parent)).collect_btree_map();
         let inactive = design.inactive_pattern_occurrences();
         let (mut occurrence_at, mut first_of) = (std::collections::HashMap::new(), std::collections::HashMap::new());
         for (i, o) in design.occurrences.iter().enumerate() {

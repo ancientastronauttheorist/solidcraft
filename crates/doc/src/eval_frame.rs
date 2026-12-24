@@ -2,6 +2,7 @@
 //! (#15705), its cross-section a profile laid square to the line (`section_axes`) and run
 //! from one end to the other.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -90,7 +91,7 @@ fn evaluate_members(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature,
         let (ids, _) = member_parts(st, &f.kind)?;
         let default = profile_regions(doc, vals, st, profile)?.1;
         let bases = group_bases(&f.kind, &default, ids.len());
-        let pinned = ids.iter().cloned().zip(group_member_names(st, &ids, &bases, names)).collect::<BTreeMap<_, _>>();
+        let pinned = ids.iter().cloned().zip(group_member_names(st, &ids, &bases, names)).collect_btree_map();
         let mut joint = f.clone();
         if let FeatureKind::FrameMember { names, .. } = &mut joint.kind {
             names.extend(pinned);
@@ -104,7 +105,7 @@ fn evaluate_members(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature,
         let (ids, _) = member_parts(st, &f.kind)?;
         let default = profile_regions(doc, vals, st, profile)?.1;
         let bases = group_bases(&f.kind, &default, ids.len());
-        let pinned = ids.iter().cloned().zip(group_member_names(st, &ids, &bases, names)).collect::<BTreeMap<_, _>>();
+        let pinned = ids.iter().cloned().zip(group_member_names(st, &ids, &bases, names)).collect_btree_map();
         let (start, counter) = (st.bodies.len(), st.body_counter);
         let records = st.frame_members.len();
         let result = (|| {
@@ -2142,7 +2143,7 @@ fn fit_to_earlier(
     };
     let live = |m: usize| made.get(m).is_some_and(Option::is_some);
     // Each of those tools built once, all of them at once.
-    let wanted: BTreeSet<usize> = ends.iter().filter(|e| live(e.0)).flat_map(|&(m, at_start, free)| own_for(m, at_start, free)).collect();
+    let wanted: BTreeSet<usize> = ends.iter().filter(|e| live(e.0)).flat_map(|&(m, at_start, free)| own_for(m, at_start, free)).collect_btree_set();
     let missing: Vec<usize> = wanted.into_iter().filter(|&k| own.tools.get(k).is_some_and(Option::is_none)).collect();
     let tool = own.tool;
     let built = kernel::map_on_threads(&missing, FIT_THREADS, |&k| tool(k).map(|t| t.body));
@@ -2382,7 +2383,7 @@ fn placed_profile(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, s
     }
     // Each member's own turn (`turns`) and its Rotate steps' turn, added: both turn it about the profile's centre, so
     // its corners, crossings and fits, and every later feature that lays it out, meet it turned.
-    let mut turns: BTreeMap<String, f64> = member_turns(doc, vals, FeatureId(f.id)).into_iter().map(|(line, (_, a))| (line, a)).collect();
+    let mut turns: BTreeMap<String, f64> = member_turns(doc, vals, FeatureId(f.id)).into_iter().map(|(line, (_, a))| (line, a)).collect_btree_map();
     for (line, degrees) in own_turns {
         // A design file is hostile input: the command checks the turn, a file may not.
         if !degrees.is_finite() {

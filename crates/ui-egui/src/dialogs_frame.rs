@@ -6,6 +6,7 @@
 //! Trim/Extend (`frame.trim`): members picked in the view trimmed or extended to other members
 //! (butt joints), planar faces or planes, with the end that moves and a weld gap.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use crate::dialogs::tool_body::{PickLayout, ToolBody, picks_range, render};
 use crate::tool_form::Field;
 use cad_values::Vec2;
@@ -439,7 +440,7 @@ pub(crate) fn remove_tubes(app: &mut SolveApp, ids: &[String]) {
     // A corner override naming a tube taken out (its line or pair id) goes with it, as
     // `frame.remove_member` drops it: a kept one, and a picked corner whose members, as OK would
     // send them now, name it.
-    let removed: std::collections::BTreeSet<&str> = all.iter().filter(|t| ids.contains(&t.id)).map(|t| t.id.as_str()).collect();
+    let removed: std::collections::BTreeSet<&str> = all.iter().filter(|t| ids.contains(&t.id)).map(|t| t.id.as_str()).collect_btree_set();
     let names_removed = |o: &Value| read_override(o).is_some_and(|o| o.lines().any(|m| removed.contains(m)));
     let mut gone_corners = Vec::new();
     if let Some(d) = app.dialog.as_ref()
@@ -617,7 +618,7 @@ impl Member {
     /// keeps its own reference and pair id (matching by value would give a shared point's
     /// remaining occurrence the wrong pair's).
     pub fn remove_at(&mut self, items: &mut Vec<Sel>, at: usize) {
-        self.remove(items, &std::collections::BTreeSet::from([at]));
+        self.remove(items, &solidcraft_engine::geom::btree_set_from([at]));
     }
 
     /// Take the Path list's row `row` ([`path_rows`]) out of the path `items`: a pair's row takes

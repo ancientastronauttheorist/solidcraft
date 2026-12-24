@@ -13,6 +13,7 @@
 //! round's. The mitre's seam is no edge to round on its own: picked (a tangent chain reaches it
 //! from the new edge), it only says the corner is blended again.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use std::collections::BTreeSet;
 
@@ -239,7 +240,7 @@ pub(crate) fn later_corners(body: &Body, picked: &[usize], sizes: &[f64], turn: 
     let ends = |e: usize| topology.edge_vertices(e).unwrap_or([u32::MAX; 2]);
     let (seam_picks, new): (Vec<(usize, f64)>, Vec<(usize, f64)>) =
         picked.iter().copied().zip(sizes.iter().copied()).partition(|(e, _)| between_rounds(deepest, &rounds, *e));
-    let corners: BTreeSet<u32> = new.iter().flat_map(|(e, _)| ends(*e)).collect();
+    let corners: BTreeSet<u32> = new.iter().flat_map(|(e, _)| ends(*e)).collect_btree_set();
     let seams: Vec<usize> =
         (0..topology.edge_count()).filter(|e| between_rounds(deepest, &rounds, *e) && ends(*e).iter().any(|v| corners.contains(v))).collect();
     for (seam, size) in &seam_picks {
@@ -321,7 +322,7 @@ pub(crate) fn face_adjacency(edges: &[EdgeProv], n: usize) -> Vec<Vec<usize>> {
 /// meet. `None` where a face has no counterpart.
 pub(crate) fn rebase(h: &History, later: &Later, body: &Body) -> Option<History> {
     let chain = &later.chain;
-    let set = |p: &FaceProv| p.origins.iter().copied().collect::<BTreeSet<FaceOrigin>>();
+    let set = |p: &FaceProv| p.origins.iter().copied().collect_btree_set::<FaceOrigin>();
     enum Slot {
         Generated(FaceProv),
         Match(Vec<usize>),

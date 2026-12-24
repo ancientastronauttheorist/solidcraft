@@ -1,4 +1,5 @@
 //! Bind the shared host to existing application content, without owning that content.
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -1424,7 +1425,7 @@ fn registry() -> PanelResult<PanelRegistry> {
         let sketch = product == Product::SketchOptions;
         let bom = product == Product::Bom;
         let library = product == Product::PartsLibrary;
-        let mut allowed_zones = [Zone::Left, Zone::Right, Zone::Floating].into_iter().collect::<std::collections::BTreeSet<_>>();
+        let mut allowed_zones = [Zone::Left, Zone::Right, Zone::Floating].into_iter().collect_btree_set();
         let shots = product == Product::RenderShots;
         let two_d = product == Product::Timeline2d;
         if history || shots || two_d {

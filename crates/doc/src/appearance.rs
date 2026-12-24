@@ -3,6 +3,7 @@
 //! a component's over the physical material's look; a body with none of these keeps the colour
 //! it was imported with.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -373,7 +374,7 @@ impl Document {
                 }
                 // Legacy ownership can refer to a feature. Index it once, rather
                 // than scanning the timeline for each body of a large component.
-                let features: BTreeMap<_, _> = self.features.iter().rev().map(|f| (f.id, f.component)).collect();
+                let features: BTreeMap<_, _> = self.features.iter().rev().map(|f| (f.id, f.component)).collect_btree_map();
                 let owner = |b: &&crate::ModelBody| {
                     if b.transferred || b.source_name.is_some() {
                         b.component

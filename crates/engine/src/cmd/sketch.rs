@@ -1,5 +1,6 @@
 //! Sketch commands: create/edit/finish sketches, draw curves, constraints and dimensions.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec2, Vec3};
@@ -1283,7 +1284,7 @@ pub(super) fn untie_offset_corners(sk: &mut Sketch, first_curve: usize) -> Resul
         .filter_map(|o| o.topology.as_ref())
         .flat_map(|t| t.roles.iter().flat_map(|r| [&r.start, &r.end]))
         .filter_map(|id| sk.point_index(id))
-        .collect();
+        .collect_btree_set();
     let mut own = std::collections::BTreeMap::new();
     for i in first_curve..sk.curves.len() {
         let used: Vec<usize> = corners.iter().copied().filter(|n| sk.curves.get(i).is_some_and(|c| c.kind.uses(*n))).collect();
@@ -6708,15 +6709,15 @@ pub(super) fn sketch_delete(s: &mut Session, p: &Value) -> Result<Value> {
         }
         sk.remove_wire_constraints(&wire_cons);
         sk.remove_wires(&wires);
-        let selected_curves = curves.iter().copied().collect::<std::collections::BTreeSet<_>>();
-        let selected_points = points.iter().copied().collect::<std::collections::BTreeSet<_>>();
+        let selected_curves = curves.iter().copied().collect_btree_set();
+        let selected_points = points.iter().copied().collect_btree_set();
         let removed = sk
             .curves
             .iter()
             .enumerate()
             .filter(|(index, curve)| selected_curves.contains(index) || curve.kind.point_ids().iter().any(|point| selected_points.contains(point)))
             .map(|(_, curve)| curve.id.as_str())
-            .collect::<std::collections::BTreeSet<_>>();
+            .collect_btree_set();
         for offset in &sk.offsets {
             let Some(topology) = &offset.topology else { continue };
             if offset.outputs.iter().any(|id| removed.contains(id.as_str()))
@@ -6730,7 +6731,7 @@ pub(super) fn sketch_delete(s: &mut Session, p: &Value) -> Result<Value> {
         }
         // An offset follows its source curves: deleting one releases the offset, and its curves
         // stay as ordinary geometry, as when one of its own curves is deleted.
-        let gone = removed.iter().map(|id| id.to_string()).collect::<std::collections::BTreeSet<_>>();
+        let gone = removed.iter().map(|id| id.to_string()).collect_btree_set();
         sk.release_offsets_following(&gone);
         if sk.constraints.iter().any(|c| cons.contains(&c.id) && matches!(c.kind, ConstraintKind::OffsetDistance { .. })) {
             let report = solve_current(sk, doc)?;

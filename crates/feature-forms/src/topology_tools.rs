@@ -1,4 +1,5 @@
 //! Bounded quad topology tools independent of document and viewport state.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{Cage, Result, bad, key, symmetry::Symmetry};
 use cad_values::Vec3;
@@ -25,7 +26,7 @@ impl Cage {
         if self.faces.iter().any(|f| f.len() != 4) || !self.boundary_loops()?.is_empty() {
             return Err(bad("Unweld requires a closed all-quad base cage"));
         }
-        let seam: BTreeSet<_> = selected.iter().map(|e| key(e[0], e[1])).collect();
+        let seam: BTreeSet<_> = selected.iter().map(|e| key(e[0], e[1])).collect_btree_set();
         let topology = self.topology()?;
         if seam.is_empty()
             || seam.len() != selected.len()
@@ -113,7 +114,7 @@ impl Cage {
         }
         b.rotate_left(best.0);
         let mut out = self.clone();
-        let mut remap: BTreeMap<_, _> = b.iter().copied().zip(a.iter().copied()).collect();
+        let mut remap: BTreeMap<_, _> = b.iter().copied().zip(a.iter().copied()).collect_btree_map();
         for (&source, &target) in &remap {
             *out.points.get_mut(target).ok_or_else(|| bad("missing Weld control"))? = (self.point(target)? + other.point(source)?) * 0.5;
         }
@@ -123,7 +124,7 @@ impl Cage {
                 out.points.push(p);
             }
         }
-        let mut existing: BTreeSet<_> = self.faces.iter().map(|f| f.iter().copied().collect::<BTreeSet<_>>()).collect();
+        let mut existing: BTreeSet<_> = self.faces.iter().map(|f| f.iter().copied().collect_btree_set()).collect_btree_set();
         for face in &other.faces {
             let face: Vec<_> = face.iter().map(|id| remap.get(id).copied().ok_or_else(|| bad("missing Weld remap"))).collect::<Result<_>>()?;
             if !existing.insert(face.iter().copied().collect()) {
@@ -131,14 +132,14 @@ impl Cage {
             }
             out.faces.push(face);
         }
-        let mut edge_weights: BTreeMap<_, f64> = out.edge_creases.iter().map(|c| (key(c.edge[0], c.edge[1]), c.sharpness)).collect();
+        let mut edge_weights: BTreeMap<_, f64> = out.edge_creases.iter().map(|c| (key(c.edge[0], c.edge[1]), c.sharpness)).collect_btree_map();
         for crease in &other.edge_creases {
             let mapped = crease.edge.map(|v| remap.get(&v).copied());
             let [Some(a), Some(b)] = mapped else { return Err(bad("missing Weld crease control")) };
             edge_weights.entry(key(a, b)).and_modify(|w| *w = w.max(crease.sharpness)).or_insert(crease.sharpness);
         }
         out.edge_creases = edge_weights.into_iter().map(|((a, b), sharpness)| super::EdgeCrease { edge: [a, b], sharpness }).collect();
-        let mut vertex_weights: BTreeMap<_, f64> = out.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect();
+        let mut vertex_weights: BTreeMap<_, f64> = out.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect_btree_map();
         for crease in &other.vertex_creases {
             let mapped = *remap.get(&crease.vertex).ok_or_else(|| bad("missing Weld corner control"))?;
             vertex_weights.entry(mapped).and_modify(|w| *w = w.max(crease.sharpness)).or_insert(crease.sharpness);
@@ -161,11 +162,11 @@ impl Cage {
     }
     pub fn fill_boundaries(&self, selected: &[[usize; 2]], mode: FillMode) -> Result<Self> {
         let loops = self.boundary_loops()?;
-        let requested: BTreeSet<_> = selected.iter().map(|e| key(e[0], e[1])).collect();
+        let requested: BTreeSet<_> = selected.iter().map(|e| key(e[0], e[1])).collect_btree_set();
         let available: BTreeSet<_> = loops
             .iter()
             .flat_map(|ring| ring.iter().copied().zip(ring.iter().copied().cycle().skip(1)).take(ring.len()).map(|(a, b)| key(a, b)))
-            .collect();
+            .collect_btree_set();
         if requested.is_empty() || !requested.is_subset(&available) {
             return Err(bad("select free boundary edges to fill"));
         }
@@ -251,7 +252,7 @@ impl Cage {
         if !topology.lookup.contains_key(&start) {
             return Err(bad("select an existing control edge"));
         }
-        let mut directions = BTreeMap::from([(start, [start.0, start.1])]);
+        let mut directions = solidcraft_geom::btree_map_from([(start, [start.0, start.1])]);
         let mut pending = vec![start];
         let mut crossed = BTreeSet::new();
         while let Some(current) = pending.pop() {
@@ -282,7 +283,7 @@ impl Cage {
         }
         let mut out = self.clone();
         let mut inserted = BTreeMap::new();
-        let corners: BTreeMap<_, _> = self.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect();
+        let corners: BTreeMap<_, _> = self.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect_btree_map();
         for (&edge, &[a, b]) in &directions {
             let id = out.points.len();
             inserted.insert(edge, id);
@@ -360,7 +361,7 @@ impl Cage {
         seams.sort_erased();
         seams.dedup();
         // A point's sharpness must equal its image's exactly, not up to the rounding of the two cuts.
-        let sharpness: BTreeMap<_, _> = out.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect();
+        let sharpness: BTreeMap<_, _> = out.vertex_creases.iter().map(|c| (c.vertex, c.sharpness)).collect_btree_map();
         for crease in &mut out.vertex_creases {
             if let Some(&given) = sharpness.get(&image(crease.vertex)?.min(crease.vertex)) {
                 crease.sharpness = given;

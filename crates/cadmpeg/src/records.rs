@@ -2,6 +2,7 @@
 //! `solidcore-cadir`, placed in the file's product structure ([`crate::assembly`]), with the file's colours
 //! and hidden layers, and each body that could not be read named with the reason.
 
+use solidcraft_geom::CollectBTree as _;
 use cadmpeg_ir::document::CadIr;
 use cadmpeg_ir::report::decode::DecodeReport;
 use cadmpeg_ir::tessellation::Meshed;
@@ -247,7 +248,7 @@ pub(crate) fn meshes_for_refused(
         .iter()
         .filter(|i| i.kind == solidcraft_kernel::IssueKind::NotImported)
         .filter_map(|i| Some((usize::try_from(i.item?).ok()?, i.detail.clone())))
-        .collect();
+        .collect_btree_map();
     let mut changed = false;
     for (k, why) in refused {
         let (Some(r), Some(origin)) = (records.bodies.get_mut(k), origins.get(k)) else { continue };

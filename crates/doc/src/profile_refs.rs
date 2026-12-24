@@ -1,4 +1,5 @@
 //! Exact profile references through analytic offset topology transitions.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeSet;
@@ -457,7 +458,7 @@ fn fallback_loop(ss: &SolvedSketch, curves: &[String]) -> Option<(Vec<usize>, St
         curves.to_vec()
     };
     let curves = deduped.as_slice();
-    let stored: BTreeSet<&str> = curves.iter().map(String::as_str).collect();
+    let stored: BTreeSet<&str> = curves.iter().map(String::as_str).collect_btree_set();
     if stored.is_empty() || stored.len() != curves.len() || curves.len() > 512 || ss.profiles.len() > 10_000 {
         return None;
     }
@@ -492,7 +493,7 @@ fn fallback_loop(ss: &SolvedSketch, curves: &[String]) -> Option<(Vec<usize>, St
     }
     // 2. The closest loop by the curves it shares.
     let count = |profile: &solidcraft_sketch::Profile, inside: bool| {
-        profile.outer_curves.iter().map(String::as_str).filter(|id| stored.contains(id) == inside).collect::<BTreeSet<_>>().len()
+        profile.outer_curves.iter().map(String::as_str).filter(|id| stored.contains(id) == inside).collect_btree_set().len()
     };
     let best = ss.profiles.iter().map(|profile| count(profile, true)).max()?;
     if best == 0 || best.saturating_mul(2) < stored.len() {
@@ -505,7 +506,7 @@ fn fallback_loop(ss: &SolvedSketch, curves: &[String]) -> Option<(Vec<usize>, St
     if chosen.next().is_some() {
         return None;
     }
-    let now: BTreeSet<&str> = profile.outer_curves.iter().map(String::as_str).collect();
+    let now: BTreeSet<&str> = profile.outer_curves.iter().map(String::as_str).collect_btree_set();
     let gone: Vec<String> = curves.iter().filter(|id| !now.contains(id.as_str())).cloned().collect();
     let new: Vec<String> = solidcraft_sketch::distinct_curves(&profile.outer_curves).into_iter().filter(|id| !stored.contains(id.as_str())).collect();
     let mut changes = Vec::new();
@@ -553,7 +554,7 @@ fn same_curve_runs(ss: &SolvedSketch, curves: &[String]) -> Option<usize> {
         return None;
     }
     let saved = curve_runs(curves);
-    let distinct = curves.iter().collect::<BTreeSet<_>>().len();
+    let distinct = curves.iter().collect_btree_set().len();
     if saved.len() < 3 || saved.len() != distinct || saved.len() == curves.len() {
         return None;
     }
@@ -663,7 +664,7 @@ fn selection_indices_in(
                 let mut key = curves.clone();
                 key.sort_erased();
                 if let Some(id) = boundaries.get(&key) {
-                    if curves.len() > 512 || curves.iter().collect::<BTreeSet<_>>().len() != curves.len() {
+                    if curves.len() > 512 || curves.iter().collect_btree_set().len() != curves.len() {
                         return Err(DocError::Invalid("offset profile has repeated or excessive curve roles".into()));
                     }
                     indices.push(unique_profile(ss, &ss.sketch.offset_boundary(id)?)?);
@@ -688,7 +689,7 @@ fn selection_indices_in(
                     // multiplicity must not silently turn into a whole-source certificate on
                     // resize. Lines, arcs and circles are exempt: how many pieces such a curve is
                     // cut into changes with every line drawn across it (#9368).
-                    if curves.iter().collect::<BTreeSet<_>>().len() != curves.len()
+                    if curves.iter().collect_btree_set().len() != curves.len()
                         && !is_analytic_loop(&ss.sketch, curves)
                         && !ss.profiles.iter().any(|profile| same_ids(curves, &profile.outer_curves))
                     {
@@ -758,7 +759,7 @@ fn selection_indices_in(
         ProfileSel::OffsetBoundaries { associations } => {
             if associations.is_empty()
                 || associations.len() > MAX_SELECTIONS
-                || associations.iter().collect::<BTreeSet<_>>().len() != associations.len()
+                || associations.iter().collect_btree_set().len() != associations.len()
             {
                 return Err(DocError::Invalid("offset profile selection needs unique bounded association identities".into()));
             }
@@ -818,7 +819,7 @@ fn selection_indices_in(
 /// text meant cannot be told.
 fn text_region_indices(ss: &SolvedSketch, links: &[String]) -> Result<Vec<usize>> {
     use solidcraft_sketch::LinkKind;
-    if links.is_empty() || links.len() > MAX_SELECTIONS || links.iter().collect::<BTreeSet<_>>().len() != links.len() {
+    if links.is_empty() || links.len() > MAX_SELECTIONS || links.iter().collect_btree_set().len() != links.len() {
         return Err(DocError::Invalid("a text profile selection needs a bounded list of different texts".into()));
     }
     let sk = &ss.sketch;
@@ -827,7 +828,7 @@ fn text_region_indices(ss: &SolvedSketch, links: &[String]) -> Result<Vec<usize>
             return Err(DocError::Unknown(format!("text {id} in {}", ss.name)));
         }
     }
-    let wanted: BTreeSet<&str> = links.iter().map(String::as_str).collect();
+    let wanted: BTreeSet<&str> = links.iter().map(String::as_str).collect_btree_set();
     let link_of: std::collections::HashMap<&str, Option<&str>> = sk.curves.iter().map(|curve| (curve.id.as_str(), curve.link.as_deref())).collect();
     let owner = |id: &String| link_of.get(id.as_str()).copied().flatten().filter(|link| wanted.contains(link));
     let counters = solidcraft_sketch::text_counters(sk, &ss.profiles);
@@ -901,7 +902,7 @@ fn linked_face_regions(ss: &SolvedSketch, id: &str) -> Result<Vec<solidcraft_ske
 /// ([`ProfileSel::LinkedFaces`]), in profile order. A curve drawn across the face splits it into
 /// profiles that are all taken: together they are the face.
 fn linked_face_indices(ss: &SolvedSketch, links: &[String]) -> Result<Vec<usize>> {
-    if links.is_empty() || links.len() > MAX_SELECTIONS || links.iter().collect::<BTreeSet<_>>().len() != links.len() {
+    if links.is_empty() || links.len() > MAX_SELECTIONS || links.iter().collect_btree_set().len() != links.len() {
         return Err(DocError::Invalid("a face profile selection needs a bounded list of different projected faces".into()));
     }
     let mut faces = Vec::new();
@@ -929,7 +930,7 @@ fn linked_face_indices(ss: &SolvedSketch, links: &[String]) -> Result<Vec<usize>
 /// with nothing drawn on it) and every projected face is taken whole; otherwise none, and the pick
 /// is stored as before. A pick that a drawn curve bounds keeps naming the curves it was picked by.
 fn linked_face_capture(ss: &SolvedSketch, checked: &[usize]) -> Option<ProfileSel> {
-    let faces: BTreeSet<&str> = ss.sketch.links.iter().filter(|link| is_face_link(link) && !link.lost).map(|link| link.id.as_str()).collect();
+    let faces: BTreeSet<&str> = ss.sketch.links.iter().filter(|link| is_face_link(link) && !link.lost).map(|link| link.id.as_str()).collect_btree_set();
     if faces.is_empty() || faces.len() > MAX_SELECTIONS {
         return None;
     }
@@ -1105,11 +1106,11 @@ fn saved_sides<'a>(loops: &[Vec<String>], sides: &'a [Vec<SidedCurve>], k: usize
     if sides.len() != loops.len() {
         return None;
     }
-    let curves: BTreeSet<&str> = loops.get(k)?.iter().map(String::as_str).collect();
+    let curves: BTreeSet<&str> = loops.get(k)?.iter().map(String::as_str).collect_btree_set();
     sides
         .get(k)
         .map(Vec::as_slice)
-        .filter(|sided| !sided.is_empty() && sided.iter().map(|side| side.curve.as_str()).collect::<BTreeSet<_>>() == curves)
+        .filter(|sided| !sided.is_empty() && sided.iter().map(|side| side.curve.as_str()).collect_btree_set() == curves)
 }
 
 /// The one profile that lies on the same sides of the same curves as `sided`; none, or several,
@@ -1236,7 +1237,7 @@ fn sided_indices(ss: &SolvedSketch, loops: &[Vec<SidedCurve>], mut notes: Option
     let sides: Vec<Option<BTreeMap<String, CurveSide>>> = ss.profiles.iter().map(|profile| curve_sides(&ss.sketch, profile)).collect();
     let mut indices = Vec::with_capacity(loops.len());
     for stored in loops {
-        let want: BTreeMap<&str, CurveSide> = stored.iter().map(|sided| (sided.curve.as_str(), sided.side)).collect();
+        let want: BTreeMap<&str, CurveSide> = stored.iter().map(|sided| (sided.curve.as_str(), sided.side)).collect_btree_map();
         if want.is_empty() || want.len() != stored.len() || want.len() > 512 {
             return Err(DocError::Invalid("a sided profile lists no curve, or a curve twice".into()));
         }
@@ -1337,7 +1338,7 @@ fn free_loop_curves(ss: &SolvedSketch, index: usize, curves: &[String]) -> Optio
 fn named_without_spans(ss: &SolvedSketch, index: usize) -> bool {
     let Some(curves) = ss.profiles.get(index).map(|profile| &profile.outer_curves) else { return false };
     let alone = !curves.is_empty() && ss.profiles.iter().filter(|profile| same_ids(curves, &profile.outer_curves)).count() == 1;
-    let counted = curves.iter().collect::<BTreeSet<_>>().len() != curves.len() && !is_analytic_loop(&ss.sketch, curves);
+    let counted = curves.iter().collect_btree_set().len() != curves.len() && !is_analytic_loop(&ss.sketch, curves);
     alone && (!counted || free_loop_curves(ss, index, curves).is_some())
 }
 
@@ -1347,7 +1348,7 @@ fn named_without_spans(ss: &SolvedSketch, index: usize) -> bool {
 /// boundary.
 pub fn capture_profile_selection(ss: &SolvedSketch, indices: &[usize]) -> Result<ProfileSel> {
     let checked = profile_selection_indices(ss, &ProfileSel::Indices { indices: indices.to_vec() })?;
-    if checked.is_empty() || checked.iter().collect::<BTreeSet<_>>().len() != checked.len() {
+    if checked.is_empty() || checked.iter().collect_btree_set().len() != checked.len() {
         return Ok(ProfileSel::Indices { indices: indices.to_vec() });
     }
     if let Some(texts) = text_capture(ss, &checked) {
@@ -1362,7 +1363,7 @@ pub fn capture_profile_selection(ss: &SolvedSketch, indices: &[usize]) -> Result
         ss.profiles.get(*index).is_some_and(|profile| {
             std::iter::once(&profile.outer_curves)
                 .chain(&profile.hole_curves)
-                .any(|curves| curves.iter().collect::<BTreeSet<_>>().len() != curves.len())
+                .any(|curves| curves.iter().collect_btree_set().len() != curves.len())
         })
     });
     if adaptive {
@@ -1400,7 +1401,7 @@ pub fn capture_profile_selection(ss: &SolvedSketch, indices: &[usize]) -> Result
         // is valid profile identity, but is not a candidate for the unique
         // reserved-role set of a topology-aware association.
         let association =
-            if curves.iter().collect::<BTreeSet<_>>().len() == curves.len() { ss.sketch.offset_boundary_for_curves(curves)? } else { None };
+            if curves.iter().collect_btree_set().len() == curves.len() { ss.sketch.offset_boundary_for_curves(curves)? } else { None };
         if let Some(id) = association {
             unique_profile(ss, curves)?;
             let offset = ss

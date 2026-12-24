@@ -3,6 +3,7 @@
 //! when the complete outer-plus-holes boundary no longer resolves it is drawn
 //! with lost status, and exports refuse it until the association is repaired.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -216,7 +217,7 @@ pub(super) fn check_raw_fills<'a>(records: impl IntoIterator<Item = &'a Value>) 
 pub(super) fn check_drawing(drawing: &Drawing) -> Result<()> {
     require(drawing.fills.len() <= MAX_SKETCH_FILLS, || format!("sheet fill: more than {MAX_SKETCH_FILLS} fills"))?;
     require(drawing.patterns.len() <= MAX_PATTERN_SNAPSHOTS, || format!("sheet fill: more than {MAX_PATTERN_SNAPSHOTS} patterns"))?;
-    let filled: BTreeSet<_> = drawing.fills.iter().map(|fill| fill.sketch).collect();
+    let filled: BTreeSet<_> = drawing.fills.iter().map(|fill| fill.sketch).collect_btree_set();
     require(filled.len() <= MAX_FILLED_SKETCHES, || format!("sheet fill: more than {MAX_FILLED_SKETCHES} filled sketches"))?;
     retained_budget(&drawing.fills)?;
     let mut curve_ids = 0usize;
@@ -389,7 +390,7 @@ impl Drawing {
     /// retain their existing snapshot; no profile is guessed or repaired.
     pub fn refresh_fill_regions(&mut self, design: &Document, affected: &BTreeSet<u64>) -> Result<()> {
         self.validate()?;
-        let selected: BTreeSet<_> = self.fills.iter().filter(|fill| affected.contains(&fill.sketch)).map(|fill| fill.sketch).collect();
+        let selected: BTreeSet<_> = self.fills.iter().filter(|fill| affected.contains(&fill.sketch)).map(|fill| fill.sketch).collect_btree_set();
         require(selected.len() <= MAX_FILLED_SKETCHES, || format!("sheet fill: refresh exceeds {MAX_FILLED_SKETCHES} sketches"))?;
         let mut profiles = BTreeMap::new();
         let mut searched_pieces = 0usize;
@@ -431,7 +432,7 @@ impl Drawing {
     /// saved Drawing is looked up through either Document.
     pub fn refresh_fill_regions_after_source_change(&mut self, before: &Drawing, before_design: &Document, after_design: &Document) -> Result<()> {
         require(self.id == before.id, || "sheet fill: previous drawing owner differs".into())?;
-        let affected: BTreeSet<_> = self.fills.iter().map(|fill| fill.sketch).collect();
+        let affected: BTreeSet<_> = self.fills.iter().map(|fill| fill.sketch).collect_btree_set();
         let mut old = before.clone();
         old.refresh_fill_regions(before_design, &affected)?;
         let mut next = self.clone();

@@ -1,4 +1,5 @@
 //! A release preview of the actual fitted CAD body, separate from saved design state.
+use solidcraft_engine::geom::CollectBTree as _;
 use super::*;
 type WorkerOutcome = Result<Computed, String>;
 const MAX_SELECTION_ELEMENTS: usize = 262_144;
@@ -649,7 +650,7 @@ fn accept(app: &mut SolveApp, tolerance: f64, mut source: solidcraft_engine::doc
                 .map_err(|e| e.to_string())?
                 .iter()
                 .flat_map(|ring| ring.iter().zip(ring.iter().cycle().skip(1)).take(ring.len()).map(|(&a, &b)| [a.min(b), a.max(b)]))
-                .collect();
+                .collect_btree_set();
             let mut vertices = form.surface.vertices.clone();
             for ((edge, _), curve) in form.surface.boundaries.iter().zip(&computed.mesh.edges) {
                 fixed_perimeter.push(perimeter.contains(edge).then(|| curve.clone()));

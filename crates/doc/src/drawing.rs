@@ -579,7 +579,7 @@ impl Drawing {
         id_source: &mut IdSource,
     ) -> Result<Drawing> {
         let id = id_source.next(taken)?;
-        let sheet_id = id_source.next(&BTreeSet::from([id]))?;
+        let sheet_id = id_source.next(&solidcraft_geom::btree_set_from([id]))?;
         let first = Sheet {
             id: sheet_id,
             name: sheet.into(),

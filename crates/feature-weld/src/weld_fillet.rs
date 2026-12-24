@@ -36,6 +36,7 @@
 //!   4.5.2.9's maximum ([`AWS_EDGE`]). The plates are read on the exact faces at each joint
 //!   ([`plate`]).
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_kernel::api::Vec3;
@@ -1203,7 +1204,7 @@ fn joint_edges(part: &Body, f: usize, g: usize) -> Result<Vec<(usize, [usize; 2]
             .filter(|(faces, _)| faces.contains(&(a as u32)))
             .flat_map(|(faces, _)| faces.iter().map(|&h| h as usize))
             .filter(|&h| h != f && h != g)
-            .collect::<std::collections::BTreeSet<usize>>()
+            .collect_btree_set::<usize>()
             .into_iter()
             .collect()
     };

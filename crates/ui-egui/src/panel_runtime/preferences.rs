@@ -1,5 +1,6 @@
 //! Application preferences around the existing bounded layout catalogue.
 //! The runtime owns live selection; this record is only restart/rollback data.
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
@@ -1162,7 +1163,7 @@ fn floating_portable_layout(layout: &Layout, registry: &PanelRegistry) -> PanelR
         .iter()
         .filter_map(|section| section.column.clone())
         .chain(portable.instances.iter().filter_map(|instance| instance.memory.column.clone()))
-        .collect();
+        .collect_btree_set();
     portable.columns.retain(|column| columns.contains(&column.id));
     let prepared = service.prepare(LayoutAction::Replace { expected_revision: None, layout: portable })?;
     service.commit(prepared)?;

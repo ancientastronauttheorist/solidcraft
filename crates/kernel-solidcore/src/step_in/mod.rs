@@ -7,6 +7,7 @@
 //! untrusted: every count and nesting depth is capped, and what cannot be read becomes a
 //! warning rather than a failure wherever the rest of the file is still usable.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 mod checks;
 pub mod p21;
@@ -1762,7 +1763,7 @@ impl Reader {
                     },
                 ))
             })
-            .collect();
+            .collect_btree_map();
         let notes = check(&self.ex, &self.stated, &parts, &measured);
         for note in notes {
             self.warn(note);

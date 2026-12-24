@@ -50,6 +50,7 @@
 //! (neither is developable), a bend on the edge of a roll, and a shell's face that meets the
 //! sheet at a sharp edge but is not a plane (it is left out).
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -1806,7 +1807,7 @@ fn read_surfaces(
     }
     let opening = |f: usize, edges: &[usize]| -> Opening {
         let Some(sf) = probe(f) else { return Opening::Open };
-        let mut seen = BTreeSet::from([f]);
+        let mut seen = solidcraft_geom::btree_set_from([f]);
         let mut queue: VecDeque<usize> = edges.iter().filter_map(|e| pair(*e)).flat_map(|(x, y)| [x, y]).filter(|g| *g != f).collect();
         let (mut walls, mut levels) = (BTreeSet::new(), Vec::new());
         while let Some(g) = queue.pop_front() {
@@ -1884,7 +1885,7 @@ fn read_surfaces(
     };
     // The side a walk from face `from` reaches, crossing onto none of the faces in `rims`.
     let reach = |from: usize, rims: &BTreeSet<usize>| -> BTreeSet<usize> {
-        let mut side = BTreeSet::from([from]);
+        let mut side = solidcraft_geom::btree_set_from([from]);
         let mut queue = VecDeque::from([from]);
         while let Some(f) = queue.pop_front() {
             for &(e, g) in edges_of(f) {
@@ -1981,7 +1982,7 @@ fn read_surfaces(
     // The edges bent. A bend modelled with its radius may be picked on a tangent edge of its
     // roll: that is a pick of the roll.
     let mut bent: BTreeSet<usize> = BTreeSet::new();
-    let mut rolled: BTreeSet<usize> = rolled.iter().filter_map(|g| on_side(*g)).collect();
+    let mut rolled: BTreeSet<usize> = rolled.iter().filter_map(|g| on_side(*g)).collect_btree_set();
     for e in (0..edge_count).filter(|e| picked(bends, *e)) {
         let Some((x, y)) = pair(e) else { continue };
         match (shape(x), shape(y)) {
@@ -2038,7 +2039,7 @@ fn read_surfaces(
             let off = (o2 - o1) - a1 * (o2 - o1).dot(a1);
             a1.cross(a2).len() <= 1e-9 && off.len() <= tol * 10.0 && (r1 - r2).abs() > tol * 10.0
         };
-        let mut reached: BTreeSet<usize> = set.iter().filter_map(|g| on_side(*g)).collect();
+        let mut reached: BTreeSet<usize> = set.iter().filter_map(|g| on_side(*g)).collect_btree_set();
         loop {
             loop {
                 let before = reached.len();
@@ -2402,7 +2403,7 @@ fn read_surfaces(
     // all its panels, onto the plane of the part it steps from, less than ten tolerances.
     let mut step_shift: BTreeMap<usize, Vec3> = BTreeMap::new();
     if !stepped.is_empty() {
-        let mut part: BTreeMap<usize, usize> = order.iter().map(|f| (*f, *f)).collect();
+        let mut part: BTreeMap<usize, usize> = order.iter().map(|f| (*f, *f)).collect_btree_map();
         let mut joining = true;
         while joining {
             joining = false;
@@ -2421,7 +2422,7 @@ fn read_surfaces(
             *areas.entry(*k).or_default() += face_area(*f);
         }
         let root = areas.iter().max_by(|a, b| a.1.total_cmp(b.1).then(b.0.cmp(a.0))).map(|(k, _)| *k);
-        let mut moved: BTreeMap<usize, Vec3> = root.map(|k| (k, Vec3::ZERO)).into_iter().collect();
+        let mut moved: BTreeMap<usize, Vec3> = root.map(|k| (k, Vec3::ZERO)).into_iter().collect_btree_map();
         let mut moving = true;
         while moving {
             moving = false;
@@ -2445,7 +2446,7 @@ fn read_surfaces(
         }
         step_shift = part.iter().filter_map(|(f, k)| moved.get(k).filter(|m| m.len() > 0.0).map(|m| (*f, *m))).collect();
     }
-    let index: BTreeMap<usize, usize> = order.iter().enumerate().map(|(i, f)| (*f, i)).collect();
+    let index: BTreeMap<usize, usize> = order.iter().enumerate().map(|(i, f)| (*f, i)).collect_btree_map();
     let mut panels = Vec::with_capacity(order.len());
     let mut panel_origins = Vec::with_capacity(order.len());
     let mut places = Vec::with_capacity(order.len());

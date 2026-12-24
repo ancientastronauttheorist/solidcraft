@@ -1,4 +1,5 @@
 //! Topological ranges and loop selection operate on editable elements, not triangles.
+use solidcraft_engine::geom::CollectBTree as _;
 use super::*;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -188,8 +189,8 @@ pub(super) fn sync(app: &mut SolveApp) {
     if let Some(logical) = live_cad::selection_geometry(app).and_then(|exact| exact.logical.as_ref().ok()).cloned() {
         app.forms_prototype.elements.retain(|element| logical.active.contains(element));
     } else {
-        let vertices: BTreeSet<_> = form.logical.faces.iter().flatten().copied().collect();
-        let mut edges: BTreeSet<_> = form.surface.boundaries.iter().map(|(e, _)| edge(e[0], e[1])).collect();
+        let vertices: BTreeSet<_> = form.logical.faces.iter().flatten().copied().collect_btree_set();
+        let mut edges: BTreeSet<_> = form.surface.boundaries.iter().map(|(e, _)| edge(e[0], e[1])).collect_btree_set();
         edges.extend(logical_edges(&form.logical.faces));
         app.forms_prototype.elements.retain(|e| match e {
             Element::Surface => form.profile.is_some(),

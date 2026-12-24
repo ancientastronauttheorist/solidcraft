@@ -1,4 +1,5 @@
 //! A CAD face's fixed rim and an editable grid of interior guide positions.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{
     Definition, Placement, SupportRef,
@@ -419,7 +420,7 @@ impl Profile {
         let boundary = self.boundary();
         let guides: Vec<_> = cage.points.iter().enumerate().filter(|(i, _)| !boundary.contains(i)).map(|(_, p)| placement.point(*p)).collect();
         let maximum = solidcraft_geom::fill_general::MAX_FILL_POINTS;
-        let mut selected: BTreeSet<usize> = (0..guides.len().min(maximum)).map(|i| i * guides.len() / guides.len().min(maximum).max(1)).collect();
+        let mut selected: BTreeSet<usize> = (0..guides.len().min(maximum)).map(|i| i * guides.len() / guides.len().min(maximum).max(1)).collect_btree_set();
         for _ in 0..4 {
             let spec = kernel::PatchSpec {
                 continuity: if self.continuity == 0 { kernel::Continuity::G0 } else { kernel::Continuity::G1 },

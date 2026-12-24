@@ -1,6 +1,7 @@
 //! Manual centre marks, lines and pitch circles on a sheet. References are resolved from the current
 //! model; a lost reference has no strokes and remains inspectable through its command.
 
+use solidcraft_geom::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cad_values::{Seg2, Vec2};
@@ -91,7 +92,7 @@ pub(super) fn centre_groups(
     frames: &BTreeMap<u64, (ViewFrame, Vec2)>,
     shown: Option<&std::result::Result<ShownSet, Unmeasured>>,
 ) -> Vec<Mark> {
-    let view_ids: BTreeSet<_> = frames.keys().copied().collect();
+    let view_ids: BTreeSet<_> = frames.keys().copied().collect_btree_set();
     let marks: Vec<_> = drawing.centre_marks.iter().filter(|mark| view_ids.contains(&mark.view)).collect();
     let lines: Vec<_> = drawing.centre_lines.iter().filter(|line| view_ids.contains(&line.view)).collect();
     let circles: Vec<_> = drawing.centre_circles.iter().filter(|circle| view_ids.contains(&circle.view)).collect();
@@ -115,7 +116,7 @@ pub(super) fn centre_groups(
                 .is_some_and(|sheet| is_iso_a_sheet(sheet));
             (id, (drawing_view::unsupported_centre_view(drawing, id), view_line_group(drawing, id), iso))
         })
-        .collect();
+        .collect_btree_map();
     let mut groups = Vec::new();
     for (i, mark) in marks.into_iter().enumerate() {
         let (apart, line_group, iso) = view_info.get(&mark.view).copied().unwrap_or((None, drawing.line_group, false));
@@ -227,7 +228,7 @@ pub(super) fn centre_groups(
                 .map(|edge| (edge.index, &edge.edge))
                 .chain(rims.map(|(index, edge)| (*index, edge)))
                 .map(|(index, edge)| ((edge.body.clone(), edge.origin_feature, edge.path.clone(), index), edge))
-                .collect();
+                .collect_btree_map();
             let mut excluded = BTreeSet::new();
             for (saved, found) in rule.exclude.iter().zip(resolved) {
                 if let Some(index) = found.edge_index

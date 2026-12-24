@@ -1,4 +1,5 @@
 //! A new exact-rim cap candidate, prepared without changing the editable Form.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{Definition, FittedSource, Placement, convert_source, edge_curve};
 use crate::kernel::history::{EdgeOrigin, FaceOrigin};
@@ -128,7 +129,7 @@ impl FittedQuadCap {
 }
 
 pub(super) fn qualify(caps: &[FittedQuadCap], body: &kernel::Body, face_owners: &[usize], source_owners: &[usize], closed: bool) -> Result<()> {
-    if face_owners.iter().copied().collect::<BTreeSet<_>>() != source_owners.iter().copied().collect() {
+    if face_owners.iter().copied().collect_btree_set() != source_owners.iter().copied().collect() {
         return Err(invalid("quad cap sewing lost a logical face owner"));
     }
     if body.is_surface() == closed {
@@ -188,7 +189,7 @@ fn cap_edge_sides(sheet: &kernel::Body, surface: &NurbsSurface) -> Result<[usize
         }
     }
     let [Some(a), Some(b), Some(c), Some(d)] = sides else { return Err(invalid("quad cap is missing a source chart side")) };
-    if BTreeSet::from([a, b, c, d]).len() != 4 {
+    if solidcraft_geom::btree_set_from([a, b, c, d]).len() != 4 {
         return Err(invalid("quad cap lost distinct source chart sides"));
     }
     Ok([a, b, c, d])

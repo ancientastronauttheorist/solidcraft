@@ -150,7 +150,7 @@ pub fn check_retained_data(session: &Session) -> craft_plugin::Result<()> {
                     .collect(),
             )
         })
-        .collect();
+        .collect_btree_map();
     let bytes =
         solidcraft_doc::json_layout::to_compact_bytes(&(data, &session.plugin_state.listener_data)).map_err(|error| HostError::Trap { reason: error.to_string() })?.len();
     if bytes > 16 * 1024 * 1024 {

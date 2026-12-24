@@ -1,4 +1,5 @@
 //! Configuration graph remapping for independent component copies.
+use solidcraft_geom::CollectBTree as _;
 use super::{Column, ConfigTable};
 use crate::ids::ObjectId;
 use crate::{DocError, Document, Result};
@@ -107,7 +108,7 @@ impl ConfigTable {
         }
         // The ids taken so far, looked up rather than scanned: copies of rules whose ids share
         // their first 40 characters try one id after another.
-        let mut taken: BTreeSet<String> = next.rules.iter().map(|rule| rule.id.clone()).collect();
+        let mut taken: BTreeSet<String> = next.rules.iter().map(|rule| rule.id.clone()).collect_btree_set();
         for rule in &self.rules {
             if let Some(mut copied) = rule.clone_for_targets(maps) {
                 if next.rules.len() >= super::MAX_RULES {
@@ -144,7 +145,7 @@ impl Document {
                 Column::SuppressFolder(id) => Some((*id, self.timeline_group_contents(*id).1.into_iter().collect())),
                 _ => None,
             })
-            .collect();
+            .collect_btree_map();
         self.configs.clone_joint_columns(joints, &folders)
     }
 }

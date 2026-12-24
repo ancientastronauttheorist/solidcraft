@@ -29,6 +29,7 @@
 //! solidcore's (through `solidcraft_kernel::midsurface`); this module chooses and
 //! sequences.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
 use solidcraft_geom::prelude::*;
@@ -2995,7 +2996,7 @@ fn drafted_pair(look: &Look, faces: [usize; 2], a: &Flat, b: &Flat, d: &DraftedP
     // The edges of the spanning faces (a bore's seam, its mouths' rims, an end face's edges), by
     // the body's topology, not by nearness: an edge of a void beside an end face is still looked
     // at. Read once for the candidate.
-    let spanning_edges: std::collections::BTreeSet<usize> = spanning.iter().flat_map(|g| face_edges(q, *g)).collect();
+    let spanning_edges: std::collections::BTreeSet<usize> = spanning.iter().flat_map(|g| face_edges(q, *g)).collect_btree_set();
     let on_spanning = |e: usize| spanning_edges.contains(&e);
     // As for a flat wall: an opening through both faces is a hole only where nothing lies between
     // them along the bisector's normal, and no edge of the body stands inside its mouth.

@@ -8,8 +8,9 @@
 //! or note points at a face it made, by the saved names ([`Timeline::covers`]), and whether a view
 //! draws one. Nothing is changed.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use cad_values::Vec2;
@@ -113,7 +114,7 @@ fn object(kind: CheckedKind, id: u64) -> CheckedObject {
 /// with the model, what it shows as it last was, and what lies outside it or overlaps another view.
 fn on_sheet(d: &Drawing, sheet: u64, shown: SheetScene) -> Result<Vec<Finding>> {
     let outside = outside_sheet(d, sheet, &shown, CHECK)?;
-    let own: BTreeMap<u64, u64> = shown.dimensions.iter().map(|state| (state.dimension, state.view)).collect();
+    let own: BTreeMap<u64, u64> = shown.dimensions.iter().map(|state| (state.dimension, state.view)).collect_btree_map();
     let mut out: Vec<Finding> = shown.views.iter().filter_map(|view| view_finding(sheet, view)).collect();
     let dimensions =
         shown.dimensions.into_iter().filter_map(|state| status_finding(sheet, object(CheckedKind::Dimension, state.dimension), state.status));
@@ -435,7 +436,7 @@ fn fields_and_rows(s: &Session, d: &Drawing, sheets: &[u64]) -> Vec<Finding> {
         let Some(symbol) = d.symbols.by_id(placed.symbol) else { continue };
         let empty = title_block_text::with_values(s, &mut tree, d, at, symbol.texts(), |values| {
             let values = Values { answers: Some(&placed.answers), ..*values };
-            symbol.texts().flat_map(|content| values.empty_fields(content)).collect::<BTreeSet<_>>()
+            symbol.texts().flat_map(|content| values.empty_fields(content)).collect_btree_set()
         });
         for field in empty {
             let why = format!("{field} has no value");

@@ -2,6 +2,7 @@
 //! input, and the clean-up the model gets before its bodies are read: the model validated (a FreeCAD compound's loose edges and points left out where they
 //! alone make it invalid), and the program an IGES file names as its writer.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::io::Cursor;
 
@@ -317,7 +318,7 @@ fn drop_loose_shells(ir: &mut CadIr) -> Vec<(Option<String>, usize)> {
     removed.retain(|r| !g.regions.iter().any(|x| x.id.as_str() == r));
     removed.extend(gone.iter().cloned().chain(lone_edges.iter().cloned()).chain(lone_points.iter().cloned()));
     let names: std::collections::BTreeMap<_, _> =
-        ir.design.names.entries().iter().filter(|(entity, _)| !removed.contains(entity.id())).map(|(e, n)| (e.clone(), n.clone())).collect();
+        ir.design.names.entries().iter().filter(|(entity, _)| !removed.contains(entity.id())).map(|(e, n)| (e.clone(), n.clone())).collect_btree_map();
     ir.design.names = names.into();
     let g = &mut ir.geometry;
     // What the body is without them: a solid where each shell it keeps is closed, every edge

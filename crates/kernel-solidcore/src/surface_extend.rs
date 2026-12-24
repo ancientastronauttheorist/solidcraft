@@ -80,6 +80,7 @@
 //! surface's bounds: a strip that leaves the surface has no point of them to stop at. See [`ExtendMode::Law`] and the
 //! notes at [`law_strip`].
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -222,7 +223,7 @@ fn extend_meeting(body: &Body, at: &[Vec3], opts: &ExtendOptions, notes: &mut Ve
     if opts.mode == ExtendMode::Law {
         // The usual refusals: edges between two faces, edges of holes.
         let picked = picked_edges(&record, body.size(), at)?;
-        let edges: BTreeSet<usize> = picked.iter().map(|(e, _)| *e).collect();
+        let edges: BTreeSet<usize> = picked.iter().map(|(e, _)| *e).collect_btree_set();
         return match opts.limit {
             ExtendLimit::Distance(d) => law(body, at, edges.len(), opts.angle, d).map(alone),
             ExtendLimit::UpTo(tool) => law_up_to(body, at, &record, &edges, opts.angle, tool).map(alone),
@@ -243,7 +244,7 @@ fn extend_meeting(body: &Body, at: &[Vec3], opts: &ExtendOptions, notes: &mut Ve
     let picked = picked_edges(&record, body.size(), at)?;
     let out = match opts.limit {
         ExtendLimit::Bounds => {
-            let faces: BTreeSet<usize> = picked.iter().map(|(_, f)| *f).collect();
+            let faces: BTreeSet<usize> = picked.iter().map(|(_, f)| *f).collect_btree_set();
             back_to_bounds(body, &faces.into_iter().collect::<Vec<_>>()).map(alone)
         }
         // Not returned early: a tangent refusal is taken below.
@@ -269,7 +270,7 @@ fn extend_meeting(body: &Body, at: &[Vec3], opts: &ExtendOptions, notes: &mut Ve
     // off flat, so a design that built then still builds; the note says it bends.
     match out {
         Err(KernelError::Invalid(m)) if opts.mode == ExtendMode::Tangent && m.contains(solidcore_ops::extend::FLAT_RUN_OFF_OF_A_TRIMMED_EDGE) => {
-            let edges: BTreeSet<usize> = picked.iter().map(|(e, _)| *e).collect();
+            let edges: BTreeSet<usize> = picked.iter().map(|(e, _)| *e).collect_btree_set();
             let reach = match opts.limit {
                 ExtendLimit::Distance(d) => d,
                 _ => body.size().max(1e-6) * REACH,
@@ -1141,7 +1142,7 @@ fn runs_back_through_nothing(body: &Body, out: &Body, picked: &[(usize, usize)],
     {
         return Ok(None);
     }
-    let edges: Vec<usize> = picked.iter().map(|(e, _)| *e).collect::<BTreeSet<_>>().into_iter().collect();
+    let edges: Vec<usize> = picked.iter().map(|(e, _)| *e).collect_btree_set().into_iter().collect();
     let crosses = || -> Result<bool> {
         for piece in extension_pieces(body, out, &edges)? {
             if crosses_the_face(&piece, body)? {
@@ -1856,10 +1857,10 @@ fn cut_back(body: &Body, long: &Body, grown: &[usize], tool: &SplitTool) -> Resu
     let origin = face_origins(long)?;
     let grows = |f: &usize| origin.get(*f).is_some_and(|o| grown.contains(o));
     let faces: Vec<usize> = connected_faces(long.record()).into_iter().filter(|s| s.iter().any(grows)).flatten().collect();
-    let listed: BTreeSet<usize> = faces.iter().copied().collect();
+    let listed: BTreeSet<usize> = faces.iter().copied().collect_btree_set();
     let missed = || KernelError::Invalid("the target never meets the extension: it doesn't cross the faces grown past the picked edges".into());
     let (split, map, made) = crate::splitface::split_counted_if_crossed(long, &faces, tool)?.ok_or_else(missed)?;
-    let uncut: BTreeSet<usize> = faces.iter().zip(&made).filter(|(_, m)| **m == 0).map(|(f, _)| *f).collect();
+    let uncut: BTreeSet<usize> = faces.iter().zip(&made).filter(|(_, m)| **m == 0).map(|(f, _)| *f).collect_btree_set();
     let (region, count) = crate::splitface::regions(&split, tool)?;
     let mut wanted = vec![false; count];
     let mut want = |piece: usize| {
@@ -2639,7 +2640,7 @@ fn closes_corner(body: &Body, r: &brep::Brep, out: &Body, faces: [usize; 2], cor
         return Err(failed("corner", "an extended face is missing from the result"));
     };
     // Nor met by a face they didn't meet before but each other.
-    let was: BTreeMap<usize, usize> = now.iter().map(|(f, i)| (*i, *f)).collect();
+    let was: BTreeMap<usize, usize> = now.iter().map(|(f, i)| (*i, *f)).collect_btree_map();
     for e in &o.edges {
         let [x, y] = e.uses.as_slice() else { continue };
         let (Some(&fx), Some(&fy)) = (was.get(&(x.face as usize)), was.get(&(y.face as usize))) else { continue };
@@ -2958,7 +2959,7 @@ fn keeps_far_edge(body: &Body, long: &Body, faces: &BTreeSet<usize>, cut: &Body,
             brep::Loop::Vertex { .. } => &[],
         })
         .map(|u| u.edge as usize)
-        .collect();
+        .collect_btree_set();
     for e in long.edges(tol)?.into_iter().filter(|e| edges.contains(&e.index)) {
         let (Some(a), Some(b)) = (e.points.first(), e.points.last()) else { continue };
         if body.face_at(*a, tol).is_some() || body.face_at(*b, tol).is_some() {

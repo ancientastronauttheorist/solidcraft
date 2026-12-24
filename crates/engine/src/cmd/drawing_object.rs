@@ -7,6 +7,7 @@
 //! placed symbol's point, a table's corner (an anchored table keeps its anchor, its offset moved), an
 //! image's rectangle and a view label's middle.
 
+use solidcraft_geom::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -89,7 +90,7 @@ fn move_objects(s: &mut Session, p: &Value) -> Result<Value> {
     let mut stays = |object: u64, why: &str| not_moved.push(NotMoved { object: ids::encode(object), why: why.to_owned() });
 
     // Views first: what sits on a view asked for goes with it, and the views lined up with one follow it.
-    let listed: BTreeSet<u64> = objects.iter().copied().filter(|id| original.view(*id).is_some()).collect();
+    let listed: BTreeSet<u64> = objects.iter().copied().filter(|id| original.view(*id).is_some()).collect_btree_set();
     let mut views: BTreeSet<u64> = BTreeSet::new();
     for &id in &listed {
         if views.contains(&id) {

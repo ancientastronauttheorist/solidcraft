@@ -1,5 +1,6 @@
 //! Native feature rows in the component browser, separate from timeline layout and order.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use super::*;
 use crate::history_rows::{HistoryFeature, HistoryRows};
 use crate::semantic_content::FeatureDrag;
@@ -166,7 +167,7 @@ pub(super) fn rows(app: &mut SolveApp, rows: &mut Rows<'_>, component: u64, path
         }
     };
     let [hover_or_picked, picked] = acts.lit.features_from_view(app);
-    let mut lit_features: BTreeSet<u64> = [hover_or_picked, picked].into_iter().flatten().collect();
+    let mut lit_features: BTreeSet<u64> = [hover_or_picked, picked].into_iter().flatten().collect_btree_set();
     if compact {
         lit_features.extend(lit_by_selection(app));
     }

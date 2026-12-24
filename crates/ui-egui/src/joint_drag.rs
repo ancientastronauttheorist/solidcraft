@@ -25,6 +25,7 @@
 //! at least the part's size. The point alone leaves the part free to spin about the line through
 //! the pivot and the point, and a grab near the pivot would turn it far for a small move.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -340,7 +341,7 @@ fn values(doc: &Document) -> BTreeMap<u64, Vec<f64>> {
 
 /// The occurrences `pose` places otherwise than `design`, and where (in their parents).
 fn moves(design: &Document, pose: &Document) -> BTreeMap<u64, Mat> {
-    let mine: BTreeMap<u64, &Mat> = design.occurrences.iter().map(|o| (o.id, &o.transform)).collect();
+    let mine: BTreeMap<u64, &Mat> = design.occurrences.iter().map(|o| (o.id, &o.transform)).collect_btree_map();
     pose.occurrences.iter().filter(|o| mine.get(&o.id).is_some_and(|m| **m != o.transform)).map(|o| (o.id, o.transform)).collect()
 }
 

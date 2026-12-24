@@ -3,6 +3,7 @@
 //! SMLib's boolean takes with the body as it is. The result's history is over the body and the
 //! mesh, the mesh's faces being its triangles.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,7 +132,7 @@ fn group_faces(m: &Mesh, triangles: &[usize]) -> Result<Vec<FaceSpec>> {
     let [p, q, r] = m.triangles.get(first).and_then(|t| m.tri(t)).ok_or_else(bad)?;
     let normal = (q - p).cross(r - p).normalized().ok_or_else(|| failed("a triangle has no area"))?;
     let directed: BTreeSet<(u32, u32)> =
-        triangles.iter().filter_map(|t| m.triangles.get(*t)).flat_map(|t| (0..3).map(move |k| (t[k], t[(k + 1) % 3]))).collect();
+        triangles.iter().filter_map(|t| m.triangles.get(*t)).flat_map(|t| (0..3).map(move |k| (t[k], t[(k + 1) % 3]))).collect_btree_set();
     let mut out: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     for &(a, b) in &directed {
         if !directed.contains(&(b, a)) {

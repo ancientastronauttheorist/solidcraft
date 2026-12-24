@@ -7,6 +7,7 @@
 //! one of its corner overrides (#17854).
 //! `frame.trim` trims or extends members to other members, planes and planar faces.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
@@ -916,7 +917,7 @@ fn member(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         frame::member_names(&st, &ids, &later, &kept, &base)
     };
-    let mut pinned: BTreeMap<String, String> = ids.iter().cloned().zip(named).collect();
+    let mut pinned: BTreeMap<String, String> = ids.iter().cloned().zip(named).collect_btree_map();
     // A piece split off where another tube overlaps it (`L>X`) is found only as the frame is built: a name given or
     // kept for it stays pinned under its id.
     pinned.extend(kept.into_iter().filter(|(id, _)| frame::overlap_parent(&ids, id).is_some()));
@@ -1007,7 +1008,7 @@ fn remove_member(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(pins) = pins {
         *names = pins;
     }
-    let mut gone: std::collections::BTreeSet<String> = members.into_iter().map(|(_, line)| line).collect();
+    let mut gone: std::collections::BTreeSet<String> = members.into_iter().map(|(_, line)| line).collect_btree_set();
     let is_pair = |line: &str, pairs: &[MemberPair]| pairs.iter().any(|p| p.id == line);
     // Listed lines are known without laying the frame out: one that no longer lays out (a line of it gone from
     // its sketch) can still lose a tube, by line.
@@ -1040,7 +1041,7 @@ fn remove_member(s: &mut Session, p: &Value) -> Result<Value> {
             *lines = every.iter().zip(&later).filter(|(l, piece)| piece.is_none() && !is_pair(l, pairs)).map(|(l, _)| l.clone()).collect();
         }
     }
-    let gone: std::collections::BTreeSet<&str> = gone.iter().map(String::as_str).collect();
+    let gone: std::collections::BTreeSet<&str> = gone.iter().map(String::as_str).collect_btree_set();
     if let Some(line) = gone.iter().find(|line| !is_pair(line, pairs) && !lines.iter().any(|l| l == *line)) {
         return Err(bad(cmd, format!("`{line}` is not a tube of {}", f.name)));
     }

@@ -9,6 +9,7 @@
 //! [`super::inspect::edge_rows`]); directions are the kernel's exact surfaces and curves, and the
 //! vector maths is solidcore's (`cad_geom::vector`). This file only composes them.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -422,7 +423,7 @@ fn edges_of(b: &ModelBody, q: &Query, out: &mut Vec<Candidate>, adjacency_found:
         if around.as_ref().is_some_and(|around| !around.iter().all(|f| faces.contains(f))) {
             continue;
         }
-        let makers: BTreeSet<u64> = faces.iter().filter_map(|&f| maker(face_names.get(f))).collect();
+        let makers: BTreeSet<u64> = faces.iter().filter_map(|&f| maker(face_names.get(f))).collect_btree_set();
         if q.feature.is_some_and(|f| !makers.contains(&f)) {
             continue;
         }
@@ -572,7 +573,7 @@ fn select(s: &mut Session, p: &Value) -> Result<Value> {
         found = keep_furthest(&st, found, &q, d);
     }
     let mut matches: Vec<Selected> = found.into_iter().map(|c| c.selected).collect();
-    let names: BTreeMap<u64, String> = s.doc.features.iter().map(|f| (f.id, f.name.clone())).collect();
+    let names: BTreeMap<u64, String> = s.doc.features.iter().map(|f| (f.id, f.name.clone())).collect_btree_map();
     for m in &mut matches {
         for by in &mut m.made_by {
             by.name = names.get(&by.id).cloned();

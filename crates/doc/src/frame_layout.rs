@@ -3,6 +3,7 @@
 //! [`plan`] then decides what happens at each point (spec A4-A6): the corner, the ends cut to fit, the overrides.
 //! Pure geometry on straight members: points and directions only.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -742,7 +743,7 @@ pub(crate) fn planned(
     for (n, mut here) in ends {
         here.sort_erased();
         let whole = whole_at.remove(&n).unwrap_or_default();
-        let ids: BTreeSet<&str> = here.iter().map(|e| id(parent(e.1))).collect();
+        let ids: BTreeSet<&str> = here.iter().map(|e| id(parent(e.1))).collect_btree_set();
         // The override here, if any (marked used only where it finishes a corner): its first two make the corner.
         let o = wanted.iter().position(|w| *w == ids).and_then(|o| overrides.get(o));
         let (group, rest): (Vec<End>, Vec<End>) = here.iter().partition(|e| grouped(parent(e.1)));

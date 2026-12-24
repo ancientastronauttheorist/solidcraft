@@ -1,6 +1,7 @@
 //! Copies of features (timeline Copy / Paste): references to sketches and features inside the
 //! copied set are moved to the copies.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -472,8 +473,8 @@ fn check_name_copied(name: &str, ids: &BTreeMap<u64, u64>, bodies: &BTreeMap<Str
 pub(crate) fn renamed_face_plane(plane: &PlaneRef, old: &str, new: &str) -> Option<PlaneRef> {
     let anchor = crate::face_anchor::plane_face_anchor(plane).filter(|anchor| anchor.target.body == old)?;
     // An attachment is remapped with its producer, which a rename keeps.
-    let ids = BTreeMap::from([(anchor.target.origin_feature, anchor.target.origin_feature)]);
-    let bodies = BTreeMap::from([(old.to_string(), new.to_string())]);
+    let ids = solidcraft_geom::btree_map_from([(anchor.target.origin_feature, anchor.target.origin_feature)]);
+    let bodies = solidcraft_geom::btree_map_from([(old.to_string(), new.to_string())]);
     let mut plane = plane.clone();
     remap_plane(&mut plane, &ids, &bodies, 0, PlacementRemap::InPlace, &BTreeMap::new(), &BTreeMap::new()).ok()?;
     Some(plane)
@@ -927,7 +928,7 @@ impl crate::FeatureKind {
             // An equation curve's variable is its own: a parameter of that name is not renamed in it.
             for (variable, e) in sketch.equation_exprs_mut() {
                 let others: BTreeMap<String, String> =
-                    parameters.iter().filter(|(old, _)| old.as_str() != variable).map(|(o, n)| (o.clone(), n.clone())).collect();
+                    parameters.iter().filter(|(old, _)| old.as_str() != variable).map(|(o, n)| (o.clone(), n.clone())).collect_btree_map();
                 *e = clone_expression(e, &others);
             }
         }

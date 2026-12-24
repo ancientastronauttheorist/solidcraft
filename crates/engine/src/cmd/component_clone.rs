@@ -1,4 +1,5 @@
 //! Independent copies of a component definition graph, assembled and evaluated atomically.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_doc::BodyName;
 use solidcraft_geom::prelude::*;
@@ -137,7 +138,7 @@ pub(super) fn named_by(stored: &[String], built: &[String]) -> bool {
 
 /// The definitions under `root` (0: the whole design), parents before children.
 pub(crate) fn graph(doc: &Document, root: u64) -> Result<Vec<u64>> {
-    let definitions: BTreeSet<_> = doc.components.iter().map(|c| c.id).chain((root == 0).then_some(0)).collect();
+    let definitions: BTreeSet<_> = doc.components.iter().map(|c| c.id).chain((root == 0).then_some(0)).collect_btree_set();
     let mut children: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     for occurrence in &doc.occurrences {
         children.entry(occurrence.parent).or_default().push(occurrence.component);
@@ -173,7 +174,7 @@ pub(crate) fn graph(doc: &Document, root: u64) -> Result<Vec<u64>> {
     }
     // A shared node may be reached by a longer path after its first DFS visit. Check the
     // longest path over the complete DAG, rather than trusting the first placement depth.
-    let mut indegree: BTreeMap<u64, usize> = output.iter().map(|id| (*id, 0)).collect();
+    let mut indegree: BTreeMap<u64, usize> = output.iter().map(|id| (*id, 0)).collect_btree_map();
     for parent in &output {
         if let Some(edges) = children.get(parent) {
             for child in edges {
@@ -184,7 +185,7 @@ pub(crate) fn graph(doc: &Document, root: u64) -> Result<Vec<u64>> {
         }
     }
     let mut ready = std::collections::VecDeque::from([root]);
-    let mut depth = BTreeMap::from([(root, 1usize)]);
+    let mut depth = solidcraft_geom::btree_map_from([(root, 1usize)]);
     let mut sorted = Vec::new();
     while let Some(parent) = ready.pop_front() {
         sorted.push(parent);
@@ -367,7 +368,7 @@ fn bring_sheet_rules(
         .filter(|f| !features.values().any(|id| *id == f.id))
         .filter_map(|f| sheet_rule_pick(&f.kind)?.clone())
         .chain(scratch.doc.sheet.active.clone())
-        .collect();
+        .collect_btree_set();
     for old in feats {
         let Some(pick) = sheet_rule_pick(&old.kind) else { continue };
         let mut rule = source.sheet_rule(pick.as_deref());
@@ -763,7 +764,7 @@ fn build_to_retried(
     match attempt {
         Ok(res) => Ok(res),
         Err(_) if !brought_ids.is_empty() => {
-            let demoted: BTreeSet<u64> = brought_ids.into_iter().collect();
+            let demoted: BTreeSet<u64> = brought_ids.into_iter().collect_btree_set();
             let (fallback, _) = build_to_attempt(s, origin, component, source_occurrence, transform, &destination, params, &demoted);
             fallback
         }
@@ -807,7 +808,7 @@ fn build_to(
         return Err(bad(CMD, "component graph has a missing definition"));
     }
     let source = origin.doc;
-    let source_parameters: BTreeMap<_, _> = source.params.iter().map(|p| (p.name.as_str(), p)).collect();
+    let source_parameters: BTreeMap<_, _> = source.params.iter().map(|p| (p.name.as_str(), p)).collect_btree_map();
     let generated_parameters: BTreeSet<_> = source
         .params
         .iter()
@@ -818,10 +819,10 @@ fn build_to(
             FeatureKind::Sketch { sketch, .. } => sketch.driven_dimension_params().into_iter().map(String::as_str).collect::<Vec<_>>(),
             _ => Vec::new(),
         }))
-        .collect();
+        .collect_btree_set();
     let definitions = graph(source, component)?;
-    let definition_records: BTreeMap<_, _> = source.components.iter().map(|c| (c.id, c)).collect();
-    let selected: BTreeSet<_> = definitions.iter().copied().collect();
+    let definition_records: BTreeMap<_, _> = source.components.iter().map(|c| (c.id, c)).collect_btree_map();
+    let selected: BTreeSet<_> = definitions.iter().copied().collect_btree_set();
     if source.marker.is_some_and(|m| m < source.features.len()) {
         return Err(bad(CMD, "move the timeline marker to the end before Paste New"));
     }
@@ -844,7 +845,7 @@ fn build_to(
     if source.next_id.checked_add(100_000).is_none() {
         return Err(bad(CMD, "copy id allocation exceeds supported range"));
     }
-    let owned_features: BTreeSet<_> = owned_feats.iter().map(|f| f.id).collect();
+    let owned_features: BTreeSet<_> = owned_feats.iter().map(|f| f.id).collect_btree_set();
     let external::ExternalPlan { plan_feats: feats, brought, mut interval_changes, first_external_creation_slot, fold_notices } =
         external::plan_external_features(source, origin, component, &selected, &owned_features, &generated_parameters, demoted_external);
     brought_ids_out.extend(brought.iter().filter(|(_, b)| !b.is_dependency).map(|(id, _)| *id));
@@ -861,9 +862,9 @@ fn build_to(
     // Names are numbered among their own kind, against the names the target has: a component
     // named after its body takes the same number as the body's copy, and neither skips one the
     // other took.
-    let mut used_components: BTreeSet<String> = s.doc.components.iter().map(|c| c.name.clone()).collect();
-    let mut used_features: BTreeSet<String> = s.doc.features.iter().map(|f| f.name.clone()).collect();
-    let mut used_bodies: BTreeSet<String> = s.model.state().bodies.iter().map(|b| b.name.clone()).collect();
+    let mut used_components: BTreeSet<String> = s.doc.components.iter().map(|c| c.name.clone()).collect_btree_set();
+    let mut used_features: BTreeSet<String> = s.doc.features.iter().map(|f| f.name.clone()).collect_btree_set();
+    let mut used_bodies: BTreeSet<String> = s.model.state().bodies.iter().map(|b| b.name.clone()).collect_btree_set();
     // Bodies made later are absent from the rolled-back model but still own their names.
     if let Some(at) = s.doc.marker {
         for f in s.doc.features.iter().skip(at) {
@@ -1207,7 +1208,7 @@ fn build_to(
         }
     }
     // Constraint dimensions own independent generated parameters; public user parameters stay shared.
-    let mut used_driven: BTreeSet<String> = scratch.doc.driven_params().into_iter().map(|d| d.name).collect();
+    let mut used_driven: BTreeSet<String> = scratch.doc.driven_params().into_iter().map(|d| d.name).collect_btree_set();
     for f in &feats {
         if let FeatureKind::Sketch { sketch, .. } = &f.kind {
             for name in sketch.dimension_params() {
@@ -1320,7 +1321,7 @@ fn build_to(
     for (feat_index, old) in feats.iter().enumerate() {
         let frozen_faces = frozen_faces_at_feat.get(feat_index).unwrap_or(&empty_frozen_faces);
         let frozen_info = frozen_info_at_feat.get(feat_index).unwrap_or(&empty_frozen_info);
-        let frozen_body_imports: BTreeMap<String, u64> = frozen_info.iter().map(|(body, info)| (body.clone(), info.import_id)).collect();
+        let frozen_body_imports: BTreeMap<String, u64> = frozen_info.iter().map(|(body, info)| (body.clone(), info.import_id)).collect_btree_map();
         let mut f = old.clone();
         if let Some((units, values)) = &other_units {
             super::clipboard_foreign::keep_length_units(&mut f.kind, units, values);
@@ -1631,7 +1632,7 @@ fn build_to(
     // looks do: a part's decal is part of how it looks. One that cannot follow its plane into the
     // copy is left out, and said so.
     let mut left_out_images = Vec::new();
-    let mut used_images: BTreeSet<String> = scratch.doc.canvases.iter().map(|c| c.name.clone()).collect();
+    let mut used_images: BTreeSet<String> = scratch.doc.canvases.iter().map(|c| c.name.clone()).collect_btree_set();
     for image in source.canvases.iter().filter(|c| components.get(&c.component).is_some_and(|new| into != Some(*new))) {
         let Some(&new_component) = components.get(&image.component) else { continue };
         let copy = (|| -> Result<_> {
@@ -1720,7 +1721,7 @@ fn build_to(
             .into_iter()
             .map(|body| format!("a face appearance on {body} was left out because its face is no longer on the body")),
     );
-    let cloned_feature_ids: BTreeSet<u64> = features.values().copied().collect();
+    let cloned_feature_ids: BTreeSet<u64> = features.values().copied().collect_btree_set();
     for feature in &mut scratch.doc_mut().features {
         if cloned_feature_ids.contains(&feature.id)
             && let FeatureKind::CapturePosition { joints, .. } = &mut feature.kind
@@ -1995,8 +1996,8 @@ fn build_to(
             scratch.refresh();
         }
     }
-    let original_errors: BTreeMap<_, _> = s.model.results.iter().map(|result| (result.id, result.error.as_ref())).collect();
-    let refreshed_errors: BTreeMap<_, _> = scratch.model.results.iter().map(|result| (result.id, result.error.as_ref())).collect();
+    let original_errors: BTreeMap<_, _> = s.model.results.iter().map(|result| (result.id, result.error.as_ref())).collect_btree_map();
+    let refreshed_errors: BTreeMap<_, _> = scratch.model.results.iter().map(|result| (result.id, result.error.as_ref())).collect_btree_map();
     if s.doc.features.iter().any(|feature| original_errors.get(&feature.id) != refreshed_errors.get(&feature.id)) {
         return Err(bad(CMD, "copy would change an original feature's error state"));
     }
@@ -2040,7 +2041,7 @@ fn build_to(
         }
     }
     let copied = scratch.model.state();
-    let copied_bodies: BTreeMap<_, _> = copied.bodies.iter().map(|body| (body.name.as_str(), body)).collect();
+    let copied_bodies: BTreeMap<_, _> = copied.bodies.iter().map(|body| (body.name.as_str(), body)).collect_btree_map();
     // Adding placements can invalidate cached source evaluation. Compare clone effects
     // against that same evaluation's source prefix, not older shared B-rep pointers.
     // A copy normally goes at the end. When inserted at a Combine, check the original
@@ -2057,7 +2058,7 @@ fn build_to(
     scratch.doc_mut().configs.columns = all_columns;
     style_validation?;
     let expected_count = state.bodies.iter().filter(|b| selected.contains(&source.model_body_component(b))).count();
-    let copied_components: BTreeSet<_> = components.values().copied().collect();
+    let copied_components: BTreeSet<_> = components.values().copied().collect_btree_set();
     // A component copied into may have features of its own: only what the copy built counts.
     let own_features: BTreeSet<u64> = if into.is_some() { s.doc.features.iter().map(|f| f.id).collect() } else { BTreeSet::new() };
     let actual_count = copied
@@ -2186,7 +2187,7 @@ fn seed_cloned_capture_bases(
     cloned_feature_ids: &BTreeSet<u64>,
     skip_occurrence: Option<u64>,
 ) -> Result<()> {
-    let reverse: BTreeMap<u64, u64> = occurrences.iter().map(|(&old_id, &new_id)| (new_id, old_id)).collect();
+    let reverse: BTreeMap<u64, u64> = occurrences.iter().map(|(&old_id, &new_id)| (new_id, old_id)).collect_btree_map();
     let mut touched = BTreeSet::new();
     for f in &scratch.doc.features {
         if cloned_feature_ids.contains(&f.id)
@@ -2341,7 +2342,7 @@ fn copy_user_parameters(
     others: Vec<String>,
     parameters: &mut BTreeMap<String, String>,
 ) -> Result<()> {
-    let user: BTreeMap<&str, &solidcraft_doc::Param> = source.params.iter().filter(|p| !p.model).map(|p| (p.name.as_str(), p)).collect();
+    let user: BTreeMap<&str, &solidcraft_doc::Param> = source.params.iter().filter(|p| !p.model).map(|p| (p.name.as_str(), p)).collect_btree_map();
     let mut pending: Vec<String> = feats.iter().flat_map(|f| f.kind.expressions()).map(str::to_string).collect();
     // The expressions a sketch keeps outside its dimensions: those placing its points (#33452), in
     // 3D too (#10608), and its texts' and equation curves', which `remap_clone` renames with the

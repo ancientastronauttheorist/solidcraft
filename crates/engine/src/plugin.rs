@@ -1,5 +1,6 @@
 //! SolidCraft policy and transactions for the shared Craft plugin host.
 
+use solidcraft_geom::CollectBTree as _;
 use crate::{EngineError, Result, Session};
 pub use craft_plugin::ui;
 pub use craft_plugin::{
@@ -1038,7 +1039,7 @@ fn run_package(
                 folder.write = false;
             }
         }
-        let groups: BTreeSet<String> = rt.permissions.command_groups.intersection(&grants.command_groups).cloned().collect();
+        let groups: BTreeSet<String> = rt.permissions.command_groups.intersection(&grants.command_groups).cloned().collect_btree_set();
         let mut scratch = session.scratch();
         panels::register_package(&mut scratch, &package)?;
         scratch.plugin_state.workspace_hook = read_only;

@@ -2,6 +2,7 @@
 //! piece. The remaining intervals of a spline each form one editable control spline, and those of
 //! an ellipse one conic (inside one quarter) or one rational control spline.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use serde_json::{Value, json};
 use solidcraft_geom::prelude::*;
@@ -544,7 +545,7 @@ fn modify(sk: &mut Sketch, ci: usize, at: Vec2, remove: bool, points: Option<&[V
     }
     // The original spline goes away. A cut can now use the held point as its endpoint.
     // Keep the IDs of other point-on-curve constraints by moving them to their new pieces.
-    let mut held: std::collections::BTreeMap<_, _> = boundary_points(sk, ci).collect();
+    let mut held: std::collections::BTreeMap<_, _> = boundary_points(sk, ci).collect_btree_map();
     for p in cs.iter().filter_map(|cut| cut.point) {
         held.remove(&p);
     }

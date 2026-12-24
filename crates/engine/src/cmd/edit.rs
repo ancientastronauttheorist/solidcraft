@@ -1,5 +1,6 @@
 //! Undo/redo, the timeline, deletion and selection.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
@@ -854,14 +855,14 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
             gone.extend(s.doc_mut().delete_feature(id)?);
         }
     }
-    let gone_ids: std::collections::BTreeSet<u64> = gone.iter().copied().collect();
+    let gone_ids: std::collections::BTreeSet<u64> = gone.iter().copied().collect_btree_set();
     let gone_inputs: Vec<String> = inputs.into_iter().filter(|(id, _)| gone_ids.contains(id)).flat_map(|(_, names)| names).collect();
     s.doc_mut().forget_input_marks(&gone_inputs);
     let deleted_bodies: std::collections::BTreeSet<String> =
-        feature_bodies.into_iter().filter(|(id, _)| gone_ids.contains(id)).flat_map(|(_, names)| names).filter(|name| !name.is_empty()).collect();
+        feature_bodies.into_iter().filter(|(id, _)| gone_ids.contains(id)).flat_map(|(_, names)| names).filter(|name| !name.is_empty()).collect_btree_set();
     if !deleted_bodies.is_empty() {
         let surviving: std::collections::BTreeSet<String> =
-            s.doc.features.iter().flat_map(|f| f.body_names.iter().cloned()).chain(s.doc.body_components.keys().cloned()).collect();
+            s.doc.features.iter().flat_map(|f| f.body_names.iter().cloned()).chain(s.doc.body_components.keys().cloned()).collect_btree_set();
         s.doc_mut().forget_bodies(&deleted_bodies.difference(&surviving).cloned().collect());
     }
     for jid in cleanup_capture_position_bases(s.doc_mut(), &removed_capture_joints) {
@@ -926,7 +927,7 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     if name == old {
         return reply(cmd, TimelineRenameResult { feature: id, name: name.to_string(), param_warnings: Vec::new() });
     }
-    let names = BTreeMap::from([(old.clone(), name.to_string())]);
+    let names = solidcraft_geom::btree_map_from([(old.clone(), name.to_string())]);
     let sketches = BTreeMap::new();
     let doc = s.doc_mut();
     if let Some(f) = doc.feature_mut(id) {
@@ -994,7 +995,7 @@ fn group_joints(s: &Session, p: &Value, cmd: &str) -> Result<Vec<u64>> {
 fn group_joint_ids(doc: &solidcraft_doc::Document, roots: &[ObjectId]) -> Vec<u64> {
     let folders = group_tree(doc, roots).0;
     let ids: std::collections::BTreeSet<u64> =
-        doc.timeline_groups.iter().filter(|group| folders.contains(&group.id)).flat_map(|group| group.joints.iter().copied()).collect();
+        doc.timeline_groups.iter().filter(|group| folders.contains(&group.id)).flat_map(|group| group.joints.iter().copied()).collect_btree_set();
     doc.assembly.joints.iter().filter(|joint| ids.contains(&joint.id)).map(|joint| joint.id).collect()
 }
 
@@ -1025,9 +1026,9 @@ fn group_ids(s: &Session, p: &Value, required: bool, cmd: &str) -> Result<Vec<Ob
 }
 
 fn group_move_would_cycle(s: &Session, target: ObjectId, sources: &[ObjectId]) -> bool {
-    let sources: std::collections::BTreeSet<ObjectId> = sources.iter().copied().collect();
+    let sources: std::collections::BTreeSet<ObjectId> = sources.iter().copied().collect_btree_set();
     let parents: std::collections::BTreeMap<ObjectId, Option<ObjectId>> =
-        s.doc.timeline_groups.iter().map(|group| (group.id, group.parent)).collect();
+        s.doc.timeline_groups.iter().map(|group| (group.id, group.parent)).collect_btree_map();
     let mut current = Some(target);
     let mut steps = 0usize;
     while let Some(id) = current {
@@ -1050,7 +1051,7 @@ fn group_feature_ids(doc: &solidcraft_doc::Document, roots: &[ObjectId]) -> std:
 /// The timeline folders `roots` and every folder nested in them, and the features they hold.
 fn group_tree(doc: &solidcraft_doc::Document, roots: &[ObjectId]) -> (std::collections::BTreeSet<ObjectId>, std::collections::BTreeSet<u64>) {
     let by_id: std::collections::BTreeMap<ObjectId, &solidcraft_doc::TimelineGroup> =
-        doc.timeline_groups.iter().map(|group| (group.id, group)).collect();
+        doc.timeline_groups.iter().map(|group| (group.id, group)).collect_btree_map();
     let mut children = std::collections::BTreeMap::<ObjectId, Vec<ObjectId>>::new();
     for group in &doc.timeline_groups {
         if let Some(parent) = group.parent {
@@ -1077,7 +1078,7 @@ fn sort_group_features(doc: &mut solidcraft_doc::Document) {
 }
 
 fn sort_folder_features(features: &[Feature], folders: &mut [solidcraft_doc::TimelineGroup]) {
-    let positions: std::collections::BTreeMap<u64, usize> = features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect();
+    let positions: std::collections::BTreeMap<u64, usize> = features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect_btree_map();
     for group in folders {
         group.features.sort_by_key_erased(|feature| positions.get(feature).copied().unwrap_or(usize::MAX));
     }
@@ -1220,7 +1221,7 @@ fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
         None => vec![timeline_group_id(s, p, cmd)?],
     };
     let parents: std::collections::BTreeMap<ObjectId, Option<ObjectId>> =
-        s.doc.timeline_groups.iter().filter(|group| ids.contains(&group.id)).map(|group| (group.id, group.parent)).collect();
+        s.doc.timeline_groups.iter().filter(|group| ids.contains(&group.id)).map(|group| (group.id, group.parent)).collect_btree_map();
     let surviving_parent = |mut parent: Option<ObjectId>| {
         let mut steps = 0usize;
         while let Some(id) = parent.filter(|id| ids.contains(id)) {
@@ -2894,14 +2895,14 @@ fn edit_feature(s: &mut Session, p: &Value) -> Result<Value> {
             }
             solidcraft_doc::eval_captured_joint(&s.doc, &vals, cj).map_err(|e| bad(cmd, e.to_string()))?;
         }
-        let new_joints: std::collections::BTreeSet<u64> = joints.iter().map(|cj| cj.joint).collect();
+        let new_joints: std::collections::BTreeSet<u64> = joints.iter().map(|cj| cj.joint).collect_btree_set();
         for cj in old_joints {
             if !new_joints.contains(&cj.joint) {
                 capture_removed_joints.insert(cj.joint);
             }
         }
         let active = !nf.suppressed && s.doc.feature_index(id).is_some_and(|idx| s.doc.marker.is_none_or(|m| idx < m));
-        let occ_ids: std::collections::BTreeSet<u64> = moves.iter().map(|m| m.occurrence).collect();
+        let occ_ids: std::collections::BTreeSet<u64> = moves.iter().map(|m| m.occurrence).collect_btree_set();
         let mut pending_bases = std::mem::take(&mut s.pending_joint_bases);
         let doc = s.doc_mut();
         for o in &mut doc.occurrences {
@@ -3800,7 +3801,7 @@ fn select_boundary(s: &mut Session, p: &Value) -> Result<Value> {
         },
         None => (0..topology.face_count()).collect(),
     };
-    let face_loops: BTreeMap<usize, Vec<TopoLoop>> = set.iter().map(|&f| (f, topology.face_loops(f).unwrap_or_default())).collect();
+    let face_loops: BTreeMap<usize, Vec<TopoLoop>> = set.iter().map(|&f| (f, topology.face_loops(f).unwrap_or_default())).collect_btree_map();
     // Every use of an edge in the set's loops: (face, loop, place in the loop). One use is the
     // boundary; two are an edge between two faces of the set, or a seam of one face.
     let mut uses: BTreeMap<usize, Vec<(usize, usize, usize)>> = BTreeMap::new();
@@ -4169,7 +4170,7 @@ fn move_slot(s: &Session, p: &Value, moving: &[u64], cmd: &str) -> Result<(usize
 fn place_marker(s: &Session, next: &mut solidcraft_doc::Document, moving: &[u64], active: Option<bool>, cmd: &str) -> Result<()> {
     let Some(active) = active else { return Ok(()) };
     let n = s.doc.features.len();
-    let was_active: std::collections::BTreeSet<u64> = s.doc.features.iter().take(s.doc.marker.unwrap_or(n)).map(|feature| feature.id).collect();
+    let was_active: std::collections::BTreeSet<u64> = s.doc.features.iter().take(s.doc.marker.unwrap_or(n)).map(|feature| feature.id).collect_btree_set();
     let stays_active = |id: u64| if moving.contains(&id) { active } else { was_active.contains(&id) };
     let count = next.features.iter().filter(|feature| stays_active(feature.id)).count();
     if !next.features.iter().take(count).all(|feature| stays_active(feature.id)) {
@@ -4211,7 +4212,7 @@ fn reorder_features(
 ) -> Result<(solidcraft_doc::Document, Vec<u64>, Vec<(String, String)>, Option<solidcraft_doc::Model>)> {
     let n = next.features.len();
     let slot = slot.min(n);
-    let selected: std::collections::BTreeSet<u64> = ids.iter().copied().collect();
+    let selected: std::collections::BTreeSet<u64> = ids.iter().copied().collect_btree_set();
     let ordered: Vec<u64> = next.features.iter().filter(|feature| selected.contains(&feature.id)).map(|feature| feature.id).collect();
     let before_slot = next.features.iter().take(slot).filter(|feature| selected.contains(&feature.id)).count();
     let insert_at = slot.saturating_sub(before_slot).min(n.saturating_sub(ordered.len()));
@@ -5446,7 +5447,7 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let names = (!old.body_names.is_empty()).then(|| super::browser::member_pins(s, id)).flatten().unwrap_or_else(|| names.clone());
         let kept: BTreeMap<&String, &String> =
-            names.iter().filter(|(line, _)| member_group_name(&old.kind, line) == given_group_name(parameters, line)).collect();
+            names.iter().filter(|(line, _)| member_group_name(&old.kind, line) == given_group_name(parameters, line)).collect_btree_map();
         if !kept.is_empty() {
             parameters.entry("names").or_insert_with(|| json!(kept));
         }
@@ -5955,8 +5956,8 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
     if let (FeatureKind::CapturePosition { joints: old_joints, .. }, Some(FeatureKind::CapturePosition { joints: new_joints, .. })) =
         (&old.kind, trial.doc.feature(id).map(|f| &f.kind))
     {
-        let keep: std::collections::BTreeSet<u64> = new_joints.iter().map(|cj| cj.joint).collect();
-        let removed_joints: std::collections::BTreeSet<u64> = old_joints.iter().map(|cj| cj.joint).filter(|j| !keep.contains(j)).collect();
+        let keep: std::collections::BTreeSet<u64> = new_joints.iter().map(|cj| cj.joint).collect_btree_set();
+        let removed_joints: std::collections::BTreeSet<u64> = old_joints.iter().map(|cj| cj.joint).filter(|j| !keep.contains(j)).collect_btree_set();
         for jid in cleanup_capture_position_bases(trial.doc_mut(), &removed_joints) {
             trial.pending_joint_bases.remove(&jid);
         }
@@ -6015,9 +6016,9 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
     // counters read as "nothing was rebuilt" (#5694).
     let rebuilt = built_alone + trial.model.last_recomputed;
     let reused = trial.model.last_restored;
-    let original_ids: std::collections::BTreeSet<u64> = s.doc.features.iter().map(|feature| feature.id).collect();
+    let original_ids: std::collections::BTreeSet<u64> = s.doc.features.iter().map(|feature| feature.id).collect_btree_set();
     let added_ids: std::collections::BTreeSet<u64> =
-        trial.doc.features.iter().filter(|feature| !original_ids.contains(&feature.id)).map(|feature| feature.id).collect();
+        trial.doc.features.iter().filter(|feature| !original_ids.contains(&feature.id)).map(|feature| feature.id).collect_btree_set();
     let adds_transfer =
         trial.doc.features.iter().any(|feature| added_ids.contains(&feature.id) && matches!(feature.kind, FeatureKind::BodyTransfer { .. }));
     let baseline = if adds_transfer && s.doc.marker.is_some() {

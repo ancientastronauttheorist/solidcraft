@@ -12,6 +12,7 @@
 //! one (a linked subassembly), and each occurrence of it is rigid or flexible
 //! (`component_link_tree`).
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -3565,7 +3566,7 @@ fn session_bodies(part: &Session, shown: &str, structure: bool, joints: bool) ->
                 .authored_face_colors(source)
                 .into_iter()
                 .filter_map(|(index, look)| names.get(index).map(|name| (name.clone(), look)))
-                .collect();
+                .collect_btree_map();
             let faces = carried.iter().enumerate().filter_map(|(index, name)| authored.get(name).map(|look| (index, look.clone()))).collect();
             let hidden = !part.body_visible(&source.name);
             let hidden_at = match &shown_hidden {
@@ -4452,7 +4453,7 @@ fn inherit_body_groups(
             if stale_in_subtree {
                 let d = s.doc_mut();
                 let owned: std::collections::BTreeSet<u64> =
-                    d.browser_groups.iter().map(|g| g.component).filter(|c| *c != body_comp && d.component_within(*c, component)).collect();
+                    d.browser_groups.iter().map(|g| g.component).filter(|c| *c != body_comp && d.component_within(*c, component)).collect_btree_set();
                 for g in &mut d.browser_groups {
                     if g.folder == "bodies" && owned.contains(&g.component) {
                         g.items.retain(|e| e.as_item() != Some(name));
@@ -4518,7 +4519,7 @@ fn inherit_metadata(s: &mut Session, component: u64, source: &solidcraft_doc::Me
     let mut after = before.clone();
     let mut after_props = before_props.clone();
     let mut warnings = Vec::new();
-    let keys: std::collections::BTreeSet<&String> = source.0.keys().chain(taken.0.keys()).filter(|k| k.as_str() != "step.properties").collect();
+    let keys: std::collections::BTreeSet<&String> = source.0.keys().chain(taken.0.keys()).filter(|k| k.as_str() != "step.properties").collect_btree_set();
     // A link used to take the expression a part number is built from, and this design's parameters
     // then rebuilt the number. Nobody set that one (setting a number drops the expression), so it
     // follows the linked design.
@@ -5241,7 +5242,7 @@ pub(crate) fn linked_coupling_refusal(s: &Session, a: u64, b: u64) -> Option<Str
 /// otherwise.
 pub(super) fn flexible_inside_refusal(s: &Session, subtree: &std::collections::BTreeSet<u64>) -> Option<String> {
     let flexible: std::collections::BTreeSet<u64> =
-        s.doc.links.values().filter_map(|link| link.tree.as_ref()).flat_map(|tree| tree.flexible.keys().copied()).collect();
+        s.doc.links.values().filter_map(|link| link.tree.as_ref()).flat_map(|tree| tree.flexible.keys().copied()).collect_btree_set();
     let inside = s.doc.occurrences.iter().find(|o| flexible.contains(&o.id) && subtree.contains(&o.parent))?;
     Some(format!(
         "{} is a flexible occurrence of a linked subassembly: make it rigid (component.link_mode) first, since its joints and its pose stay in this design",
@@ -5352,7 +5353,7 @@ fn reconcile_design_images(s: &mut Session, comp: u64, component: &str, images: 
     let Some(brought) = s.doc.links.get(&comp).and_then(|link| link.canvases.clone()) else {
         return Ok((false, warnings));
     };
-    let now: std::collections::BTreeSet<ObjectId> = images.iter().map(|image| image.canvas.id).collect();
+    let now: std::collections::BTreeSet<ObjectId> = images.iter().map(|image| image.canvas.id).collect_btree_set();
     // What the link brought and the design still has keeps its place; the rest leaves with the
     // design.
     let (mut next, gone): (Vec<(ObjectId, ObjectId)>, Vec<(ObjectId, ObjectId)>) = brought
@@ -5762,7 +5763,7 @@ fn update_links(s: &mut Session, p: &Value) -> Result<Value> {
         Some(Value::Bool(on)) => *on,
         Some(_) => return Err(bad(cmd, "`allow_failing_features` must be true or false")),
     };
-    let failing_before: std::collections::BTreeMap<u64, String> = s.model.results.iter().filter_map(|r| Some((r.id, r.error.clone()?))).collect();
+    let failing_before: std::collections::BTreeMap<u64, String> = s.model.results.iter().filter_map(|r| Some((r.id, r.error.clone()?))).collect_btree_map();
     // Linked designs saved without bodies of their own follow the caller's rule as they open.
     let _reading = Opening::enter_with_failing_features(s.path.as_deref(), LinkedRead::read(p, cmd)?, allow_failing_features);
     let links: Vec<(u64, DesignLink)> =
@@ -7492,8 +7493,8 @@ impl RelinkRecords {
     /// The joints and motion links that were there before and are gone now, with why. Each is
     /// named in `warnings` too, unless a warning already says that joint went.
     fn removed(&self, s: &Session, warnings: &mut Vec<String>) -> (Vec<JointDiagnostic>, Vec<RemovedMotionLink>) {
-        let alive: std::collections::BTreeSet<u64> = s.doc.assembly.joints.iter().map(|j| j.id).collect();
-        let placed: std::collections::BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.id).collect();
+        let alive: std::collections::BTreeSet<u64> = s.doc.assembly.joints.iter().map(|j| j.id).collect_btree_set();
+        let placed: std::collections::BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.id).collect_btree_set();
         let mut joints = Vec::new();
         for (id, name, needs) in self.joints.iter().filter(|(id, ..)| !alive.contains(id)) {
             let mut gone: Vec<&str> =
@@ -7513,7 +7514,7 @@ impl RelinkRecords {
             joints.push(JointDiagnostic { joint: *id, name: name.clone(), why });
         }
         let name_of = |id: u64| self.joints.iter().find(|(j, ..)| *j == id).map_or_else(String::new, |(_, name, _)| name.clone());
-        let now: std::collections::BTreeSet<(u64, usize, u64, usize)> = s.doc.assembly.links.iter().map(|l| (l.a, l.ia, l.b, l.ib)).collect();
+        let now: std::collections::BTreeSet<(u64, usize, u64, usize)> = s.doc.assembly.links.iter().map(|l| (l.a, l.ia, l.b, l.ib)).collect_btree_set();
         let mut links = Vec::new();
         for &(a, ia, b, ib) in &self.links {
             if now.contains(&(a, ia, b, ib)) {
@@ -7850,7 +7851,7 @@ fn timeline_group_at_slot(doc: &Document, slot: usize) -> Option<ObjectId> {
     let before = doc.features.get(slot.checked_sub(1)?)?.id;
     let after = doc.features.get(slot)?.id;
     let direct = |feature| doc.timeline_groups.iter().find(|group| group.features.contains(&feature)).map(|group| group.id);
-    let parents: std::collections::BTreeMap<ObjectId, Option<ObjectId>> = doc.timeline_groups.iter().map(|group| (group.id, group.parent)).collect();
+    let parents: std::collections::BTreeMap<ObjectId, Option<ObjectId>> = doc.timeline_groups.iter().map(|group| (group.id, group.parent)).collect_btree_map();
     let mut before_ancestors = std::collections::BTreeSet::new();
     let mut current = direct(before);
     let mut steps = 0usize;
@@ -7882,7 +7883,7 @@ pub(super) fn move_features_to(doc: &mut Document, moving_ids: &[u64], raw_targe
     if moving_ids.is_empty() {
         return;
     }
-    let moving_set: std::collections::BTreeSet<u64> = moving_ids.iter().copied().collect();
+    let moving_set: std::collections::BTreeSet<u64> = moving_ids.iter().copied().collect_btree_set();
     let before_target = doc.features.iter().take(raw_target).filter(|f| moving_set.contains(&f.id)).count();
     let target = raw_target.saturating_sub(before_target);
     let crossed_marker =
@@ -7915,7 +7916,7 @@ pub(super) fn move_features_to(doc: &mut Document, moving_ids: &[u64], raw_targe
         group.features.extend(moved_ids);
     }
     if !doc.timeline_groups.is_empty() {
-        let positions: std::collections::BTreeMap<u64, usize> = doc.features.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
+        let positions: std::collections::BTreeMap<u64, usize> = doc.features.iter().enumerate().map(|(i, f)| (f.id, i)).collect_btree_map();
         for group in &mut doc.timeline_groups {
             group.features.sort_by_key_erased(|id| positions.get(id).copied().unwrap_or(usize::MAX));
         }
@@ -8028,8 +8029,8 @@ fn relink_placement(
         insert["structure"] = json!(keep.structure());
     }
     // A pattern or mirror of this placement can stop working: the reply names each feature that does.
-    let failing_before: std::collections::BTreeSet<u64> = s.model.results.iter().filter(|r| r.error.is_some()).map(|r| r.id).collect();
-    let warned_before: std::collections::BTreeSet<u64> = s.model.results.iter().filter(|r| r.warning.is_some()).map(|r| r.id).collect();
+    let failing_before: std::collections::BTreeSet<u64> = s.model.results.iter().filter(|r| r.error.is_some()).map(|r| r.id).collect_btree_set();
+    let warned_before: std::collections::BTreeSet<u64> = s.model.results.iter().filter(|r| r.warning.is_some()).map(|r| r.id).collect_btree_set();
     let old_mesh_feature = link_mesh_feature(s, comp, link).map(|(id, _)| id);
     let old_solid_bodies = linked_body_entries(s, link.feature);
     let old_mesh_bodies = old_mesh_feature.map(|id| linked_body_entries(s, id)).unwrap_or_default();
@@ -8112,7 +8113,7 @@ fn relink_placement(
         s.active_occurrence_path = None;
     }
     s.refresh();
-    extract::rename_joint_faces(s, &old, feature, &std::collections::BTreeSet::from([occurrence]));
+    extract::rename_joint_faces(s, &old, feature, &solidcraft_geom::btree_set_from([occurrence]));
     s.refresh();
     // Flexible, when asked: the new design's joints, for this occurrence.
     if keep.flexible == Some(true) {
@@ -8320,13 +8321,13 @@ fn take_design(
     // The joints of this design on the component or on an occurrence the link keeps inside it.
     // A flexible occurrence's own joints are its design's, written again below.
     let own_holds: std::collections::BTreeSet<u64> =
-        link.tree.iter().flat_map(|tree| tree.flexible.values()).flat_map(|joints| joints.values().copied()).collect();
+        link.tree.iter().flat_map(|tree| tree.flexible.values()).flat_map(|joints| joints.values().copied()).collect_btree_set();
     let kept: std::collections::BTreeSet<u64> = link
         .tree
         .iter()
         .flat_map(|tree| tree.occurrences.values().copied())
         .chain(s.doc.occurrences.iter().filter(|o| o.component == comp).map(|o| o.id))
-        .collect();
+        .collect_btree_set();
     let on_link = |side: &solidcraft_doc::joints::JointOrigin| side.occurrences().any(|occurrence| kept.contains(&occurrence));
     if geometry_changed && s.doc.assembly.joints.iter().any(|j| !own_holds.contains(&j.id) && (on_link(&j.a) || on_link(&j.b))) {
         warnings.push("the linked geometry changed; check this component's joints, even when the solver reports no error".to_string());
@@ -8469,7 +8470,7 @@ fn take_design(
     // A face the new design names otherwise (its feature made again, a STEP imported again) is
     // found again where it was, so a joint on it is not lost; a face that still has its name, or
     // one with no face where it was, stays as it is.
-    let own: std::collections::BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| s.doc.component_within(o.component, comp)).map(|o| o.id).collect();
+    let own: std::collections::BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| s.doc.component_within(o.component, comp)).map(|o| o.id).collect_btree_set();
     let found_again = extract::recover_lost_joint_faces(s, &as_it_was, link.feature, &own);
     if !found_again.is_empty() {
         warnings.push(format!(

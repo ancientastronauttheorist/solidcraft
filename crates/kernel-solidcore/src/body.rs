@@ -1,3 +1,4 @@
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcore_ops::form_clearance;
@@ -875,7 +876,7 @@ fn span_of(record: &Brep) -> f64 {
 fn held_span(body: &dyn solidcraft_kernel_api::HeldBody) -> Option<f64> {
     use solidcraft_kernel_api::{HeldLoop, HeldShell};
     let topology = body.topology()?.ok()?;
-    let mut vertices: std::collections::BTreeSet<u64> = topology.edges.iter().flat_map(|e| e.vertices).collect();
+    let mut vertices: std::collections::BTreeSet<u64> = topology.edges.iter().flat_map(|e| e.vertices).collect_btree_set();
     for face in &topology.faces {
         vertices.extend(face.loops.iter().filter_map(|l| match l {
             HeldLoop::Vertex(v) => Some(*v),
@@ -5926,7 +5927,7 @@ impl Body {
                         let on: std::collections::BTreeSet<u32> = (0..faces.rec.edges.len())
                             .filter(|e| faces.rec.edges.get(*e).is_some_and(|x| x.vertices.contains(&(v as u32))))
                             .flat_map(|e| faces.faces_of(e))
-                            .collect();
+                            .collect_btree_set();
                         (None, Some(v), on.into_iter().map(|f| f as usize).collect())
                     }
                 };

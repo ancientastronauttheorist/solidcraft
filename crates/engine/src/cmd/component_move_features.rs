@@ -33,14 +33,14 @@ pub(super) fn move_features(s: &mut Session, p: &Value) -> Result<Value> {
     for k in keys {
         ids.insert(crate::cmd::edit::feature_id(s, Some(k), cmd)?);
     }
-    let moving: BTreeSet<u64> = ids.into_iter().filter(|id| s.doc.feature(*id).is_some_and(|f| f.component != dest)).collect();
+    let moving: BTreeSet<u64> = ids.into_iter().filter(|id| s.doc.feature(*id).is_some_and(|f| f.component != dest)).collect_btree_set();
     if moving.is_empty() {
         return Err(bad(cmd, "already in that component"));
     }
     let moved: Vec<Feature> = s.doc.features.iter().filter(|f| moving.contains(&f.id)).cloned().collect();
     // One placement each: a component placed twice has no single frame to keep the geometry in.
     let placements = |c: u64| s.doc.occurrences.iter().filter(|o| o.component == c).count();
-    let sources: BTreeSet<u64> = moved.iter().map(|f| f.component).collect();
+    let sources: BTreeSet<u64> = moved.iter().map(|f| f.component).collect_btree_set();
     if sources.iter().chain([&dest]).any(|c| *c != 0 && placements(*c) > 1) {
         return Err(bad(cmd, "a component placed more than once can't take part in this move"));
     }
@@ -49,13 +49,13 @@ pub(super) fn move_features(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The bodies that move with the features: those they are the origin of.
     let origins = s.body_origins();
-    let moved_bodies: BTreeSet<String> = origins.iter().filter(|(_, f)| moving.contains(f)).map(|(body, _)| body.clone()).collect();
+    let moved_bodies: BTreeSet<String> = origins.iter().filter(|(_, f)| moving.contains(f)).map(|(body, _)| body.clone()).collect_btree_set();
     if moved_bodies.iter().any(|b| s.doc.body_components.contains_key(b) || s.doc.body_offsets.contains_key(b)) {
         return Err(bad(cmd, "a body that was transferred between components can't be moved with its features"));
     }
     // A join or boolean whose inputs would end up in two components.
     for f in &s.doc.features {
-        let mut inputs: BTreeSet<String> = f.kind.input_bodies().into_iter().collect();
+        let mut inputs: BTreeSet<String> = f.kind.input_bodies().into_iter().collect_btree_set();
         inputs.extend(f.participants.iter().cloned());
         let (inside, outside) =
             (inputs.iter().filter(|b| moved_bodies.contains(*b)).count(), inputs.iter().filter(|b| !moved_bodies.contains(*b)).count());
@@ -65,7 +65,7 @@ pub(super) fn move_features(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let to_dest = mat_inverse(&s.doc.component_transform(dest)).ok_or_else(|| bad(cmd, "the target component's frame is not invertible"))?;
     let dest_path = s.doc.first_path(dest);
-    let before_errors: BTreeMap<u64, bool> = s.doc.features.iter().map(|f| (f.id, s.model.result(f.id).is_some_and(|r| r.error.is_some()))).collect();
+    let before_errors: BTreeMap<u64, bool> = s.doc.features.iter().map(|f| (f.id, s.model.result(f.id).is_some_and(|r| r.error.is_some()))).collect_btree_map();
 
     // Points kept on a body (an extension's, #32918) move with that body, whichever feature
     // moves: re-expressed in the new component where the body moves (its origin moves), left as

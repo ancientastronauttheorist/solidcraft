@@ -15,6 +15,7 @@
 //!
 //! Not built yet: flanges on a curved edge or a roll's edge.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
@@ -3086,7 +3087,7 @@ impl SurfaceSheet {
         self.remember_rip_origins(&rip_origins);
         // Every panel joined beyond the moving side follows the fold: by bends and seams, as a rip
         // holds nothing (the panel beyond a mitre stays where its own bend holds it).
-        let mut reached: std::collections::BTreeSet<usize> = moved_all.iter().copied().collect();
+        let mut reached: std::collections::BTreeSet<usize> = moved_all.iter().copied().collect_btree_set();
         let mut queue = moved_all.clone();
         while let Some(p) = queue.pop() {
             for (k, joint) in self.sheet.joints.iter().enumerate() {

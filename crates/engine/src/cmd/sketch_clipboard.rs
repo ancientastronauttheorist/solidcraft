@@ -9,6 +9,7 @@
 //! exists. An offset copied with all its sources is pasted as an offset of their copies, with its
 //! own dimension (#31484); one copied in part is pasted as plain geometry.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -302,7 +303,7 @@ fn clip_of(doc: &Document, sk: &Sketch, id: u64, ids: &[String], whole: bool, cm
     // A spline and its guides are one editable entity. A guide copied alone is
     // ordinary construction geometry; a copied spline brings every guide.
     let parents: BTreeSet<String> =
-        cs.iter().filter_map(|i| sk.curves.get(*i)).filter(|c| matches!(c.kind, CurveKind::Spline { .. })).map(|c| c.id.clone()).collect();
+        cs.iter().filter_map(|i| sk.curves.get(*i)).filter(|c| matches!(c.kind, CurveKind::Spline { .. })).map(|c| c.id.clone()).collect_btree_set();
     for (i, c) in sk.curves.iter().enumerate() {
         if c.spline_guide_owner().is_some_and(|owner| parents.contains(owner)) && !cs.contains(&i) {
             cs.push(i);
@@ -352,7 +353,7 @@ fn clip_of(doc: &Document, sk: &Sketch, id: u64, ids: &[String], whole: bool, cm
     }
     // Replace takes an offset as the geometry it made.
     if !whole {
-        let copied: BTreeSet<&str> = clip.curves.iter().map(|c| c.id.as_str()).collect();
+        let copied: BTreeSet<&str> = clip.curves.iter().map(|c| c.id.as_str()).collect_btree_set();
         clip.offsets = sk.offsets_among(&copied);
     }
     // A group copied whole is copied as a group; one copied in part comes as plain geometry.
@@ -365,7 +366,7 @@ fn clip_of(doc: &Document, sk: &Sketch, id: u64, ids: &[String], whole: bool, cm
         }
     }
     // What each group copied whole holds, an open group's as it will when it closes.
-    let holds: BTreeMap<&str, Vec<String>> = whole_groups.iter().map(|(b, _)| (b.id.as_str(), sk.would_hold(b))).collect();
+    let holds: BTreeMap<&str, Vec<String>> = whole_groups.iter().map(|(b, _)| (b.id.as_str(), sk.would_hold(b))).collect_btree_map();
     // Where each copied constraint went in the clipboard, by its id.
     let mut copied: BTreeMap<&str, usize> = BTreeMap::new();
     for c in &sk.constraints {

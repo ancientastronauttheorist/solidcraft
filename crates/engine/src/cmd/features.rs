@@ -1,5 +1,6 @@
 //! Solid feature commands: extrude, revolve, fillet, chamfer, primitives, combine, move.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Value, json};
@@ -1018,7 +1019,7 @@ fn stable_one(s: &Session, sketch: u64, ss: &solidcraft_doc::SolvedSketch, sel: 
                 .iter()
                 .filter_map(|offset| offset.topology.as_ref())
                 .flat_map(|topology| topology.roles.iter().map(|role| role.output.as_str()))
-                .collect::<std::collections::BTreeSet<_>>();
+                .collect_btree_set();
             for curves in &mut normalized {
                 let dynamic = curves.iter().any(|curve| reserved.contains(curve.as_str()));
                 dynamic_loops.push(dynamic);
@@ -1124,7 +1125,7 @@ fn drawn_profile_regions(ss: &solidcraft_doc::SolvedSketch, indices: &[usize]) -
             !curve.construction && !curve.centerline && !curve.infinite && (!ss.sketch.is_linked_curve(*index) || ss.sketch.is_text_curve(*index))
         })
         .map(|(_, curve)| curve.id.as_str())
-        .collect();
+        .collect_btree_set();
     let mut out: Vec<usize> = Vec::with_capacity(indices.len());
     for index in indices {
         let Some(picked) = ss.profiles.get(*index) else { continue };
@@ -1142,7 +1143,7 @@ fn drawn_profile_regions(ss: &solidcraft_doc::SolvedSketch, indices: &[usize]) -
             .chain(picked.hole_curves.iter().flatten())
             .map(String::as_str)
             .filter(|id| drawn_curves.contains(id))
-            .collect();
+            .collect_btree_set();
         if picked_curves.is_empty() {
             out.push(*index);
             continue;
@@ -1283,7 +1284,7 @@ pub(crate) fn profiles(p: &Value, cmd: &str) -> Result<ProfileSel> {
                         .ok_or_else(|| bad(cmd, "offset association ids must be nonempty strings of at most 512 bytes"))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            if associations.iter().collect::<std::collections::BTreeSet<_>>().len() != associations.len() {
+            if associations.iter().collect_btree_set().len() != associations.len() {
                 return Err(bad(cmd, "offset association ids must be unique"));
             }
             Ok(ProfileSel::OffsetBoundaries { associations })
@@ -2365,7 +2366,7 @@ fn resolve_mixed_picks(s: &Session, sketch: u64, picks: Vec<MixedPick>, cmd: &st
         .iter()
         .filter_map(|offset| offset.topology.as_ref())
         .flat_map(|topology| topology.roles.iter().map(|role| role.output.as_str()))
-        .collect();
+        .collect_btree_set();
     let mut seen = std::collections::BTreeSet::new();
     let mut kept = Vec::with_capacity(picks.len());
     for pick in picks {
@@ -3533,7 +3534,7 @@ pub(super) fn edge_points(s: &Session, p: &Value, cmd: &str) -> Result<EdgePicks
     let world: std::cell::OnceCell<Vec<PickRow>> = std::cell::OnceCell::new();
     let world_rows = || {
         world.get_or_init(|| {
-            let index: std::collections::BTreeMap<&str, usize> = st.bodies.iter().enumerate().map(|(i, b)| (b.definition_name(), i)).collect();
+            let index: std::collections::BTreeMap<&str, usize> = st.bodies.iter().enumerate().map(|(i, b)| (b.definition_name(), i)).collect_btree_map();
             s.body_frames()
                 .iter()
                 .filter_map(|(name, own, frame)| {
@@ -4519,7 +4520,7 @@ fn separate_placements(
         let copy_occurrence = made["occurrence"].as_u64();
         // A pattern copying the part from this placement loses the part, as when the placement is
         // deleted: left naming a placement that is gone, it would copy the first one instead.
-        let placement = std::collections::BTreeSet::from([occurrence]);
+        let placement = solidcraft_geom::btree_set_from([occurrence]);
         s.doc_mut().remove_pattern_seeds(&placement)?;
         s.doc_mut().remove_occurrences(&placement);
         s.refresh();
@@ -5942,7 +5943,7 @@ pub(super) fn normalize_pattern_exclusions(
         return Err(bad(command, "the selection is not a pattern"));
     };
     let catalogue = solidcraft_doc::pattern_member_catalogue_at(&s.doc, state, component, pattern, features, bodies, placements, copier)?;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
     enum Placement<'a> {
         Number(usize),
@@ -5965,10 +5966,10 @@ pub(super) fn normalize_pattern_exclusions(
             PatternMemberKey::Stable(identity) => Member::Stable(identity),
         }
     }
-    let by_number = catalogue.groups.iter().map(|choice| (choice.number, choice)).collect::<BTreeMap<_, _>>();
-    let by_address = catalogue.groups.iter().map(|choice| (&choice.address, choice)).collect::<BTreeMap<_, _>>();
-    let old_groups = previous.into_iter().flat_map(|(groups, _)| groups).collect::<BTreeSet<_>>();
-    let old_members = previous.into_iter().flat_map(|(_, members)| members).collect::<BTreeSet<_>>();
+    let by_number = catalogue.groups.iter().map(|choice| (choice.number, choice)).collect_btree_map();
+    let by_address = catalogue.groups.iter().map(|choice| (&choice.address, choice)).collect_btree_map();
+    let old_groups = previous.into_iter().flat_map(|(groups, _)| groups).collect_btree_set();
+    let old_members = previous.into_iter().flat_map(|(_, members)| members).collect_btree_set();
     // Borrow identities: the catalogue can contain many copies of a multi-profile seed.
     // Lookups stay logarithmic without duplicating their curve-name vectors.
     let mut choices = BTreeMap::new();
@@ -6596,7 +6597,7 @@ fn copies_keep_looks(s: &mut Session, reply: &Value, sources: &[String]) -> Resu
                 indices.entry(name.as_str()).and_modify(|found| *found = None).or_insert(Some(index));
             }
         }
-        let assigned: std::collections::BTreeSet<_> = s.doc.authored_face_colors(copy).into_iter().map(|(index, _)| index).collect();
+        let assigned: std::collections::BTreeSet<_> = s.doc.authored_face_colors(copy).into_iter().map(|(index, _)| index).collect_btree_set();
         for (source_index, look) in looks {
             if !solidcraft_doc::naming::face_name_exact(source, source_index) {
                 continue;

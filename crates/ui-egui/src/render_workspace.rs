@@ -1,5 +1,6 @@
 //! Integrated product preview. Shares the installed device/pipelines, not Design's scene policy.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use solidcraft_engine::geom::prelude::*;
 use std::hash::{Hash, Hasher};
@@ -3299,7 +3300,7 @@ fn preview_upload_plan_with(
         {
             return Err(tr!("render.error_opacity").into());
         }
-        let looks: std::collections::BTreeMap<_, _> = body.faces.iter().map(|face| (face.face, face)).collect();
+        let looks: std::collections::BTreeMap<_, _> = body.faces.iter().map(|face| (face.face, face)).collect_btree_map();
         if looks.len() != body.faces.len() {
             return Err(tr!("render.error_duplicate_face").into());
         }
@@ -3496,7 +3497,7 @@ pub fn gpu_scene_cached(
     let mut looks = Vec::with_capacity(scene.meshes.len());
     for body in &scene.meshes {
         let faces: std::collections::BTreeMap<u32, (usize, &solidcraft_engine::render::FaceAppearance)> =
-            body.faces.iter().enumerate().map(|(k, l)| (l.face, (k, l))).collect();
+            body.faces.iter().enumerate().map(|(k, l)| (l.face, (k, l))).collect_btree_map();
         let slots = cache.arena.body(&body.name, body.faces.len());
         let alpha = |opacity: f64| (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
         cache.arena.set(slots.body, [body.color[0], body.color[1], body.color[2], alpha(body.opacity)]);

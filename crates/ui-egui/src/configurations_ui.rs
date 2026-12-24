@@ -1,4 +1,5 @@
 //! Manage configuration table. Commands and cell decoding remain in dialogs_motion.
+use solidcraft_engine::geom::CollectBTree as _;
 use super::{cell_value, column_parts, configuration_rules_ui, table, unit_of};
 use crate::ui_kit::BackingTooltipExt as _;
 use crate::{SolveApp, ui_kit};
@@ -23,7 +24,7 @@ fn occurrence_names(app: &SolveApp) -> std::collections::BTreeMap<u64, String> {
 /// differ), so only a plain name can still meet one: `Support (#1)` beside two `Support`, the
 /// first of them with id 1. That name takes its id on the next round.
 fn occurrence_labels(occurrences: &[solidcraft_engine::doc::Occurrence]) -> std::collections::BTreeMap<u64, String> {
-    let mut labels: std::collections::BTreeMap<u64, String> = occurrences.iter().map(|o| (o.id, o.name.clone())).collect();
+    let mut labels: std::collections::BTreeMap<u64, String> = occurrences.iter().map(|o| (o.id, o.name.clone())).collect_btree_map();
     // Each round gives at least one more placement its id, so there are no more rounds than placements.
     for _ in occurrences {
         let mut counts = std::collections::BTreeMap::<&str, usize>::new();
@@ -643,7 +644,7 @@ fn column_menu(
     let draw_menu = |ui: &mut egui::Ui| {
         // Only build the placement choices while the menu is open. Include suppressed
         // placements too, so another row can keep them in the assembly.
-        let listed: std::collections::BTreeSet<_> = columns.iter().map(String::as_str).collect();
+        let listed: std::collections::BTreeSet<_> = columns.iter().map(String::as_str).collect_btree_set();
         for (&id, name) in &tb.occurrence_names {
             let key = app.session.doc.config_key(&solidcraft_engine::doc::config::Column::SuppressOccurrence(id));
             if !listed.contains(key.as_str()) {

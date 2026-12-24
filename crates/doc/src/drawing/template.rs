@@ -20,6 +20,7 @@
 //! built-in never changes a drawing made from an earlier one: a drawing keeps copies, never names.
 //! An older name (`iso-a3`, before the built-ins came in two kinds) reads as that size's part one.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -115,7 +116,7 @@ pub fn check(template: &Drawing) -> Result<()> {
 /// A template with retained newer data keeps the format markers needed to read that data.
 pub fn instantiate(template: &Drawing, name: &str, taken: &BTreeSet<u64>, id_source: &mut IdSource) -> Result<Drawing> {
     check(template)?;
-    let mut in_use: BTreeSet<_> = template.object_ids().collect();
+    let mut in_use: BTreeSet<_> = template.object_ids().collect_btree_set();
     in_use.extend(taken);
     // Allocate in record order, starting with the drawing and its sheets as for a built-in.
     let ids: BTreeMap<_, _> = template.object_ids().map(|old| Ok((old, id_source.next(&in_use)?))).collect::<Result<_>>()?;
@@ -383,7 +384,7 @@ fn replace_format(d: &mut Drawing, on: u64, template: &Drawing, from: u64, id_so
     gone.fills = d.fills.iter().filter(|fill| gone.sketches.binary_search(&fill.sketch).is_ok()).map(|fill| fill.id).collect();
     gone.fills.sort_erased();
     // Ids are taken from before the old ones go, so none of those is given again.
-    let mut taken: BTreeSet<u64> = d.object_ids().collect();
+    let mut taken: BTreeSet<u64> = d.object_ids().collect_btree_set();
     // Taken out one list at a time, not with `remove_objects`: that drops the images nothing shows,
     // and a logo the template brought shows only once its sheet's new block is set (`apply`).
     d.sketches.retain(|s| gone.sketches.binary_search(&s.id).is_err());

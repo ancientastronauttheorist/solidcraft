@@ -8,6 +8,7 @@
 //! it that the import made (a component whose only part failed is not made), at every place the
 //! file puts it.
 
+use solidcraft_geom::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Document, Model, ModelBody, kernel};
@@ -82,7 +83,7 @@ fn imported_items(body: &kernel::Body) -> BTreeSet<(u64, u64)> {
 /// The components holding `issue`'s part, one per place the file puts it (several places can
 /// share one): `top`, the import's own component, when the issue names none.
 fn holders(doc: &Document, top: u64, issue: &ImportIssue, single_root: bool) -> BTreeSet<u64> {
-    let mut out: BTreeSet<u64> = issue.paths.iter().map(|path| holder(doc, top, path, single_root)).collect();
+    let mut out: BTreeSet<u64> = issue.paths.iter().map(|path| holder(doc, top, path, single_root)).collect_btree_set();
     if out.is_empty() {
         out.insert(top);
     }

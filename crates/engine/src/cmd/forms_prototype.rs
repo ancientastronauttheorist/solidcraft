@@ -1,4 +1,5 @@
 //! Editable Forms sessions, surface edits and persistent CAD feature creation.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::CommandSpec;
 #[cfg(test)]
@@ -524,7 +525,7 @@ fn matching_with_mode(s: &mut Session, p: &Value, retained: bool) -> Result<Valu
                 .into_iter()
                 .flatten()
                 .map(|boundary| boundary.edge)
-                .collect::<std::collections::BTreeSet<_>>()
+                .collect_btree_set()
                 .into_iter()
                 .collect::<Vec<_>>();
             crate::doc::forms::SupportRef::wire(body, &edges)?
@@ -729,7 +730,7 @@ fn project(s: &mut Session, p: &Value) -> Result<Value> {
     if args.vertices.len() > source.len() {
         return Err(EngineError::Other("too many selected Form vertices".into()));
     }
-    let unique: std::collections::BTreeSet<_> = args.vertices.iter().copied().collect();
+    let unique: std::collections::BTreeSet<_> = args.vertices.iter().copied().collect_btree_set();
     if unique.len() != args.vertices.len() {
         return Err(EngineError::Other("select distinct Form vertices".into()));
     }
@@ -1162,8 +1163,8 @@ fn topology(s: &mut Session, p: &Value) -> Result<Value> {
             || args.edges.len() > 256
             || args.vertices.len() > 256
             || args.edges.iter().any(|edge| edge[0] == edge[1])
-            || args.edges.iter().map(|&[a, b]| [a.min(b), a.max(b)]).collect::<std::collections::BTreeSet<_>>().len() != args.edges.len()
-            || args.vertices.iter().collect::<std::collections::BTreeSet<_>>().len() != args.vertices.len()
+            || args.edges.iter().map(|&[a, b]| [a.min(b), a.max(b)]).collect_btree_set().len() != args.edges.len()
+            || args.vertices.iter().collect_btree_set().len() != args.vertices.len()
         {
             return Err(EngineError::Other("pick distinct edges or points on one four-sided opening for New cap".into()));
         }

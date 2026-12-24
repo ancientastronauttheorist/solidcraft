@@ -1,6 +1,7 @@
 //! Imported mesh bodies: parametric reconstruction, and a stack of sections sketched through
 //! one.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use serde_json::{Value, json};
 use solidcraft_doc::expr::Kind;
@@ -350,10 +351,10 @@ fn section_stack(s: &mut Session, p: &Value) -> Result<Value> {
         let heights = stack_extrudes(&offsets, spacing, reach[1] - STACK_EDGE);
         // A plane that missed the mesh ends the slab below it, even where a thin last slab
         // would otherwise run on through it.
-        let met: std::collections::BTreeSet<usize> = made.iter().map(|(_, i)| *i).collect();
+        let met: std::collections::BTreeSet<usize> = made.iter().map(|(_, i)| *i).collect_btree_set();
         // Slab bodies are named `<body> slab N`, N the first number no body has yet (a second
         // stack on the same mesh carries on from the first).
-        let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect();
+        let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect_btree_set();
         let mut number = 0usize;
         for (sketch, i) in &made {
             let Some(mut height) = heights.get(*i).copied().flatten() else {

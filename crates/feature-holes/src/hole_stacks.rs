@@ -33,6 +33,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::cell::OnceCell;
@@ -1072,7 +1073,7 @@ pub fn stacks(bodies: &[&[Bore]], o: &Options) -> Result<Stacks> {
                     _ => layers.push((layer, vec![*m])),
                 }
             }
-            let distinct: std::collections::BTreeSet<usize> = layers.iter().map(|(l, _)| l.body).collect();
+            let distinct: std::collections::BTreeSet<usize> = layers.iter().map(|(l, _)| l.body).collect_btree_set();
             if distinct.len() < 2 {
                 continue;
             }

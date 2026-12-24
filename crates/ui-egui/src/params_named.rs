@@ -1,4 +1,5 @@
 //! Presentation of Dimension → Named → Key. All document edits use existing commands.
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -98,7 +99,7 @@ pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> 
         }
         let (mut rows, mut groups) = read_rows(app, true);
         let tree = app.session.doc.user_parameter_groups.tree().unwrap_or_default();
-        let order: BTreeMap<_, _> = tree.iter().enumerate().map(|(index, (g, ..))| (g.id, index)).collect();
+        let order: BTreeMap<_, _> = tree.iter().enumerate().map(|(index, (g, ..))| (g.id, index)).collect_btree_map();
         groups.sort_by_key_erased(|g| order.get(&g.id).copied());
         d.group_paths = tree.into_iter().map(|(g, path, _)| (g.id, path)).collect();
         d.user_groups = groups;
@@ -113,7 +114,7 @@ pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> 
         }
         let graph = app.session.execute("parameters.graph", &json!({})).unwrap_or_default();
         let mut readers = readers(&graph);
-        let owners: BTreeMap<_, _> = rows.iter().filter(|r| !r.group.is_empty()).map(|r| (r.name.clone(), r.group.clone())).collect();
+        let owners: BTreeMap<_, _> = rows.iter().filter(|r| !r.group.is_empty()).map(|r| (r.name.clone(), r.group.clone())).collect_btree_map();
         for row in &mut rows {
             row.readers.extend(readers.remove(&row.name).unwrap_or_default());
             row.readers.sort_erased();
@@ -122,7 +123,7 @@ pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> 
                 .readers
                 .iter()
                 .filter_map(|reader| reader.strip_prefix("Feature:").or_else(|| owners.get(reader).map(String::as_str)))
-                .collect::<BTreeSet<_>>()
+                .collect_btree_set()
                 .len();
         }
         d.listed = Some((key, Arc::new(rows)));
@@ -523,7 +524,7 @@ pub(super) fn reconcile_renamed_drafts(app: &SolveApp, d: &mut ParamsDialog, pai
     if pairs.is_empty() {
         return;
     }
-    let mapping: BTreeMap<&str, &str> = pairs.iter().map(|(old, new)| (old.as_str(), new.as_str())).collect();
+    let mapping: BTreeMap<&str, &str> = pairs.iter().map(|(old, new)| (old.as_str(), new.as_str())).collect_btree_map();
     rekey_map(&mut d.editing, &mapping);
     rekey_map(&mut d.comments, &mapping);
     rekey_map(&mut d.applying, &mapping);
@@ -865,7 +866,7 @@ pub(super) fn group_menu(d: &mut ParamsDialog, response: &egui::Response, id: u6
         return;
     }
     let Some(current) = d.user_groups.iter().find(|g| g.id == id) else { return };
-    let mut excluded = BTreeSet::from([id]);
+    let mut excluded = solidcraft_engine::geom::btree_set_from([id]);
     let destination = |parent: Option<u64>, label: &str| {
         let mut item = ui_kit::Item::action(&format!("parent:{}", parent.unwrap_or_default()), label, "folder");
         item.params = Some(json!({"group":id, "name":current.name, "parent":parent}));
@@ -949,7 +950,7 @@ pub(super) fn run_group_action(app: &mut SolveApp, d: &mut ParamsDialog, all: &[
         && result["group"]["namespace"] == true
         && let Ok(tree) = app.session.doc.user_parameter_groups.tree()
     {
-        let paths: BTreeMap<_, _> = tree.into_iter().map(|(g, path, _)| (g.id, path)).collect();
+        let paths: BTreeMap<_, _> = tree.into_iter().map(|(g, path, _)| (g.id, path)).collect_btree_map();
         // An explicitly qualified draft can name an otherwise empty namespace.
         // Its old path is still in the dialog until the next listing refresh.
         if d.adding
@@ -1022,7 +1023,7 @@ pub(super) fn edit_group_name(ctx: &egui::Context, d: &mut ParamsDialog) {
 }
 
 fn free_dimension(all: &[Row]) -> Option<String> {
-    let taken: BTreeSet<_> = all.iter().map(|r| r.name.as_str()).collect();
+    let taken: BTreeSet<_> = all.iter().map(|r| r.name.as_str()).collect_btree_set();
     (1..=all.len().saturating_add(1)).map(|n| format!("d{n}")).find(|n| !taken.contains(n.as_str()))
 }
 

@@ -21,6 +21,7 @@
 //! Inside a linked subassembly, the copy that a flexible occurrence's joints move is a group of
 //! its own, and what they do not move belongs to the occurrence's group.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -617,7 +618,7 @@ pub fn assembly(doc: &Document, state: &ModelState, every_placement: bool) -> Re
         });
         out_groups.push(RigidGroupMass {
             group: g,
-            occurrences: members.iter().filter_map(|&m| ids.get(m).copied()).collect::<std::collections::BTreeSet<u64>>().into_iter().collect(),
+            occurrences: members.iter().filter_map(|&m| ids.get(m).copied()).collect_btree_set::<u64>().into_iter().collect(),
             fixed,
             frame_occurrence,
             frame: frame_of(&world),

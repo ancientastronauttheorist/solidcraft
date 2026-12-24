@@ -1,4 +1,5 @@
 //! Picking and feedback use evaluated logical elements, never tessellation triangle IDs.
+use solidcraft_engine::geom::CollectBTree as _;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -134,7 +135,7 @@ pub(super) fn selected_faces(app: &SolveApp) -> BTreeSet<usize> {
             Element::Surface => Some(u32::MAX as usize),
             _ => None,
         })
-        .collect();
+        .collect_btree_set();
     if app.forms_prototype.elements.contains(&Element::Surface)
         && let Some(form) = &app.session.forms_prototype
     {

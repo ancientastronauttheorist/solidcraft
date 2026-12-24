@@ -1,5 +1,6 @@
 //! Pull: target body and faces, which points, direction, offset and reach for the shared modal
 //! preview.
+use solidcraft_engine::geom::CollectBTree as _;
 use super::*;
 
 /// Direction choices: the nearest point of the target, the Form's normal, then world X, Y, Z.
@@ -156,7 +157,7 @@ pub(super) fn lines(app: &SolveApp, report: &serde_json::Value) -> Vec<(String, 
                 Some("frozen") => tr!(app, "forms.pull.skip_frozen"),
                 _ => tr!(app, "forms.pull.skip_other"),
             })
-            .collect();
+            .collect_btree_set();
         let reasons = reasons.into_iter().collect::<Vec<_>>().join("; ");
         out.push((tr!(app, "forms.pull.skipped", count = &skipped.len().to_string(), reasons = &reasons), false));
     }

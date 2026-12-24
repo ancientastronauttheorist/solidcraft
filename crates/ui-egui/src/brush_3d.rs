@@ -1,3 +1,4 @@
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -666,7 +667,7 @@ impl InkPickCache {
         session.visibility.shown_sketches.hash(&mut key);
         session.visibility.hidden_folders.hash(&mut key);
         session.visibility.hidden_occurrences.hash(&mut key);
-        let selected: BTreeSet<_> = viewport::selected_ink_sketches(app, world).collect();
+        let selected: BTreeSet<_> = viewport::selected_ink_sketches(app, world).collect_btree_set();
         selected.hash(&mut key);
         let edit = stroke_edit(app);
         if let Some(edit) = edit.filter(|edit| edit.diameter.is_some()) {
@@ -879,8 +880,8 @@ pub(crate) fn forget_picks(app: &mut SolveApp) {
             Sel::ExternalSketchCurve { sketch, id } => Some((*sketch, id.as_str())),
             _ => None,
         })
-        .collect();
-    let other_sessions: BTreeSet<_> = app.docs.background().map(|session| session.uid).collect();
+        .collect_btree_set();
+    let other_sessions: BTreeSet<_> = app.docs.background().map(|session| session.uid).collect_btree_set();
     app.viewport.ink_selected_paths.retain(|(uid, sketch, id), _| {
         if *uid == app.session.uid { selected.contains(&(*sketch, id.as_str())) } else { other_sessions.contains(uid) }
     });

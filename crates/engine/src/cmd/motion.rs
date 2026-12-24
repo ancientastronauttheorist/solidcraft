@@ -1,5 +1,6 @@
 //! Contact Sets, Motion Study and Exploded views.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -320,7 +321,7 @@ const MAX_ITEMS: usize = 10_000;
 /// `prefix` and the first number from 1 that no name in `taken` has: a default name never repeats
 /// one in use, after a delete either, as joints' and the app's dialogs' default names (#9738).
 fn free_name<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: BTreeSet<&str> = taken.collect();
+    let taken: BTreeSet<&str> = taken.collect_btree_set();
     let n = (1..=taken.len() + 1).find(|n| !taken.contains(format!("{prefix}{n}").as_str())).unwrap_or(1);
     format!("{prefix}{n}")
 }
@@ -761,7 +762,7 @@ fn drive_with_contact_within(
     // A drive that takes effect drives its values by hand: each position drops the expressions of
     // the values it drives (below).
     let drops_exprs = |id: u64, n: usize, held: &joints::Held| apply && (0..n).any(|i| held.contains_key(&(id, i)));
-    let mut blocked: BTreeSet<u64> = want.iter().map(|(id, _)| *id).filter(|id| keeps_value(&baseline, *id)).collect();
+    let mut blocked: BTreeSet<u64> = want.iter().map(|(id, _)| *id).filter(|id| keeps_value(&baseline, *id)).collect_btree_set();
     // With contact sets on, a drive places the design at many positions between where its joints
     // are and where they are driven to, which differ only in the values of the joints driven. The
     // joints' frames are found and the solve is laid out once for them all, on the design as each
@@ -1475,7 +1476,7 @@ fn study(s: &mut Session, p: &Value) -> Result<Value> {
         params: eff_params,
     };
     if configs.is_some() || param_keys.is_some() {
-        let check_steps: BTreeSet<u32> = preview_study.configs.iter().map(|c| c.step).chain(preview_study.params.iter().map(|p| p.step)).collect();
+        let check_steps: BTreeSet<u32> = preview_study.configs.iter().map(|c| c.step).chain(preview_study.params.iter().map(|p| p.step)).collect_btree_set();
         for st in check_steps {
             let mut trial = s.doc.as_ref().clone();
             if let Some(cfg) = preview_study.active_config_at(f64::from(st)) {
@@ -1689,7 +1690,7 @@ fn drive_report(cmd: &str, out: Value) -> Result<DriveReport> {
 }
 
 pub(crate) fn apply_study_model_step(t: &mut Session, study: &MotionStudy, step: f64, cmd: &str) -> Result<()> {
-    let failing_before: BTreeMap<u64, String> = t.model.results.iter().filter_map(|r| Some((r.id, r.error.clone()?))).collect();
+    let failing_before: BTreeMap<u64, String> = t.model.results.iter().filter_map(|r| Some((r.id, r.error.clone()?))).collect_btree_map();
     if let Some(cfg) = study.active_config_at(step) {
         crate::cmd::config::put_row(t, solidcraft_doc::config::RowKey::Name(cfg), cmd, crate::cmd::config::Failures::Refuse)?;
     }
@@ -1756,7 +1757,7 @@ impl StudyModelApplier {
                 .collect();
             if !restore_want.is_empty() {
                 let restore_given: BTreeSet<(u64, usize)> =
-                    restore_want.iter().flat_map(|(id, vals)| (0..vals.len()).map(move |idx| (*id, idx))).collect();
+                    restore_want.iter().flat_map(|(id, vals)| (0..vals.len()).map(move |idx| (*id, idx))).collect_btree_set();
                 let contact_before = t.doc.assembly.contact_enabled;
                 if contact_before {
                     t.doc_mut().assembly.contact_enabled = false;
@@ -1942,7 +1943,7 @@ fn play_preview(s: &mut Session, raw: &MotionStudy, step: f64, cmd: &str) -> Res
         .iter()
         .map(|o| (o.id, shown_at(&sc.pending_moves, o)))
         .filter(|(id, at)| design.get(id).is_some_and(|t| t != at))
-        .collect();
+        .collect_btree_map();
     // A flexible occurrence of a linked subassembly turns its parts by its poses, not by moving an
     // occurrence: those are shown in place of the design's (`Session::pending_poses`), as the
     // Motion Study dialog shows them.
@@ -1981,7 +1982,7 @@ fn end_play_preview(s: &mut Session) {
 /// [`cannot_move`] says, or else motion links set every value asked of the joint, from values
 /// that are not asked for themselves (a gear's driven side, keyed alone).
 fn unmoved_joints(t: &Session, sol: &joints::Solution, given: &BTreeSet<(u64, usize)>) -> Vec<UnmovedJoint> {
-    let ids: BTreeSet<u64> = given.iter().map(|(id, _)| *id).collect();
+    let ids: BTreeSet<u64> = given.iter().map(|(id, _)| *id).collect_btree_set();
     ids.into_iter()
         .filter_map(|id| {
             let j = t.doc.assembly.joints.iter().find(|j| j.id == id);
@@ -2133,7 +2134,7 @@ fn export_positions(s: &Session, samples: usize) -> (Vec<(String, Mat)>, bool) {
     let mut all = positions(s);
     if !s.doc.placements_complete() {
         // Rows are missing where a sub-assembly, not a lone part, is placed more than once.
-        let holding: BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.parent).collect();
+        let holding: BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.parent).collect_btree_set();
         let mut placed = BTreeSet::new();
         let short = s.doc.occurrences.iter().any(|o| holding.contains(&o.component) && !placed.insert(o.component));
         return (all, short);
@@ -2310,7 +2311,7 @@ fn motion_plan(s: &Session, p: &Value, cmd: &str) -> Result<(usize, BTreeSet<(u6
                 }
                 Ok(vec![(id, q)])
             });
-            (100, BTreeSet::from([(id, index)]), plan)
+            (100, solidcraft_geom::btree_set_from([(id, index)]), plan)
         }
         (None, None) => return Err(bad(cmd, "give a `study`, or a `joint` with `from` and `to`")),
     })
@@ -2434,7 +2435,7 @@ fn study_info(s: &Session, m: &MotionStudy) -> MotionStudyInfo {
             errors.push(format!("motion study {}: missing configuration `{}`", m.name, c.config));
         }
     }
-    let check_steps: BTreeSet<u32> = m.configs.iter().map(|c| c.step).chain(m.params.iter().map(|p| p.step)).collect();
+    let check_steps: BTreeSet<u32> = m.configs.iter().map(|c| c.step).chain(m.params.iter().map(|p| p.step)).collect_btree_set();
     for st in check_steps {
         let mut trial = s.doc.as_ref().clone();
         if let Some(cfg) = m.active_config_at(f64::from(st))
@@ -2668,7 +2669,7 @@ pub(crate) fn explode_moves(s: &Session, v: &ExplodedView) -> Vec<(u64, Mat, Vec
 }
 
 fn explode_moves_with_limit(s: &Session, v: &ExplodedView, limit: f64) -> Vec<(u64, Mat, Vec3)> {
-    let placed: std::collections::BTreeMap<u64, _> = s.doc.occurrences.iter().map(|o| (o.id, o)).collect();
+    let placed: std::collections::BTreeMap<u64, _> = s.doc.occurrences.iter().map(|o| (o.id, o)).collect_btree_map();
     v.moves
         .iter()
         .filter(|(_, t)| t.len() < limit)

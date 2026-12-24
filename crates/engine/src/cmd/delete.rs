@@ -5,6 +5,7 @@
 //! annotations. `dry_run` reports what would go and what would fail without changing anything, so the UI
 //! can ask first.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,7 +90,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 /// lines takes it with them, and deleting it would take the third line, which nobody picked
 /// (#31717). It stays, with that curve; a point picked alone still takes its curves.
 fn keep_shared_ends(sk: &solidcraft_sketch::Sketch, entities: &mut Vec<String>) {
-    let picked: std::collections::BTreeSet<usize> = entities.iter().filter_map(|id| sk.curve_index(id)).collect();
+    let picked: std::collections::BTreeSet<usize> = entities.iter().filter_map(|id| sk.curve_index(id)).collect_btree_set();
     let ends_picked = |q: usize| picked.iter().any(|&c| sk.curves.get(c).is_some_and(|c| c.kind.uses(q)));
     let used_elsewhere = |q: usize| sk.curves.iter().enumerate().any(|(c, curve)| !picked.contains(&c) && curve.kind.uses(q));
     entities.retain(|id| sk.curve_index(id).is_some() || sk.point_index(id).is_none_or(|q| !(ends_picked(q) && used_elsewhere(q))));
@@ -605,7 +606,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         }
         // A pattern copying its component from it loses that component first, as when the
         // component is deleted: the copies that go with it are not other placements.
-        let placement = BTreeSet::from([id]);
+        let placement = solidcraft_geom::btree_set_from([id]);
         let (_, copy_joints) = s.doc_mut().remove_pattern_seeds(&placement)?;
         s.visibility.hidden_joints.retain(|h| !copy_joints.contains(h));
         joints.extend(copy_joints);
@@ -633,7 +634,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         // The joints on a component go with it, as with an instance deleted alone: the reply names them.
         let joints_before: Vec<u64> = s.doc.assembly.joints.iter().map(|j| j.id).collect();
         delete_components(s, &components)?;
-        let left: BTreeSet<u64> = s.doc.assembly.joints.iter().map(|j| j.id).collect();
+        let left: BTreeSet<u64> = s.doc.assembly.joints.iter().map(|j| j.id).collect_btree_set();
         joints.extend(joints_before.into_iter().filter(|id| !left.contains(id)));
         done = true;
     }
@@ -661,7 +662,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     s.refresh();
     let deleted: Vec<String> = features_before.iter().filter(|(id, _)| s.doc.feature(*id).is_none()).map(|(_, n)| n.clone()).collect();
     // Every occurrence that went, alone or with its component, as `deleted` names the features.
-    let left: BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.id).collect();
+    let left: BTreeSet<u64> = s.doc.occurrences.iter().map(|o| o.id).collect_btree_set();
     let deleted_occurrences: Vec<DeletedOccurrence> = occurrences_before
         .into_iter()
         .filter(|(id, _)| !left.contains(id))
@@ -669,7 +670,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
         .collect();
     // A removed body and the bodies of a deleted placement take their hide, lock and see-through
     // with them, so a body that later has the name starts as any new one does.
-    let mut taken: BTreeSet<String> = removed_bodies.into_iter().collect();
+    let mut taken: BTreeSet<String> = removed_bodies.into_iter().collect_btree_set();
     taken.extend(placed_before.into_iter().filter(|((_, path), _)| path.iter().any(|o| !left.contains(o))).map(|(_, name)| name));
     s.forget_removed_bodies(taken);
     // Features after a rolled-back marker count too (#3471), except during a
@@ -683,7 +684,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     let would_fail_joints: Vec<String> = super::newly_failing_joints(s, &joints_failing).into_iter().map(|j| j.name).collect();
     // Every named origin that went, as `deleted_joints` has the joints: an occurrence takes the
     // origins on it with it.
-    let origins_left: BTreeSet<&str> = s.doc.assembly.origins.iter().map(|o| o.name.as_str()).collect();
+    let origins_left: BTreeSet<&str> = s.doc.assembly.origins.iter().map(|o| o.name.as_str()).collect_btree_set();
     let deleted_joint_origins: Vec<String> =
         before_doc.assembly.origins.iter().filter(|o| !origins_left.contains(o.name.as_str())).map(|o| o.name.clone()).collect();
     let reply = SelectionDeleteResult {

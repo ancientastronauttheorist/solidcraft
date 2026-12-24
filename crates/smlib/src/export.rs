@@ -35,6 +35,7 @@
 //!   `VERTEX_TOLERANCE`), never below a floor of 10⁻⁶ of the body's size (at least 10⁻⁵ mm),
 //!   which is the body's; from a library without them, SMLib's intersection tolerance (or the
 //!   floor where larger) for the body, every edge and every vertex.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -1731,7 +1732,7 @@ fn canonical(parts: Parts, n_vertices: usize, flat: View, tolerances: &Tolerance
         let edge = edge_source.get(e).copied().ok_or_else(|| invalid("edge"))?;
         if copies.get(&edge).is_some_and(|n| *n > 1) {
             let record = brep.edges.get(canonical).ok_or_else(|| invalid("edge"))?;
-            let faces: std::collections::BTreeSet<usize> = record.uses.iter().map(|u| u.face as usize).collect();
+            let faces: std::collections::BTreeSet<usize> = record.uses.iter().map(|u| u.face as usize).collect_btree_set();
             pieces.push(Piece { edge, canonical, faces: faces.into_iter().collect() });
         }
     }

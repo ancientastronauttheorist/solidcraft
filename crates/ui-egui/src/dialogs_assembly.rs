@@ -5,6 +5,7 @@
 //! before the click. Joints and drives preview on the placed (world) model: the moving
 //! component shows where it goes, and with Animate the joint plays its motion.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::type_face::RichTextExt as _;
 use cad_geom::det::DetMath;
@@ -1085,7 +1086,7 @@ fn nearest_pick(own: &[&solidcraft_engine::doc::ModelBody], p: Vec3, edges: bool
 /// Default name for a new joint based on its type (e.g. "Planar Joint1", "Revolute Joint1").
 pub(crate) fn default_joint_name(doc: &solidcraft_engine::doc::Document, kind: JointKind) -> String {
     let prefix = format!("{} Joint", kind_label(kind));
-    let names: std::collections::BTreeSet<_> = doc.assembly.joints.iter().map(|j| j.name.as_str()).collect();
+    let names: std::collections::BTreeSet<_> = doc.assembly.joints.iter().map(|j| j.name.as_str()).collect_btree_set();
     let number = (1..=doc.assembly.joints.len().saturating_add(1)).find(|n| !names.contains(format!("{prefix}{n}").as_str())).unwrap_or(1);
     format!("{prefix}{number}")
 }
@@ -3415,7 +3416,7 @@ pub(crate) fn resolve_alignment_order(s: &Session, d: &mut Dialog, interaction: 
             if let Some(id) = f.editing { view.document.assembly.joints.iter().find(|j| j.id == id) } else { view.document.assembly.joints.last() };
         joint.is_some_and(|j| [j.a.occurrence, j.b.occurrence] == origins)
     });
-    let mut fixed = std::collections::BTreeSet::from([0]);
+    let mut fixed = solidcraft_engine::geom::btree_set_from([0]);
     fixed.extend(s.doc.occurrences.iter().filter(|o| o.grounded).map(|o| o.id));
     if let Some(view) = interaction {
         fixed.extend(view.fixed_occurrences.iter().copied());
@@ -3621,7 +3622,7 @@ fn alignment_pick(s: &Session, sel: &Sel, center: bool) -> Result<Value, String>
             let mut value = if matches!(sel, Sel::Edge { .. }) {
                 let record = b.body.try_record().map_err(|e| e.to_string())?;
                 let edge = record.edges.get(*index).ok_or("alignment edge no longer exists")?;
-                let faces: std::collections::BTreeSet<usize> = edge.uses.iter().map(|u| u.face as usize).collect();
+                let faces: std::collections::BTreeSet<usize> = edge.uses.iter().map(|u| u.face as usize).collect_btree_set();
                 let edge_name = || -> Result<String, String> {
                     let mut names = faces.iter().map(|i| face_name(*i)).collect::<Result<Vec<_>, _>>()?;
                     names.sort_erased();

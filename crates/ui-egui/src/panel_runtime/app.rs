@@ -1,3 +1,4 @@
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::Session;
 use solidcraft_engine::panels::*;
 
@@ -1996,7 +1997,7 @@ impl AppPanelRuntime {
         // A built-in panel the layout the user came from does not have (closed, or never part of
         // it) is left out: a manifest that validated never fails the switch.
         layout.instances.retain(|instance| workspace.spec.builtin_panels.contains(&instance.id.0));
-        let retained = layout.instances.iter().map(|instance| instance.id.clone()).collect::<std::collections::BTreeSet<_>>();
+        let retained = layout.instances.iter().map(|instance| instance.id.clone()).collect_btree_set();
         for section in &mut layout.sections {
             section.tabs.retain(|instance| retained.contains(instance));
             if !section.tabs.contains(&section.active)

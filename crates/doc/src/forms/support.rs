@@ -1,4 +1,5 @@
 //! Exact closed support boundaries, sampled only to choose an arc-length parameter.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{Definition, Placement, association::domain_layout};
 use crate::{DocError, Result, kernel};
@@ -89,7 +90,7 @@ impl BoundarySupport {
     }
     /// Selected edges must make exactly one closed, unbranched wire.
     pub fn from_edges(body: &kernel::Body, edges: &[usize]) -> Result<Self> {
-        let unique: std::collections::BTreeSet<_> = edges.iter().copied().collect();
+        let unique: std::collections::BTreeSet<_> = edges.iter().copied().collect_btree_set();
         if edges.is_empty() || edges.len() > 256 || unique.len() != edges.len() {
             return Err(invalid("Match requires 1..256 distinct wire edges"));
         }
@@ -203,7 +204,7 @@ impl BoundarySupport {
         self.curves.get(coordinate.curve).and_then(|curve| curve.at(coordinate.fraction)).ok_or_else(|| invalid("missing exact support coordinate"))
     }
     fn reordered(&self, order: &[(usize, bool)]) -> Result<Self> {
-        let ids: std::collections::BTreeSet<_> = order.iter().map(|(index, _)| *index).collect();
+        let ids: std::collections::BTreeSet<_> = order.iter().map(|(index, _)| *index).collect_btree_set();
         if order.len() != self.curves.len() || ids.len() != order.len() || ids.iter().any(|&index| index >= order.len()) {
             return Err(invalid("support binding is not a complete curve permutation"));
         }

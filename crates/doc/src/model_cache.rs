@@ -679,7 +679,7 @@ impl Writer {
                 !same
             })
             .map(|(fid, names)| (*fid, names))
-            .collect();
+            .collect_btree_map();
         if !extra_feature_bodies.is_empty() {
             r["feature_bodies"] = crate::json_layout::to_value(&extra_feature_bodies).ok()?;
         }

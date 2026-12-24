@@ -1,6 +1,7 @@
 //! Removing a component tree: its components, the features made in them, their placements, and
 //! every assembly record that refers to them.
 
+use solidcraft_geom::CollectBTree as _;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
@@ -126,7 +127,7 @@ impl Document {
         if !self.components.iter().any(|c| c.id == root) {
             return Err(DocError::Unknown(format!("component {root}")));
         }
-        self.remove_trees(&BTreeSet::from([root]), keep_root)
+        self.remove_trees(&solidcraft_geom::btree_set_from([root]), keep_root)
     }
 
     /// The components inside any of `roots`, those included: found in one walk down from them,
@@ -165,7 +166,7 @@ impl Document {
         }
         let components: Vec<u64> =
             self.components.iter().map(|c| c.id).filter(|c| tree.contains(c) && !kept.contains(c) && !(keep_root && roots.contains(c))).collect();
-        let removed_components: BTreeSet<u64> = components.iter().copied().collect();
+        let removed_components: BTreeSet<u64> = components.iter().copied().collect_btree_set();
         // What the removal reaches into: the components that go and, when they stay, the roots.
         let mut inside: BTreeSet<u64> = removed_components.clone();
         if keep_root {
@@ -191,7 +192,7 @@ impl Document {
         let deleted = if doomed.is_empty() { Vec::new() } else { self.delete_features(&doomed)? };
 
         let occurrences: BTreeSet<u64> =
-            self.occurrences.iter().filter(|o| removed_components.contains(&o.component) || inside.contains(&o.parent)).map(|o| o.id).collect();
+            self.occurrences.iter().filter(|o| removed_components.contains(&o.component) || inside.contains(&o.parent)).map(|o| o.id).collect_btree_set();
         // Linked parts this removal leaves without a placement: they go too.
         let orphans: Vec<u64> = self
             .links
@@ -215,19 +216,19 @@ impl Document {
             }
         }
 
-        let mut bodies: BTreeSet<String> = self.body_components.iter().filter(|(_, c)| inside.contains(*c)).map(|(name, _)| name.clone()).collect();
+        let mut bodies: BTreeSet<String> = self.body_components.iter().filter(|(_, c)| inside.contains(*c)).map(|(name, _)| name.clone()).collect_btree_set();
         self.body_components.retain(|_, c| !inside.contains(c));
         // A part's images and decals go with it: with the component gone they have no place to show.
         self.canvases.retain(|c| !removed_components.contains(&c.component));
         // So do its annotation planes and the notes written on the part or on one of those planes.
-        let gone_planes: BTreeSet<u64> = self.annotations.planes.iter().filter(|p| removed_components.contains(&p.component)).map(|p| p.id).collect();
+        let gone_planes: BTreeSet<u64> = self.annotations.planes.iter().filter(|p| removed_components.contains(&p.component)).map(|p| p.id).collect_btree_set();
         self.annotations.planes.retain(|p| !gone_planes.contains(&p.id));
         self.annotations.standards.retain(|c, _| !removed_components.contains(c));
         self.notes.retain(|n| !removed_components.contains(&n.component) && !n.plane.is_some_and(|p| gone_planes.contains(&p)));
         let surviving: BTreeSet<String> =
-            self.features.iter().flat_map(|f| f.body_names.iter().cloned()).chain(self.body_components.keys().cloned()).collect();
+            self.features.iter().flat_map(|f| f.body_names.iter().cloned()).chain(self.body_components.keys().cloned()).collect_btree_set();
         {
-            let deleted_ids: BTreeSet<u64> = deleted.iter().copied().collect();
+            let deleted_ids: BTreeSet<u64> = deleted.iter().copied().collect_btree_set();
             for (id, names) in feature_bodies {
                 if deleted_ids.contains(&id) {
                     for name in names {
@@ -247,7 +248,7 @@ impl Document {
         let ups: std::collections::BTreeMap<u64, u64> = roots
             .iter()
             .map(|root| (*root, if keep_root { *root } else { self.components.iter().find(|c| c.id == *root).map_or(0, |c| c.parent) }))
-            .collect();
+            .collect_btree_map();
         let mut kept_up: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
         for c in self.components.iter().filter(|c| kept.contains(&c.id) && inside.contains(&c.parent)) {
             if let Some(up) = ups.iter().find(|(root, _)| self.component_within(c.id, **root)).map(|(_, up)| *up) {
@@ -314,7 +315,7 @@ impl Document {
         if !self.features.iter().any(|f| matches!(&f.kind, FeatureKind::Pattern { seeds, .. } if seeds.iter().any(|s| occurrences.contains(s)))) {
             return Ok((Vec::new(), BTreeSet::new()));
         }
-        let joints_before: BTreeSet<u64> = self.assembly.joints.iter().map(|j| j.id).collect();
+        let joints_before: BTreeSet<u64> = self.assembly.joints.iter().map(|j| j.id).collect_btree_set();
         let component_of: std::collections::HashMap<u64, u64> = self.occurrences.iter().map(|o| (o.id, o.component)).collect();
         let mut doomed = Vec::new();
         let mut copies_gone = BTreeSet::new();
@@ -325,7 +326,7 @@ impl Document {
                 .filter(|seed| occurrences.contains(*seed))
                 .filter_map(|seed| component_of.get(seed).copied())
                 .filter(|c| components.contains(c))
-                .collect();
+                .collect_btree_set();
             if lost.is_empty() {
                 continue;
             }
@@ -354,7 +355,7 @@ impl Document {
             self.remove_occurrences(&copies_gone);
         }
         // The copies of a deleted pattern go with it, and their joints with them.
-        let joints_left: BTreeSet<u64> = self.assembly.joints.iter().map(|j| j.id).collect();
+        let joints_left: BTreeSet<u64> = self.assembly.joints.iter().map(|j| j.id).collect_btree_set();
         Ok((deleted, joints_before.difference(&joints_left).copied().collect()))
     }
 
@@ -362,7 +363,7 @@ impl Document {
     /// either side on one (with those joints' motion links and motion keys), the joint origins
     /// on them, their places in contact sets and their exploded moves. Returns the joints removed.
     pub fn remove_occurrences(&mut self, occurrences: &BTreeSet<u64>) -> BTreeSet<u64> {
-        let joints: BTreeSet<u64> = self.assembly.joints.iter().filter(|j| j.uses_any_occurrence(occurrences)).map(|j| j.id).collect();
+        let joints: BTreeSet<u64> = self.assembly.joints.iter().filter(|j| j.uses_any_occurrence(occurrences)).map(|j| j.id).collect_btree_set();
         for group in &mut self.timeline_groups {
             group.joints.retain(|id| !joints.contains(id));
         }

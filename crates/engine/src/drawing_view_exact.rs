@@ -16,6 +16,7 @@
 //! preparing doesn't depend on the view, so each body is prepared once for the sheet, and both of a
 //! view's `hlr` calls use it.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
@@ -290,7 +291,7 @@ impl PreparedBodies {
         let Some(old) = self.state.clone().filter(|old| !Arc::ptr_eq(old, state)) else { return };
         self.meshes = None;
         self.body_meshes.only_of(state);
-        let at: BTreeMap<&str, usize> = state.bodies.iter().enumerate().map(|(index, body)| (body.name.as_str(), index)).collect();
+        let at: BTreeMap<&str, usize> = state.bodies.iter().enumerate().map(|(index, body)| (body.name.as_str(), index)).collect_btree_map();
         let cell = |body: &solidcraft_doc::ModelBody| Arc::as_ptr(&body.display_identity()) as *const ();
         // Where a body of the old state is in the new one, when it is there unchanged. The old
         // state is held until this returns, so no cell of its bodies can have gone and come back.

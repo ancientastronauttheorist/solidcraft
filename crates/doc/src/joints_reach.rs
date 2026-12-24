@@ -2,6 +2,7 @@
 //! point of it reaches a target (and an axis of it points a given way), every value within its
 //! limits, motion links followed, and the closed loops those values are in kept closed.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::cell::Cell;
@@ -187,7 +188,7 @@ fn reach_with(doc: &Document, st: &ModelState, r: &Reach, frame: Option<&mut Fra
     if built.afloat.contains(&r.occurrence) {
         return Err("it is not connected to anything grounded (ground a part, or join it to a grounded part)".into());
     }
-    let linked: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect();
+    let linked: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect_btree_set();
     let allowed = |id: &u64| r.joints.as_ref().is_none_or(|js| js.contains(id));
     let up = tree.path(r.occurrence).1;
     // Under `Subassembly`: the component that places what was asked for (before a stand-in took
@@ -215,7 +216,7 @@ fn reach_with(doc: &Document, st: &ModelState, r: &Reach, frame: Option<&mut Fra
     // The values that move it: those of the joints on its chain (the ones given), a linked one
     // through the start of its link chain (given or not), and the starts given of the chain's
     // other linked values.
-    let chosen: BTreeSet<u64> = path.iter().copied().filter(allowed).collect();
+    let chosen: BTreeSet<u64> = path.iter().copied().filter(allowed).collect_btree_set();
     // A motion link can carry a value in from a joint outside the scope (the joint driving it):
     // under a scope only the joints in it move toward the point.
     let in_scope = |id: &u64| match r.scope {

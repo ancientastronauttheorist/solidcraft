@@ -1,7 +1,7 @@
 //! Contracts and result types for the commands in `cmd/component.rs`.
 
+use solidcraft_geom::CollectBTree as _;
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 
 use cad_values::Vec3;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -618,7 +618,7 @@ impl<'de> Deserialize<'de> for DefinitionBodies {
             .as_array()
             .and_then(|a| a.iter().map(|v| v.as_str().map(str::to_string)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| D::Error::custom(whole("bodies must be an array of body names")))?;
-        if names.is_empty() || names.len() > 1000 || names.iter().collect::<BTreeSet<_>>().len() != names.len() {
+        if names.is_empty() || names.len() > 1000 || names.iter().collect_btree_set().len() != names.len() {
             return Err(D::Error::custom(whole("bodies must list 1..1000 distinct existing definition bodies")));
         }
         Ok(DefinitionBodies(names))

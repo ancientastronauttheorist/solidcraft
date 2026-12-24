@@ -1,5 +1,6 @@
 //! Inspection: measure bodies, describe the document, sketches and model topology.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
@@ -1888,8 +1889,8 @@ fn appearance_list(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let active_only = bool_(p, "active_only").unwrap_or(false);
     let st = s.model.state();
-    let live_bodies: std::collections::BTreeSet<&str> = st.bodies.iter().map(|b| b.name.as_str()).collect();
-    let live_components: std::collections::BTreeSet<u64> = s.doc.components.iter().map(|c| c.id).collect();
+    let live_bodies: std::collections::BTreeSet<&str> = st.bodies.iter().map(|b| b.name.as_str()).collect_btree_set();
+    let live_components: std::collections::BTreeSet<u64> = s.doc.components.iter().map(|c| c.id).collect_btree_set();
     let a = &s.doc.appearances;
     let inactive_bodies: Vec<String> = a
         .bodies
@@ -1897,7 +1898,7 @@ fn appearance_list(s: &mut Session, p: &Value) -> Result<Value> {
         .chain(a.faces.iter().map(|f| &f.body))
         .filter(|name| !live_bodies.contains(name.as_str()))
         .cloned()
-        .collect::<std::collections::BTreeSet<_>>()
+        .collect_btree_set()
         .into_iter()
         .collect();
     let include_body = |name: &str| !active_only || live_bodies.contains(name);

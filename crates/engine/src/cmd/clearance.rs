@@ -7,6 +7,7 @@
 //! with the same settings measured it is not measured again ([`PairCache`]), nor are a body's box
 //! and the nearest neighbours' distances.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -1702,7 +1703,7 @@ fn nearest_lists(
             Candidates::List(c, 0)
         }
     };
-    let mut order: BTreeMap<usize, Candidates> = subjects.iter().map(|&i| (i, start(i))).collect();
+    let mut order: BTreeMap<usize, Candidates> = subjects.iter().map(|&i| (i, start(i))).collect_btree_map();
     // The bodies each body has a distance to in `known` (only its `key` form is ever looked up).
     let mut met: HashMap<usize, Vec<usize>> = HashMap::new();
     let add_met = |met: &mut HashMap<usize, Vec<usize>>, (a, b): (usize, usize)| {

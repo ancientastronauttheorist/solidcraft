@@ -1,4 +1,5 @@
 //! Certificates are producer identities, never a nearest-surface selection.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use crate::{DocError, Document, FeatureKind, ModelBody, Result, SolvedSketch};
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,7 @@ fn valid_signature(outer: &[String], holes: &[Vec<String>]) -> bool {
         && outer.len() + holes.iter().map(Vec::len).sum::<usize>() <= 2000
         && holes.windows(2).all(|pair| pair[0] < pair[1])
         && holes.iter().flatten().all(|id| outer.binary_search(id).is_err())
-        && holes.iter().flatten().collect::<std::collections::BTreeSet<_>>().len() == holes.iter().map(Vec::len).sum::<usize>()
+        && holes.iter().flatten().collect_btree_set().len() == holes.iter().map(Vec::len).sum::<usize>()
 }
 fn valid_signature_json(outer: Option<&serde_json::Value>, holes: Option<&serde_json::Value>) -> bool {
     let valid = |value: &serde_json::Value| {
@@ -43,7 +44,7 @@ fn valid_signature_json(outer: Option<&serde_json::Value>, holes: Option<&serde_
             .filter_map(serde_json::Value::as_array)
             .flatten()
             .filter_map(serde_json::Value::as_str)
-            .collect::<std::collections::BTreeSet<_>>()
+            .collect_btree_set()
             .len()
             == total - outer.len()
         && holes

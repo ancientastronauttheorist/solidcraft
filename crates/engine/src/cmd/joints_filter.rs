@@ -6,6 +6,7 @@
 //! holds a whole group rigid (type rigid, its members as the occurrences, holding contents), so
 //! such a list can be filtered and counted the same way.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -114,7 +115,7 @@ impl RowFilter {
 /// for itself only: everything is inside it.
 fn with_contents(doc: &Document, named: &BTreeSet<u64>) -> BTreeSet<u64> {
     let components: BTreeSet<u64> =
-        doc.occurrences.iter().filter(|o| o.id != 0 && named.contains(&o.id) && o.component != 0).map(|o| o.component).collect();
+        doc.occurrences.iter().filter(|o| o.id != 0 && named.contains(&o.id) && o.component != 0).map(|o| o.component).collect_btree_set();
     let mut out = named.clone();
     if components.is_empty() {
         return out;

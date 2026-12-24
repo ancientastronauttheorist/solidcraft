@@ -1512,7 +1512,7 @@ fn whole_sheet(sheet: &Body, face: usize) -> Result<Vec<usize>> {
     if !r.edges.iter().any(|e| e.uses.len() == 1) {
         return Ok(vec![face]);
     }
-    let mut joined = std::collections::BTreeSet::from([face]);
+    let mut joined = solidcraft_math::btree_set_from([face]);
     let mut todo = vec![face];
     while let Some(f) = todo.pop() {
         let Some(this) = r.faces.get(f) else { continue };

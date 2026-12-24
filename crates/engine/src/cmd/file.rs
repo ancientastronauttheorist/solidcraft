@@ -1,5 +1,6 @@
 //! Documents and files: new, open designs, CAD files and drawings, insert STEP, save, export.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 #[path = "file_easyprint.rs"]
 mod easyprint;
@@ -4770,7 +4771,7 @@ fn package(s: &mut Session, p: &Value) -> Result<Value> {
     let format = str_(p, "format").unwrap_or(default_design_format(&path));
     let compression = str_(p, "compression").unwrap_or("compact");
     let keep_history = bool_(p, "keep_history").unwrap_or(true);
-    let as_mesh: std::collections::BTreeSet<String> = string_list(cmd, p, "as_mesh")?.into_iter().collect();
+    let as_mesh: std::collections::BTreeSet<String> = string_list(cmd, p, "as_mesh")?.into_iter().collect_btree_set();
     if keep_history && !as_mesh.is_empty() {
         return Err(bad(cmd, "`as_mesh` needs `keep_history: false`: a package with history keeps every body as its features build it"));
     }

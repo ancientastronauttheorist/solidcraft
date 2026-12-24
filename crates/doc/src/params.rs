@@ -4,6 +4,7 @@
 //! parameter can be referenced by name from any expression; the dependency graph and cycles
 //! come from the expression references.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -859,7 +860,7 @@ impl Document {
         let (vals, errs) = self.param_values_with(live_driven);
         // The names each text parameter built from parameters reads (#26038).
         let text_refs: BTreeMap<String, Vec<String>> =
-            self.text_params.iter().filter(|p| p.built).map(|p| (p.name.clone(), crate::text_params::references(&p.text))).collect();
+            self.text_params.iter().filter(|p| p.built).map(|p| (p.name.clone(), crate::text_params::references(&p.text))).collect_btree_map();
         // Who reads each built text parameter, in one pass over those references: asking per text
         // parameter which texts read it walked every reference once per text parameter (#29895).
         let mut built_readers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -871,7 +872,7 @@ impl Document {
         let (refs, users, text_readers): (BTreeMap<String, Vec<String>>, BTreeMap<String, Vec<String>>, BTreeMap<String, Vec<String>>) = if with_usage
         {
             let all = self.all_param_exprs();
-            let refs: BTreeMap<String, Vec<String>> = all.iter().map(|(n, e, _)| (n.clone(), expr::references(e))).collect();
+            let refs: BTreeMap<String, Vec<String>> = all.iter().map(|(n, e, _)| (n.clone(), expr::references(e))).collect_btree_map();
             // Who uses each name, in name order: one pass over the references (a design an agent
             // built names every feature input, so a search per row was quadratic).
             let mut users: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1386,7 +1387,7 @@ impl UserParameterGroups {
     /// becomes a separate design. A nested member also needs every ancestor.
     pub fn retain_members(&mut self, names: &BTreeSet<String>) {
         self.members.retain(|name, _| names.contains(name));
-        let parents: BTreeMap<_, _> = self.groups.iter().map(|g| (g.id, g.parent)).collect();
+        let parents: BTreeMap<_, _> = self.groups.iter().map(|g| (g.id, g.parent)).collect_btree_map();
         let mut keep = HashSet::new();
         for &id in self.members.values() {
             let mut current = Some(id);
@@ -1594,7 +1595,7 @@ impl Document {
             self.user_parameter_groups = groups;
             return Ok(Vec::new());
         }
-        let by_id: BTreeMap<_, _> = paths.iter().map(|(path, &id)| (id, path)).collect();
+        let by_id: BTreeMap<_, _> = paths.iter().map(|(path, &id)| (id, path)).collect_btree_map();
         let mut edits = Vec::new();
         for (old, group) in &groups.members {
             if let Some(prefix) = by_id.get(group)
@@ -2448,7 +2449,7 @@ impl Document {
         let rule_uses = |field: &str, e: &str| rule_references(field, e).iter().any(|r| r == name);
         for o in &self.occurrences {
             let inputs: BTreeSet<String> =
-                o.expressed_moves.iter().flat_map(|m| m.exprs()).filter(|(_, e)| uses(e)).map(|(input, _)| input).collect();
+                o.expressed_moves.iter().flat_map(|m| m.exprs()).filter(|(_, e)| uses(e)).map(|(input, _)| input).collect_btree_set();
             for input in inputs {
                 out.push(ParamUser::Occurrence { occurrence: o.id, name: o.name.clone(), input });
             }
@@ -2724,7 +2725,7 @@ impl Document {
         }
         // A text parameter's cells are texts, not expressions: only one built from parameters
         // names them, in its own words (`'STRIP-' + number(k, 0)`).
-        let texts: BTreeSet<String> = next.text_params.iter().map(|p| p.name.clone()).collect();
+        let texts: BTreeSet<String> = next.text_params.iter().map(|p| p.name.clone()).collect_btree_set();
         // Rows another snapshot shares are copied only when one of their cells changes.
         for r in &mut next.configs.rows {
             let mut changed: Vec<(usize, String)> = Vec::new();
@@ -2904,7 +2905,7 @@ impl Document {
         let mut out = expr::param_edges(&self.param_defs());
         let rules = self.rule_reads();
         for f in &self.features {
-            let mut names: BTreeSet<String> = f.param_names.iter().filter(|n| !n.is_empty()).cloned().collect();
+            let mut names: BTreeSet<String> = f.param_names.iter().filter(|n| !n.is_empty()).cloned().collect_btree_set();
             if let FeatureKind::Sketch { sketch, .. } = &f.kind {
                 names.extend(sketch.dimension_params().into_iter().cloned());
             }
@@ -2957,7 +2958,7 @@ impl Document {
     /// Features whose result depends on a parameter (directly or through other parameters).
     pub fn features_using_param(&self, name: &str) -> Vec<u64> {
         let defs = self.param_defs();
-        let mut affected: BTreeSet<String> = BTreeSet::from([name.to_string()]);
+        let mut affected: BTreeSet<String> = solidcraft_geom::btree_set_from([name.to_string()]);
         // Each parameter's readers, so a change walks only the parameters it reaches: one pass
         // over the list per round took minutes on a long chain of parameters (#23823).
         let mut readers: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -3137,7 +3138,7 @@ pub fn cycles(list: &[(String, String, Kind)]) -> BTreeSet<String> {
     // The loops are the groups of parameters that reach each other, found in one pass over the
     // references (Tarjan's algorithm, without recursion): a walk from every parameter took
     // minutes on a long chain of them (#23823).
-    let ids: BTreeMap<&str, usize> = list.iter().enumerate().map(|(i, (n, _, _))| (n.as_str(), i)).collect();
+    let ids: BTreeMap<&str, usize> = list.iter().enumerate().map(|(i, (n, _, _))| (n.as_str(), i)).collect_btree_map();
     let reads: Vec<Vec<usize>> = list
         .iter()
         .enumerate()

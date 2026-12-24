@@ -1,4 +1,5 @@
 //! Transactional Forms editing sessions. Saved source lives in doc::forms::Definition.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use crate::{EngineError, Result};
 use serde_json::{Value, json};
@@ -979,11 +980,11 @@ impl Form {
             return self.adopt_hierarchy(next, true);
         }
         let owners: BTreeSet<_> =
-            next.layout().map_err(error)?.faces.into_iter().enumerate().filter_map(|(id, face)| (!face.is_empty()).then_some(id)).collect();
+            next.layout().map_err(error)?.faces.into_iter().enumerate().filter_map(|(id, face)| (!face.is_empty()).then_some(id)).collect_btree_set();
         let mut candidate = self.definition();
         candidate.hierarchy = Some(next);
         let (body, report) = crate::doc::forms::convert(&candidate, tolerance)?;
-        if report.solid || !body.is_surface() || report.patch_roots.iter().copied().collect::<BTreeSet<_>>() != owners {
+        if report.solid || !body.is_surface() || report.patch_roots.iter().copied().collect_btree_set() != owners {
             return Err(error("removing the quad cap did not leave the expected open Form skin"));
         }
         let validity = crate::doc::kernel::validity(&body);
@@ -1176,7 +1177,7 @@ impl Form {
         if indices.is_empty() || indices.len() != positions.len() || indices.len() > 256 {
             return Err(error("surface edits require 1..256 matching vertices and positions"));
         }
-        let unique: std::collections::BTreeSet<_> = indices.iter().copied().collect();
+        let unique: std::collections::BTreeSet<_> = indices.iter().copied().collect_btree_set();
         if unique.len() != indices.len() || indices.iter().any(|&i| i >= self.cage.points.len()) {
             return Err(error("surface selection contains duplicate or invalid vertices"));
         }
@@ -1254,7 +1255,7 @@ impl Form {
             return self.set_trim_rim(indices, positions, checkpoint, surface);
         }
         let mut targets: std::collections::BTreeMap<_, _> =
-            indices.iter().copied().zip(positions.iter().map(|p| Vec3::new(p[0], p[1], p[2]))).collect();
+            indices.iter().copied().zip(positions.iter().map(|p| Vec3::new(p[0], p[1], p[2]))).collect_btree_map();
         if targets.len() != indices.len() {
             return Err(error("duplicate hierarchical selection"));
         }
@@ -1267,7 +1268,7 @@ impl Form {
         if indices.is_empty() || indices.len() > 256 || indices.len() != positions.len() || self.surface_solve_cost(indices.len()) > 4_000_000 {
             return Err(error("hierarchical edit exceeds the bounded surface solve budget"));
         }
-        let unique: std::collections::BTreeSet<_> = indices.iter().copied().collect();
+        let unique: std::collections::BTreeSet<_> = indices.iter().copied().collect_btree_set();
         if unique.len() != indices.len() {
             return Err(error("duplicate hierarchical selection"));
         }

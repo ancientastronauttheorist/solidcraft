@@ -735,7 +735,7 @@ pub(crate) fn refuse_overlaps(
     // The panels that joint `j` holds on the side of `child`, each with the zone of the bend it
     // hangs from (a panel a seam joins hangs from its neighbour's): `z` for `child`.
     let beyond = |j: usize, child: usize, z: usize| {
-        let mut hang = BTreeMap::from([(child, z)]);
+        let mut hang = solidcraft_geom::btree_map_from([(child, z)]);
         let mut queue = vec![(child, z)];
         while let Some((p, from)) = queue.pop() {
             for &(k, q, zk) in held.get(p).map_or(&[][..], Vec::as_slice) {

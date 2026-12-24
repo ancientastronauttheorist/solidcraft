@@ -1,4 +1,5 @@
 //! Native qualification of a two-source refined Form seam.
+use solidcraft_geom::CollectBTree as _;
 use super::edge_curve::{rim_curve, rim_pieces};
 use super::{Definition, EdgeCurve, FittedSource, RefinedWeldSeam, convert_source, edge_curve};
 use crate::kernel::history::{BodyHistory, EdgeOrigin, FaceOrigin};
@@ -302,7 +303,7 @@ fn check_history(
     if faces.len() != operands.iter().map(|body| body.face_count()).sum::<usize>() {
         return Err(invalid("refined Weld sewing lost a source face"));
     }
-    let second: BTreeSet<_> = expected.values().copied().collect();
+    let second: BTreeSet<_> = expected.values().copied().collect_btree_set();
     let mut joined = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let topology = body.topology();

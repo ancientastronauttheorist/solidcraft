@@ -10,6 +10,7 @@
 //! refuses, in the same words. A double-click on the feature in the History opens it again filled
 //! in ([`reopen`]).
 
+use solidcraft_engine::geom::CollectBTree as _;
 use crate::dialogs::tool_body::{ToolBody, render};
 use crate::tool_form::{Accessory, Field as ToolField};
 use std::collections::BTreeMap;
@@ -438,7 +439,7 @@ impl Spline {
     pub fn new(doc: &Document) -> Spline {
         let mm = |v: f64| crate::length_input::shown(doc, v);
         let deg = |v: f64| format!("{v} deg");
-        let set = |pairs: &[(&'static str, String)]| pairs.iter().cloned().collect::<BTreeMap<_, _>>();
+        let set = |pairs: &[(&'static str, String)]| pairs.iter().cloned().collect_btree_map();
         let involute = set(&[
             ("teeth", "20".into()),
             ("module", mm(1.5)),

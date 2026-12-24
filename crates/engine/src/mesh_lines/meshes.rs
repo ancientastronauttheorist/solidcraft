@@ -1,6 +1,7 @@
 //! Export-only mesh instances. Keep one geometry buffer per unambiguous definition, while
 //! retaining the current placed body's edge choices (tangent classification can vary after
 //! placement). Never modify the document, fuse parts, or share across separate exports.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
@@ -234,7 +235,7 @@ impl KeptMeshes {
 
     /// Lets go of the meshes of bodies `state` no longer holds as they were.
     pub(crate) fn only_of(&mut self, state: &ModelState) {
-        let cells: std::collections::BTreeSet<usize> = state.bodies.iter().map(cell_of).collect();
+        let cells: std::collections::BTreeSet<usize> = state.bodies.iter().map(cell_of).collect_btree_set();
         self.kept.retain(|k| cells.contains(&k.cell));
         self.bytes = self.kept.iter().map(|k| k.bytes).fold(0, usize::saturating_add);
     }

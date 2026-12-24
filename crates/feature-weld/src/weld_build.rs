@@ -34,6 +34,7 @@
 //! (T264), runs all round the slot ([`crate::weld_tab_slot`]): the butt weld fills the clearance
 //! through the plate (with none, a flat mark round the tab), the edge weld caps it on top.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::PlaneGeom;
@@ -1759,7 +1760,7 @@ fn notch_pair(s: &WeldSettings, parts: &[(&str, &Body)], a: Picked, b: Picked) -
     // every flat piece of each wall's end in its end plane, beside this notch: a relief of any
     // shape (round, square, slanted, torn, drawn in pieces) leaves the wall's end whatever
     // outline it cut, and the fill follows those outlines
-    let all_faces: std::collections::BTreeSet<usize> = edges.iter().flat_map(|(fs, _)| fs.iter().map(|&f| f as usize)).collect();
+    let all_faces: std::collections::BTreeSet<usize> = edges.iter().flat_map(|(fs, _)| fs.iter().map(|&f| f as usize)).collect_btree_set();
     let pieces = |n: [f64; 3], h: f64, across: [f64; 3], lo: f64, hi: f64| -> Vec<(usize, Vec<[f64; 3]>)> {
         all_faces
             .iter()
@@ -1843,14 +1844,14 @@ fn notch_pair(s: &WeldSettings, parts: &[(&str, &Body)], a: Picked, b: Picked) -
     // flush with its rim, its foot and its outer face. A wall leaning out has its end square to
     // the slanted seam: carried along the end's normal it dipped under its foot (SM11)
     let way = |ends: &[(usize, Vec<[f64; 3]>)], n: [f64; 3]| -> [f64; 3] {
-        let faces: std::collections::BTreeSet<u32> = ends.iter().map(|(f, _)| *f as u32).collect();
+        let faces: std::collections::BTreeSet<u32> = ends.iter().map(|(f, _)| *f as u32).collect_btree_set();
         // the wall's sheet: the faces beside its end with normals square to the seam
         let sheet: std::collections::BTreeSet<u32> = edges
             .iter()
             .filter(|(fs, _)| fs.iter().any(|f| faces.contains(f)))
             .flat_map(|(fs, _)| fs.iter().copied().filter(|f| !faces.contains(f)).collect::<Vec<_>>())
             .filter(|&f| normal(f as usize).is_some_and(|m| dot(m, d).abs() < 1e-6 && dot(m, n).abs() < 1.0 - 1e-6))
-            .collect();
+            .collect_btree_set();
         let long = edges
             .iter()
             .filter(|(fs, ps)| ps.len() > 1 && fs.iter().any(|f| sheet.contains(f)))
@@ -1928,12 +1929,12 @@ fn notch_pair(s: &WeldSettings, parts: &[(&str, &Body)], a: Picked, b: Picked) -
     // nowhere past a wall's rim: the face beside a wall's end at the far end of the seam, facing
     // on along it, cuts off what stands beyond its plane (SM11, walls leaning 30°: the gap strips,
     // swept square to the slanted seam, overlapped 0.08 over the rims)
-    let end_faces: std::collections::BTreeSet<u32> = ends_a.iter().chain(&ends_b).map(|(f, _)| *f as u32).collect();
+    let end_faces: std::collections::BTreeSet<u32> = ends_a.iter().chain(&ends_b).map(|(f, _)| *f as u32).collect_btree_set();
     let rims: std::collections::BTreeSet<u32> = edges
         .iter()
         .filter(|(fs, _)| fs.iter().any(|f| end_faces.contains(f)))
         .flat_map(|(fs, _)| fs.iter().copied().filter(|f| !end_faces.contains(f)).collect::<Vec<_>>())
-        .collect();
+        .collect_btree_set();
     let out = past + (thi - tlo) + 10.0;
     // a face beside a wall's end at the seam's upper end (along d) or its lower end, facing on
     // along it: a rim
@@ -1984,12 +1985,12 @@ fn notch_pair(s: &WeldSettings, parts: &[(&str, &Body)], a: Picked, b: Picked) -
     // point, direction and the rim. Each end on its own: a flange's foot past its bend faces down
     // the seam too, and taken for the rim it left the tip at the top uncut (SM11 in the guide's box)
     let inner_edge = |ends: &[(usize, Vec<[f64; 3]>)], other: [f64; 3], upper: bool| -> Option<([f64; 3], [f64; 3], u32)> {
-        let own: std::collections::BTreeSet<u32> = ends.iter().map(|(f, _)| *f as u32).collect();
+        let own: std::collections::BTreeSet<u32> = ends.iter().map(|(f, _)| *f as u32).collect_btree_set();
         let beside: std::collections::BTreeSet<u32> = edges
             .iter()
             .filter(|(fs, _)| fs.iter().any(|f| own.contains(f)))
             .flat_map(|(fs, _)| fs.iter().copied().filter(|f| !end_faces.contains(f)).collect::<Vec<_>>())
-            .collect();
+            .collect_btree_set();
         let rim = beside.iter().copied().find(|&f| rim_at(f, upper))?;
         let inner = beside
             .iter()

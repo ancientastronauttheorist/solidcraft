@@ -62,7 +62,7 @@ fn smooth_patch(body: &crate::kernel::Body, face: usize) -> Vec<usize> {
             })
             .unwrap_or_default()
     };
-    let mut patch = std::collections::BTreeSet::from([face]);
+    let mut patch = solidcraft_geom::btree_set_from([face]);
     let mut todo = vec![face];
     while let Some(f) = todo.pop() {
         for (_, pair) in between.iter().filter(|(ei, pair)| tangent.contains(ei) && pair.contains(&f)) {

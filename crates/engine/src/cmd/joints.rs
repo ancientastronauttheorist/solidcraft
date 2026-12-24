@@ -3,6 +3,7 @@
 //! joint graph and moves the occurrences it places; the session re-solves after any edit too,
 //! so joints follow the geometry their origins snap to.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -708,7 +709,7 @@ fn effective_value_list(s: &Session, id: u64) -> Option<Vec<NamedValue>> {
 pub fn posed_joints(before: &Document, after: &Document, driven: impl IntoIterator<Item = u64>) -> Vec<ReachedJoint> {
     let was = active_joint_values(before);
     let now = active_joint_values(after);
-    let mut ids: std::collections::BTreeSet<u64> = driven.into_iter().collect();
+    let mut ids: std::collections::BTreeSet<u64> = driven.into_iter().collect_btree_set();
     ids.extend(after.assembly.joints.iter().filter(|j| was.get(&j.id) != now.get(&j.id)).map(|j| j.id));
     after
         .assembly
@@ -761,11 +762,11 @@ pub(crate) fn cannot_move(s: &Session, sol: &joints::Solution, id: u64) -> Optio
 /// occurrences and joints, by name.
 fn floating_chains(s: &Session, sol: &joints::Solution) -> Vec<(BTreeSet<u64>, FloatingChain)> {
     let placed = |o: u64| sol.reaches_ground(o);
-    let errors: BTreeSet<u64> = sol.errors.iter().map(|e| e.0).collect();
+    let errors: BTreeSet<u64> = sol.errors.iter().map(|e| e.0).collect_btree_set();
     // A rigid group's parts join the chains through them, as its joints do in the solve; only
     // the design's own joints and the parts at their ends are listed.
     let held = s.doc.held_joints(&s.model.state());
-    let held_ids: BTreeSet<u64> = held.iter().map(|h| h.id).collect();
+    let held_ids: BTreeSet<u64> = held.iter().map(|h| h.id).collect_btree_set();
     let own = |j: &Joint| !held_ids.contains(&j.id);
     let mut next: BTreeMap<u64, Vec<(u64, &Joint)>> = BTreeMap::new();
     for j in s.doc.assembly.joints.iter().chain(&held).filter(|j| !j.suppressed && !errors.contains(&j.id)) {
@@ -774,7 +775,7 @@ fn floating_chains(s: &Session, sol: &joints::Solution) -> Vec<(BTreeSet<u64>, F
             next.entry(j.b.occurrence).or_default().push((j.a.occurrence, j));
         }
     }
-    let ends: BTreeSet<u64> = s.doc.assembly.joints.iter().flat_map(|j| [j.a.occurrence, j.b.occurrence]).collect();
+    let ends: BTreeSet<u64> = s.doc.assembly.joints.iter().flat_map(|j| [j.a.occurrence, j.b.occurrence]).collect_btree_set();
     // As `occurrence_name` finds them, from one look at the design.
     let mut names = HashMap::new();
     for o in &s.doc.occurrences {
@@ -2340,7 +2341,7 @@ fn closes_loop(s: &Session, j: &Joint) -> bool {
         at.entry(0).or_default().push(o.id);
         at.entry(o.id).or_default().push(0);
     }
-    let mut seen = BTreeSet::from([j.a.occurrence]);
+    let mut seen = solidcraft_geom::btree_set_from([j.a.occurrence]);
     let mut pending = vec![j.a.occurrence];
     while let Some(occ) = pending.pop() {
         if occ == j.b.occurrence {
@@ -2504,7 +2505,7 @@ fn close_by_half_turn(s: &mut Session, id: u64, before: &joints::Solution) -> bo
     let Some(new) = asm.joints.iter().find(|j| j.id == id) else { return false };
     let (from, to) = (new.a.occurrence, new.b.occurrence);
     // Breadth first over the other joints, from A's occurrence to B's.
-    let mut reached: BTreeMap<u64, Option<usize>> = BTreeMap::from([(from, None)]);
+    let mut reached: BTreeMap<u64, Option<usize>> = solidcraft_geom::btree_map_from([(from, None)]);
     let mut frontier = vec![from];
     while !frontier.is_empty() && !reached.contains_key(&to) {
         let mut next = Vec::new();
@@ -2532,7 +2533,7 @@ fn close_by_half_turn(s: &mut Session, id: u64, before: &joints::Solution) -> bo
         path.push(k);
         at = if j.a.occurrence == at { j.b.occurrence } else { j.a.occurrence };
     }
-    let linked: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect();
+    let linked: BTreeSet<(u64, usize)> = asm.links.iter().map(|l| (l.b, l.ib)).collect_btree_set();
     // The angle values that may turn: on the path, and the new joint's own (turned exactly
     // away about its axis, its own value sees no way round either).
     let angles = |ks: &[usize]| -> Vec<(usize, usize)> {
@@ -2621,7 +2622,7 @@ fn new_joint_name(s: &Session, p: &Value, kind: JointKind) -> String {
             JointKind::LineOnPlane => "Line_on_plane",
         };
         let prefix = format!("{label} Joint");
-        let names: std::collections::BTreeSet<_> = s.doc.assembly.joints.iter().map(|j| j.name.as_str()).collect();
+        let names: std::collections::BTreeSet<_> = s.doc.assembly.joints.iter().map(|j| j.name.as_str()).collect_btree_set();
         let number = (1..=s.doc.assembly.joints.len().saturating_add(1)).find(|n| !names.contains(format!("{prefix}{n}").as_str())).unwrap_or(1);
         format!("{prefix}{number}")
     })
@@ -3296,7 +3297,7 @@ fn reach(s: &mut Session, p: &Value) -> Result<Value> {
     if !from.is_empty() && s.doc.assembly.contact_enabled {
         return Err(bad(cmd, "`from` can't be used with contact sets on: the move to it isn't checked for contact"));
     }
-    let mut seeded: BTreeSet<u64> = from.iter().map(|(id, _)| *id).collect();
+    let mut seeded: BTreeSet<u64> = from.iter().map(|(id, _)| *id).collect_btree_set();
     if !from.is_empty() {
         let doc = s.doc_mut();
         for (id, q) in from {
@@ -3441,7 +3442,7 @@ fn reach_on_past_a_contact(
     };
     // Where every copy of the two is, with all that is inside it: a set may hold a subassembly, and a
     // joint inside it moves part of what touches.
-    let touching: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.name == stop.a || o.name == stop.b).map(|o| o.id).collect();
+    let touching: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.name == stop.a || o.name == stop.b).map(|o| o.id).collect_btree_set();
     let stands = |s: &Session| -> Vec<solidcraft_doc::Mat> {
         s.doc.placements().into_iter().filter(|(_, path, _)| path.iter().any(|id| touching.contains(id))).map(|(_, _, at)| at).collect()
     };
@@ -3470,7 +3471,7 @@ fn reach_on_past_a_contact(
         if tried.contains(&joint) {
             continue;
         }
-        let alone = reach(s, BTreeSet::from([joint]), true);
+        let alone = reach(s, solidcraft_geom::btree_set_from([joint]), true);
         tried.extend(alone.keys().copied());
         let mut there = s.scratch();
         set_values(&mut there, &alone);
@@ -3642,7 +3643,7 @@ pub fn drive_preview(doc: &mut Document, st: &ModelState, id: u64, index: usize,
     };
     let (best_doc, sol, best_val) = try_at(1.0);
     if !sol.conflicts.is_empty() {
-        let open_at_start: BTreeSet<u64> = try_at(0.0).1.conflicts.iter().map(|c| c.0).collect();
+        let open_at_start: BTreeSet<u64> = try_at(0.0).1.conflicts.iter().map(|c| c.0).collect_btree_set();
         let opened = |s: &joints::Solution| s.conflicts.iter().find(|c| !open_at_start.contains(&c.0)).map(|c| c.1.clone());
         if let Some(mut name) = opened(&sol) {
             let (mut lo, mut hi) = (0.0, 1.0);
@@ -4040,7 +4041,7 @@ fn validate_motion_link_slot(s: &Session, p: &Value, cmd: &str, l: &MotionLink) 
     // The values that set a's, back through every upstream link: b among them would make a cycle.
     // Traverse all incoming edges so a legacy hand-edited design with multiple links into one
     // value cannot hide a cycle behind the first match.
-    let mut visited = BTreeSet::from([(l.a, l.ia)]);
+    let mut visited = solidcraft_geom::btree_set_from([(l.a, l.ia)]);
     let mut stack = vec![(l.a, l.ia)];
     while let Some(at) = stack.pop() {
         if at == (l.b, l.ib) {
@@ -4294,11 +4295,11 @@ fn add_shift(j: &mut Joint, local: Vec3) {
 pub(super) fn shift_joints_of(s: &mut Session, occurrence: u64, world: Vec3, cmd: &str) -> Result<Vec<Joint>> {
     let node = |o: &JointOrigin| if o.occurrence == occurrence || o.inside.contains(&occurrence) { occurrence } else { o.occurrence };
     let live: Vec<&Joint> = s.doc.assembly.joints.iter().filter(|j| !j.suppressed).collect();
-    let mut fixed: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.grounded && o.id != occurrence).map(|o| o.id).collect();
+    let mut fixed: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.grounded && o.id != occurrence).map(|o| o.id).collect_btree_set();
     fixed.insert(0);
     // As the solver fixes them: the root and the grounded parts; with no joint on any of them, the
     // first joint's side a (when that is `occurrence`, everything is carried and nothing is shifted).
-    let anchored: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.grounded).map(|o| o.id).chain([0]).collect();
+    let anchored: BTreeSet<u64> = s.doc.occurrences.iter().filter(|o| o.grounded).map(|o| o.id).chain([0]).collect_btree_set();
     if !live.iter().any(|j| anchored.contains(&j.a.occurrence) || anchored.contains(&j.b.occurrence))
         && let Some(first) = live.first()
     {
@@ -4835,7 +4836,7 @@ pub(super) fn edit_joint(s: &mut Session, p: &Value, plain: bool) -> Result<Valu
 
 /// Shared mutation for individual joints and timeline folders; the caller resolves once.
 pub(super) fn suppress_joints(doc: &mut solidcraft_doc::Document, ids: &[u64], suppressed: bool) {
-    let ids: std::collections::BTreeSet<_> = ids.iter().copied().collect();
+    let ids: std::collections::BTreeSet<_> = ids.iter().copied().collect_btree_set();
     for joint in &mut doc.assembly.joints {
         if ids.contains(&joint.id) {
             joint.suppressed = suppressed;
@@ -4844,13 +4845,13 @@ pub(super) fn suppress_joints(doc: &mut solidcraft_doc::Document, ids: &[u64], s
 }
 
 pub(super) fn delete_joints(doc: &mut solidcraft_doc::Document, ids: &[u64]) {
-    let ids_set: std::collections::BTreeSet<_> = ids.iter().copied().collect();
+    let ids_set: std::collections::BTreeSet<_> = ids.iter().copied().collect_btree_set();
     // The markers the joints held from lose them (#26617). The moves they recorded stay, and so
     // does each part's timeline start (`base_transform`): the part stays where it is, and the
     // features before the marker still build with it where it stood. A marker left with nothing
     // to record goes.
     let markers: std::collections::BTreeSet<u64> =
-        doc.assembly.joints.iter().filter(|j| ids_set.contains(&j.id)).filter_map(|j| j.starts_at).collect();
+        doc.assembly.joints.iter().filter(|j| ids_set.contains(&j.id)).filter_map(|j| j.starts_at).collect_btree_set();
     let mut emptied = Vec::new();
     for f in doc.features.iter_mut() {
         if let solidcraft_doc::FeatureKind::CapturePosition { moves, joints } = &mut f.kind {
@@ -4895,7 +4896,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "joint.delete";
     if let Some(name) = str_(p, "origin") {
         let used = s.doc.assembly.joints.len();
-        delete_origins(s, &BTreeSet::from([name]), cmd)?;
+        delete_origins(s, &solidcraft_geom::btree_set_from([name]), cmd)?;
         return reply(
             cmd,
             DeleteJointResult { deleted: JointDeleted::Origin { deleted_origin: name.to_string(), joints: used }, param_warnings: Vec::new() },
@@ -4982,7 +4983,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
     let mut floating = floating_chains(s, &sol);
     if rows.any() {
         // Only the chains holding a joint the filters keep, by id: two joints can share a name.
-        let kept: BTreeSet<u64> = js.iter().map(|j| j.id).collect();
+        let kept: BTreeSet<u64> = js.iter().map(|j| j.id).collect_btree_set();
         let before = floating.len();
         floating.retain(|(ids, _)| ids.iter().any(|id| kept.contains(id)));
         omitted.floating = before - floating.len();

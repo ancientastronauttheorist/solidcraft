@@ -1,5 +1,6 @@
 //! Persistent curve references for a generated Form: a parametric pipe along them, or their
 //! closed profile extruded. The sculpted cage remains editable.
+use solidcraft_geom::CollectBTree as _;
 use super::{NamedEdge, SupportRef, pipe_network::Network};
 use crate::{BodyName, DocError, ModelBody, ModelState, Result, SketchId, SolvedSketch, kernel};
 use cad_geom::cage_profile::{MAX_SOURCE_POINTS, Piece, Sampled, ends_meeting, out_of_reach};
@@ -176,7 +177,7 @@ impl PipeSource {
                 if sketch.0 == 0
                     || curves.is_empty()
                     || curves.iter().any(|id| id.is_empty() || id.len() > 1024 || id.contains('\0'))
-                    || curves.iter().collect::<BTreeSet<_>>().len() != curves.len()
+                    || curves.iter().collect_btree_set().len() != curves.len()
                 {
                     return Err(invalid("a Form's sketch source needs 1..128 distinct bounded curve identities"));
                 }

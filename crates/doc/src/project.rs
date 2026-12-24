@@ -10,6 +10,7 @@
 //! and selected interval. Straight edges stay lines, and tilted circles become ellipses or
 //! conics. Unsupported native curves fail explicitly; mesh bodies retain polyline fitting.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -2910,7 +2911,7 @@ pub fn resolve_face_indices(
     if work > 10_000_000 {
         return Err(DocError::Invalid("anchored projection aggregate work limit exceeded".into()));
     }
-    let selected: std::collections::BTreeSet<_> = indices.iter().copied().collect();
+    let selected: std::collections::BTreeSet<_> = indices.iter().copied().collect_btree_set();
     let mut section_mesh_faces = 0;
     let mut geometry = Vec::new();
     let mut edge_names = Vec::new();
@@ -3970,7 +3971,7 @@ fn lose_named(doc: &Document, sk: &mut Sketch, l: &Link, name: &str, lost_names:
 fn features_named_in(doc: &Document, name: &str) -> Vec<String> {
     use crate::persistent_name::EdgeName;
     let Ok(read) = EdgeName::parse(name) else { return Vec::new() };
-    let ids: std::collections::BTreeSet<u64> = read.faces.iter().flat_map(|f| f.features()).map(|f| f.0).collect();
+    let ids: std::collections::BTreeSet<u64> = read.faces.iter().flat_map(|f| f.features()).map(|f| f.0).collect_btree_set();
     doc.features.iter().filter(|f| ids.contains(&f.id)).map(|f| f.name.clone()).collect()
 }
 

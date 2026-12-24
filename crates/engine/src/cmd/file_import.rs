@@ -7,6 +7,7 @@
 //! together by one rigid group (`RigidGroup`), so the import moves as one; `component.unlock`
 //! releases them.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
@@ -1066,7 +1067,7 @@ pub(crate) fn add_design_in(s: &mut Session, design: &solidcraft_io::NativeDesig
         .map(|b| b.name.clone())
         .chain(s.doc.body_components.keys().cloned())
         .chain(s.doc.body_offsets.keys().cloned())
-        .collect();
+        .collect_btree_set();
     let mut made = Vec::new();
     for f in &source.features {
         let mut kind = f.kind.clone();
@@ -1287,7 +1288,7 @@ impl Session {
             .filter_map(|link| link.tree.as_ref())
             .flat_map(|tree| tree.flexible.values())
             .flat_map(|joints| joints.values().copied())
-            .collect();
+            .collect_btree_set();
         self.doc
             .assembly
             .joints

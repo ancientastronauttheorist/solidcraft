@@ -8,6 +8,7 @@
 //! A unit-less final result takes the expected unit (`2` for an inch parameter is 2 in).
 //! Trigonometric functions take an angle; a unit-less argument is read as degrees.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 
@@ -1780,7 +1781,7 @@ pub(crate) fn eval_params_uncached_with(
 ) -> (BTreeMap<String, Value>, BTreeMap<String, String>) {
     #[cfg(test)]
     crate::param_lookup_tests::count_definitions(params.len());
-    let index: BTreeMap<&str, &ParamDef> = params.iter().map(|p| (p.name.as_str(), p)).collect();
+    let index: BTreeMap<&str, &ParamDef> = params.iter().map(|p| (p.name.as_str(), p)).collect_btree_map();
     /// A parameter being worked out: the parameters its expression reads that are still to be
     /// read, the one being read, and the values of the ones read.
     struct Open<'a> {

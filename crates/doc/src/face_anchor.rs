@@ -1,5 +1,6 @@
 //! Exact face attachments. Explicit linked updates may recover a face on the same surface at
 //! its stored pick; ordinary evaluation never uses a proximity fallback.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use crate::config::ConfigFaceTarget;
 use crate::{DocError, Document, EmbossFace, FeatureKind, Model, ModelBody, ModelState, PlaneRef, Result};
@@ -358,7 +359,7 @@ impl Document {
         // A feature before the base feature still finds the faces the features kept before it
         // made; only those after it are built on the base feature's faces.
         let at = self.feature_index(feature).unwrap_or(usize::MAX);
-        let later: std::collections::BTreeSet<u64> = self.features.iter().skip(at.saturating_add(1)).map(|f| f.id).collect();
+        let later: std::collections::BTreeSet<u64> = self.features.iter().skip(at.saturating_add(1)).map(|f| f.id).collect_btree_set();
         #[cfg(test)]
         rebind_tests::count(|c| c.clones += 1);
         let doc = self.clone();
@@ -1110,7 +1111,7 @@ impl Document {
                 caps.entry(around).or_default().push(index);
             }
         }
-        let stored: std::collections::BTreeSet<&str> = outer.iter().map(String::as_str).collect();
+        let stored: std::collections::BTreeSet<&str> = outer.iter().map(String::as_str).collect_btree_set();
         let shared = |around: &[String]| around.iter().filter(|id| stored.contains(id.as_str())).count();
         let best = caps.keys().map(|around| shared(around)).max().unwrap_or(0);
         if best == 0 || best.saturating_mul(2) < stored.len() {
@@ -1119,7 +1120,7 @@ impl Document {
         let mut chosen = caps.iter().filter(|(around, _)| shared(around) == best);
         let (Some((around, indices)), None) = (chosen.next(), chosen.next()) else { return Err(error) };
         let indices = self.certified_pieces(body, indices.clone(), target.origin_feature).map_err(|_| error)?;
-        let now: std::collections::BTreeSet<&str> = around.iter().map(String::as_str).collect();
+        let now: std::collections::BTreeSet<&str> = around.iter().map(String::as_str).collect_btree_set();
         let list = |ids: Vec<&str>| ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
         let mut changes = Vec::new();
         let gone: Vec<&str> = stored.difference(&now).copied().collect();

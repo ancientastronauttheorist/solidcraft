@@ -1,6 +1,7 @@
 //! The 3D viewport: navigation, GPU (or CPU fallback) rendering, picking, overlays, the axis
 //! view and the navigation bar.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use cad_geom::det::DetMath;
@@ -1478,7 +1479,7 @@ fn base_scene_key_with_names(
         hidden.iter().map(|name| name_before(name).unwrap_or(name)).collect::<Vec<_>>().hash(&mut h);
         (
             app.preferences.isolate_others,
-            isolated.map(|names| names.iter().map(|name| name_before(name).unwrap_or(name)).collect::<std::collections::BTreeSet<_>>()),
+            isolated.map(|names| names.iter().map(|name| name_before(name).unwrap_or(name)).collect_btree_set()),
         )
             .hash(&mut h);
     } else {
@@ -4085,7 +4086,7 @@ fn patch_edge_steps(app: &mut SolveApp, key: u64) -> bool {
 fn patch_blocks(app: &mut SolveApp, published: &mut PublishedBlocks, changed: &[usize], key: u64) -> bool {
     let Some(mut sc) = app.viewport.last_scene.lock().ok().and_then(|last| last.clone()) else { return false };
     let (shaded, edges, hidden_edges, markers) = block_flags(app);
-    let dirty: std::collections::BTreeSet<usize> = changed.iter().filter_map(|id| published.block_of.get(id).copied()).collect();
+    let dirty: std::collections::BTreeSet<usize> = changed.iter().filter_map(|id| published.block_of.get(id).copied()).collect_btree_set();
     if dirty.is_empty() {
         // Bodies the scene does not draw (hidden, or of another view) changed: nothing to rebuild.
         app.viewport.key = key;
@@ -4516,7 +4517,7 @@ fn thin_edges(
                 projected.projects_box_within_strip(*bounds, screen, limit)
             })
             .map(|(name, _, _)| name.clone())
-            .collect();
+            .collect_btree_set();
         if bodies != *cache.bodies {
             cache.mask_key = thin_mask_key(&bodies);
             cache.bodies = std::sync::Arc::new(bodies);
@@ -5244,7 +5245,7 @@ pub(crate) fn build_sketch_scene(app: &SolveApp, proj: &Proj) -> GpuScene {
     // Each sketch where it is edited, if shown there (the identity), and on the other copies of
     // its part that are shown.
     let own: std::collections::HashSet<u64> = visible_sketches(app).into_iter().collect();
-    let ink_sketches: std::collections::BTreeSet<_> = selected_ink_sketches(app, &st).collect();
+    let ink_sketches: std::collections::BTreeSet<_> = selected_ink_sketches(app, &st).collect_btree_set();
     let shown: Vec<(u64, &solidcraft_engine::doc::SolvedSketch, bool, Vec<solidcraft_engine::doc::Mat>)> = st
         .sketches
         .iter()
@@ -5258,7 +5259,7 @@ pub(crate) fn build_sketch_scene(app: &SolveApp, proj: &Proj) -> GpuScene {
         })
         .chain(failing.iter().map(|ss| (ss.feature, &**ss, true, vec![solidcraft_engine::doc::IDENTITY])))
         .collect();
-    let selected_ink: std::collections::BTreeSet<_> = selected_ink(app, &st).collect();
+    let selected_ink: std::collections::BTreeSet<_> = selected_ink(app, &st).collect_btree_set();
     let hovered_ink = hovered_ink(app);
     let ink_highlight = ink_highlight(&tk);
     // Built when the first sketch drawn on a face needs it, then shared by the rest.
@@ -11370,7 +11371,7 @@ fn build_highlight_with_projection(app: &SolveApp, routes: &[(String, Vec<Vec3>)
         && let Some(corner) = app.preview.corner_hover()
         && app.body_visible(&corner.body)
     {
-        let faces: std::collections::BTreeSet<usize> = corner.faces.iter().flatten().copied().collect();
+        let faces: std::collections::BTreeSet<usize> = corner.faces.iter().flatten().copied().collect_btree_set();
         light_preview_faces(&mut feedback, app, &t, &corner.body, &corner.mesh, hover_edge, |face| faces.contains(&face));
     }
     // The two faces a part dragged in Assemble mode came flush with, both lit as a selected face is.
@@ -15148,7 +15149,7 @@ fn box_select(app: &mut SolveApp, proj: &Proj, bx: BoxSel, add: bool, allow_togg
     }
     if app.dialog.is_none() && !app.ui.pick_off.iter().any(|x| x == "sketch" || x == "sketch_curves") {
         let active = crate::sketch_view::active_sketch(app);
-        let selected: std::collections::BTreeSet<_> = selected_ink_sketches(app, &st).collect();
+        let selected: std::collections::BTreeSet<_> = selected_ink_sketches(app, &st).collect_btree_set();
         for ss in st.sketches.iter().filter(|ss| active.is_none_or(|sketch| sketch == ss.feature)) {
             let mut wires = ss.sketch.wires.iter().filter(|wire| wire.ink_diameter.is_some()).peekable();
             if wires.peek().is_none() {

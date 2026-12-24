@@ -12,6 +12,7 @@
 //! `component.update_links` there as the user would, saves it, and drops it, so the design open
 //! in the caller's session is neither replaced nor changed.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -281,7 +282,7 @@ fn analyse(designs: &[Design], target: &Path, max_depth: u32) -> Analysis {
         }
     }
     let item = |i: usize| (Reverse(depth_of[&i]), show(&designs[i].file), i);
-    let mut ready: BTreeSet<(Reverse<u32>, String, usize)> = depth_of.keys().filter(|i| waiting[*i] == 0).map(|&i| item(i)).collect();
+    let mut ready: BTreeSet<(Reverse<u32>, String, usize)> = depth_of.keys().filter(|i| waiting[*i] == 0).map(|&i| item(i)).collect_btree_set();
     let mut order: Vec<usize> = Vec::with_capacity(depth_of.len());
     while let Some((_, _, i)) = ready.pop_first() {
         order.push(i);

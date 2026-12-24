@@ -1,5 +1,6 @@
 //! Timeline evaluation.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
@@ -9024,7 +9025,7 @@ fn pose_moved(old: Option<&FeatureResult>, f: &Feature, fp: u64, state: &ModelSt
     let old = old.filter(|o| o.id == f.id && o.fingerprint == fp && !o.stale && !o.skipped && !o.unkept && o.error.is_none())?;
     let made = |st: &ModelState| st.bodies.iter().filter(|b| b.feature == f.id).cloned().collect::<Vec<_>>();
     let (before, after) = (made(&old.state), made(state));
-    let names = |bodies: &[ModelBody]| bodies.iter().map(|b| b.name.clone()).collect::<std::collections::BTreeSet<_>>();
+    let names = |bodies: &[ModelBody]| bodies.iter().map(|b| b.name.clone()).collect_btree_set();
     let same = names(&before) == names(&after)
         && old.state.bodies.len() == state.bodies.len()
         && old.state.threads == state.threads
@@ -11767,7 +11768,7 @@ impl Model {
                 layout.bodies = self.import_layouts.get(&f.id).filter(|old| old.input == layout.input).and_then(|old| old.bodies);
                 Some((f.id, layout))
             })
-            .collect();
+            .collect_btree_map();
         let primed: Vec<Primed> = self.primed.iter().filter(|p| !self.no_cache && p.context == base_ctx).cloned().collect();
         // Copies evaluated under `Validation::Off` in this same context otherwise (a live
         // preview's): their recorded builds of rounds and chamfers are taken and checked here
@@ -13723,7 +13724,7 @@ impl Model {
             .zip(&doc.features)
             .filter(|(a, b)| matches!(a.kind, FeatureKind::Sketch { .. }) && a != b)
             .map(|(a, _)| a.id)
-            .collect();
+            .collect_btree_set();
         // An equation curve's variable hides a parameter of its name: a formula that read `old`
         // reads the variable now, and the curve moves (`y = a * t` becomes `y = t * t`).
         let hides = |f: &Feature| matches!(&f.kind, FeatureKind::Sketch { sketch, .. } if sketch.equations.iter().any(|e| e.variable() == new));
@@ -16059,7 +16060,7 @@ fn apply_traced_with(
                 i += 1;
                 keep
             });
-            let live: std::collections::BTreeSet<&str> = state.bodies.iter().map(|b| b.name.as_str()).collect();
+            let live: std::collections::BTreeSet<&str> = state.bodies.iter().map(|b| b.name.as_str()).collect_btree_set();
             state.threads.retain(|t| live.contains(t.body.as_str()));
             // A sheet whose material the boolean took away goes with its body.
             state.surface_sheets.retain(|s| live.contains(s.body.as_str()));
@@ -16068,7 +16069,7 @@ fn apply_traced_with(
             // made more pieces than the body had splits it: the pieces of a join stay together.
             // Not yet: a cut that splits one piece of such a body still splits all of them; keeping
             // the untouched ones together needs each new piece traced to the piece it came from.
-            let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect();
+            let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect_btree_set();
             // The pieces past the first belong to this feature, like a split's pieces (#10123):
             // `body.rename` stores their names in this feature's `body_names`, in this order, so a
             // renamed piece keeps its own name through a rebuild instead of landing on a sibling
@@ -16381,7 +16382,7 @@ fn join(state: &mut ModelState, tools: Vec<Traced>, target_idx: &[usize]) -> Res
             }
         }
         let (acc, _) = join_union_batch(&base, &operands, false)?;
-        let absorbed: std::collections::BTreeSet<String> = met.into_iter().skip(1).collect();
+        let absorbed: std::collections::BTreeSet<String> = met.into_iter().skip(1).collect_btree_set();
         if let Some(mb) = state.bodies.iter_mut().find(|b| b.name == keep) {
             *mb = mb.remade(acc);
         }
@@ -16535,7 +16536,7 @@ fn separate_touching(
     let touching_pieces: Vec<bool> = touches.iter().zip(&stays).filter(|(_, stays)| !**stays).map(|(contacts, _)| !contacts.is_empty()).collect();
     let parts: Vec<Vec<usize>> = std::iter::once(kept).chain(groups.into_iter().zip(&stays).filter(|(_, s)| !**s).map(|(g, _)| g)).collect();
     let pieces = mb.body.parts(&parts)?;
-    let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect();
+    let mut taken: std::collections::BTreeSet<String> = state.bodies.iter().map(|b| b.name.clone()).collect_btree_set();
     let mut named = named_pieces_of(mb, pieces, &mut taken, mb.feature, stored, extra);
     for (piece, touching) in named.iter_mut().skip(1).zip(touching_pieces) {
         if touching {
@@ -18376,7 +18377,7 @@ pub fn blend_edge_by_name(mb: &ModelBody, f: &Feature, edges: &[crate::Position]
 /// Follow recorded output names back to their participants, never unrelated timeline bodies.
 pub(crate) fn bodies_placed_before(doc: &Document, f: &Feature, mb: &ModelBody) -> bool {
     let Some(end) = doc.feature_index(f.id) else { return true };
-    let mut names = std::collections::BTreeSet::from([mb.definition_name().to_string()]);
+    let mut names = solidcraft_geom::btree_set_from([mb.definition_name().to_string()]);
     for g in doc.features.iter().take(end).rev().filter(|g| !g.suppressed) {
         let output = g.body_names.iter().any(|n| names.contains(n));
         let (bodies, has_dynamic) = match &g.kind {
@@ -19598,7 +19599,7 @@ fn sketch_hole_spots<'a>(points: &'a crate::SketchPoints, sketch: &crate::Solved
     // Two ids of one point (a point merged into another keeps its id through its curve, #24862)
     // drill one hole, in the place of the first id. It is named after the point's own id when the
     // list holds it, as before such ids were read, so references to its faces still find them.
-    let listed: std::collections::BTreeSet<&str> = points.ids.iter().map(String::as_str).collect();
+    let listed: std::collections::BTreeSet<&str> = points.ids.iter().map(String::as_str).collect_btree_set();
     let mut drilled = std::collections::BTreeSet::new();
     let mut spots: Vec<_> = points
         .ids
@@ -27771,7 +27772,7 @@ fn copies_cut_by_history(
 ) -> Vec<CopyCut> {
     use solidcraft_kernel::history::FaceOrigin;
     let n = instances.len();
-    let indexes: BTreeMap<_, _> = placements.iter().enumerate().map(|(k, p)| (p.instance, k)).collect();
+    let indexes: BTreeMap<_, _> = placements.iter().enumerate().map(|(k, p)| (p.instance, k)).collect_btree_map();
     let mut took = vec![false; n];
     let mut left = vec![false; n];
     // Every body the copies cut is still there, alone, with what it came from.
@@ -28111,8 +28112,8 @@ fn warn_inactive_pattern_skips(doc: &Document, st: &ModelState, f: &Feature, war
         return Ok(());
     }
     let catalogue = pattern_member_catalogue_at(doc, st, f.component, pattern, features, bodies, placements, doc.feature_index(f.id))?;
-    let groups: std::collections::BTreeSet<_> = catalogue.groups.iter().map(|group| &group.address).collect();
-    let members: std::collections::BTreeSet<_> = catalogue.members.iter().map(|choice| &choice.member).collect();
+    let groups: std::collections::BTreeSet<_> = catalogue.groups.iter().map(|group| &group.address).collect_btree_set();
+    let members: std::collections::BTreeSet<_> = catalogue.members.iter().map(|choice| &choice.member).collect_btree_set();
     let inactive = pattern.skips().iter().filter(|address| !groups.contains(address)).count()
         + skipped_members(pattern).iter().filter(|member| !members.contains(member)).count();
     if inactive > 0 {
@@ -28198,7 +28199,7 @@ fn pattern_slots(
     include_skipped: bool,
 ) -> Result<Vec<PatternSlot>> {
     let columns = pattern.map_or(Ok(1), |p| p.rectangular_columns(vals))?;
-    let excluded: std::collections::BTreeSet<_> = pattern.filter(|_| !include_skipped).into_iter().flat_map(skipped_instances).cloned().collect();
+    let excluded: std::collections::BTreeSet<_> = pattern.filter(|_| !include_skipped).into_iter().flat_map(skipped_instances).cloned().collect_btree_set();
     Ok(mats
         .iter()
         .enumerate()
@@ -29757,7 +29758,7 @@ fn copy_blend_is_the_source(src: &Feature) -> bool {
 fn copies_apart(body: &kernel::Body, pts: &[Vec3], per_copy: usize) -> bool {
     let Some(groups) = kernel::blend_edge_groups(body, pts) else { return false };
     let copy_of = |i: &usize| i.checked_div(per_copy);
-    groups.iter().all(|g| g.iter().map(copy_of).collect::<std::collections::BTreeSet<_>>().len() <= 1)
+    groups.iter().all(|g| g.iter().map(copy_of).collect_btree_set().len() <= 1)
 }
 
 /// Whether the copies of a blend, blended together on `after` from `before`, kept to themselves
@@ -32528,7 +32529,7 @@ fn nearest_object_face(b: &ModelBody, p: Vec3, normal: Option<Vec3>) -> Option<(
     let tol = (b.body.size() * 1e-3).max(1e-3);
     let Ok(faces) = b.body.faces(tol) else { return Some(nearest) };
     let caps: std::collections::BTreeSet<usize> =
-        faces.iter().filter(|f| f.plane_normal.is_some_and(|fnrm| fnrm.cross(n).len() < 1e-6)).map(|f| f.index).collect();
+        faces.iter().filter(|f| f.plane_normal.is_some_and(|fnrm| fnrm.cross(n).len() < 1e-6)).map(|f| f.index).collect_btree_set();
     if caps.is_empty() || caps.contains(&nearest.1) {
         return Some(nearest);
     }
@@ -32604,7 +32605,7 @@ fn on_edge_without_cap(st: &ModelState, face: (usize, usize), p: Vec3, n: Vec3) 
         }
     }
     let near: std::collections::BTreeSet<usize> =
-        edges.iter().filter_map(|e| topology.edge_uses(*e)).flat_map(|uses| uses.map(|u| u.face as usize)).collect();
+        edges.iter().filter_map(|e| topology.edge_uses(*e)).flat_map(|uses| uses.map(|u| u.face as usize)).collect_btree_set();
     // Only where a plane the extrusion runs along meets another face: the seam of a curved wall,
     // or the corner of two slanted facets, is a place on a surface to run to.
     let normals: Vec<Vec3> = near
@@ -37722,7 +37723,7 @@ fn move_constructions_with(doc: &Document, st: &mut ModelState, moved: &[crate::
         if comp == 0 && !doc.occurrences.is_empty() { crate::IDENTITY } else { doc.component_transform(comp) }
     };
     let world: BTreeMap<&str, Mat> =
-        st.bodies.iter().filter(|b| moved.iter().any(|n| *n == b.name)).map(|b| (b.name.as_str(), body_world(doc, b))).collect();
+        st.bodies.iter().filter(|b| moved.iter().any(|n| *n == b.name)).map(|b| (b.name.as_str(), body_world(doc, b))).collect_btree_map();
     let mut placed = Vec::new();
     for (k, c) in st.construct.iter().enumerate() {
         if leave.iter().any(|f| *f == c.feature) {

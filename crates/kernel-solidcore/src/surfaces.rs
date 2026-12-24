@@ -15,6 +15,7 @@
 //! wall comes from the profile segments its edges in the start plane lie along; a stitched or
 //! offset face carries the tag of the face it was made from through SMLib.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -273,7 +274,7 @@ pub(crate) fn face_sides(r: &Brep) -> Vec<bool> {
 /// The history of a record over `operands` operands: its faces' `faces`, each edge's origins as
 /// `edge` gives them (from the edge's index, the faces it bounds, ascending, and `faces`).
 fn record_history(r: &Brep, operands: usize, faces: Vec<FaceProv>, edge: impl Fn(usize, &[usize], &[FaceProv]) -> Vec<EdgeOrigin>) -> History {
-    let between = r.edges.iter().map(|e| e.uses.iter().map(|u| u.face as usize).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+    let between = r.edges.iter().map(|e| e.uses.iter().map(|u| u.face as usize).collect_btree_set().into_iter().collect::<Vec<_>>());
     let edges = between.enumerate().map(|(i, between)| EdgeProv { origins: edge(i, &between, &faces), faces: between }).collect();
     History { operands, faces, edges }
 }
@@ -2598,7 +2599,7 @@ fn named_sheet(r: Brep, sources: Option<Vec<Vec<usize>>>, matched: &[crate::loft
             faces
                 .iter()
                 .map(|cs| {
-                    let ks: BTreeSet<usize> = cs.iter().filter_map(|c| c.checked_rem(n)).collect();
+                    let ks: BTreeSet<usize> = cs.iter().filter_map(|c| c.checked_rem(n)).collect_btree_set();
                     record::profile(ks.iter().flat_map(|k| matched.iter().filter_map(|s| s.numbers.get(*k)).flatten()))
                 })
                 .collect()
@@ -2955,7 +2956,7 @@ fn closed_runs(
         .map(|((plane, l, _), runs)| {
             let numbers = runs
                 .iter()
-                .map(|r| r.pieces.iter().flat_map(|i| l.numbers(*i).iter().copied()).collect::<BTreeSet<usize>>().into_iter().collect())
+                .map(|r| r.pieces.iter().flat_map(|i| l.numbers(*i).iter().copied()).collect_btree_set::<usize>().into_iter().collect())
                 .collect();
             let pieces = runs.iter().map(|r| r.pieces.len()).collect();
             let curves = runs.into_iter().map(|r| crate::loft_rails::curve_n(r.curve)).collect();

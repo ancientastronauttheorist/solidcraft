@@ -1,4 +1,5 @@
 //! Saved weld graphics: manufacturing settings and optional symbols, never features or bodies.
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use crate::symbol_drawing::{MAX_DIMENSION_MM, MIN_DIMENSION_MM, Weld};
 use crate::weld_tolerance::{Band, Deviation, Family, Joint, Level, Sizes, tolerance};
@@ -1247,7 +1248,7 @@ impl WeldRecord {
 /// The weld among `welds` that already has a point with one of `settings`' source ids, and that
 /// id: a source id names one spot in the design, so a weld that repeats one is refused.
 pub fn source_taken<'a>(welds: &'a [WeldRecord], settings: &WeldSettings) -> Option<(&'a WeldRecord, &'a PickSource)> {
-    let wanted: BTreeSet<&PickSource> = settings.sources().collect();
+    let wanted: BTreeSet<&PickSource> = settings.sources().collect_btree_set();
     if wanted.is_empty() {
         return None;
     }

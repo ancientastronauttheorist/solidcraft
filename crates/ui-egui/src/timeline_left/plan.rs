@@ -9,6 +9,7 @@
 //! until one of them opens or closes. The functions it replaced live on in the tests as the
 //! reference it is compared with.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -196,7 +197,7 @@ impl RowPlan {
             })
             .collect();
         // A parent that is no folder (any more) is still looked up by its key, as before.
-        let fold_ids: BTreeSet<ObjectId> = groups.iter().flat_map(|group| [Some(group.id), group.parent]).flatten().collect();
+        let fold_ids: BTreeSet<ObjectId> = groups.iter().flat_map(|group| [Some(group.id), group.parent]).flatten().collect_btree_set();
         let mut plan = Self {
             key: PlanKey::of(app, under_feature),
             hidden_groups: Vec::new(),

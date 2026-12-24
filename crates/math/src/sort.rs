@@ -131,6 +131,49 @@ impl<T> SliceSort<T> for [T] {
     }
 }
 
+/// Collect an iterator into a `BTreeMap` or `BTreeSet` via `insert` rather than `FromIterator`,
+/// avoiding stdlib's `bulk_build_from_sorted_iter` + `core::slice::sort::stable` (`driftsort`)
+/// monomorphization for every `(K, V)` pair at cold call sites.
+pub trait CollectBTree: Iterator + Sized {
+    /// Collect `(K, V)` pairs into a `BTreeMap` via `insert`.
+    fn collect_btree_map<K: Ord, V>(self) -> std::collections::BTreeMap<K, V>
+    where
+        Self: Iterator<Item = (K, V)>,
+    {
+        let mut map = std::collections::BTreeMap::new();
+        for (k, v) in self {
+            map.insert(k, v);
+        }
+        map
+    }
+
+    /// Collect items into a `BTreeSet` via `insert`.
+    fn collect_btree_set<T: Ord>(self) -> std::collections::BTreeSet<T>
+    where
+        Self: Iterator<Item = T>,
+    {
+        let mut set = std::collections::BTreeSet::new();
+        for item in self {
+            set.insert(item);
+        }
+        set
+    }
+}
+
+impl<I: Iterator> CollectBTree for I {}
+
+/// Build a `BTreeMap` from any iterable (such as an array literal) via `insert`, avoiding
+/// `BTreeMap::from_iter`'s `driftsort` monomorphization.
+pub fn btree_map_from<K: Ord, V>(iter: impl IntoIterator<Item = (K, V)>) -> std::collections::BTreeMap<K, V> {
+    iter.into_iter().collect_btree_map()
+}
+
+/// Build a `BTreeSet` from any iterable (such as an array literal) via `insert`, avoiding
+/// `BTreeSet::from_iter`'s `driftsort` monomorphization.
+pub fn btree_set_from<T: Ord>(iter: impl IntoIterator<Item = T>) -> std::collections::BTreeSet<T> {
+    iter.into_iter().collect_btree_set()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +233,18 @@ mod tests {
             b.sort_by_erased(|x, y| x.0.cmp(&y.0));
             assert_eq!(a, b, "len={len}");
         }
+    }
+
+    #[test]
+    fn collect_btree_matches_from_iter_and_overwrites_duplicates() {
+        let pairs = [(3, "a"), (1, "b"), (3, "c"), (2, "d")];
+        let map = pairs.into_iter().collect_btree_map();
+        assert_eq!(map, std::collections::BTreeMap::from(pairs));
+        assert_eq!(btree_map_from(pairs), map);
+
+        let vals = [5, 1, 3, 1, 5, 2];
+        let set = vals.into_iter().collect_btree_set();
+        assert_eq!(set, std::collections::BTreeSet::from(vals));
+        assert_eq!(btree_set_from(vals), set);
     }
 }

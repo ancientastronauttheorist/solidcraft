@@ -69,6 +69,7 @@
 //! Holes made by other features, and the copies a pattern or a mirror makes of a hole's body, are
 //! not supported yet: a hole whose body is copied reads as failed, not supported yet.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1562,7 +1563,7 @@ fn seen_holes(st: &ModelState, id: u64) -> std::result::Result<Vec<Seen>, String
             let surface = solidcraft_kernel::face_surface(&b.body, i).ok_or("a face of a bore lies on no plane, cylinder or cone")?;
             holes.entry((point.to_string(), copy.to_string())).or_default().push((i, surface, part));
         }
-        let bores: BTreeSet<usize> = holes.values().flatten().map(|(i, _, _)| *i).collect();
+        let bores: BTreeSet<usize> = holes.values().flatten().map(|(i, _, _)| *i).collect_btree_set();
         let record = b.body.try_record().map_err(|e| e.to_string())?;
         for ((_, copy), faces) in holes {
             let mut cylinders: Vec<(usize, Vec3, Vec3, f64)> = faces

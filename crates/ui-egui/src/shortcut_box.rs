@@ -1,5 +1,6 @@
 //! Classic ribbon placement and interaction for the command-search description.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 
@@ -240,7 +241,7 @@ pub(crate) fn design_rows(app: &SolveApp, query: &str) -> Vec<DesignRow> {
     if cache.as_ref().is_none_or(|(uid, revision, _)| (*uid, *revision) != (app.session.uid, app.session.revision)) {
         let doc = &app.session.doc;
         let params = doc.param_rows();
-        let values: std::collections::BTreeMap<_, _> = params.iter().take(20_000).map(|p| (p.name.as_str(), p)).collect();
+        let values: std::collections::BTreeMap<_, _> = params.iter().take(20_000).map(|p| (p.name.as_str(), p)).collect_btree_map();
         let mut rows = Vec::new();
         for feature in doc.features.iter().take(10_000) {
             let value = feature

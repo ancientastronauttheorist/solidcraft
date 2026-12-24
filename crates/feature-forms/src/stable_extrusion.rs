@@ -1,4 +1,5 @@
 //! Quad extrusion without compacting control IDs or changing surviving face slots.
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use super::{Cage, EdgeCrease, Result, VertexCrease, bad, key};
 use cad_values::Vec3;
@@ -24,7 +25,7 @@ pub(super) fn displaced(cage: &Cage, vertex: usize, delta: Vec3) -> Result<Vec3>
 }
 
 fn transfer_creases(source: &Cage, cage: &mut Cage, cap: &BTreeMap<usize, usize>) {
-    let available: BTreeSet<_> = cage.faces.iter().flat_map(|f| edges(f)).map(|[a, b]| key(a, b)).collect();
+    let available: BTreeSet<_> = cage.faces.iter().flat_map(|f| edges(f)).map(|[a, b]| key(a, b)).collect_btree_set();
     let mut edge_creases = BTreeMap::new();
     for c in &source.edge_creases {
         let [a, b] = c.edge;

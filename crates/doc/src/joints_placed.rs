@@ -30,6 +30,7 @@
 //! stand in a pose of their own. A rigid occurrence anywhere on the way shows what is below it
 //! as its linked design was saved.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -830,7 +831,7 @@ impl Expanded {
             .iter()
             .filter(|body| sol.world.contains_key(&body.id) && !sol.ungrounded.contains(&body.id))
             .map(|body| body.occurrence)
-            .collect();
+            .collect_btree_set();
         for body in &self.bodies {
             if let Some(world) = sol.world.remove(&body.id) {
                 sol.placed.push(PlacedCopy { occurrence: body.occurrence, through: body.through.clone(), inner: body.inner, world });

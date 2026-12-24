@@ -7,6 +7,7 @@
 //! The helpers here read a body's schema 4 record: planar faces' outward normals, the direction
 //! into a face across an edge, an edge's tangent at its ends.
 
+use solidcraft_math::CollectBTree as _;
 use solidcraft_math::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeSet;
@@ -917,7 +918,7 @@ fn g2_corners(body: &Body, edges: &[Vec3], radius: f64, setbacks: &[(Vec3, f64)]
     checked()?;
     let (picked, _) = crate::blend_smlib::picked_edges(body, edges)?;
     let rec = body.record();
-    let picked: BTreeSet<usize> = picked.into_iter().collect();
+    let picked: BTreeSet<usize> = picked.into_iter().collect_btree_set();
     // Each vertex's edges (a closed edge's one vertex once).
     let mut at: std::collections::BTreeMap<u32, BTreeSet<usize>> = std::collections::BTreeMap::new();
     for (i, e) in rec.edges.iter().enumerate() {
@@ -1223,8 +1224,8 @@ fn interacting_groups(body: &Body, pts: &[Vec3]) -> Option<Vec<Vec<usize>>> {
     // What each point's edge touches: its faces and its ends.
     let mut groups: Vec<(BTreeSet<u32>, BTreeSet<u32>, Vec<usize>)> = Vec::new();
     for (i, idx) in picked.into_iter().enumerate() {
-        let mut ends: BTreeSet<u32> = topology.edge_vertices(idx)?.into_iter().collect();
-        let mut faces: BTreeSet<u32> = topology.edge_faces(idx).into_iter().filter_map(|f| u32::try_from(f).ok()).collect();
+        let mut ends: BTreeSet<u32> = topology.edge_vertices(idx)?.into_iter().collect_btree_set();
+        let mut faces: BTreeSet<u32> = topology.edge_faces(idx).into_iter().filter_map(|f| u32::try_from(f).ok()).collect_btree_set();
         let mut members = vec![i];
         // Join every group touching one of these faces or ends.
         let (meet, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|(fs, vs, _)| !fs.is_disjoint(&faces) || !vs.is_disjoint(&ends));
@@ -1415,7 +1416,7 @@ pub fn sewn_seam_changing_chamfer_side(sewn: &Body, seams: &[Vec<Vec3>], flip: b
     for (k, seam) in seams.iter().enumerate() {
         let these = picked.get(at..at + seam.len()).ok_or_else(untold)?;
         at += seam.len();
-        let faces: BTreeSet<usize> = these.iter().flat_map(|&e| topology.edge_faces(e)).collect();
+        let faces: BTreeSet<usize> = these.iter().flat_map(|&e| topology.edge_faces(e)).collect_btree_set();
         if faces.len() > 2 {
             asked.push((k, these));
         }

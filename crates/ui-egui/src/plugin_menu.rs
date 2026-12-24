@@ -21,6 +21,7 @@
 //! one undo step. Optional field hooks use the same engine validation on a read-only command
 //! worker. Programmatic calls never open this dialog.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -690,7 +691,7 @@ fn choices(p: &Map<String, Value>) -> Option<(Vec<String>, Vec<String>, Vec<Stri
     }
     .into_iter()
     .unzip();
-    let distinct: std::collections::BTreeSet<&String> = values.iter().collect();
+    let distinct: std::collections::BTreeSet<&String> = values.iter().collect_btree_set();
     (!values.is_empty() && distinct.len() == values.len()).then_some((values, titles, images))
 }
 
@@ -2333,7 +2334,7 @@ impl EntryDialog {
                 };
                 (key, text)
             })
-            .collect();
+            .collect_btree_map();
         for (field, input) in fields.iter().filter(|(f, _)| sends_field(f)) {
             if params(&[(field.clone(), input.clone())]).is_err() {
                 errors.entry(field.key.clone()).or_insert_with(|| tr!("ui.plugin_dialog_invalid", field = &field.label));

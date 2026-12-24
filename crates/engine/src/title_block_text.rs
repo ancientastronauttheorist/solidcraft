@@ -14,6 +14,7 @@
 //!   `drawing.inspect` reads the notes; the sheet scene sets what was measured ([`Laid::set`]),
 //!   without measuring again.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_values::Vec2;
 use solidcraft_doc::Document;
 use solidcraft_doc::bom::{Mass, Tree};
@@ -69,7 +70,7 @@ impl Set {
     /// The faces it is set in, each once, in order of id: one family name can mean another face once
     /// a font is installed or removed, and that face has another id.
     pub fn faces(&self) -> Vec<[u8; 32]> {
-        let ids: std::collections::BTreeSet<[u8; 32]> = self.fonts.iter().map(|font| font.id).collect();
+        let ids: std::collections::BTreeSet<[u8; 32]> = self.fonts.iter().map(|font| font.id).collect_btree_set();
         ids.into_iter().collect()
     }
 }

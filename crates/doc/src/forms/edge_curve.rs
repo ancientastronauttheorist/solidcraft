@@ -1,4 +1,5 @@
 //! Exact points on the fitted CAD representation, with source chart provenance.
+use solidcraft_geom::CollectBTree as _;
 use super::*;
 use solidcraft_feature_forms::fitting::{EdgeChart, PatchChart};
 use solidcraft_geom::bspline::CurveN;
@@ -365,7 +366,7 @@ pub(super) fn fitted_edge_curves(definition: &Definition, source: &FittedSource,
         return Err(invalid("fitted source lost its chart provenance"));
     }
     let charts = source_charts(definition, edges, source.trimmed_roots)?;
-    let wanted: std::collections::BTreeSet<_> = charts.iter().flatten().map(|chart| chart.face).collect();
+    let wanted: std::collections::BTreeSet<_> = charts.iter().flatten().map(|chart| chart.face).collect_btree_set();
     let patches = source
         .fit
         .charts
@@ -401,7 +402,7 @@ fn curves_in_patches(
             if edge[0] == edge[1] {
                 return Err(invalid("select a nondegenerate logical edge"));
             }
-            let faces: std::collections::BTreeSet<_> = charts.iter().map(|chart| chart.face).collect();
+            let faces: std::collections::BTreeSet<_> = charts.iter().map(|chart| chart.face).collect_btree_set();
             let patches = faces.into_iter().filter_map(|face| index.get(&face)).flatten().cloned().collect::<Vec<_>>();
             assemble(edge, charts, &patches, &definition.placement)
         })

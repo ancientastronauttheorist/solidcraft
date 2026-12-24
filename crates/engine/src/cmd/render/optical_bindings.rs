@@ -1,5 +1,6 @@
 //! Stable, render-only optical assignments. Raw request overrides remain a
 //! separate mode; saved optics cannot silently disappear into another target.
+use solidcraft_geom::CollectBTree as _;
 use crate::schema::TypedContract;
 use crate::schema::render_bindings::{OpticsBindParams, OpticsBindingSaved, OpticsUnbindParams, OpticsUnbound};
 use crate::{Result, Session, params::bad};
@@ -20,7 +21,7 @@ fn resolve_each<T>(
 ) -> Result<Vec<T>> {
     bindings.validate().map_err(|e| bad(command, e.to_string()))?;
     let identities = super::surface_bindings::targets(s, command)?;
-    let visible: BTreeMap<_, _> = scene.meshes.iter().enumerate().map(|(i, b)| (b.name.as_str(), i)).collect();
+    let visible: BTreeMap<_, _> = scene.meshes.iter().enumerate().map(|(i, b)| (b.name.as_str(), i)).collect_btree_map();
     let mut result = Vec::new();
     result.try_reserve_exact(bindings.len()).map_err(|_| bad(command, "optical request allocation failed"))?;
     for binding in bindings.iter() {

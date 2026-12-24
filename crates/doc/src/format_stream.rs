@@ -9,6 +9,7 @@
 //! the top-level record lists are the one exception: they are checked on the raw text before
 //! anything is built or upgraded, by [`crate::json_budget::peek_header`].
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1219,7 +1220,7 @@ fn validate_freeform_offsets_from_summary(records: &Value, curves_periodic: &[(S
         .iter()
         .filter(|record| record.get("certificate").and_then(Value::as_u64) == Some(2))
         .filter_map(|record| record.get("output").and_then(Value::as_str))
-        .collect();
+        .collect_btree_set();
     let mut periodic_curves: BTreeMap<&str, bool> = BTreeMap::new();
     if !periodic_outputs.is_empty() {
         for (id, is_periodic_spline) in curves_periodic {

@@ -1,5 +1,6 @@
 //! Independent current-geometry intervals for uniform prisms, read off the body's schema 4
 //! record. These are not mesh measurements or certificates of construction history.
+use solidcraft_math::CollectBTree as _;
 use crate::prism_curve::{Run, segment};
 use cad_geom::det::DetMath;
 use solidcore_ops::eval_curve::ExactCurve;
@@ -545,8 +546,8 @@ fn certificate(record: &Brep, body_size: f64, plane: &Plane, tol: f64) -> Option
     // Include cap fitting, support fitting and the <=8tol support-to-cap
     // comparison, not just the control-net's projected ruling variation.
     let mut corridor = tol * 16.;
-    let top_edges: std::collections::BTreeSet<usize> = face_edges(record, top.0).collect();
-    let bottom_edges: std::collections::BTreeSet<usize> = face_edges(record, bottom.0).collect();
+    let top_edges: std::collections::BTreeSet<usize> = face_edges(record, top.0).collect_btree_set();
+    let bottom_edges: std::collections::BTreeSet<usize> = face_edges(record, bottom.0).collect_btree_set();
     let cap_edges = face_edges(record, top.0).count().checked_add(face_edges(record, bottom.0).count())?;
     pair_work = pair_work.checked_sub((65_536 - edge_uses).checked_mul(cap_edges)?)?;
     for &wall in &walls {

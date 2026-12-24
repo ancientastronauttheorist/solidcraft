@@ -1,6 +1,7 @@
 //! World-axis Move/Copy of sketch geometry. In-plane motion keeps the normal
 //! sketch constraint rules, and an off-plane curve keeps its exact geometry.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -224,11 +225,11 @@ impl Picks {
             let wire_ids = self.whole_wires.iter().map(|w| w.id.as_str()).chain(self.subpoints.iter().map(|(id, _)| id.as_str()));
             off_traces(doc, target, wire_ids, CMD)?;
             self.move_drawn(sk, matrix, &trace_wires(doc, target))?;
-            let held: BTreeMap<_, _> = sk.constraints.iter().map(|c| (c.id.clone(), c.kind.name())).collect();
+            let held: BTreeMap<_, _> = sk.constraints.iter().map(|c| (c.id.clone(), c.kind.name())).collect_btree_map();
             sk.remove_curves(&self.curves);
             let points: Vec<_> = self.points.iter().filter_map(|id| sk.point_index(id)).collect();
             sk.remove_points(&points);
-            let remain: BTreeSet<_> = sk.constraints.iter().map(|c| c.id.as_str()).collect();
+            let remain: BTreeSet<_> = sk.constraints.iter().map(|c| c.id.as_str()).collect_btree_set();
             released.extend(held.into_iter().filter(|(id, _)| !remain.contains(id.as_str())).map(|(id, kind)| json!({"id":id,"kind":kind})));
             out.extend(self.whole_wires.iter().map(|w| w.id.clone()));
             for (id, _) in &self.subpoints {
@@ -267,7 +268,7 @@ impl Picks {
     /// in the batch, but refitting another exact curve from a shared point would make
     /// that curve's analytic record inconsistent.
     fn move_drawn<'a>(&self, sk: &mut Sketch, matrix: impl Fn(WireSpace) -> &'a Matrix, traces: &HashSet<&str>) -> Result<()> {
-        let whole: BTreeSet<_> = self.whole_wires.iter().map(|w| w.id.as_str()).collect();
+        let whole: BTreeSet<_> = self.whole_wires.iter().map(|w| w.id.as_str()).collect_btree_set();
         let mut moves = Vec::new();
         let protected: Vec<_> = sk
             .wires

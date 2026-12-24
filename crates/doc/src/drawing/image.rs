@@ -22,6 +22,7 @@
 //! [`MAX_IMAGE_BYTES`] and [`MAX_IMAGE_PIXELS`] each, and [`MAX_IMAGES_BYTES`] between them; at most
 //! [`MAX_SHEET_IMAGES`] placements; each list by id.
 
+use solidcraft_geom::CollectBTree as _;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -321,7 +322,7 @@ pub(super) fn take_back(v: &mut serde_json::Value) {
         .into_iter()
         .flatten()
         .filter_map(|s| s.get("id").and_then(Value::as_str).map(String::from))
-        .collect();
+        .collect_btree_set();
     let mut used = BTreeSet::new();
     let placed: Vec<Value> = placed
         .and_then(|p| p.as_array().cloned())
@@ -395,7 +396,7 @@ pub(super) fn take_back_typed(
         }
         return Ok(());
     };
-    let sheet_ids: BTreeSet<u64> = drawing.sheets.iter().map(|s| s.id).collect();
+    let sheet_ids: BTreeSet<u64> = drawing.sheets.iter().map(|s| s.id).collect_btree_set();
     let mut used: BTreeSet<u64> = BTreeSet::new();
     let mut placed_out: Vec<Arc<SheetImage>> = Vec::new();
     if let Some(raw) = placed_images

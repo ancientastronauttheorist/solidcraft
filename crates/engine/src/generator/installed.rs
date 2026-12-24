@@ -1,5 +1,6 @@
 //! Shared discovery for standalone and Parts Library generator packages.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -205,7 +206,7 @@ pub fn fingerprint() -> Vec<(PathBuf, Option<std::time::SystemTime>)> {
 
 /// Installed package summaries, without retaining their tables or script engines.
 pub fn summaries() -> (Vec<GeneratorSummary>, Vec<String>) {
-    let libraries: std::collections::BTreeMap<_, _> = search_roots().into_iter().collect();
+    let libraries: std::collections::BTreeMap<_, _> = search_roots().into_iter().collect_btree_map();
     let (installed, skipped) = list();
     let found = installed
         .into_iter()

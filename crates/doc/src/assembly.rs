@@ -8,6 +8,7 @@
 //! gathered for display, measuring and export (`world_bodies`). Commands take world coordinates
 //! and the engine maps a new feature's geometry into the active component's frame.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec3};
@@ -1036,7 +1037,7 @@ impl Document {
             })
             .flatten()
             .copied()
-            .collect();
+            .collect_btree_set();
         if self.configs.suppressed_occurrences.is_empty() {
             return inactive;
         }
@@ -2319,7 +2320,7 @@ fn placed_name(l: &impl NameLookup, source: &str, component: u64, path: &[u64]) 
     let names: Vec<&str> = path.iter().filter_map(|id| l.occurrence(*id)).map(|o| o.name.as_str()).collect();
     let label = names.join("/");
     let candidate = format!("{source} ({label})");
-    let mut counts = std::collections::BTreeMap::from([(0, 1usize)]);
+    let mut counts = solidcraft_geom::btree_map_from([(0, 1usize)]);
     for name in &names {
         let mut next = std::collections::BTreeMap::<u64, usize>::new();
         l.each_named(name, &mut |o| {

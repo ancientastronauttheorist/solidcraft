@@ -5,6 +5,7 @@
 //! rule (`Joint::constraint`), so the one joint solver places, counts and checks it with the
 //! others: several constraints between one pair add up, and b keeps every motion they leave free.
 
+use solidcraft_geom::CollectBTree as _;
 use serde_json::{Map, Value, json};
 use solidcraft_doc::joints::{Constraint, Fit, Joint, JointKind, JointOrigin, RefShape, Snap};
 
@@ -282,7 +283,7 @@ fn default_name(s: &Session, c: Constraint) -> String {
     if let Some(first) = label.get(..1) {
         label = first.to_ascii_uppercase() + label.get(1..).unwrap_or("");
     }
-    let names: std::collections::BTreeSet<&str> = s.doc.assembly.joints.iter().map(|j| j.name.as_str()).collect();
+    let names: std::collections::BTreeSet<&str> = s.doc.assembly.joints.iter().map(|j| j.name.as_str()).collect_btree_set();
     let n = (1..=s.doc.assembly.joints.len().saturating_add(1)).find(|n| !names.contains(format!("{label}{n}").as_str())).unwrap_or(1);
     format!("{label}{n}")
 }

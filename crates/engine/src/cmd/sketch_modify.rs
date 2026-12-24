@@ -1,6 +1,7 @@
 //! Sketch modify tools: trim, extend, break, fillet, chamfer, offset, mirror, circular and
 //! rectangular patterns, move/copy and scale.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
@@ -1015,7 +1016,7 @@ impl TrimDoc<'_> {
 /// remaining offset pins.
 fn release_free_offset_outputs(sk: &mut Sketch, outputs: &std::collections::BTreeSet<String>) {
     sk.constraints.retain(|c| !matches!(&c.kind, ConstraintKind::OffsetDistance { output, .. } if outputs.contains(output)));
-    let points: std::collections::BTreeSet<usize> = sk.curves.iter().filter(|c| outputs.contains(&c.id)).flat_map(|c| c.kind.point_ids()).collect();
+    let points: std::collections::BTreeSet<usize> = sk.curves.iter().filter(|c| outputs.contains(&c.id)).flat_map(|c| c.kind.point_ids()).collect_btree_set();
     for i in points {
         if i != 0
             && sk.points.get(i).is_some_and(|p| p.link.is_none())
@@ -1042,7 +1043,7 @@ fn break_ordinary_offset(sk: &mut Sketch, index: usize, cmd: &str) -> Result<Vec
             CurveKind::Circle { c, .. } | CurveKind::Arc { c, .. } => Some(c),
             _ => None,
         })
-        .collect::<std::collections::BTreeSet<_>>();
+        .collect_btree_set();
     for centre in centres {
         let shared = centre == 0 || sk.curves.iter().any(|c| !record.outputs.contains(&c.id) && c.kind.uses(centre));
         if !shared {
@@ -3988,7 +3989,7 @@ fn cut_crossing_circles(sk: &mut Sketch, corners: Vec<Value>, cmd: &str) -> Resu
 /// worked on its own still works.
 fn symmetric_corners(sk: &Sketch, corners: &[Value], cmd: &str) -> Vec<Value> {
     let mut out = corners.to_vec();
-    let mut named: std::collections::BTreeSet<usize> = corners.iter().filter_map(|q| corner_point(sk, q)).collect();
+    let mut named: std::collections::BTreeSet<usize> = corners.iter().filter_map(|q| corner_point(sk, q)).collect_btree_set();
     // Newly found corners may themselves have mirrored copies.
     let mut next = 0;
     while let Some(q) = out.get(next).cloned() {
@@ -4618,7 +4619,7 @@ fn chamfer_dimension_binding(doc: &mut solidcraft_doc::Document, on_sheet: bool,
         .map(|p| p.name.as_str())
         .chain(doc.text_params.iter().map(|p| p.name.as_str()))
         .chain(doc.features.iter().flat_map(|f| f.param_names.iter().map(String::as_str)))
-        .collect();
+        .collect_btree_set();
     let name = (1..=taken.len() + 1)
         .map(|index| if index == 1 { base.to_string() } else { format!("{base}_{index}") })
         .find(|name| !taken.contains(name.as_str()))
@@ -6446,7 +6447,7 @@ fn copy_through(
         .filter_map(|index| sk.curves.get(*index))
         .filter(|curve| matches!(curve.kind, CurveKind::Spline { .. }))
         .map(|curve| curve.id.clone())
-        .collect();
+        .collect_btree_set();
     sources.extend(
         sk.curves
             .iter()
@@ -7085,7 +7086,7 @@ fn transform(s: &mut Session, p: &Value) -> Result<Value> {
         // curve it was part of.
         if !centres.is_empty() {
             let used: std::collections::BTreeSet<usize> =
-                sk.curves.iter().flat_map(|c| c.kind.point_ids()).chain(sk.constraints.iter().flat_map(|c| sk.constraint_points(&c.kind))).collect();
+                sk.curves.iter().flat_map(|c| c.kind.point_ids()).chain(sk.constraints.iter().flat_map(|c| sk.constraint_points(&c.kind))).collect_btree_set();
             let lone: Vec<usize> = centres.into_iter().filter(|q| !used.contains(q)).collect();
             sk.remove_points(&lone);
         }

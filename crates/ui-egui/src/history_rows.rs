@@ -6,6 +6,7 @@
 //! way: the vertical History (`timeline_left`) draws exactly these rows, and another host (a
 //! History in the browser) can draw them and map its drop slots from the same rows.
 
+use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -122,7 +123,7 @@ impl HistoryRows {
 pub(crate) fn rows(features: &[HistoryFeature], folders: &[TimelineGroup], marker: Option<usize>, reference_rows: bool) -> HistoryRows {
     let marker = marker.unwrap_or(features.len());
     let sketches: BTreeMap<u64, usize> =
-        features.iter().enumerate().filter(|(_, feature)| feature.sketch).map(|(index, feature)| (feature.id, index)).collect();
+        features.iter().enumerate().filter(|(_, feature)| feature.sketch).map(|(index, feature)| (feature.id, index)).collect_btree_map();
     // A feature's folder: the first folder that holds it, as the timeline finds it.
     let mut folder_of = BTreeMap::new();
     for folder in folders {
@@ -179,7 +180,7 @@ pub(crate) fn rows(features: &[HistoryFeature], folders: &[TimelineGroup], marke
 /// The timeline positions where a folder's header is drawn: before its first feature, its own or
 /// a nested folder's.
 fn folder_starts(features: &[HistoryFeature], folders: &[TimelineGroup]) -> BTreeSet<usize> {
-    let positions: BTreeMap<u64, usize> = features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect();
+    let positions: BTreeMap<u64, usize> = features.iter().enumerate().map(|(index, feature)| (feature.id, index)).collect_btree_map();
     let mut first: BTreeMap<solidcraft_engine::doc::ids::ObjectId, usize> = BTreeMap::new();
     for folder in folders {
         for at in folder.features.iter().filter_map(|feature| positions.get(feature)) {

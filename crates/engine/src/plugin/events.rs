@@ -198,7 +198,7 @@ pub(super) fn listener_panel_data(session: &mut Session, plugin: &str, entry: &s
     let key = format!("{plugin}.{entry}");
     // Measure the prospective map by reference, before publishing anything. This work stays
     // on the command worker; AppState and Session copies share the retained JSON via Arc.
-    let mut retained: BTreeMap<&str, &Value> = session.plugin_state.listener_data.iter().map(|(key, value)| (key.as_str(), value)).collect();
+    let mut retained: BTreeMap<&str, &Value> = session.plugin_state.listener_data.iter().map(|(key, value)| (key.as_str(), value)).collect_btree_map();
     retained.insert(&key, &data);
     if solidcraft_doc::json_layout::to_compact_bytes(&retained).map_err(|error| HostError::Trap { reason: error.to_string() })?.len() > MAX_RETAINED_BYTES {
         return Err(HostError::LimitExceeded { limit: format!("listener panel data exceeds {MAX_RETAINED_BYTES} retained JSON bytes") });

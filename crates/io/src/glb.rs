@@ -16,6 +16,7 @@
 //! where it has them; Glass that scatters light inside it is refused, as glTF has no place for
 //! it. Image textures are refused by the engine, which knows the render setups that bind them.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 
@@ -748,7 +749,7 @@ pub(crate) fn glb(name: &str, tree: &[GlbNode], bodies: &[GlbBody], materials: &
         .iter()
         .filter_map(|m| m.json().get("extensions").and_then(Value::as_object).map(|e| e.keys().cloned().collect::<Vec<_>>()))
         .flatten()
-        .collect();
+        .collect_btree_set();
     if !used.is_empty() {
         gltf["extensionsUsed"] = json!(used);
     }

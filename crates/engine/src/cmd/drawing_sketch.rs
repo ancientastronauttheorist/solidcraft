@@ -1,5 +1,6 @@
 //! Sheet-owned sketch lifecycle on the embedded drawing receiver (W38a).
 //! Geometry tools reuse cmd::sketch and cmd::sketch_store; there is no second sketcher.
+use solidcraft_geom::CollectBTree as _;
 use super::{CommandSpec, sketch_store};
 use crate::params::bad;
 use crate::schema::{drawing_sketch as contract, output_schema_for};
@@ -86,7 +87,7 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     let taken: std::collections::BTreeSet<u64> = std::iter::once(owner.as_ref())
         .chain(s.undo.iter().chain(&s.redo).filter_map(|step| step.doc.drawing(owner.id).map(AsRef::as_ref)))
         .flat_map(|drawing| drawing.object_ids())
-        .collect();
+        .collect_btree_set();
     let sketch = s.ids.next(&taken).map_err(|e| bad(cmd, e.to_string()))?;
     s.edit_drawing(cmd, |drawing| {
         drawing.sketches.push(Arc::new(SheetSketch { id: sketch, owner: place, name, sketch: Sketch::new(), format: false }));

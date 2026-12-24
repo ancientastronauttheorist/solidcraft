@@ -9,6 +9,7 @@
 //! before anything decodes: a small file can claim to hold more pixels than memory has, and each
 //! file's own cap doesn't bound a sheet of them.
 
+use solidcraft_geom::CollectBTree as _;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,7 +70,7 @@ fn logos(d: &Drawing, sheet: u64) -> Vec<Logo<'_>> {
     let Some(record) = d.sheets.iter().find(|record| record.id == sheet) else { return Vec::new() };
     let (Some(block), Some(border)) = (&record.title_block, &record.border) else { return Vec::new() };
     let Some(layout) = border.layout(&record.sheet).ok().and_then(|on_sheet| block.layout(&on_sheet).ok()) else { return Vec::new() };
-    let mut taken: BTreeSet<u64> = on_sheet(d, sheet).map(|place| place.id).collect();
+    let mut taken: BTreeSet<u64> = on_sheet(d, sheet).map(|place| place.id).collect_btree_set();
     taken.extend(crate::drawing_picture::sources_on(d, sheet));
     let mut sources = (1u64..).filter(|source| !taken.contains(source));
     let logo = |(cell, placed): (&solidcraft_geom::title_block::Cell, &solidcraft_geom::title_block::CellLayout)| {

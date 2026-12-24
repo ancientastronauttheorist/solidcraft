@@ -1149,6 +1149,7 @@ struct FreeGeometry<'a> {
     target: FreeTarget<'a>,
 }
 
+#[cfg(test)]
 impl ClassGeometry<FreeHandle> for FreeGeometry<'_> {
     fn curve(&self, o: FreeHandle) -> Option<&Curve> {
         (o == FreeHandle::Curve).then_some(self.curve)
@@ -1170,8 +1171,36 @@ impl ClassGeometry<FreeHandle> for FreeGeometry<'_> {
     }
 }
 
+const FREE_CURVE: crate::topology::brep::p1::HealLoopHandle =
+    crate::topology::brep::p1::HealLoopHandle::Curve(false);
+const FREE_TARGET: crate::topology::brep::p1::HealLoopHandle =
+    crate::topology::brep::p1::HealLoopHandle::Tagged(usize::MAX, ClassObjectKind::Other);
+
+impl ClassGeometry<crate::topology::brep::p1::HealLoopHandle> for FreeGeometry<'_> {
+    fn curve(&self, o: crate::topology::brep::p1::HealLoopHandle) -> Option<&Curve> {
+        (o == FREE_CURVE).then_some(self.curve)
+    }
+    fn surface(&self, o: crate::topology::brep::p1::HealLoopHandle) -> Option<&Surface> {
+        match (o, self.target) {
+            (FREE_TARGET, FreeTarget::Surface(s)) => Some(s),
+            _ => None,
+        }
+    }
+    fn volume(&self, o: crate::topology::brep::p1::HealLoopHandle) -> Option<&Volume> {
+        match (o, self.target) {
+            (FREE_TARGET, FreeTarget::Volume(v)) => Some(v),
+            _ => None,
+        }
+    }
+    fn point(&self, _o: crate::topology::brep::p1::HealLoopHandle) -> Option<Point3> {
+        None
+    }
+}
+
 /// The interval parameter ranges of `cc`, in order (`GetSize` / `GetAt(ii).m_vInterval`).
-fn interval_ranges(cc: &CurveClassification<FreeHandle>) -> Vec<Extent1d> {
+fn interval_ranges(
+    cc: &CurveClassification<crate::topology::brep::p1::HealLoopHandle>,
+) -> Vec<Extent1d> {
     cc.intervals().iter().map(|i| i.interval).collect()
 }
 
@@ -1198,20 +1227,20 @@ pub fn uv_discontinuity_intervals(
     let mut cc = CurveClassification::with_curve(
         k,
         &ClassificationInit {
-            curve: Some(FreeHandle::Curve),
+            curve: Some(FREE_CURVE),
             interval,
             uv_curve: None,
             src_zone_tol_3d: tol,
             opt_data_size: 0,
             is_curve_owned: false,
             is_curve_current: true,
-            surface1: Some(FreeHandle::Target),
+            surface1: Some(FREE_TARGET),
             surface2: None,
             uv_curve2: None,
             ti: None,
         },
     )?;
-    cc.intersect_uv_discontinuities(k, &geometry, surface, FreeHandle::Target)?;
+    cc.intersect_uv_discontinuities(k, &geometry, surface, FREE_TARGET)?;
     Ok(interval_ranges(&cc))
 }
 
@@ -1240,7 +1269,7 @@ pub fn volume_discontinuity_intervals(
     let mut cc = CurveClassification::with_curve(
         k,
         &ClassificationInit {
-            curve: Some(FreeHandle::Curve),
+            curve: Some(FREE_CURVE),
             interval,
             uv_curve: None,
             src_zone_tol_3d: tol,
@@ -1253,7 +1282,7 @@ pub fn volume_discontinuity_intervals(
             ti: None,
         },
     )?;
-    cc.intersect_volume_discontinuities(k, &geometry, volume, FreeHandle::Target, in_param_space)?;
+    cc.intersect_volume_discontinuities(k, &geometry, volume, FREE_TARGET, in_param_space)?;
     Ok(interval_ranges(&cc))
 }
 

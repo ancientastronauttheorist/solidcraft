@@ -100,7 +100,7 @@ use crate::geom::tol::{approx_tol3d, is_zero};
 use crate::geom::vector2d::Point2;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::intersect::curve_class::CurveClassification;
-use crate::intersect::point_class::{ClassGeometry, ClassObject, ClassObjectKind, PointClassType};
+use crate::intersect::point_class::{ClassGeometry, ClassObjectKind, PointClassType};
 use crate::kernel::Kernel;
 use crate::math::det;
 use crate::math::{EFF_ZERO, EFF_ZERO_PARAM, EFF_ZERO_SQRT, PI};
@@ -234,29 +234,10 @@ fn deg2rad(adeg: f64) -> f64 {
     adeg * (PI / 180.0)
 }
 
-/// The handles of the classification `IntersectWithPlane` runs on this surface: the
-/// plane/plane line and this surface (upstream's pointers), plus the boundary
-/// temporaries the classification makes.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum ClassifyHandle {
-    Curve,
-    Surface,
-    Temporary(usize, ClassObjectKind),
-}
-
-impl ClassObject for ClassifyHandle {
-    fn class_kind(&self) -> ClassObjectKind {
-        match self {
-            Self::Curve => ClassObjectKind::Curve,
-            Self::Surface => ClassObjectKind::Surface,
-            Self::Temporary(_, kind) => *kind,
-        }
-    }
-
-    fn temporary(index: usize, kind: ClassObjectKind) -> Option<Self> {
-        Some(Self::Temporary(index, kind))
-    }
-}
+type ClassifyHandle = crate::topology::brep::p1::HealLoopHandle;
+const CLASSIFY_CURVE: ClassifyHandle = crate::topology::brep::p1::HealLoopHandle::Curve(false);
+const CLASSIFY_SURFACE: ClassifyHandle =
+    crate::topology::brep::p1::HealLoopHandle::Tagged(usize::MAX, ClassObjectKind::Surface);
 
 /// The geometry behind [`ClassifyHandle`]s.
 struct ClassifyGeometry<'a> {
@@ -266,11 +247,11 @@ struct ClassifyGeometry<'a> {
 
 impl ClassGeometry<ClassifyHandle> for ClassifyGeometry<'_> {
     fn curve(&self, o: ClassifyHandle) -> Option<&Curve> {
-        (o == ClassifyHandle::Curve).then_some(self.curve)
+        (o == CLASSIFY_CURVE).then_some(self.curve)
     }
 
     fn surface(&self, o: ClassifyHandle) -> Option<&Surface> {
-        (o == ClassifyHandle::Surface).then_some(self.surface)
+        (o == CLASSIFY_SURFACE).then_some(self.surface)
     }
 
     fn volume(&self, _: ClassifyHandle) -> Option<&Volume> {
@@ -829,7 +810,7 @@ impl SurfOfExtrusion {
             // classify the 3dCurves against the natural boundaries of this surface (for
             // trimming)
             let mut classification =
-                CurveClassification::with_curve_interval(k, ClassifyHandle::Curve, line_ivl, tol);
+                CurveClassification::with_curve_interval(k, CLASSIFY_CURVE, line_ivl, tol);
             // Split at requested source bounds as well as natural bounds, so
             // midpoint membership represents an entire classification interval.
             let bounded;
@@ -848,7 +829,7 @@ impl SurfOfExtrusion {
             };
             classification_surface.curve_on_classify(
                 k,
-                ClassifyHandle::Surface,
+                CLASSIFY_SURFACE,
                 &ClassifyGeometry {
                     curve: &line,
                     surface: classification_surface,

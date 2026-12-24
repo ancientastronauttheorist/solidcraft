@@ -33,6 +33,7 @@ mod fill_solve;
 pub mod gdt;
 pub mod ids;
 pub mod inertia;
+pub mod json_ser;
 pub mod linkage;
 mod mesh;
 pub mod mesh_distance;

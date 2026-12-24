@@ -14,51 +14,15 @@
 /// line, so changing one of its numbers still changes one line.
 const MAX_INLINE: usize = 16;
 
-use std::cell::Cell;
 use std::io::{self, Write};
 use std::ops::Range;
 
-struct CountingWriter<'a> {
-    inner: &'a mut dyn Write,
-    written: &'a Cell<usize>,
-}
+use solidcraft_geom::json_ser;
 
-impl Write for CountingWriter<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let n = self.inner.write(bytes)?;
-        self.written.set(self.written.get().saturating_add(n));
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
-    }
-}
-
-struct Fragments<'a> {
-    written: &'a Cell<usize>,
-    spans: Option<&'a mut Vec<Range<usize>>>,
-}
-
-impl serde_json::ser::Formatter for Fragments<'_> {
-    fn write_raw_fragment<W: ?Sized + Write>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()> {
-        let start = self.written.get();
-        writer.write_all(fragment.as_bytes())?;
-        if let Some(spans) = self.spans.as_deref_mut() {
-            spans.push(start..self.written.get());
-        }
-        Ok(())
-    }
-}
-
-/// Stream compact JSON into `writer` through the document crate's single canonical serializer type.
+/// Stream compact JSON into `writer` through the workspace's single canonical serializer.
+#[inline(always)]
 pub fn write_compact<T: ?Sized + serde::Serialize>(writer: &mut dyn Write, value: &T) -> serde_json::Result<()> {
-    let written = Cell::new(0);
-    let mut serializer = serde_json::Serializer::with_formatter(
-        CountingWriter { inner: writer, written: &written },
-        Fragments { written: &written, spans: None },
-    );
-    value.serialize(&mut serializer)
+    json_ser::write_compact_dyn(writer, &value)
 }
 
 /// Deserialize JSON from UTF-8 bytes through `serde_json::from_str` so callers share the
@@ -69,71 +33,59 @@ pub fn from_json_bytes<'de, T: serde::Deserialize<'de>>(bytes: &'de [u8]) -> ser
 }
 
 #[inline(never)]
-fn bytes_to_string(bytes: Vec<u8>) -> serde_json::Result<String> {
-    String::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))
-}
-
-#[inline(never)]
-fn bytes_to_value(bytes: &[u8]) -> serde_json::Result<serde_json::Value> {
-    from_json_bytes(bytes)
-}
-
-#[inline(never)]
 fn bytes_to_pretty(bytes: &[u8], spans: &[Range<usize>], inline_short_numbers: bool) -> serde_json::Result<String> {
     let compact = std::str::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))?;
     Ok(layout(compact, usize::MAX, spans, inline_short_numbers).unwrap_or_default())
 }
 
-/// Serialize `value` to compact JSON bytes through the document crate's canonical serializer.
+/// Serialize `value` to compact JSON bytes through the workspace's canonical serializer.
+#[inline(always)]
 pub fn to_compact_bytes<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    write_compact(&mut bytes, value)?;
-    Ok(bytes)
+    json_ser::to_compact_bytes_dyn(&value)
 }
 
-/// Serialize `value` to compact JSON text through the document crate's canonical serializer.
+/// Serialize `value` to compact JSON text through the workspace's canonical serializer.
+#[inline(always)]
 pub fn to_compact_json<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<String> {
-    bytes_to_string(to_compact_bytes(value)?)
+    json_ser::to_compact_json_dyn(&value)
 }
 
 /// Serialize `value` into a `serde_json::Value` through the canonical compact serializer instead
 /// of monomorphizing `serde_json::value::Serializer` for every workspace type.
+#[inline(always)]
 pub fn to_json_value<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<serde_json::Value> {
-    let bytes = to_compact_bytes(value)?;
-    bytes_to_value(&bytes)
+    json_ser::to_json_value_dyn(&value)
 }
 
 /// Drop-in replacement for `serde_json::to_value` routed through the single canonical serializer.
+#[inline(always)]
 pub fn to_value<T: serde::Serialize>(value: T) -> serde_json::Result<serde_json::Value> {
-    to_json_value(&value)
+    json_ser::to_json_value_dyn(&value)
 }
 
-fn serialize_pretty_inner<T: ?Sized + serde::Serialize>(value: &T, inline_short_numbers: bool) -> serde_json::Result<String> {
-    let written = Cell::new(0);
-    let mut spans = Vec::new();
-    let mut bytes = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(
-        CountingWriter { inner: &mut bytes, written: &written },
-        Fragments { written: &written, spans: Some(&mut spans) },
-    );
-    value.serialize(&mut serializer)?;
+#[inline(never)]
+fn serialize_pretty_dyn(value: &dyn json_ser::EmitJson, inline_short_numbers: bool) -> serde_json::Result<String> {
+    let (bytes, spans) = json_ser::to_compact_with_spans_dyn(value)?;
     bytes_to_pretty(&bytes, &spans, inline_short_numbers)
 }
 
 /// Serialize `value` to standard two-space pretty JSON (matching `serde_json::to_string_pretty`
 /// byte-for-byte, preserving field order) through the single canonical serializer.
+#[inline(always)]
 pub fn to_pretty_json<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<String> {
-    serialize_pretty_inner(value, false)
+    serialize_pretty_dyn(&value, false)
 }
 
 /// Serialize `value` to standard two-space pretty JSON bytes (matching `serde_json::to_vec_pretty`).
+#[inline(always)]
 pub fn to_pretty_bytes<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<Vec<u8>> {
-    to_pretty_json(value).map(String::into_bytes)
+    serialize_pretty_dyn(&value, false).map(String::into_bytes)
 }
 
 /// Lay out a serialized design without reformatting values supplied as raw JSON.
+#[inline(always)]
 pub(crate) fn pretty_serialized<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<String> {
-    serialize_pretty_inner(value, true)
+    serialize_pretty_dyn(&value, true)
 }
 
 /// `compact`, serde_json's compact text of a value, laid out for reading and diffing. Text that is

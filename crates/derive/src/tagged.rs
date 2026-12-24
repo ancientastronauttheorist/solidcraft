@@ -17,7 +17,7 @@ use syn::punctuated::Punctuated;
 use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit, Meta, Token, Type};
 
 #[derive(Clone, Copy, Default)]
-enum RenameRule {
+pub(crate) enum RenameRule {
     #[default]
     None,
     LowerCase,
@@ -31,7 +31,7 @@ enum RenameRule {
 }
 
 impl RenameRule {
-    fn parse(s: &str, span: proc_macro2::Span) -> syn::Result<Self> {
+    pub(crate) fn parse(s: &str, span: proc_macro2::Span) -> syn::Result<Self> {
         match s {
             "lowercase" => Ok(Self::LowerCase),
             "UPPERCASE" => Ok(Self::UpperCase),
@@ -45,7 +45,7 @@ impl RenameRule {
         }
     }
 
-    fn apply_variant(self, variant: &str) -> String {
+    pub(crate) fn apply_variant(self, variant: &str) -> String {
         match self {
             Self::None | Self::PascalCase => variant.to_owned(),
             Self::LowerCase => variant.to_ascii_lowercase(),
@@ -73,7 +73,7 @@ impl RenameRule {
         }
     }
 
-    fn apply_field(self, field: &str) -> String {
+    pub(crate) fn apply_field(self, field: &str) -> String {
         match self {
             Self::None | Self::LowerCase | Self::SnakeCase => field.to_owned(),
             Self::UpperCase | Self::ScreamingSnakeCase => field.to_ascii_uppercase(),

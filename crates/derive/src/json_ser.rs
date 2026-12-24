@@ -1,0 +1,828 @@
+//! Direct compact-JSON `#[derive(SerializeJson)]` proc-macro.
+//!
+//! Standard `#[derive(serde::Serialize)]` monomorphizes `SerializeStruct::serialize_field<F>`,
+//! `SerializeSeq`, and `FlatMapSerializeMap` across every field type and serializer backend.
+//! `#[derive(SerializeJson)]` emits a single `#[inline(never)]` `DirectJson::write_direct_json`
+//! body using pre-escaped byte-string field keys and shared non-generic primitive/value helpers
+//! in `solidcraft_geom::json_ser`, while keeping a lossless `serde::Serialize` impl for every
+//! serializer (fast-path on `JsonOutSerializer`, `serde_json::Value` fallback on all others).
+
+use proc_macro2::TokenStream as Tokens;
+use quote::{format_ident, quote};
+use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
+use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit, LitByteStr, Meta, Token, Type};
+
+use crate::tagged::RenameRule;
+
+#[derive(Default)]
+struct ContainerAttrs {
+    rename_all: RenameRule,
+    tag: Option<String>,
+    content: Option<String>,
+    untagged: bool,
+    transparent: bool,
+}
+
+#[derive(Default)]
+struct VariantAttrs {
+    rename: Option<String>,
+    rename_all: RenameRule,
+    skip: bool,
+    untagged: bool,
+}
+
+#[derive(Default)]
+struct FieldAttrs {
+    rename: Option<String>,
+    skip: bool,
+    skip_serializing_if: Option<syn::Path>,
+    serialize_with: Option<syn::Path>,
+    flatten: bool,
+}
+
+fn str_lit(expr: &Expr) -> syn::Result<String> {
+    if let Expr::Lit(ExprLit { lit: Lit::Str(s), .. }) = expr {
+        Ok(s.value())
+    } else {
+        Err(syn::Error::new_spanned(expr, "expected string literal"))
+    }
+}
+
+fn parse_path_lit(expr: &Expr) -> syn::Result<syn::Path> {
+    let s = str_lit(expr)?;
+    syn::parse_str::<syn::Path>(&s).map_err(|e| syn::Error::new_spanned(expr, e))
+}
+
+fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
+    let mut out = ContainerAttrs::default();
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        for meta in nested {
+            match meta {
+                Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
+                    let s = str_lit(&nv.value)?;
+                    out.rename_all = RenameRule::parse(&s, nv.value.span())?;
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("tag") => {
+                    out.tag = Some(str_lit(&nv.value)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("content") => {
+                    out.content = Some(str_lit(&nv.value)?);
+                }
+                Meta::Path(p) if p.is_ident("untagged") => out.untagged = true,
+                Meta::Path(p) if p.is_ident("transparent") => out.transparent = true,
+                // Deserialize-only container attributes: safely ignored during serialization.
+                Meta::Path(p) if p.is_ident("default") || p.is_ident("deny_unknown_fields") => {}
+                Meta::NameValue(nv)
+                    if nv.path.is_ident("default")
+                        || nv.path.is_ident("from")
+                        || nv.path.is_ident("try_from")
+                        || nv.path.is_ident("expecting") => {}
+                other => {
+                    return Err(syn::Error::new_spanned(other, "unsupported container serde attribute for `SerializeJson`"));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
+    let mut out = VariantAttrs::default();
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        for meta in nested {
+            match meta {
+                Meta::NameValue(nv) if nv.path.is_ident("rename") => {
+                    out.rename = Some(str_lit(&nv.value)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
+                    let s = str_lit(&nv.value)?;
+                    out.rename_all = RenameRule::parse(&s, nv.value.span())?;
+                }
+                Meta::Path(p) if p.is_ident("skip") || p.is_ident("skip_serializing") => {
+                    out.skip = true;
+                }
+                Meta::Path(p) if p.is_ident("untagged") => {
+                    out.untagged = true;
+                }
+                Meta::Path(p) if p.is_ident("deny_unknown_fields") || p.is_ident("other") || p.is_ident("skip_deserializing") => {}
+                Meta::NameValue(nv) if nv.path.is_ident("alias") => {}
+                other => {
+                    return Err(syn::Error::new_spanned(other, "unsupported variant serde attribute for `SerializeJson`"));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
+    let mut out = FieldAttrs::default();
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        for meta in nested {
+            match meta {
+                Meta::NameValue(nv) if nv.path.is_ident("rename") => {
+                    out.rename = Some(str_lit(&nv.value)?);
+                }
+                Meta::Path(p) if p.is_ident("skip") || p.is_ident("skip_serializing") => {
+                    out.skip = true;
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("skip_serializing_if") => {
+                    out.skip_serializing_if = Some(parse_path_lit(&nv.value)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("serialize_with") => {
+                    out.serialize_with = Some(parse_path_lit(&nv.value)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("with") => {
+                    let mut p = parse_path_lit(&nv.value)?;
+                    p.segments.push(syn::PathSegment::from(format_ident!("serialize")));
+                    out.serialize_with = Some(p);
+                }
+                Meta::Path(p) if p.is_ident("flatten") => {
+                    out.flatten = true;
+                }
+                // Deserialize-only field attributes: safely ignored during serialization.
+                Meta::Path(p) if p.is_ident("default") || p.is_ident("borrow") || p.is_ident("skip_deserializing") => {}
+                Meta::NameValue(nv)
+                    if nv.path.is_ident("default")
+                        || nv.path.is_ident("deserialize_with")
+                        || nv.path.is_ident("alias")
+                        || nv.path.is_ident("borrow") => {}
+                other => {
+                    return Err(syn::Error::new_spanned(other, "unsupported field serde attribute for `SerializeJson`"));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn json_escape_bytes(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len() + 2);
+    out.push(b'"');
+    for b in s.bytes() {
+        match b {
+            b'"' => out.extend_from_slice(b"\\\""),
+            b'\\' => out.extend_from_slice(b"\\\\"),
+            b'\x08' => out.extend_from_slice(b"\\b"),
+            b'\x0c' => out.extend_from_slice(b"\\f"),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\t' => out.extend_from_slice(b"\\t"),
+            0..=0x1f => {
+                let hex = b"0123456789abcdef";
+                out.extend_from_slice(&[b'\\', b'u', b'0', b'0', hex[(b >> 4) as usize], hex[(b & 0xf) as usize]]);
+            }
+            _ => out.push(b),
+        }
+    }
+    out.push(b'"');
+    out
+}
+
+fn key_colon_lit(key: &str) -> LitByteStr {
+    let mut b = json_escape_bytes(key);
+    b.push(b':');
+    LitByteStr::new(&b, proc_macro2::Span::call_site())
+}
+
+fn raw_lit(bytes: &[u8]) -> LitByteStr {
+    LitByteStr::new(bytes, proc_macro2::Span::call_site())
+}
+
+enum PrimKind {
+    Str,
+    Bool,
+    F64,
+    F32,
+    U64,
+    I64,
+}
+
+fn prim_kind(ty: &Type) -> Option<PrimKind> {
+    let Type::Path(tp) = ty else { return None };
+    if tp.qself.is_some() {
+        return None;
+    }
+    let seg = tp.path.segments.last()?;
+    if !seg.arguments.is_empty() {
+        return None;
+    }
+    match seg.ident.to_string().as_str() {
+        "String" => Some(PrimKind::Str),
+        "bool" => Some(PrimKind::Bool),
+        "f64" => Some(PrimKind::F64),
+        "f32" => Some(PrimKind::F32),
+        "u8" | "u16" | "u32" | "u64" | "usize" => Some(PrimKind::U64),
+        "i8" | "i16" | "i32" | "i64" | "isize" => Some(PrimKind::I64),
+        _ => None,
+    }
+}
+
+fn option_inner(ty: &Type) -> Option<&Type> {
+    let Type::Path(tp) = ty else { return None };
+    if tp.qself.is_some() {
+        return None;
+    }
+    let seg = tp.path.segments.last()?;
+    if seg.ident != "Option" {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(ab) = &seg.arguments else { return None };
+    if ab.args.len() != 1 {
+        return None;
+    }
+    match ab.args.first()? {
+        syn::GenericArgument::Type(inner) => Some(inner),
+        _ => None,
+    }
+}
+
+fn is_option_is_none(path: &syn::Path) -> bool {
+    let segs: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+    matches!(
+        segs.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),
+        ["Option", "is_none"] | ["core", "option", "Option", "is_none"] | ["std", "option", "Option", "is_none"]
+    )
+}
+
+fn emit_field_value_stmt(key_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with: Option<&syn::Path>) -> Tokens {
+    let js = quote!(::solidcraft_geom::json_ser);
+    if let Some(sw) = ser_with {
+        return quote! {
+            #js::field_key_raw(&mut __first, #key_lit);
+            #sw(#expr, #js::JsonOutSerializer)?;
+        };
+    }
+    match prim_kind(ty) {
+        Some(PrimKind::Str) => quote!(#js::field_str(&mut __first, #key_lit, #expr);),
+        Some(PrimKind::Bool) => quote!(#js::field_bool(&mut __first, #key_lit, *#expr);),
+        Some(PrimKind::F64) => quote!(#js::field_f64(&mut __first, #key_lit, *#expr);),
+        Some(PrimKind::F32) => quote!(#js::field_f32(&mut __first, #key_lit, *#expr);),
+        Some(PrimKind::U64) => quote!(#js::field_u64(&mut __first, #key_lit, *#expr as u64);),
+        Some(PrimKind::I64) => quote!(#js::field_i64(&mut __first, #key_lit, *#expr as i64);),
+        None => quote!(#js::field_val(&mut __first, #key_lit, #expr)?;),
+    }
+}
+
+fn emit_bare_value_stmt(expr: Tokens, ty: &Type, ser_with: Option<&syn::Path>) -> Tokens {
+    let js = quote!(::solidcraft_geom::json_ser);
+    if let Some(sw) = ser_with {
+        return quote!(#sw(#expr, #js::JsonOutSerializer)?;);
+    }
+    match prim_kind(ty) {
+        Some(PrimKind::Str) => quote!(#js::write_str(#expr);),
+        Some(PrimKind::Bool) => quote!(#js::write_bool(*#expr);),
+        Some(PrimKind::F64) => quote!(#js::write_f64(*#expr);),
+        Some(PrimKind::F32) => quote!(#js::write_f32(*#expr);),
+        Some(PrimKind::U64) => quote!(#js::write_u64(*#expr as u64);),
+        Some(PrimKind::I64) => quote!(#js::write_i64(*#expr as i64);),
+        None => quote!(#js::emit_val(#expr)?;),
+    }
+}
+
+fn bind_named_fields(named: &syn::FieldsNamed) -> syn::Result<Vec<(&syn::Ident, syn::Ident)>> {
+    let mut binds = Vec::with_capacity(named.named.len());
+    for (i, f) in named.named.iter().enumerate() {
+        let id = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
+        binds.push((id, format_ident!("__f{i}")));
+    }
+    Ok(binds)
+}
+
+fn bound_ident(binds: &[(&syn::Ident, syn::Ident)], id: &syn::Ident) -> Tokens {
+    match binds.iter().find(|(k, _)| *k == id) {
+        Some((_, b)) => quote!(#b),
+        None => quote!(#id),
+    }
+}
+
+fn gen_named_fields_body(
+    named: &syn::FieldsNamed,
+    rename_all: RenameRule,
+    access: impl Fn(&syn::Ident) -> Tokens,
+) -> syn::Result<Vec<Tokens>> {
+    let js = quote!(::solidcraft_geom::json_ser);
+    let mut stmts = Vec::new();
+    for field in &named.named {
+        let fa = parse_field_attrs(&field.attrs)?;
+        if fa.skip {
+            continue;
+        }
+        let f_cfgs: Vec<&Attribute> = field.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+        let ident = field.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(field, "expected named field"))?;
+        let val_expr = access(ident);
+
+        if fa.flatten {
+            if fa.serialize_with.is_some() {
+                return Err(syn::Error::new_spanned(field, "`flatten` with `serialize_with` is not supported by `SerializeJson`"));
+            }
+            let stmt = if let Some(pred) = &fa.skip_serializing_if {
+                quote! {
+                    #(#f_cfgs)*
+                    if !#pred(#val_expr) {
+                        #js::flatten_field(&mut __first, #val_expr)?;
+                    }
+                }
+            } else {
+                quote! {
+                    #(#f_cfgs)*
+                    #js::flatten_field(&mut __first, #val_expr)?;
+                }
+            };
+            stmts.push(stmt);
+            continue;
+        }
+
+        let raw_name = ident.to_string();
+        let clean_name = raw_name.strip_prefix("r#").unwrap_or(&raw_name);
+        let key_name = fa.rename.unwrap_or_else(|| rename_all.apply_field(clean_name));
+        let key_lit = key_colon_lit(&key_name);
+
+        let stmt = if let Some(pred) = &fa.skip_serializing_if {
+            if fa.serialize_with.is_none() && is_option_is_none(pred) && let Some(inner_ty) = option_inner(&field.ty) {
+                let inner_emit = emit_field_value_stmt(&key_lit, quote!(__v), inner_ty, None);
+                quote! {
+                    #(#f_cfgs)*
+                    if let ::core::option::Option::Some(__v) = #val_expr {
+                        #inner_emit
+                    }
+                }
+            } else {
+                let inner_emit = emit_field_value_stmt(&key_lit, val_expr.clone(), &field.ty, fa.serialize_with.as_ref());
+                quote! {
+                    #(#f_cfgs)*
+                    if !#pred(#val_expr) {
+                        #inner_emit
+                    }
+                }
+            }
+        } else {
+            let inner_emit = emit_field_value_stmt(&key_lit, val_expr, &field.ty, fa.serialize_with.as_ref());
+            quote! {
+                #(#f_cfgs)*
+                { #inner_emit }
+            }
+        };
+        stmts.push(stmt);
+    }
+    Ok(stmts)
+}
+
+fn gen_tuple_fields_body(
+    unnamed: &syn::FieldsUnnamed,
+    access: impl Fn(usize) -> Tokens,
+) -> syn::Result<Vec<Tokens>> {
+    let js = quote!(::solidcraft_geom::json_ser);
+    let mut stmts = Vec::new();
+    for (idx, field) in unnamed.unnamed.iter().enumerate() {
+        let fa = parse_field_attrs(&field.attrs)?;
+        if fa.skip {
+            continue;
+        }
+        let f_cfgs: Vec<&Attribute> = field.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+        let val_expr = access(idx);
+        let inner = emit_bare_value_stmt(val_expr.clone(), &field.ty, fa.serialize_with.as_ref());
+        let stmt = if let Some(pred) = &fa.skip_serializing_if {
+            quote! {
+                #(#f_cfgs)*
+                if !#pred(#val_expr) {
+                    #js::seq_sep(&mut __first);
+                    #inner
+                }
+            }
+        } else {
+            quote! {
+                #(#f_cfgs)*
+                {
+                    #js::seq_sep(&mut __first);
+                    #inner
+                }
+            }
+        };
+        stmts.push(stmt);
+    }
+    Ok(stmts)
+}
+
+pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> {
+    let name = &input.ident;
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(&input.generics, "`SerializeJson` does not support generic types"));
+    }
+    let ca = parse_container_attrs(&input.attrs)?;
+    let js = quote!(::solidcraft_geom::json_ser);
+
+    match &input.data {
+        Data::Struct(ds) => {
+            let body = if ca.transparent {
+                match &ds.fields {
+                    Fields::Named(named) => {
+                        let mut kept = Vec::new();
+                        for f in &named.named {
+                            let fa = parse_field_attrs(&f.attrs)?;
+                            if !fa.skip {
+                                kept.push((f, fa));
+                            }
+                        }
+                        if kept.len() != 1 {
+                            return Err(syn::Error::new_spanned(named, "transparent struct must have 1 non-skipped field"));
+                        }
+                        let (f, fa) = &kept[0];
+                        let id = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected ident"))?;
+                        emit_bare_value_stmt(quote!(&self.#id), &f.ty, fa.serialize_with.as_ref())
+                    }
+                    Fields::Unnamed(unnamed) => {
+                        let mut kept = Vec::new();
+                        for (i, f) in unnamed.unnamed.iter().enumerate() {
+                            let fa = parse_field_attrs(&f.attrs)?;
+                            if !fa.skip {
+                                kept.push((i, f, fa));
+                            }
+                        }
+                        if kept.len() != 1 {
+                            return Err(syn::Error::new_spanned(unnamed, "transparent struct must have 1 non-skipped field"));
+                        }
+                        let (i, f, fa) = &kept[0];
+                        let idx = syn::Index::from(*i);
+                        emit_bare_value_stmt(quote!(&self.#idx), &f.ty, fa.serialize_with.as_ref())
+                    }
+                    Fields::Unit => return Err(syn::Error::new_spanned(&ds.fields, "transparent unit struct unsupported")),
+                }
+            } else {
+                match &ds.fields {
+                    Fields::Unit => quote!(#js::write_null();),
+                    Fields::Named(named) => {
+                        let stmts = gen_named_fields_body(named, ca.rename_all, |id| quote!(&self.#id))?;
+                        quote! {
+                            #js::begin_obj();
+                            let mut __first = true;
+                            #(#stmts)*
+                            #js::end_obj();
+                        }
+                    }
+                    Fields::Unnamed(unnamed) => {
+                        let mut non_skipped = Vec::new();
+                        for (i, f) in unnamed.unnamed.iter().enumerate() {
+                            let fa = parse_field_attrs(&f.attrs)?;
+                            if !fa.skip {
+                                non_skipped.push((i, f, fa));
+                            }
+                        }
+                        if non_skipped.len() == 1 && unnamed.unnamed.len() == 1 {
+                            let (i, f, fa) = &non_skipped[0];
+                            let idx = syn::Index::from(*i);
+                            emit_bare_value_stmt(quote!(&self.#idx), &f.ty, fa.serialize_with.as_ref())
+                        } else {
+                            let stmts = gen_tuple_fields_body(unnamed, |i| {
+                                let idx = syn::Index::from(i);
+                                quote!(&self.#idx)
+                            })?;
+                            quote! {
+                                #js::begin_arr();
+                                let mut __first = true;
+                                #(#stmts)*
+                                #js::end_arr();
+                            }
+                        }
+                    }
+                }
+            };
+
+            Ok(quote! {
+                impl #js::DirectJson for #name {
+                    #[inline(never)]
+                    #[allow(unused_variables, unused_mut)]
+                    fn write_direct_json(&self) -> ::core::result::Result<(), #js::JsonError> {
+                        #body
+                        Ok(())
+                    }
+                }
+
+                impl ::serde::Serialize for #name {
+                    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
+                        #js::serialize_direct(serializer, self)
+                    }
+                }
+            })
+        }
+        Data::Enum(de) => {
+            // Fast path for pure unit-variant externally-tagged enums: compact match -> serialize_str.
+            let all_unit = ca.tag.is_none()
+                && !ca.untagged
+                && de.variants.iter().all(|v| matches!(v.fields, Fields::Unit));
+            if all_unit {
+                let mut arms = Vec::new();
+                for v in &de.variants {
+                    let va = parse_variant_attrs(&v.attrs)?;
+                    let v_cfgs: Vec<&Attribute> = v.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+                    let v_id = &v.ident;
+                    if va.skip {
+                        arms.push(quote! {
+                            #(#v_cfgs)*
+                            Self::#v_id => return Err(::serde::ser::Error::custom("cannot serialize skipped variant")),
+                        });
+                    } else {
+                        let v_name = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_id.to_string()));
+                        arms.push(quote! {
+                            #(#v_cfgs)*
+                            Self::#v_id => #v_name,
+                        });
+                    }
+                }
+                return Ok(quote! {
+                    impl ::serde::Serialize for #name {
+                        fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
+                            let __s = match self {
+                                #(#arms)*
+                            };
+                            serializer.serialize_str(__s)
+                        }
+                    }
+                });
+            }
+
+            let mut arms = Vec::new();
+            for v in &de.variants {
+                let va = parse_variant_attrs(&v.attrs)?;
+                let v_cfgs: Vec<&Attribute> = v.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+                let v_id = &v.ident;
+                let v_name = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_id.to_string()));
+                let is_untagged = ca.untagged || va.untagged;
+
+                if va.skip {
+                    let pat = match &v.fields {
+                        Fields::Unit => quote!(Self::#v_id),
+                        Fields::Named(_) => quote!(Self::#v_id { .. }),
+                        Fields::Unnamed(_) => quote!(Self::#v_id(..)),
+                    };
+                    arms.push(quote! {
+                        #(#v_cfgs)*
+                        #pat => return Err(#js::skipped_variant_err()),
+                    });
+                    continue;
+                }
+
+                let arm = match (&ca.tag, &ca.content, is_untagged) {
+                    (_, _, true) => match &v.fields {
+                        Fields::Unit => quote! {
+                            #(#v_cfgs)*
+                            Self::#v_id => { #js::write_null(); }
+                        },
+                        Fields::Unnamed(u) if u.unnamed.len() == 1 => {
+                            let f = &u.unnamed[0];
+                            let fa = parse_field_attrs(&f.attrs)?;
+                            let emit = emit_bare_value_stmt(quote!(__v0), &f.ty, fa.serialize_with.as_ref());
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id(__v0) => { #emit }
+                            }
+                        }
+                        Fields::Unnamed(u) => {
+                            let pats: Vec<_> = (0..u.unnamed.len()).map(|i| format_ident!("__v{i}")).collect();
+                            let stmts = gen_tuple_fields_body(u, |i| {
+                                let p = format_ident!("__v{i}");
+                                quote!(#p)
+                            })?;
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id(#(#pats),*) => {
+                                    #js::begin_arr();
+                                    let mut __first = true;
+                                    #(#stmts)*
+                                    #js::end_arr();
+                                }
+                            }
+                        }
+                        Fields::Named(named) => {
+                            let binds = bind_named_fields(named)?;
+                            let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
+                            let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id { #(#pat_fields),* } => {
+                                    #js::begin_obj();
+                                    let mut __first = true;
+                                    #(#stmts)*
+                                    #js::end_obj();
+                                }
+                            }
+                        }
+                    },
+                    // Internally tagged: `#[serde(tag = "t")]`
+                    (Some(tag), None, false) => {
+                        let mut tag_prefix = vec![b'{'];
+                        tag_prefix.extend_from_slice(&json_escape_bytes(tag));
+                        tag_prefix.push(b':');
+                        tag_prefix.extend_from_slice(&json_escape_bytes(&v_name));
+                        match &v.fields {
+                            Fields::Unit => {
+                                let mut full = tag_prefix;
+                                full.push(b'}');
+                                let lit = raw_lit(&full);
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id => { #js::write_raw_bytes(#lit); }
+                                }
+                            }
+                            Fields::Named(named) => {
+                                let prefix_lit = raw_lit(&tag_prefix);
+                                let binds = bind_named_fields(named)?;
+                                let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
+                                let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id { #(#pat_fields),* } => {
+                                        #js::write_raw_bytes(#prefix_lit);
+                                        let mut __first = false;
+                                        #(#stmts)*
+                                        #js::end_obj();
+                                    }
+                                }
+                            }
+                            Fields::Unnamed(u) if u.unnamed.len() == 1 => {
+                                let prefix_lit = raw_lit(&tag_prefix);
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id(__v0) => {
+                                        #js::write_raw_bytes(#prefix_lit);
+                                        let mut __first = false;
+                                        #js::flatten_field(&mut __first, __v0)?;
+                                        #js::end_obj();
+                                    }
+                                }
+                            }
+                            Fields::Unnamed(u) => {
+                                return Err(syn::Error::new_spanned(u, "internally-tagged tuple variants with != 1 field are unsupported"));
+                            }
+                        }
+                    }
+                    // Adjacently tagged: `#[serde(tag = "t", content = "c")]`
+                    (Some(tag), Some(content), false) => {
+                        let mut tag_prefix = vec![b'{'];
+                        tag_prefix.extend_from_slice(&json_escape_bytes(tag));
+                        tag_prefix.push(b':');
+                        tag_prefix.extend_from_slice(&json_escape_bytes(&v_name));
+                        match &v.fields {
+                            Fields::Unit => {
+                                tag_prefix.push(b'}');
+                                let lit = raw_lit(&tag_prefix);
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id => { #js::write_raw_bytes(#lit); }
+                                }
+                            }
+                            Fields::Unnamed(u) if u.unnamed.len() == 1 => {
+                                tag_prefix.push(b',');
+                                tag_prefix.extend_from_slice(&json_escape_bytes(content));
+                                tag_prefix.push(b':');
+                                let lit = raw_lit(&tag_prefix);
+                                let f = &u.unnamed[0];
+                                let fa = parse_field_attrs(&f.attrs)?;
+                                let emit = emit_bare_value_stmt(quote!(__v0), &f.ty, fa.serialize_with.as_ref());
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id(__v0) => {
+                                        #js::write_raw_bytes(#lit);
+                                        #emit
+                                        #js::end_obj();
+                                    }
+                                }
+                            }
+                            Fields::Unnamed(u) => {
+                                tag_prefix.push(b',');
+                                tag_prefix.extend_from_slice(&json_escape_bytes(content));
+                                tag_prefix.extend_from_slice(b":[");
+                                let lit = raw_lit(&tag_prefix);
+                                let pats: Vec<_> = (0..u.unnamed.len()).map(|i| format_ident!("__v{i}")).collect();
+                                let stmts = gen_tuple_fields_body(u, |i| {
+                                    let p = format_ident!("__v{i}");
+                                    quote!(#p)
+                                })?;
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id(#(#pats),*) => {
+                                        #js::write_raw_bytes(#lit);
+                                        let mut __first = true;
+                                        #(#stmts)*
+                                        #js::write_raw_bytes(b"]}");
+                                    }
+                                }
+                            }
+                            Fields::Named(named) => {
+                                tag_prefix.push(b',');
+                                tag_prefix.extend_from_slice(&json_escape_bytes(content));
+                                tag_prefix.extend_from_slice(b":{");
+                                let lit = raw_lit(&tag_prefix);
+                                let binds = bind_named_fields(named)?;
+                                let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
+                                let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                                quote! {
+                                    #(#v_cfgs)*
+                                    Self::#v_id { #(#pat_fields),* } => {
+                                        #js::write_raw_bytes(#lit);
+                                        let mut __first = true;
+                                        #(#stmts)*
+                                        #js::write_raw_bytes(b"}}");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Externally tagged (default)
+                    (None, None, false) => match &v.fields {
+                        Fields::Unit => {
+                            let lit = raw_lit(&json_escape_bytes(&v_name));
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id => { #js::write_raw_bytes(#lit); }
+                            }
+                        }
+                        Fields::Unnamed(u) if u.unnamed.len() == 1 => {
+                            let mut prefix = vec![b'{'];
+                            prefix.extend_from_slice(&json_escape_bytes(&v_name));
+                            prefix.push(b':');
+                            let lit = raw_lit(&prefix);
+                            let f = &u.unnamed[0];
+                            let fa = parse_field_attrs(&f.attrs)?;
+                            let emit = emit_bare_value_stmt(quote!(__v0), &f.ty, fa.serialize_with.as_ref());
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id(__v0) => {
+                                    #js::write_raw_bytes(#lit);
+                                    #emit
+                                    #js::end_obj();
+                                }
+                            }
+                        }
+                        Fields::Unnamed(u) => {
+                            let mut prefix = vec![b'{'];
+                            prefix.extend_from_slice(&json_escape_bytes(&v_name));
+                            prefix.extend_from_slice(b":[");
+                            let lit = raw_lit(&prefix);
+                            let pats: Vec<_> = (0..u.unnamed.len()).map(|i| format_ident!("__v{i}")).collect();
+                            let stmts = gen_tuple_fields_body(u, |i| {
+                                let p = format_ident!("__v{i}");
+                                quote!(#p)
+                            })?;
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id(#(#pats),*) => {
+                                    #js::write_raw_bytes(#lit);
+                                    let mut __first = true;
+                                    #(#stmts)*
+                                    #js::write_raw_bytes(b"]}");
+                                }
+                            }
+                        }
+                        Fields::Named(named) => {
+                            let mut prefix = vec![b'{'];
+                            prefix.extend_from_slice(&json_escape_bytes(&v_name));
+                            prefix.extend_from_slice(b":{");
+                            let lit = raw_lit(&prefix);
+                            let binds = bind_named_fields(named)?;
+                            let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
+                            let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                            quote! {
+                                #(#v_cfgs)*
+                                Self::#v_id { #(#pat_fields),* } => {
+                                    #js::write_raw_bytes(#lit);
+                                    let mut __first = true;
+                                    #(#stmts)*
+                                    #js::write_raw_bytes(b"}}");
+                                }
+                            }
+                        }
+                    },
+                    (None, Some(_), false) => {
+                        return Err(syn::Error::new_spanned(&input.ident, "`content` requires `tag`"));
+                    }
+                };
+                arms.push(arm);
+            }
+
+            Ok(quote! {
+                impl #js::DirectJson for #name {
+                    #[inline(never)]
+                    #[allow(unused_variables, unused_mut)]
+                    fn write_direct_json(&self) -> ::core::result::Result<(), #js::JsonError> {
+                        match self {
+                            #(#arms)*
+                        }
+                        Ok(())
+                    }
+                }
+
+                impl ::serde::Serialize for #name {
+                    fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
+                        #js::serialize_direct(serializer, self)
+                    }
+                }
+            })
+        }
+        Data::Union(u) => Err(syn::Error::new_spanned(u.union_token, "`SerializeJson` does not support unions")),
+    }
+}

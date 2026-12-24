@@ -394,19 +394,20 @@ fn gen_named_fields(
     })
 }
 
-pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
+fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
     let name = &input.ident;
     if !input.generics.params.is_empty() {
-        return Err(syn::Error::new_spanned(&input.generics, "`DeserializeTagged` does not support generic enums"));
+        return Err(syn::Error::new_spanned(&input.generics, "direct tagged derive does not support generic enums"));
     }
     let Data::Enum(data_enum) = &input.data else {
-        return Err(syn::Error::new_spanned(input, "`DeserializeTagged` can only be derived on enums"));
+        return Err(syn::Error::new_spanned(input, "direct tagged derive can only be derived on enums"));
     };
     let ca = parse_container_attrs(&input.attrs)?;
     let Some(tag_field) = ca.tag else {
-        return Err(syn::Error::new_spanned(input, "`DeserializeTagged` requires `#[serde(tag = \"...\")]`"));
+        return Err(syn::Error::new_spanned(input, "direct tagged derive requires `#[serde(tag = \"...\")]`"));
     };
 
+    let reader_ty = backend.reader_ty();
     let mut arms = Vec::new();
     let mut expected_variants: Vec<String> = Vec::new();
 
@@ -438,12 +439,12 @@ pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
                 }
             }
             Fields::Named(named) => {
-                gen_named_fields(named, RenameRule::None, deny, false, None, quote!(Self::#v_ident), Backend::Doc)?
+                gen_named_fields(named, RenameRule::None, deny, false, None, quote!(Self::#v_ident), backend)?
             }
             Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                 quote! {
                     let __val = __r.into_value();
-                    Ok(Self::#v_ident(crate::json_budget::DocObjReader::decode_value(__val)?))
+                    Ok(Self::#v_ident(#reader_ty::decode_value(__val)?))
                 }
             }
             Fields::Unnamed(unnamed) => {
@@ -460,7 +461,7 @@ pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
-                let reader = crate::json_budget::DocObjReader::deserialize_from(deserializer)?;
+                let reader = #reader_ty::deserialize_from(deserializer)?;
                 Self::__deserialize_tagged_reader(reader).map_err(::serde::de::Error::custom)
             }
         }
@@ -468,15 +469,19 @@ pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
         impl #name {
             #[inline(never)]
             #[doc(hidden)]
-            pub(crate) fn __deserialize_tagged_reader(mut __r: crate::json_budget::DocObjReader) -> ::core::result::Result<Self, ::serde_json::Error> {
+            pub(crate) fn __deserialize_tagged_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::serde_json::Error> {
                 let __tag = __r.take_tag(#tag_field)?;
                 match __tag.as_str() {
                     #(#arms)*
-                    __other => Err(crate::json_budget::DocObjReader::unknown_variant(__other, &[#(#expected_variants),*])),
+                    __other => Err(#reader_ty::unknown_variant(__other, &[#(#expected_variants),*])),
                 }
             }
         }
     })
+}
+
+pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
+    expand_tagged(input, Backend::Doc)
 }
 
 fn expand_struct(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
@@ -516,6 +521,10 @@ pub(crate) fn expand_doc_struct(input: &DeriveInput) -> syn::Result<Tokens> {
     expand_struct(input, Backend::Doc)
 }
 
-pub(crate) fn expand_path_struct(input: &DeriveInput) -> syn::Result<Tokens> {
-    expand_struct(input, Backend::Path)
+pub(crate) fn expand_path(input: &DeriveInput) -> syn::Result<Tokens> {
+    match &input.data {
+        Data::Struct(_) => expand_struct(input, Backend::Path),
+        Data::Enum(_) => expand_tagged(input, Backend::Path),
+        Data::Union(u) => Err(syn::Error::new_spanned(u.union_token, "`DeserializePath` does not support unions")),
+    }
 }

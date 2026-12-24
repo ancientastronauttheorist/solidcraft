@@ -1407,7 +1407,7 @@ impl FoldSide {
 // A Shaft Spline keeps every number of its teeth as an expression (28 of them), so it is larger than the
 // other variants. Boxing them would cost an allocation each, and a design holds one value per feature.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, solidcraft_derive::PartialEqNoInline, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FeatureKind {
     /// A feature a newer SolidCraft saved that this build can't read ([`crate::newer_file`]): it

@@ -44,6 +44,7 @@ use quote::{format_ident, quote};
 use syn::{Data, DeriveInput, Expr, Fields, Ident, Member, parse_macro_input};
 
 mod json;
+mod no_inline;
 mod tagged;
 
 /// `json!`: the value `serde_json::json!` gives, for much less compiled code (see `json.rs`). For
@@ -75,12 +76,35 @@ pub fn derive_deserialize_doc(input: TokenStream) -> TokenStream {
     }
 }
 
-/// `#[derive(DeserializePath)]`: direct `PathObjReader` `serde::Deserialize` for named structs in
-/// `solidcraft-engine::schema` preserving exact `PathError` locations with minimal code size.
+/// `#[derive(DeserializePath)]`: direct `PathObjReader` `serde::Deserialize` for named structs and
+/// internally-tagged enums in `solidcraft-engine::schema`, preserving exact `PathError` locations
+/// with minimal code size.
 #[proc_macro_derive(DeserializePath, attributes(serde))]
 pub fn derive_deserialize_path(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    match tagged::expand_path_struct(&input) {
+    match tagged::expand_path(&input) {
+        Ok(t) => t.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+/// `#[derive(CloneNoInline)]`: non-inline `Clone` impl for large enums/structs so downstream crates
+/// share one symbol instead of re-emitting the full match body.
+#[proc_macro_derive(CloneNoInline)]
+pub fn derive_clone_no_inline(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match no_inline::expand_clone(&input) {
+        Ok(t) => t.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+/// `#[derive(PartialEqNoInline)]`: non-inline `PartialEq` impl for large enums/structs so
+/// downstream crates share one symbol instead of re-emitting the full match body.
+#[proc_macro_derive(PartialEqNoInline)]
+pub fn derive_partial_eq_no_inline(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match no_inline::expand_partial_eq(&input) {
         Ok(t) => t.into(),
         Err(e) => e.to_compile_error().into(),
     }

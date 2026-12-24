@@ -32,14 +32,14 @@ pub struct Profile {
 }
 /// A logical UV rectangle tied to exact named boundary curves, independent of
 /// the kernel's current surface parameter axes and trim-loop seam.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileChart {
     pub binding: BoundaryBinding,
     /// Exact rim stations expressed in the saved logical normalized UV frame.
     pub anchors: [ProfileAnchor; 16],
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileAnchor {
     pub coordinate: BoundaryCoordinate,

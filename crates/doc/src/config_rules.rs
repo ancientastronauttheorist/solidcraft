@@ -13,7 +13,7 @@ pub const MAX_RULES: usize = 2048;
 const MAX_NODES: usize = 64;
 const MAX_DEPTH: usize = 8;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigRule {
     pub id: String,

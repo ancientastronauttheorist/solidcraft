@@ -19,7 +19,7 @@ use solidcraft_geom::prelude::*;
 use std::f64::consts::TAU;
 
 use cad_values::{Vec2, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::{Aabb2, Aabb3, Ring};
 
 use super::{JointKind, JointOrigin, MotionLink, Size, component_bodies, component_of, flip_of, occurrence_world, size_of};
@@ -68,7 +68,7 @@ pub enum Follower {
 }
 
 /// A cam coupling's definition.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Cam {
     pub profile: CamProfile,
     #[serde(default)]

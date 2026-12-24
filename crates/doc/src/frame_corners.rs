@@ -59,7 +59,7 @@ pub fn read_coped(corner: &mut CornerType, corners: &mut [CornerOverride], coped
 
 /// A member of a corner (#4003): its Frame Member (`None`, the only one taken for now: this frame's own) and its
 /// line's id, or its pair's `pair<N>`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 pub struct MemberRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature: Option<FeatureName>,
@@ -89,7 +89,7 @@ impl CornerOverride {
 }
 
 /// A [`CornerOverride`] as written, in either shape.
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializeDoc)]
 struct RawOverride {
     members: Vec<RawMember>,
     #[serde(alias = "corner")]
@@ -184,7 +184,7 @@ pub enum EndCut {
 }
 
 /// A frame member's body and how its two ends are finished, [start, end] along its line as drawn.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct MemberEnds {
     /// The body's name.
     pub body: String,

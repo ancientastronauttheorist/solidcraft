@@ -101,7 +101,7 @@ const MAX_HOLES: usize = 10_000;
 const MAX_LENGTH_MM: f64 = 1e9;
 
 /// One hole, by persistent ids.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct HoleRef {
     /// The Hole feature's id.

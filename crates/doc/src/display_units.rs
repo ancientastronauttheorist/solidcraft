@@ -74,7 +74,7 @@ pub enum Ties {
 }
 
 /// Number presentation for non-UI consumers. This does not change the legacy length helpers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct NumberFormat {
     pub marker: DecimalMarker,
@@ -108,7 +108,7 @@ pub enum AlternatePlacement {
 }
 
 /// Alternate length display; values are always converted from the unrounded measurement.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct AlternateUnit {
     pub unit: String,
@@ -117,7 +117,7 @@ pub struct AlternateUnit {
 }
 
 /// Optional drawing presentation; omitted fields preserve decimal, single-unit output.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct DimensionPresentation {
     pub angle: AngleFormat,

@@ -103,7 +103,7 @@ pub(super) fn walls_in_order<'p>(a: &'p FacePick, b: &'p FacePick) -> (&'p FaceP
 
 /// One face of a between-faces pair: its persistent name and a pick in component coordinates
 /// to distinguish copies of the same face.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct FacePick {
     pub pick: Vec3,
     pub face: String,
@@ -266,7 +266,7 @@ pub enum XRef {
 }
 
 /// A strict typed secondary reference; legacy face and direction forms keep their meaning.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct SecondaryAlignmentX {
     pub reference: AlignmentRef,
@@ -286,7 +286,7 @@ impl<'de> Deserialize<'de> for XRef {
             return Ok(Self::Reference { reference: typed.reference, reverse: typed.reverse });
         }
         if value.get("planar_face").is_some() {
-            #[derive(Deserialize)]
+            #[derive(solidcraft_derive::DeserializeDoc)]
             #[serde(deny_unknown_fields)]
             struct Planar {
                 planar_face: String,
@@ -346,7 +346,7 @@ pub enum AlignmentRef {
 
 /// A circle centre's persistent face and rim identities. Boxing this payload keeps the
 /// common reference and origin types compact when they contain existing direction refs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CircleCenterRef {
     pub name: String,
@@ -599,7 +599,7 @@ impl Snap {
 }
 
 /// A joint origin: a snap on an occurrence's component (occurrence 0 = the root design).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct JointOrigin {
     /// What the origin is on: the occurrence a joint at it holds or moves.
     pub occurrence: u64,
@@ -685,7 +685,7 @@ impl ModelState {
 }
 
 /// A named joint origin (Joint Origin command), referenced by joints by name.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct NamedOrigin {
     pub name: String,
     pub origin: JointOrigin,
@@ -958,7 +958,7 @@ pub struct Fit {
 }
 
 /// A joint between two occurrences.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Joint {
     pub id: u64,
     pub name: String,
@@ -1089,7 +1089,7 @@ pub const MAX_DYNAMICS: f64 = 1e9;
 
 /// What a simulator needs to know about one joint value, in SI: effort in N or N m, velocity in
 /// m/s or rad/s, damping in N s/m or N m s/rad, friction in N or N m.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct JointDynamics {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<f64>,
@@ -1118,7 +1118,7 @@ impl JointDynamics {
 /// Expressions a joint's numbers follow (over the design's parameters): the lateral offsets, the
 /// axial offset (lengths), the angle and each value (angles or lengths as the joint's values are).
 /// A number typed in place of one drops it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct JointExprs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset_x: Option<String>,

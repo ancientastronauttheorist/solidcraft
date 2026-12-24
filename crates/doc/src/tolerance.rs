@@ -381,7 +381,7 @@ pub enum GeneralTolerance {
 }
 
 /// A length shown with `decimals` takes ±`deviation`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct DecimalsRow {
     pub decimals: u8,
@@ -391,7 +391,7 @@ pub struct DecimalsRow {
 /// A length shown over the row before's end (from 0 for the first row) and up to `up_to`, in the
 /// block's `unit`, takes ±`deviation` (mm). Only the last row may have no end, for every size
 /// above the one before.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct RangeRow {
     pub up_to: Option<f64>,

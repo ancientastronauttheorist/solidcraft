@@ -48,7 +48,7 @@ pub enum Column {
     SuppressFolder(ObjectId),
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ConfigRow {
     /// Fixed for the row's life, from the design's id counter ([`Document::allocate_id`]): a rename
     /// keeps it. Undo can rewind the counter; external links also check [`ConfigTable::row_identity`].
@@ -58,7 +58,7 @@ pub struct ConfigRow {
     pub cells: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ConfigTable {
     pub columns: Vec<Column>,
     /// Rows share their cell storage across document history; detach only the edited row.

@@ -9,14 +9,14 @@ use solidcraft_feature_frames::frame_data::{self as geometry, SupportData};
 use solidcraft_feature_frames::frames_api::GussetFailure;
 use solidcraft_kernel::KernelError;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct Member {
     pub feature: crate::FeatureId,
     pub line: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct Support {
     pub plane: PlaneRef,

@@ -339,7 +339,7 @@ const RECORD_FIELDS: &[&str] = &[
 
 /// A design the drawing draws: the design the drawing is in (no `path`), or another design file.
 /// Views, sheets and tables name it by its id.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     #[serde(with = "crate::ids")]
@@ -410,7 +410,7 @@ pub struct Sheet {
 }
 
 /// A component of one of the drawing's designs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct SheetComponent {
     /// The [`Source`]'s id.
@@ -427,7 +427,7 @@ impl SheetComponent {
 }
 
 /// What a sheet is left out of.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct Excluded {
     /// The sheet count ("sheet 2 of 3" on the other sheets).

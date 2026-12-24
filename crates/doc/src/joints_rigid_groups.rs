@@ -7,7 +7,7 @@ use solidcraft_geom::CollectBTree as _;
 use std::collections::BTreeSet;
 
 use cad_values::Vec3;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::{Joint, JointKind, JointOrigin, Snap};
 use crate::{Document, apply_point, apply_vector};
@@ -15,7 +15,7 @@ use crate::{Document, apply_point, apply_vector};
 /// Occurrences that each keep their placement in their parent, as a rigid joint to the parent
 /// would keep them: the parts an import made inside `component`. A part placed inside the
 /// component later is not a member, so it moves on its own.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct RigidGroup {
     pub id: u64,
     pub name: String,

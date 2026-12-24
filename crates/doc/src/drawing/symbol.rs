@@ -56,7 +56,7 @@ pub const MAX_PLACEMENTS: usize = 1_000;
 pub const SCALE: RangeInclusive<f64> = 0.01..=100.0;
 
 /// One symbol of a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Symbol {
     #[serde(with = "crate::ids")]
@@ -98,7 +98,7 @@ impl Record for Symbol {
 }
 
 /// One place a symbol sits on a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct PlacedSymbol {
     #[serde(with = "crate::ids")]

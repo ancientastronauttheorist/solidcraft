@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cad_values::Vec3;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::paper::MAX_SIDE_MM;
 
 use super::by_id::Record;
@@ -16,7 +16,7 @@ use crate::{DocError, Document, Model, Result, ids};
 pub const MAX_CENTRE_LINES: usize = 10_000;
 
 /// A line connecting projected named points and extending beyond each on paper.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CentreLine {
     #[serde(with = "crate::ids")]

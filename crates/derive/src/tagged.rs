@@ -1,86 +1,397 @@
-//! `#[derive(DeserializeTagged)]`: `serde::Deserialize` for internally-tagged (`#[serde(tag = "...")]`)
-//! enums in `solidcraft-doc`, routed through `crate::json_budget::rewrap_tagged_json` and
-//! `from_str_bounded_typed` onto a private externally-tagged mirror enum.
+//! Direct map-popping `serde::Deserialize` derives for `solidcraft-doc` (`DeserializeTagged`,
+//! `DeserializeDoc`) and `solidcraft-engine::schema` (`DeserializePath`).
 //!
-//! Standard `#[derive(serde::Deserialize)]` on `#[serde(tag = "...")]` buffers every value into
-//! `serde::__private::de::Content` and monomorphizes `ContentDeserializer` + `visit_content_map` +
-//! `visit_content_seq` for every variant (and every nested field type). Re-wrapping the object to
-//! externally-tagged JSON and decoding via the single canonical `BudgetedDeserializer` compiles
-//! every variant once with zero `serde::private::de::content` bloat and full memory-budget safety.
+//! Standard `#[derive(serde::Deserialize)]` emits a per-type `__Field` enum, `__FieldVisitor`
+//! (`visit_str`/`visit_bytes`/`visit_u64`/`expecting`), `__Visitor` (`visit_map` + dead
+//! `visit_seq`), and monomorphizes every deserializer backend (`BudgetedDeserializer`,
+//! `serde_json::Deserializer`, `ValuePathDeserializer`, `ContentDeserializer`) for every struct
+//! and internally-tagged enum variant (~5–8 KB per type).
+//!
+//! Instead, these derives read fields directly from a `serde_json::Map<String, Value>` through a
+//! shared concrete reader (`DocObjReader` or `PathObjReader`), keeping exact `serde` semantics,
+//! memory-budget enforcement, and `PathError` locations with a tiny fraction of the code.
 
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Data, DeriveInput, Fields, Meta, Token, Type};
+use syn::{Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit, Meta, Token, Type};
 
-fn extract_enum_serde_attrs(attrs: &[Attribute]) -> syn::Result<(String, Vec<Tokens>)> {
-    let mut tag: Option<String> = None;
-    let mut kept_metas: Vec<Tokens> = Vec::new();
+#[derive(Clone, Copy, Default)]
+enum RenameRule {
+    #[default]
+    None,
+    LowerCase,
+    UpperCase,
+    PascalCase,
+    CamelCase,
+    SnakeCase,
+    ScreamingSnakeCase,
+    KebabCase,
+    ScreamingKebabCase,
+}
+
+impl RenameRule {
+    fn parse(s: &str, span: proc_macro2::Span) -> syn::Result<Self> {
+        match s {
+            "lowercase" => Ok(Self::LowerCase),
+            "UPPERCASE" => Ok(Self::UpperCase),
+            "PascalCase" => Ok(Self::PascalCase),
+            "camelCase" => Ok(Self::CamelCase),
+            "snake_case" => Ok(Self::SnakeCase),
+            "SCREAMING_SNAKE_CASE" => Ok(Self::ScreamingSnakeCase),
+            "kebab-case" => Ok(Self::KebabCase),
+            "SCREAMING-KEBAB-CASE" => Ok(Self::ScreamingKebabCase),
+            _ => Err(syn::Error::new(span, format!("unsupported serde rename_all rule `{s}`"))),
+        }
+    }
+
+    fn apply_variant(self, variant: &str) -> String {
+        match self {
+            Self::None | Self::PascalCase => variant.to_owned(),
+            Self::LowerCase => variant.to_ascii_lowercase(),
+            Self::UpperCase => variant.to_ascii_uppercase(),
+            Self::CamelCase => {
+                let mut chars = variant.chars();
+                match chars.next() {
+                    Some(c) => c.to_ascii_lowercase().to_string() + chars.as_str(),
+                    None => String::new(),
+                }
+            }
+            Self::SnakeCase => {
+                let mut out = String::new();
+                for (i, ch) in variant.char_indices() {
+                    if i > 0 && ch.is_uppercase() {
+                        out.push('_');
+                    }
+                    out.push(ch.to_ascii_lowercase());
+                }
+                out
+            }
+            Self::ScreamingSnakeCase => Self::SnakeCase.apply_variant(variant).to_ascii_uppercase(),
+            Self::KebabCase => Self::SnakeCase.apply_variant(variant).replace('_', "-"),
+            Self::ScreamingKebabCase => Self::ScreamingSnakeCase.apply_variant(variant).replace('_', "-"),
+        }
+    }
+
+    fn apply_field(self, field: &str) -> String {
+        match self {
+            Self::None | Self::LowerCase | Self::SnakeCase => field.to_owned(),
+            Self::UpperCase | Self::ScreamingSnakeCase => field.to_ascii_uppercase(),
+            Self::PascalCase => {
+                let mut out = String::new();
+                let mut cap = true;
+                for ch in field.chars() {
+                    if ch == '_' {
+                        cap = true;
+                    } else if cap {
+                        out.push(ch.to_ascii_uppercase());
+                        cap = false;
+                    } else {
+                        out.push(ch);
+                    }
+                }
+                out
+            }
+            Self::CamelCase => {
+                let p = Self::PascalCase.apply_field(field);
+                let mut chars = p.chars();
+                match chars.next() {
+                    Some(c) => c.to_ascii_lowercase().to_string() + chars.as_str(),
+                    None => String::new(),
+                }
+            }
+            Self::KebabCase => field.replace('_', "-"),
+            Self::ScreamingKebabCase => field.to_ascii_uppercase().replace('_', "-"),
+        }
+    }
+}
+
+#[derive(Default)]
+struct ContainerAttrs {
+    tag: Option<String>,
+    rename_all: RenameRule,
+    deny_unknown_fields: bool,
+    default: bool,
+    default_fn: Option<syn::Path>,
+}
+
+fn str_lit(expr: &Expr) -> syn::Result<String> {
+    if let Expr::Lit(ExprLit { lit: Lit::Str(s), .. }) = expr {
+        Ok(s.value())
+    } else {
+        Err(syn::Error::new_spanned(expr, "expected string literal"))
+    }
+}
+
+fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
+    let mut out = ContainerAttrs::default();
     for attr in attrs {
         if !attr.path().is_ident("serde") {
             continue;
         }
         let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
         for meta in nested {
-            if let Meta::NameValue(nv) = &meta
-                && nv.path.is_ident("tag")
-            {
-                if let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) = &nv.value {
-                    tag = Some(s.value());
-                    continue;
+            match meta {
+                Meta::Path(p) if p.is_ident("deny_unknown_fields") => out.deny_unknown_fields = true,
+                Meta::Path(p) if p.is_ident("default") => out.default = true,
+                Meta::NameValue(nv) if nv.path.is_ident("tag") => out.tag = Some(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
+                    let s = str_lit(&nv.value)?;
+                    out.rename_all = RenameRule::parse(&s, nv.path.get_ident().map_or_else(proc_macro2::Span::call_site, syn::Ident::span))?;
                 }
-                return Err(syn::Error::new_spanned(&nv.value, "expected string literal for `tag`"));
+                Meta::NameValue(nv) if nv.path.is_ident("default") => {
+                    out.default = true;
+                    out.default_fn = Some(syn::parse_str(&str_lit(&nv.value)?)?);
+                }
+                other => {
+                    // Reject unsupported container attrs loudly rather than mis-deserializing.
+                    return Err(syn::Error::new_spanned(other, "unsupported container #[serde(...)] attribute for direct map derive"));
+                }
             }
-            kept_metas.push(quote!(#meta));
         }
     }
-    let Some(tag) = tag else {
-        return Err(syn::Error::new(proc_macro2::Span::call_site(), "`DeserializeTagged` requires `#[serde(tag = \"...\")]`"));
+    Ok(out)
+}
+
+#[derive(Default)]
+struct VariantAttrs {
+    rename: Option<String>,
+    aliases: Vec<String>,
+    skip: bool,
+    deny_unknown_fields: bool,
+}
+
+fn parse_variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
+    let mut out = VariantAttrs::default();
+    for attr in attrs {
+        if !attr.path().is_ident("serde") {
+            continue;
+        }
+        let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        for meta in nested {
+            match meta {
+                Meta::Path(p) if p.is_ident("skip") || p.is_ident("skip_deserializing") => out.skip = true,
+                Meta::Path(p) if p.is_ident("skip_serializing") => {}
+                Meta::Path(p) if p.is_ident("deny_unknown_fields") => out.deny_unknown_fields = true,
+                Meta::NameValue(nv) if nv.path.is_ident("rename") => out.rename = Some(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("alias") => out.aliases.push(str_lit(&nv.value)?),
+                other => return Err(syn::Error::new_spanned(other, "unsupported variant #[serde(...)] attribute")),
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Default)]
+struct FieldAttrs {
+    rename: Option<String>,
+    aliases: Vec<String>,
+    default: bool,
+    default_fn: Option<syn::Path>,
+    deserialize_with: Option<syn::Path>,
+    flatten: bool,
+    skip_de: bool,
+}
+
+fn parse_field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
+    let mut out = FieldAttrs::default();
+    for attr in attrs {
+        if !attr.path().is_ident("serde") {
+            continue;
+        }
+        let nested = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        for meta in nested {
+            match meta {
+                Meta::Path(p) if p.is_ident("default") => out.default = true,
+                Meta::Path(p) if p.is_ident("flatten") => out.flatten = true,
+                Meta::Path(p) if p.is_ident("skip") || p.is_ident("skip_deserializing") => out.skip_de = true,
+                Meta::Path(p) if p.is_ident("skip_serializing") => {}
+                Meta::NameValue(nv) if nv.path.is_ident("skip_serializing_if") || nv.path.is_ident("serialize_with") => {}
+                Meta::NameValue(nv) if nv.path.is_ident("default") => {
+                    out.default = true;
+                    out.default_fn = Some(syn::parse_str(&str_lit(&nv.value)?)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("rename") => out.rename = Some(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("alias") => out.aliases.push(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("deserialize_with") => {
+                    out.deserialize_with = Some(syn::parse_str(&str_lit(&nv.value)?)?);
+                }
+                Meta::NameValue(nv) if nv.path.is_ident("with") => {
+                    let mut p: syn::Path = syn::parse_str(&str_lit(&nv.value)?)?;
+                    p.segments.push(format_ident!("deserialize").into());
+                    out.deserialize_with = Some(p);
+                }
+                other => return Err(syn::Error::new_spanned(other, "unsupported field #[serde(...)] attribute")),
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn is_option_type(ty: &Type) -> bool {
+    if let Type::Path(tp) = ty
+        && tp.qself.is_none()
+        && let Some(last) = tp.path.segments.last()
+    {
+        return last.ident == "Option";
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+enum Backend {
+    Doc,
+    Path,
+}
+
+impl Backend {
+    fn reader_ty(self) -> Tokens {
+        match self {
+            Self::Doc => quote!(crate::json_budget::DocObjReader),
+            Self::Path => quote!(crate::schema::path_de::PathObjReader),
+        }
+    }
+}
+
+/// Emit field-reading statements and constructor expression for a named-fields struct or variant.
+fn gen_named_fields(
+    fields: &syn::FieldsNamed,
+    rule: RenameRule,
+    deny_unknown: bool,
+    struct_default: bool,
+    struct_default_fn: Option<&syn::Path>,
+    constructor: Tokens,
+    backend: Backend,
+) -> syn::Result<Tokens> {
+    let reader_ty = backend.reader_ty();
+    let mut normal_stmts = Vec::new();
+    let mut flatten_fields: Vec<(&syn::Ident, FieldAttrs)> = Vec::new();
+    let mut field_names = Vec::new();
+    let mut expected_keys: Vec<String> = Vec::new();
+    let mut fallback_fields: Vec<(&syn::Ident, syn::Ident)> = Vec::new();
+
+    for f in &fields.named {
+        let ident = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
+        let fa = parse_field_attrs(&f.attrs)?;
+        field_names.push(ident);
+
+        if fa.skip_de {
+            if let Some(df) = &fa.default_fn {
+                normal_stmts.push(quote!(let #ident = #df();));
+            } else {
+                normal_stmts.push(quote!(let #ident = ::core::default::Default::default();));
+            }
+            continue;
+        }
+
+        if fa.flatten {
+            flatten_fields.push((ident, fa));
+            continue;
+        }
+
+        let raw_name = ident.to_string();
+        let raw_name = raw_name.strip_prefix("r#").unwrap_or(&raw_name);
+        let key = fa.rename.unwrap_or_else(|| rule.apply_field(raw_name));
+        expected_keys.push(key.clone());
+        let aliases = &fa.aliases;
+        let alias_slice = quote!(&[#(#aliases),*]);
+        let opt_implicit_default = !fa.default && fa.deserialize_with.is_none() && is_option_type(&f.ty);
+
+        if struct_default && !fa.default && !opt_implicit_default {
+            // Field falls back to container `Default::default()` (or `default_fn()`) if missing.
+            let opt_var = format_ident!("__opt_{}", ident);
+            fallback_fields.push((ident, opt_var.clone()));
+            match &fa.deserialize_with {
+                Some(de_fn) => {
+                    normal_stmts.push(quote! {
+                        let #opt_var = __r.opt_with(#key, #alias_slice, |__d| #de_fn(__d))?;
+                    });
+                }
+                None => {
+                    normal_stmts.push(quote! {
+                        let #opt_var = __r.opt(#key, #alias_slice)?;
+                    });
+                }
+            }
+        } else {
+            let expr = match (&fa.deserialize_with, fa.default || opt_implicit_default, &fa.default_fn) {
+                (Some(de_fn), false, _) => quote!(__r.req_with(#key, #alias_slice, |__d| #de_fn(__d))?),
+                (Some(de_fn), true, None) => quote!(__r.def_with(#key, #alias_slice, |__d| #de_fn(__d))?),
+                (Some(de_fn), true, Some(df)) => quote!(__r.def_fn_with(#key, #alias_slice, |__d| #de_fn(__d), #df)?),
+                (None, false, _) => quote!(__r.req(#key, #alias_slice)?),
+                (None, true, None) => quote!(__r.def(#key, #alias_slice)?),
+                (None, true, Some(df)) => quote!(__r.def_fn(#key, #alias_slice, #df)?),
+            };
+            normal_stmts.push(quote!(let #ident = #expr;));
+        }
+    }
+
+    if flatten_fields.len() > 1 {
+        return Err(syn::Error::new_spanned(fields, "multiple #[serde(flatten)] fields are not supported by direct map derive"));
+    }
+
+    let mut post_stmts = Vec::new();
+    if let Some((ident, fa)) = flatten_fields.into_iter().next() {
+        let rest_expr = match &fa.deserialize_with {
+            Some(de_fn) => quote! {
+                let __rest = __r.into_value();
+                let #ident = #reader_ty::decode_value_with(&__rest, |__d| #de_fn(__d))?;
+            },
+            None => quote! {
+                let __rest = __r.into_value();
+                let #ident = #reader_ty::decode_value(__rest)?;
+            },
+        };
+        post_stmts.push(rest_expr);
+    } else if deny_unknown {
+        post_stmts.push(quote! {
+            __r.deny_unknown(&[#(#expected_keys),*])?;
+        });
+    }
+
+    let construct = if fallback_fields.is_empty() {
+        quote! {
+            Ok(#constructor { #(#field_names,)* })
+        }
+    } else {
+        let conds: Vec<Tokens> = fallback_fields.iter().map(|(_, ov)| quote!(#ov.is_none())).collect();
+        let def_call = match struct_default_fn {
+            Some(df) => quote!(#df()),
+            None => quote!(<Self as ::core::default::Default>::default()),
+        };
+        let mut unwrap_stmts = Vec::new();
+        for (ident, ov) in &fallback_fields {
+            unwrap_stmts.push(quote!(let #ident = #ov.unwrap_or(__def.#ident);));
+        }
+        let mut present_stmts = Vec::new();
+        for (ident, ov) in &fallback_fields {
+            // Only reached when every fallback field is Some.
+            present_stmts.push(quote! {
+                let Some(#ident) = #ov else {
+                    return Err(#reader_ty::missing(stringify!(#ident)));
+                };
+            });
+        }
+        quote! {
+            if #(#conds)||* {
+                let __def = #def_call;
+                #(#unwrap_stmts)*
+                Ok(#constructor { #(#field_names,)* })
+            } else {
+                #(#present_stmts)*
+                Ok(#constructor { #(#field_names,)* })
+            }
+        }
     };
-    Ok((tag, kept_metas))
+
+    Ok(quote! {
+        #(#normal_stmts)*
+        #(#post_stmts)*
+        #construct
+    })
 }
 
-fn keep_serde_and_cfg(attrs: &[Attribute]) -> Vec<&Attribute> {
-    attrs.iter().filter(|a| a.path().is_ident("serde") || a.path().is_ident("cfg")).collect()
-}
-
-fn replace_self_ty(ty: &Type, enum_name: &syn::Ident) -> Type {
-    fn rewrite(ty: &mut Type, name: &syn::Ident) {
-        match ty {
-            Type::Path(tp) => {
-                if tp.qself.is_none() && tp.path.is_ident("Self") {
-                    *tp = syn::parse_quote!(#name);
-                    return;
-                }
-                for seg in &mut tp.path.segments {
-                    if let syn::PathArguments::AngleBracketed(ab) = &mut seg.arguments {
-                        for arg in &mut ab.args {
-                            if let syn::GenericArgument::Type(inner) = arg {
-                                rewrite(inner, name);
-                            }
-                        }
-                    }
-                }
-            }
-            Type::Array(a) => rewrite(&mut a.elem, name),
-            Type::Slice(s) => rewrite(&mut s.elem, name),
-            Type::Tuple(t) => {
-                for e in &mut t.elems {
-                    rewrite(e, name);
-                }
-            }
-            Type::Reference(r) => rewrite(&mut r.elem, name),
-            Type::Paren(p) => rewrite(&mut p.elem, name),
-            Type::Group(g) => rewrite(&mut g.elem, name),
-            _ => {}
-        }
-    }
-    let mut ty = ty.clone();
-    rewrite(&mut ty, enum_name);
-    ty
-}
-
-pub(crate) fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
+pub(crate) fn expand_tagged_doc(input: &DeriveInput) -> syn::Result<Tokens> {
     let name = &input.ident;
     if !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(&input.generics, "`DeserializeTagged` does not support generic enums"));
@@ -88,96 +399,120 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let Data::Enum(data_enum) = &input.data else {
         return Err(syn::Error::new_spanned(input, "`DeserializeTagged` can only be derived on enums"));
     };
-    let (tag_str, kept_metas) = extract_enum_serde_attrs(&input.attrs)?;
-    let ext_serde_attr = if kept_metas.is_empty() { quote!() } else { quote!(#[serde(#(#kept_metas),*)]) };
+    let ca = parse_container_attrs(&input.attrs)?;
+    let Some(tag_field) = ca.tag else {
+        return Err(syn::Error::new_spanned(input, "`DeserializeTagged` requires `#[serde(tag = \"...\")]`"));
+    };
 
-    let mut ext_variants = Vec::new();
-    let mut match_arms = Vec::new();
+    let mut arms = Vec::new();
+    let mut expected_variants: Vec<String> = Vec::new();
 
     for variant in &data_enum.variants {
+        let va = parse_variant_attrs(&variant.attrs)?;
+        if va.skip {
+            continue;
+        }
         let v_ident = &variant.ident;
-        let v_attrs = keep_serde_and_cfg(&variant.attrs);
         let v_cfgs: Vec<&Attribute> = variant.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+        let tag_val = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_ident.to_string()));
+        expected_variants.push(tag_val.clone());
 
-        match &variant.fields {
+        let mut pats = vec![quote!(#tag_val)];
+        for a in &va.aliases {
+            pats.push(quote!(#a));
+        }
+
+        let deny = ca.deny_unknown_fields || va.deny_unknown_fields;
+        let arm_body = match &variant.fields {
             Fields::Unit => {
-                // Internally-tagged unit variants arrive as `{"<tag>": "<v>"}` -> rewrapped as
-                // `{"<v>": {}}`, which matches an empty struct variant with identical
-                // `deny_unknown_fields` behavior.
-                ext_variants.push(quote! {
-                    #(#v_attrs)*
-                    #v_ident {}
-                });
-                match_arms.push(quote! {
-                    #(#v_cfgs)*
-                    __Ext::#v_ident {} => Self::#v_ident
-                });
+                if deny {
+                    quote! {
+                        __r.deny_unknown(&[])?;
+                        Ok(Self::#v_ident)
+                    }
+                } else {
+                    quote!(Ok(Self::#v_ident))
+                }
             }
             Fields::Named(named) => {
-                let mut ext_fields = Vec::new();
-                let mut field_names = Vec::new();
-                for f in &named.named {
-                    let f_ident = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
-                    let f_attrs = keep_serde_and_cfg(&f.attrs);
-                    let f_ty = replace_self_ty(&f.ty, name);
-                    ext_fields.push(quote! { #(#f_attrs)* #f_ident: #f_ty });
-                    field_names.push(f_ident);
+                gen_named_fields(named, RenameRule::None, deny, false, None, quote!(Self::#v_ident), Backend::Doc)?
+            }
+            Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                quote! {
+                    let __val = __r.into_value();
+                    Ok(Self::#v_ident(crate::json_budget::DocObjReader::decode_value(__val)?))
                 }
-                ext_variants.push(quote! {
-                    #(#v_attrs)*
-                    #v_ident { #(#ext_fields,)* }
-                });
-                match_arms.push(quote! {
-                    #(#v_cfgs)*
-                    __Ext::#v_ident { #(#field_names,)* } => Self::#v_ident { #(#field_names,)* }
-                });
             }
             Fields::Unnamed(unnamed) => {
-                let mut ext_fields = Vec::new();
-                let mut bindings = Vec::new();
-                for (idx, f) in unnamed.unnamed.iter().enumerate() {
-                    let f_attrs = keep_serde_and_cfg(&f.attrs);
-                    let f_ty = replace_self_ty(&f.ty, name);
-                    let b = format_ident!("__f{}", idx);
-                    ext_fields.push(quote! { #(#f_attrs)* #f_ty });
-                    bindings.push(b);
-                }
-                ext_variants.push(quote! {
-                    #(#v_attrs)*
-                    #v_ident(#(#ext_fields),*)
-                });
-                match_arms.push(quote! {
-                    #(#v_cfgs)*
-                    __Ext::#v_ident(#(#bindings),*) => Self::#v_ident(#(#bindings),*)
-                });
+                return Err(syn::Error::new_spanned(unnamed, "internally-tagged enums cannot have multi-field tuple variants"));
             }
-        }
+        };
+
+        arms.push(quote! {
+            #(#v_cfgs)*
+            #(#pats)|* => { #arm_body }
+        });
     }
 
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
-                let value = <::serde_json::Value as ::serde::Deserialize>::deserialize(deserializer)?;
-                Self::__deserialize_tagged_value(value).map_err(::serde::de::Error::custom)
+                let reader = crate::json_budget::DocObjReader::deserialize_from(deserializer)?;
+                Self::__deserialize_tagged_reader(reader).map_err(::serde::de::Error::custom)
             }
         }
 
         impl #name {
             #[inline(never)]
             #[doc(hidden)]
-            pub(crate) fn __deserialize_tagged_value(value: ::serde_json::Value) -> ::core::result::Result<Self, ::serde_json::Error> {
-                #[allow(clippy::large_enum_variant, clippy::enum_variant_names, dead_code)]
-                #[derive(::serde::Deserialize)]
-                #ext_serde_attr
-                enum __Ext {
-                    #(#ext_variants,)*
+            pub(crate) fn __deserialize_tagged_reader(mut __r: crate::json_budget::DocObjReader) -> ::core::result::Result<Self, ::serde_json::Error> {
+                let __tag = __r.take_tag(#tag_field)?;
+                match __tag.as_str() {
+                    #(#arms)*
+                    __other => Err(crate::json_budget::DocObjReader::unknown_variant(__other, &[#(#expected_variants),*])),
                 }
-                let text = crate::json_budget::rewrap_tagged_json(value, #tag_str)?;
-                let ext: __Ext = crate::json_budget::from_str_bounded_typed(&text, crate::json_budget::MAX_VALUE_MEMORY_BYTES)?;
-                Ok(match ext {
-                    #(#match_arms,)*
-                })
             }
         }
     })
+}
+
+fn expand_struct(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
+    let name = &input.ident;
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(&input.generics, "direct map derive does not support generic structs"));
+    }
+    let Data::Struct(data_struct) = &input.data else {
+        return Err(syn::Error::new_spanned(input, "direct map derive can only be derived on structs"));
+    };
+    let Fields::Named(named) = &data_struct.fields else {
+        return Err(syn::Error::new_spanned(&data_struct.fields, "direct map derive requires named fields"));
+    };
+    let ca = parse_container_attrs(&input.attrs)?;
+    let reader_ty = backend.reader_ty();
+    let body = gen_named_fields(named, ca.rename_all, ca.deny_unknown_fields, ca.default, ca.default_fn.as_ref(), quote!(Self), backend)?;
+
+    Ok(quote! {
+        impl<'de> ::serde::Deserialize<'de> for #name {
+            fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
+                let reader = #reader_ty::deserialize_from(deserializer)?;
+                Self::__deserialize_map_reader(reader).map_err(::serde::de::Error::custom)
+            }
+        }
+
+        impl #name {
+            #[inline(never)]
+            #[doc(hidden)]
+            pub(crate) fn __deserialize_map_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::serde_json::Error> {
+                #body
+            }
+        }
+    })
+}
+
+pub(crate) fn expand_doc_struct(input: &DeriveInput) -> syn::Result<Tokens> {
+    expand_struct(input, Backend::Doc)
+}
+
+pub(crate) fn expand_path_struct(input: &DeriveInput) -> syn::Result<Tokens> {
+    expand_struct(input, Backend::Path)
 }

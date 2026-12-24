@@ -4,7 +4,7 @@ use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 
 use cad_values::{Loop2, Plane, Region2, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::prelude::*;
 
 use crate::expr::{Kind, Value};
@@ -12,7 +12,7 @@ use crate::{DocError, Document, Expr, Feature, FeatureKind, ModelState, Result};
 
 /// The particular sketch line that produced a supporting frame member. One Frame Member
 /// feature can produce many bodies with the same cap roles; a reused name is not the same line.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct PlateMember {
     pub feature: crate::FeatureId,

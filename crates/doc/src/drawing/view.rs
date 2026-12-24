@@ -121,7 +121,7 @@ pub struct View {
 /// Parallel breaks owned by one view. Coordinates are absolute model millimetres on its
 /// unbroken, unturned view plane, before scaling and sheet placement. Gaps are paper millimetres
 /// along `shortening_axis`; neither model measurements nor a child's projection change.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ViewBreaks {
     /// Cut-line angle, anticlockwise in radians on the unbroken plane.
@@ -168,7 +168,7 @@ fn read_break_bands<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::r
 }
 
 /// Automatic centre marks on a view. Only the rule and exclusions are saved; the marks are derived.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct AutoMarks {
     /// Persistent source edges excluded from this view. Lost references remain here.
@@ -192,7 +192,7 @@ pub const SCALE_WORDS: &str = "SCALE";
 /// A view's label (#13044): its letter, which a section line, a detail's circle or a note names the
 /// view by, and what it prints. Made when the view is given its letter, then typed over; drawn while
 /// the view needs it ([`View::needs_letter`]) and it is `shown`, above the view unless moved.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ViewLabel {
     /// One to [`MAX_LETTERS`] capitals A to Z.
@@ -243,7 +243,7 @@ fn is_yes(v: &bool) -> bool {
 }
 
 /// How a drawing gives its views their letters ([`Drawing::give_letter`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct ViewLetters {
     /// Whether a letter a deleted view held is given again (the default), or never.

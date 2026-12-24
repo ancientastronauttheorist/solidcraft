@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use cad_geom::circle_points::{first_off_circle, line_ends, spread_three};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::paper::MAX_SIDE_MM;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::{Plane, Vec2, Vec3};
@@ -25,7 +25,7 @@ pub const MIN_CIRCLE_HOLES: usize = 3;
 pub const MAX_CIRCLE_HOLES: usize = 1024;
 
 /// A centre line circle through the centres of `holes`, each a circular rim edge, in `view`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CentreCircle {
     #[serde(with = "crate::ids")]

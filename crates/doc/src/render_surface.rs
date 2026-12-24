@@ -13,7 +13,7 @@ fn invalid(message: impl Into<String>) -> DocError {
     DocError::Invalid(message.into())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct RenderBodyTarget {
     pub definition: String,
@@ -45,7 +45,7 @@ fn occurrence_path<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Resul
 
 /// A material's four encoded SHA-256 receipts, in explicit role order. Height is
 /// intentionally excluded: an eight-bit surface is not a displacement resource.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct BuiltinSurfaceSource {
     pub id: String,
@@ -69,7 +69,7 @@ impl BuiltinSurfaceSource {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct SavedSurface {
     pub target: RenderBodyTarget,
@@ -104,7 +104,7 @@ impl SurfaceSource {
 pub enum EmbeddedSurfaceKind {
     Embedded,
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct EmbeddedSurfaceSource {
     pub kind: EmbeddedSurfaceKind,

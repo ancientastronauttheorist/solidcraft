@@ -99,7 +99,7 @@ pub struct ConvertRule {
 /// relief at a corner where two bends meet and its size, and the bend relief where a bend ends
 /// beside more of its panel (how wide along the bend, and how far inside the panel's tangent
 /// line it is cut from).
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Reliefs {
     pub gap: f64,
     pub corner: CornerRelief,
@@ -4181,14 +4181,14 @@ pub(crate) fn fold_onto(sheet: &Sheet, dev: &Development, places: &[Option<Rigid
 
 /// A source region and complete segment origins captured together. The source payload prevents
 /// a stale sidecar from being rebound to a later, unrelated region with the same segment counts.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ConvertedBoundary {
     pub region: Region2,
     pub origins: RegionOrigins,
 }
 
 /// A conversion rip and its exact source edge, captured at the joint's construction event.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ConvertedRip {
     pub joint: Joint,
     pub source: ConvertedEdge,
@@ -4410,7 +4410,7 @@ impl RimEdge {
 /// for one part (a hole's wall's pieces, a bend's tabs), its place among them, from 1, in the order
 /// they start along the part's definition (a hole's sketch curve, a bend's anchor, a relief's
 /// outline). The place is a rank, never a measure: it holds while sizes change.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct SheetFace {
     pub part: SheetPart,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4462,7 +4462,7 @@ impl PanelMade {
 /// cut, and each segment of its loop with the id of the sketch curve under it (empty where none
 /// is known) and that curve's segment as drawn, in the chart: what the wall's pieces are ordered
 /// along. A fold's pieces keep their panel's chart, so the hole is read there wherever it is.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct HoleRecord {
     pub panel: String,
     pub feature: u64,
@@ -4526,7 +4526,7 @@ pub(crate) fn rigid_seg(map: impl Fn(Vec2) -> Vec2) -> impl Fn(&Seg2) -> Seg2 {
 
 /// A line across a roll in a sheet's flat, along its rulings, as a bend has its tangent and
 /// center lines: where the roll starts, where it ends, or its middle; `panel` is the roll's.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct RollLine {
     pub panel: usize,
     pub kind: RollEdge,
@@ -4569,7 +4569,7 @@ impl RollEdge {
 
 /// A bend in a sheet's flat: its zone, its center line, how far it turns (radians), its inside
 /// radius, whether it turns toward the material, and the zone's width.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct SurfaceBendLine {
     pub zone: Region2,
     pub start: Vec2,

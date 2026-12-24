@@ -32,7 +32,7 @@ impl End {
 }
 
 /// An axis-aligned box, as the kernel gave it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Bounds {
     pub min: Vec3,
     pub max: Vec3,
@@ -68,7 +68,7 @@ impl Terminal {
 }
 
 /// A mating member's outside cylinder, the retained cutter of a cope.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Cylinder {
     pub origin: Vec3,
     pub axis: Vec3,
@@ -94,7 +94,7 @@ pub struct Cut {
 }
 
 /// Evaluated physical-member data. Only member creation and retained coping produce it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct RoundMember {
     pub radius: f64,
     pub wall: f64,

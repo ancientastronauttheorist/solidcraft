@@ -55,7 +55,7 @@ pub struct Pipe {
 }
 /// A [`Pipe`] as a design has it: a pipe's record has its settings, and only one with a
 /// generator may leave them out.
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 struct PipeRecord {
     source: PipeSource,

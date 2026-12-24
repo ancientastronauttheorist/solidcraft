@@ -70,7 +70,7 @@ pub struct CuttingLine {
 }
 
 /// A cutting line as it is saved, before its checks.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 struct Stored {
     kind: SectionKind,

@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::display_units::{DecimalMarker, DimensionStyle, MAX_DECIMALS, NumberFormat};
 use crate::expr::Kind;
@@ -15,7 +15,7 @@ use crate::{DocError, Result};
 const MAX_ID: usize = 64;
 const MAX_TEXT: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct DraftingProfile {
     /// Lower-case letters, digits and `_`, starting with a letter: a built-in's id, or another

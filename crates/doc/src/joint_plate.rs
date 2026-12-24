@@ -30,7 +30,7 @@ pub const MAX_HOLES_PER_RUN: u32 = 60;
 const MAX_REACH: f64 = 1500.0;
 
 /// A member at a joint, and its own reach when it isn't the feature's.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct JointMember {
     pub member: Member,
@@ -40,7 +40,7 @@ pub struct JointMember {
 }
 
 /// A joint: the picked face the plate lies on (its outward side) and the members meeting there.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct Joint {
     pub plane: PlaneRef,
@@ -90,7 +90,7 @@ pub enum Level {
 }
 
 /// What a joint plate's layout says about it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Check {
     pub level: Level,
     pub text: String,

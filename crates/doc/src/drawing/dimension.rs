@@ -316,7 +316,7 @@ pub use solidcraft_sketch::DimensionTolerance;
 pub use solidcraft_sketch::DimensionRole;
 
 /// One dimension of a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     #[serde(with = "crate::ids")]
@@ -501,7 +501,7 @@ impl DimensionKind {
 
 /// One of a cylinder's two silhouettes on a view: the cylinder by a face of it, and the side by
 /// where the other cylinder of its dimension is.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Silhouette {
     pub face: ModelFace,
@@ -530,7 +530,7 @@ fn is_last_good(value: f64) -> bool {
 
 /// How a drawing spaces a new dimension from what it measures ([`Drawing::dimension_spacing`]), in
 /// millimetres on paper, whatever a view's scale (#32542).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct DimensionSpacing {
     /// How far a new dimension's line sits from what it measures when the command adding it gives

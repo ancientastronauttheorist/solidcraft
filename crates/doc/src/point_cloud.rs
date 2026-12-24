@@ -36,7 +36,7 @@ pub fn unit_scale(unit: &str) -> Option<f64> {
     UNITS.iter().find(|(u, _)| u.eq_ignore_ascii_case(unit)).map(|(_, k)| *k)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct PointCloud {
     #[serde(deserialize_with = "read_numbered_cloud_id")]
     pub id: ObjectId,

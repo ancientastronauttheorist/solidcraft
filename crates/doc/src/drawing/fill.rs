@@ -29,7 +29,7 @@ pub const MAX_FILL_REGION_PIECES: usize = 8192;
 /// One refresh solves each affected filled sketch once, at most this many.
 pub const MAX_FILLED_SKETCHES: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct PatternSnapshot {
     #[serde(with = "crate::ids")]

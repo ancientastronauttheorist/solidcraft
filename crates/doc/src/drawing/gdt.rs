@@ -98,7 +98,7 @@ pub fn is_size(kind: &DimensionKind) -> bool {
 }
 
 /// One feature control frame on a view.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct FeatureFrame {
     #[serde(with = "crate::ids")]
@@ -136,7 +136,7 @@ impl FeatureFrame {
 }
 
 /// One datum feature on a view: its boxed letters, with a leader to the filled triangle on what it is.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct DatumFeature {
     #[serde(with = "crate::ids")]

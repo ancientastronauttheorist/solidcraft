@@ -15,7 +15,7 @@ use solidcraft_kernel::{self as kernel, BoolOp};
 pub const MAX_FACES: usize = 256;
 
 /// The member a capped face belongs to: its feature and line, which outlive body renames.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct Member {
     pub feature: crate::FeatureId,
@@ -23,7 +23,7 @@ pub struct Member {
 }
 
 /// One capped end: the member's planar end face and the member it belongs to.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc, solidcraft_derive::Walk)]
 #[serde(deny_unknown_fields)]
 pub struct End {
     pub plane: PlaneRef,

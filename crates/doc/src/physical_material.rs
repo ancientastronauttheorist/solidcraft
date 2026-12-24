@@ -10,7 +10,7 @@ use crate::{DocError, Result};
 
 /// Everything a schema 2 card adds is optional and left out when empty, so a schema 1 card
 /// saves the same bytes as before schema 2 existed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialCard {
     /// 1, or 2 when the card holds anything schema 1 can't (`needed_version`).
@@ -65,7 +65,7 @@ pub enum Family {
     Other,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
@@ -85,7 +85,7 @@ pub enum SourceKind {
     Illustrative,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Property {
     pub data: PropertyData,
@@ -99,7 +99,7 @@ pub struct Property {
 
 /// Schema 1's four fields are written even when empty (`null`): their bytes are in library
 /// revisions. Schema 2's fields are left out when empty.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Conditions {
     pub temperature_k: Option<f64>,
@@ -210,13 +210,13 @@ pub enum Elasticity {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct IsotropicModuli {
     pub shear_pa: f64,
     pub bulk_pa: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Validation {
     pub schema_version: u32,
     pub property_kinds: Vec<String>,

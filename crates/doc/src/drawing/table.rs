@@ -32,7 +32,7 @@ pub const MAX_TABLES: usize = 1_000;
 const MAX_MASS_DECIMALS: u8 = 6;
 
 /// A table on a sheet.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct SheetTable {
     #[serde(with = "crate::ids")]
@@ -86,7 +86,7 @@ fn is_unbound(of: &SheetComponent) -> bool {
 }
 
 /// How a parts list shows a mass.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct MassFormat {
     pub unit: MassUnit,

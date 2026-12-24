@@ -38,7 +38,7 @@ pub struct LibraryOrigin {
     values: String,
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 struct Wire {
     library: String,

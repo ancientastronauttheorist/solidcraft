@@ -518,7 +518,7 @@ pub(crate) fn json_base64_length(raw: &str, maximum: usize) -> Result<usize> {
 }
 
 /// Persistent CPU controls; unlike GPU, CPU always requires declared sRGB/D65 primaries.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CpuHdrEnvironment {
     pub resource: HdrId,
@@ -547,7 +547,7 @@ impl CpuHdrEnvironment {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct GpuHdrEnvironment {
     pub resource: HdrId,

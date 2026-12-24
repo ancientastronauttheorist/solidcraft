@@ -54,11 +54,33 @@ pub fn json(input: TokenStream) -> TokenStream {
 }
 
 /// `#[derive(DeserializeTagged)]`: `serde::Deserialize` for internally-tagged enums in
-/// `solidcraft-doc` without `serde::private::de::content` monomorphization bloat.
+/// `solidcraft-doc` without `serde::private::de::content` or `BudgetedVisitor` bloat.
 #[proc_macro_derive(DeserializeTagged, attributes(serde))]
 pub fn derive_deserialize_tagged(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    match tagged::expand(&input) {
+    match tagged::expand_tagged_doc(&input) {
+        Ok(t) => t.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+/// `#[derive(DeserializeDoc)]`: direct `DocObjReader` `serde::Deserialize` for named structs in
+/// `solidcraft-doc` without per-struct `Visitor`/`FieldVisitor`/`BudgetedVisitor` monomorphization.
+#[proc_macro_derive(DeserializeDoc, attributes(serde))]
+pub fn derive_deserialize_doc(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match tagged::expand_doc_struct(&input) {
+        Ok(t) => t.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+/// `#[derive(DeserializePath)]`: direct `PathObjReader` `serde::Deserialize` for named structs in
+/// `solidcraft-engine::schema` preserving exact `PathError` locations with minimal code size.
+#[proc_macro_derive(DeserializePath, attributes(serde))]
+pub fn derive_deserialize_path(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match tagged::expand_path_struct(&input) {
         Ok(t) => t.into(),
         Err(e) => e.to_compile_error().into(),
     }

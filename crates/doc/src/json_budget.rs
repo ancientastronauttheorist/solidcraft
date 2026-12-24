@@ -121,23 +121,171 @@ pub(crate) fn value_unexpected(value: &Value) -> de::Unexpected<'_> {
     }
 }
 
-/// Re-wrap an internally-tagged JSON object `{ "<tag_field>": "<tag>", ...rest }` into the
-/// externally-tagged compact JSON string `{"<tag>":{...rest}}` so tagged enums can deserialize
-/// directly through [`from_str_bounded_typed`] without `serde::private::de::content` bloat.
-#[inline(never)]
-pub(crate) fn rewrap_tagged_json(value: Value, tag_field: &'static str) -> std::result::Result<String, serde_json::Error> {
-    let mut map = match value {
-        Value::Object(map) => map,
-        other => return Err(de::Error::invalid_type(value_unexpected(&other), &"a map")),
-    };
-    let tag = match map.remove(tag_field) {
-        Some(Value::String(tag)) => tag,
-        Some(other) => return Err(de::Error::invalid_type(value_unexpected(&other), &"a string")),
-        None => return Err(de::Error::missing_field(tag_field)),
-    };
-    let mut wrapper = Map::new();
-    wrapper.insert(tag, Value::Object(map));
-    crate::json_layout::to_compact_json(&wrapper)
+/// Direct `serde_json::Map<String, Value>` field reader used by `DeserializeTagged` and
+/// `DeserializeDoc` to decode structs and internally-tagged enum variants without generating
+/// per-type `Visitor`, `FieldVisitor`, `BudgetedVisitor`, or `ContentDeserializer` code.
+pub(crate) struct DocObjReader {
+    map: Map<String, Value>,
+}
+
+/// Concrete budgeted `&str` deserializer type passed to `deserialize_with` / `with` hooks.
+pub(crate) type BudgetedStrDe<'a> = BudgetedDeserializer<'a, &'a mut serde_json::Deserializer<serde_json::de::StrRead<'a>>>;
+
+impl DocObjReader {
+    /// Deserialize a JSON object directly into a [`DocObjReader`], rejecting duplicate field keys
+    /// just like `#[derive(serde::Deserialize)]`.
+    pub(crate) fn deserialize_from<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        struct UniqueObjVisitor;
+        impl<'de> Visitor<'de> for UniqueObjVisitor {
+            type Value = DocObjReader;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a map")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> std::result::Result<DocObjReader, A::Error> {
+                let mut map = Map::new();
+                while let Some(key) = access.next_key::<String>()? {
+                    if map.contains_key(&key) {
+                        return Err(de::Error::custom(format!("duplicate field `{key}`")));
+                    }
+                    let value = access.next_value::<Value>()?;
+                    map.insert(key, value);
+                }
+                Ok(DocObjReader { map })
+            }
+        }
+        deserializer.deserialize_map(UniqueObjVisitor)
+    }
+
+    #[inline(never)]
+    pub(crate) fn take_tag(&mut self, tag_field: &'static str) -> std::result::Result<String, serde_json::Error> {
+        match self.map.remove(tag_field) {
+            Some(Value::String(tag)) => Ok(tag),
+            Some(other) => Err(de::Error::invalid_type(value_unexpected(&other), &"a string")),
+            None => Err(de::Error::missing_field(tag_field)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn unknown_variant(tag: &str, expected: &'static [&'static str]) -> serde_json::Error {
+        de::Error::unknown_variant(tag, expected)
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn missing(key: &'static str) -> serde_json::Error {
+        de::Error::missing_field(key)
+    }
+
+    #[inline(never)]
+    pub(crate) fn deny_unknown(&self, expected: &'static [&'static str]) -> std::result::Result<(), serde_json::Error> {
+        if let Some(k) = self.map.keys().next() {
+            return Err(de::Error::unknown_field(k, expected));
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(crate) fn take_opt_val(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Option<Value> {
+        if let Some(v) = self.map.remove(key) {
+            return Some(v);
+        }
+        for &alias in aliases {
+            if let Some(v) = self.map.remove(alias) {
+                return Some(v);
+            }
+        }
+        None
+    }
+
+    #[inline(never)]
+    pub(crate) fn take_req_val(&mut self, key: &'static str, aliases: &'static [&'static str]) -> std::result::Result<Value, serde_json::Error> {
+        self.take_opt_val(key, aliases).ok_or_else(|| Self::missing(key))
+    }
+
+    pub(crate) fn decode_value<T: de::DeserializeOwned>(val: Value) -> std::result::Result<T, serde_json::Error> {
+        from_value_bounded_typed(&val, MAX_VALUE_MEMORY_BYTES)
+    }
+
+    pub(crate) fn decode_value_with<T, F>(val: &Value, f: F) -> std::result::Result<T, serde_json::Error>
+    where
+        F: for<'a> FnOnce(BudgetedStrDe<'a>) -> std::result::Result<T, serde_json::Error>,
+    {
+        let text = crate::json_layout::to_compact_json(val)?;
+        let mut remaining = MAX_VALUE_MEMORY_BYTES;
+        let mut de = serde_json::Deserializer::from_str(&text);
+        f(BudgetedDeserializer { inner: &mut de, remaining: &mut remaining })
+    }
+
+    pub(crate) fn req<T: de::DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> std::result::Result<T, serde_json::Error> {
+        let v = self.take_req_val(key, aliases)?;
+        Self::decode_value(v)
+    }
+
+    pub(crate) fn def<T: de::DeserializeOwned + Default>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> std::result::Result<T, serde_json::Error> {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value(v),
+            None => Ok(T::default()),
+        }
+    }
+
+    pub(crate) fn def_fn<T: de::DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], f: fn() -> T) -> std::result::Result<T, serde_json::Error> {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value(v),
+            None => Ok(f()),
+        }
+    }
+
+    pub(crate) fn req_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> std::result::Result<T, serde_json::Error>
+    where
+        F: for<'a> FnOnce(BudgetedStrDe<'a>) -> std::result::Result<T, serde_json::Error>,
+    {
+        let v = self.take_req_val(key, aliases)?;
+        Self::decode_value_with(&v, f)
+    }
+
+    pub(crate) fn def_with<T: Default, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> std::result::Result<T, serde_json::Error>
+    where
+        F: for<'a> FnOnce(BudgetedStrDe<'a>) -> std::result::Result<T, serde_json::Error>,
+    {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value_with(&v, f),
+            None => Ok(T::default()),
+        }
+    }
+
+    pub(crate) fn def_fn_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F, def: fn() -> T) -> std::result::Result<T, serde_json::Error>
+    where
+        F: for<'a> FnOnce(BudgetedStrDe<'a>) -> std::result::Result<T, serde_json::Error>,
+    {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value_with(&v, f),
+            None => Ok(def()),
+        }
+    }
+
+    pub(crate) fn opt<T: de::DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> std::result::Result<Option<T>, serde_json::Error> {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value(v).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn opt_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> std::result::Result<Option<T>, serde_json::Error>
+    where
+        F: for<'a> FnOnce(BudgetedStrDe<'a>) -> std::result::Result<T, serde_json::Error>,
+    {
+        match self.take_opt_val(key, aliases) {
+            Some(v) => Self::decode_value_with(&v, f).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn into_value(self) -> Value {
+        Value::Object(self.map)
+    }
 }
 
 /// Serde `deserialize_with` helper for [`crate::LinkImporter::options`].
@@ -279,7 +427,7 @@ impl<'de> Visitor<'de> for BoundedMapVisitor<'_> {
     }
 }
 
-struct BudgetedDeserializer<'a, D> {
+pub(crate) struct BudgetedDeserializer<'a, D> {
     inner: D,
     remaining: &'a mut usize,
 }

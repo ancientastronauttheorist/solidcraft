@@ -133,7 +133,7 @@ pub struct Request {
 }
 
 /// A component as one placement counts: its id and the bill of materials type it counts as there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Member {
     pub component: u64,
     pub bom_type: BomType,
@@ -142,7 +142,7 @@ pub struct Member {
 /// A row's identity: the key members of the rows it is listed under (outermost first; none at the
 /// top), and its own lowest member. It doesn't change with the row's part number or contents, so
 /// item numbers, overrides and balloons can follow the row through those edits.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, solidcraft_derive::DeserializeDoc)]
 pub(crate) struct RowKey {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) parents: Vec<Member>,

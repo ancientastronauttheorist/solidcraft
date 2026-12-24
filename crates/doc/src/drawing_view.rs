@@ -24,7 +24,7 @@ pub type OccurrencePaths = Arc<[Vec<u64>]>;
 /// root (`[]` for the design's own bodies), and its definition's body name, the pair a view's shown
 /// body carries. Matched by name, so a body rebuilt by its feature stays left out; a body renamed
 /// since matches nothing and is drawn again.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct HiddenBody {
     #[serde(default)]
@@ -45,7 +45,7 @@ pub enum ViewDirection {
 
 /// A view along `direction` with `up` toward the top of the paper, through `origin` (the world
 /// origin when not given).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Looking {
     pub direction: [f64; 3],
@@ -173,7 +173,7 @@ pub const MAX_OVERLAYS: usize = 8;
 
 /// One joint's values in a view's position, by the joint's id, in the units and order joints save them
 /// ([`crate::joints::JointKind::dofs`]: angles in radians, distances in mm).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct JointPose {
     pub joint: u64,
@@ -182,7 +182,7 @@ pub struct JointPose {
 
 /// A step of one of the design's motion studies, by the study's id: a whole step, as studies count
 /// them ([`crate::motion::MotionStudy::steps`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct StudyStep {
     pub id: u64,
@@ -233,7 +233,7 @@ pub struct ViewSettings {
 
 /// The settings a saved view sets itself, each on its own: one left out follows the view's parent,
 /// then [`ViewSettings`]'s default ([`crate::drawing::Drawing::resolve_view`]). None is written.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct ViewOverrides {
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -48,7 +48,7 @@ impl Owner {
 /// display units. A sheet sketch's origin is the sheet's lower-left corner, with x right and
 /// y up, not the border corner. No source path.
 /// Expressions are retained verbatim; interpreting them is the later read-only store's job.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct SheetSketch {
     #[serde(with = "crate::ids")]

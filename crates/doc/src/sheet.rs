@@ -82,7 +82,7 @@ impl FlatWork {
 }
 
 /// A sheet metal rule. Values are expressions; `Thickness` inside them is the rule's thickness.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct SheetRule {
     pub name: String,
     pub thickness: String,

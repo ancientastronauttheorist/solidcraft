@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cad_values::Vec3;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::paper::MAX_SIDE_MM;
 
 use super::by_id::Record;
@@ -15,7 +15,7 @@ use crate::{DocError, Document, Model, Result, ids};
 pub const MAX_CENTRE_MARKS: usize = 10_000;
 
 /// A manual mark attached to an edge of the model shown in a view.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CentreMark {
     #[serde(with = "crate::ids")]

@@ -8,7 +8,7 @@ use cad_values::Vec3;
 use serde::{Deserialize, Serialize};
 
 /// An edge of a body, by its persistent name.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ModelEdge {
     pub body: String,
@@ -21,7 +21,7 @@ pub struct ModelEdge {
 }
 
 /// A face of a body, by its persistent name, as [`ModelEdge`] names an edge.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ModelFace {
     pub body: String,
@@ -101,7 +101,7 @@ impl ModelLine {
 /// Saved wrapper for an angle's axis line: `{"axis": face}`, as [`ModelLine::Axis`] is saved. An
 /// angle doesn't take a whole [`ModelLine`], whose `{"edge": …}` would be a second saved form of
 /// the edge an angle saves bare.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct AxisLine {
     /// A cylinder or cone face whose axis the line is.
@@ -160,7 +160,7 @@ impl From<ModelLine> for AngleArm {
 /// A point of one body: a corner, the end its named edges share, with `centre` the centre of the
 /// circle or arc its one named edge is, or with `end_of_first` midpoint the middle of its one named
 /// straight edge.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct BodyPoint {
     pub body: String,
@@ -183,7 +183,7 @@ pub struct BodyPoint {
 }
 
 /// Two named lines whose intersection defines a virtual sharp point.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct LineIntersection {
     pub a: ModelLine,
@@ -191,7 +191,7 @@ pub struct LineIntersection {
 }
 
 /// Saved wrapper for a line-intersection point: `{"intersection": {"a": …, "b": …}}`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct IntersectionPoint {
     pub intersection: LineIntersection,
@@ -199,7 +199,7 @@ pub struct IntersectionPoint {
 
 /// Where a named edge crosses the cutting plane of the section view the point is read on: a corner
 /// the section draws, as where its cut crosses a hole's rim, which is no vertex of the model.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeCrossing {
     pub edge: ModelEdge,
@@ -209,7 +209,7 @@ pub struct EdgeCrossing {
 }
 
 /// Saved wrapper for an edge-crossing point: `{"crossing": {"edge": …, "near": […]}}`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct CrossingPoint {
     pub crossing: EdgeCrossing,

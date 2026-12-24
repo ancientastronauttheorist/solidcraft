@@ -393,7 +393,7 @@ impl MoveSpace {
 }
 
 /// A placement of a component inside a parent component.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Occurrence {
     pub id: u64,
     pub component: u64,
@@ -504,7 +504,7 @@ pub const MAX_EXPRESSED_MOVES: usize = 64;
 /// changes, moves on by the difference between what the expressions work out to now and what they
 /// worked out to when last applied: a parameter change moves it as the move would have, and
 /// every other move of it (a drag, another move) stays.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ExpressedMove {
     /// Per axis, the length expression typed (`None` for a number, which never changes).
     pub translate: [Option<String>; 3],

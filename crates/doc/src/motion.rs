@@ -17,7 +17,7 @@ pub enum TraceMotion {
 /// A generated root sketch curve and the inputs needed to regenerate it. The seed values
 /// select the original assembly branch: playing or dragging the mechanism does not redefine
 /// its trace. Older saved curves have no entry here and remain ordinary fixed sketch curves.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct MotionTrace {
     pub sketch: u64,
     pub wire: String,
@@ -29,7 +29,7 @@ pub struct MotionTrace {
 }
 
 /// Occurrences whose bodies may touch but not pass through each other while joints move.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ContactSet {
     pub id: u64,
     pub name: String,
@@ -41,7 +41,7 @@ pub struct ContactSet {
 /// Two parts that touch or overlap by design, and why (#32248): a wire soldered to its pad, a
 /// plug seated in its socket. Interference and clearance checks list such a pair as intended,
 /// apart from the clashes to fix.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct IntendedContact {
     pub a: ContactSide,
     pub b: ContactSide,
@@ -105,7 +105,7 @@ impl StudyEasing {
 
 /// One joint value along a motion study: `(step, value)` points, values in internal units
 /// (radians, mm), interpolated per segment by `easings` / `curves` and held outside endpoints.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct StudyKey {
     pub joint: u64,
     #[serde(default)]
@@ -408,14 +408,14 @@ pub fn expressed_study(params: &crate::joints::Params, doc: &crate::Document, st
 }
 
 /// A configuration switch keyed on a motion study timeline step.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct StudyConfigKey {
     pub step: u32,
     pub config: String,
 }
 
 /// A parameter override keyed on a motion study timeline step.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct StudyParamKey {
     pub step: u32,
     pub name: String,
@@ -423,7 +423,7 @@ pub struct StudyParamKey {
 }
 
 /// A motion study: a timeline of `steps` steps along which joints follow their keys.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct MotionStudy {
     pub id: u64,
     pub name: String,
@@ -459,7 +459,7 @@ impl MotionStudy {
 }
 
 /// An exploded view: occurrences moved apart (shown only; the design keeps its placements).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct ExplodedView {
     pub id: u64,
     pub name: String,

@@ -158,7 +158,7 @@ pub fn leaders_refused(on_view: bool, branches: usize, leaders: usize) -> Option
 }
 
 /// One note of a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
     #[serde(with = "crate::ids")]

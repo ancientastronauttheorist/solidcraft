@@ -295,7 +295,7 @@ pub fn resolve_datum_in(doc: &Document, d: &DatumRef, component: u64) -> Result<
     Ok(resolve_datum(doc, d)?.placed(&inverse))
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct Construct {
     pub feature: u64,
     pub name: String,

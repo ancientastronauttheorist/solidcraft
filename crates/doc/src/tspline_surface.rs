@@ -47,7 +47,7 @@ pub enum Run {
 
 /// A saved T-spline: its frame, degrees, grid and control points. Every field is always written,
 /// so an edit that sets the definition replaces it whole.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
     /// The frame the grid and its points are in.

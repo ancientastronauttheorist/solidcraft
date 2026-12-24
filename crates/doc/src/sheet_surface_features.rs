@@ -233,7 +233,7 @@ pub enum CornerJoinKind {
 
 /// A corner join's saved source-edge identities and length expressions. Model joint indices
 /// are resolved for each build, never stored here. The covering source is first in the pair.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
 pub struct CornerJoinParams {
     /// The source edge of the bend whose flange covers the other flange.
     pub covering: SheetEdgeName,

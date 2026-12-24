@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 #[path = "params_import_order.rs"]
 mod import_order;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 
 use crate::expr::{self, Expr, Kind, ParamDef, Value};
 use crate::sheet::rule_references;
@@ -144,7 +144,7 @@ pub struct DrivenParam {
 }
 
 /// One row of the parameters table.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson)]
 pub struct ParamRow {
     pub name: String,
     pub expression: String,
@@ -1274,7 +1274,7 @@ impl Document {
 }
 
 /// A named group in the Parameters window, in creation order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct UserParameterGroup {
     pub id: u64,
     pub name: String,
@@ -1286,7 +1286,7 @@ pub struct UserParameterGroup {
 }
 
 /// Document organization for the Named view.
-#[derive(Clone, Debug, Default, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct UserParameterGroups {
     #[serde(default)]
     groups: Vec<UserParameterGroup>,
@@ -1917,7 +1917,7 @@ impl Document {
 }
 
 /// Something that uses a parameter.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ParamUser {
     /// Another parameter's expression (a stored one or a feature input).

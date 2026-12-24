@@ -20,7 +20,7 @@ impl Default for PbrParameters {
     }
 }
 
-#[derive(Clone, Copy, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Copy, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 struct Parameters {
     metallic: f64,

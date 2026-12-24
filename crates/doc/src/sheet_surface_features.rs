@@ -215,7 +215,7 @@ impl crate::walk::Walk for SheetEdgeName {
 }
 
 /// How the two flange panels meet at a corner joint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CornerJoinKind {
     /// One panel ends square against the other, with a gap between them.
@@ -233,7 +233,7 @@ pub enum CornerJoinKind {
 
 /// A corner join's saved source-edge identities and length expressions. Model joint indices
 /// are resolved for each build, never stored here. The covering source is first in the pair.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct CornerJoinParams {
     /// The source edge of the bend whose flange covers the other flange.
     pub covering: SheetEdgeName,

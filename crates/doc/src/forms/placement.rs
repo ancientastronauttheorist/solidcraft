@@ -1,10 +1,9 @@
 //! Rigid Form placement is independent of its local subdivision controls.
 use crate::{DocError, Mat, Result};
-use serde::Serialize;
 use solidcraft_kernel::api::Vec3;
 use solidcraft_kernel::form_maths as affine;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Placement {
     pub origin: Vec3,

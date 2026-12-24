@@ -36,8 +36,8 @@ struct VariantAttrs {
 struct FieldAttrs {
     rename: Option<String>,
     skip: bool,
-    skip_serializing_if: Option<syn::Path>,
-    serialize_with: Option<syn::Path>,
+    skip_serializing_if: Option<syn::ExprPath>,
+    serialize_with: Option<syn::ExprPath>,
     flatten: bool,
 }
 
@@ -49,9 +49,9 @@ fn str_lit(expr: &Expr) -> syn::Result<String> {
     }
 }
 
-fn parse_path_lit(expr: &Expr) -> syn::Result<syn::Path> {
+fn parse_path_lit(expr: &Expr) -> syn::Result<syn::ExprPath> {
     let s = str_lit(expr)?;
-    syn::parse_str::<syn::Path>(&s).map_err(|e| syn::Error::new_spanned(expr, e))
+    syn::parse_str::<syn::ExprPath>(&s).map_err(|e| syn::Error::new_spanned(expr, e))
 }
 
 fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
@@ -138,7 +138,7 @@ fn parse_field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
                 }
                 Meta::NameValue(nv) if nv.path.is_ident("with") => {
                     let mut p = parse_path_lit(&nv.value)?;
-                    p.segments.push(syn::PathSegment::from(format_ident!("serialize")));
+                    p.path.segments.push(syn::PathSegment::from(format_ident!("serialize")));
                     out.serialize_with = Some(p);
                 }
                 Meta::Path(p) if p.is_ident("flatten") => {
@@ -241,15 +241,18 @@ fn option_inner(ty: &Type) -> Option<&Type> {
     }
 }
 
-fn is_option_is_none(path: &syn::Path) -> bool {
-    let segs: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+fn is_option_is_none(ep: &syn::ExprPath) -> bool {
+    if ep.qself.is_some() {
+        return false;
+    }
+    let segs: Vec<String> = ep.path.segments.iter().map(|s| s.ident.to_string()).collect();
     matches!(
         segs.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),
         ["Option", "is_none"] | ["core", "option", "Option", "is_none"] | ["std", "option", "Option", "is_none"]
     )
 }
 
-fn emit_field_value_stmt(key_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with: Option<&syn::Path>) -> Tokens {
+fn emit_field_value_stmt(key_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with: Option<&syn::ExprPath>) -> Tokens {
     let js = quote!(::solidcraft_geom::json_ser);
     if let Some(sw) = ser_with {
         return quote! {
@@ -268,7 +271,7 @@ fn emit_field_value_stmt(key_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with
     }
 }
 
-fn emit_bare_value_stmt(expr: Tokens, ty: &Type, ser_with: Option<&syn::Path>) -> Tokens {
+fn emit_bare_value_stmt(expr: Tokens, ty: &Type, ser_with: Option<&syn::ExprPath>) -> Tokens {
     let js = quote!(::solidcraft_geom::json_ser);
     if let Some(sw) = ser_with {
         return quote!(#sw(#expr, #js::JsonOutSerializer)?;);

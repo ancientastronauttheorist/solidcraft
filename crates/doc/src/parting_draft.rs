@@ -33,9 +33,6 @@
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
-
-use serde::Serialize;
-
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::{Plane, Vec3};
 use solidcraft_kernel::history::{FaceOrigin, History};
@@ -551,7 +548,7 @@ pub(crate) fn name_body_choices(doc: &Document, f: &Feature, st: &ModelState, e:
 /// name, from its last build: the reply lists them so a script or an agent sees what the tool
 /// did without comparing face lists. A face the plane cut is listed once, under what it had done
 /// on either side, in this order of precedence.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct PartingDraftReport {
     /// Faces kept exactly as drawn (Keep undrafted).
     pub kept: Vec<String>,

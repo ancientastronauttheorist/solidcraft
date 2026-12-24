@@ -13,9 +13,6 @@
 //! parameter and quotes its texts or shows a number with `number()` (`'STRIP-' + number(k, 0)`),
 //! it keeps that expression and reads what it comes to now, so it follows `k`. Any other input, a
 //! bare name included, is a text as typed, as before.
-
-use serde::Serialize;
-
 use std::collections::BTreeMap;
 
 use crate::expr::{Kind, Value, value_in_unit};
@@ -28,7 +25,7 @@ pub const TEXT_UNIT: &str = "text";
 const MAX_LEN: usize = 4096;
 
 /// A named text.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct TextParam {
     pub name: String,
     pub text: String,

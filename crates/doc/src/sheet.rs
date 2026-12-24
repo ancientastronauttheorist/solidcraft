@@ -12,7 +12,7 @@
 
 use cad_geom::det::DetMath;
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 use solidcraft_geom::{Aabb2, Ring};
 
@@ -82,7 +82,7 @@ impl FlatWork {
 }
 
 /// A sheet metal rule. Values are expressions; `Thickness` inside them is the rule's thickness.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct SheetRule {
     pub name: String,
     pub thickness: String,
@@ -274,7 +274,7 @@ impl SheetRule {
 }
 
 /// The design's sheet metal rules and the one new sheet bodies use.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SheetSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SheetRule>,
@@ -290,7 +290,7 @@ impl SheetSettings {
 
 /// The shape of the relief cut where two bends meet at a corner of a panel (a rule's
 /// `corner_relief_shape`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReliefShape {
     /// Nothing is cut: the bends end square at the corner.
@@ -329,7 +329,7 @@ impl ReliefShape {
 
 /// The shape of the bend relief cut beside a bend's end where its panel runs on past it (a
 /// rule's `bend_relief_shape`, or an edge flange's own).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BendReliefShape {
     /// A slot `relief_width` wide from `relief_depth` inside the panel's tangent line out past
@@ -440,7 +440,7 @@ pub struct JunctionRelief {
 
 /// How a rule's bend angles read in the DXF bend notes (a rule's `angle_display`). The bend
 /// table gives both angles, and a flange's `angle` is always the bend angle.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AngleDisplay {
     /// How far the sheet turns from flat: a flange at 58° reads 58°.
@@ -544,7 +544,7 @@ impl UnfoldMethod {
 }
 
 /// A rule's values (mm, unit-less K).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct RuleValues {
     pub thickness: f64,
     pub k_factor: f64,
@@ -769,7 +769,7 @@ pub const MAX_PATH_LINES: usize = 64;
 
 /// A straight round bore of panel `panel`, in that panel's chart (see `SurfaceSheet::bores`): a
 /// cylinder from `base` along the unit `axis` for `height`, cut only from that panel's material.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SheetBore {
     pub panel: usize,
     pub base: Vec3,
@@ -781,14 +781,14 @@ pub struct SheetBore {
 }
 
 /// What drilled a bore and its role (e.g. `point:p2:bore`), when drilled at a sketch point.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub(crate) struct BoreSource {
     pub feature: u64,
     pub role: String,
 }
 
 /// A perforation field from a `sheet.perforate` feature (#732).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct SheetPerforation {
     pub feature: u64,
     pub diameter: f64,
@@ -813,7 +813,7 @@ pub struct SheetPerforation {
 /// The mounting hole of press-in hardware (a self-clinching nut, stud or standoff) in the flat
 /// (#17752): the hardware the hole is for, and the hole's circle, in the flat's own coordinates as
 /// the sheet keeps them (`SurfaceSheet::shown` reads them as the flat pattern is read).
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SheetHardware {
     /// The hole feature that cut it (or the pattern or mirror that copied it).
     pub feature: u64,
@@ -836,7 +836,7 @@ pub struct SheetHardware {
 /// everywhere, folded or flat; its bottom is the face one thickness into the material. A Convert
 /// pick names which face is the surface, `flip` reverses it, and a sketch sheet's surface faces
 /// along its sketch's normal. Nothing about a sheet's faces is a spatial z.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SheetPocket {
     pub region: Region2,
     pub z0: f64,
@@ -844,7 +844,7 @@ pub struct SheetPocket {
 }
 
 /// A bend for the bend table.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct BendInfo {
     pub index: usize,
     pub angle_deg: f64,

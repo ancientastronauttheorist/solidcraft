@@ -7,7 +7,6 @@ use super::{
 };
 use crate::{DocError, ModelBody, ModelState, Result, kernel};
 use cad_geom::det::DetMath;
-use serde::Serialize;
 use solidcraft_feature_forms::Cage;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::Vec3;
@@ -16,7 +15,7 @@ use std::collections::BTreeSet;
 mod partition;
 pub(super) mod quilt;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     #[serde(default, skip_serializing_if = "is_false")]
@@ -32,14 +31,14 @@ pub struct Profile {
 }
 /// A logical UV rectangle tied to exact named boundary curves, independent of
 /// the kernel's current surface parameter axes and trim-loop seam.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileChart {
     pub binding: BoundaryBinding,
     /// Exact rim stations expressed in the saved logical normalized UV frame.
     pub anchors: [ProfileAnchor; 16],
 }
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileAnchor {
     pub coordinate: BoundaryCoordinate,

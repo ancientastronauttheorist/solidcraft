@@ -14,7 +14,7 @@ use cad_geom::det::DetMath;
 use solidcraft_kernel::threads::TipStandard;
 
 /// A thread: on which cylinder, its thread, and the threaded part of the axis.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ThreadInfo {
     pub feature: u64,
     pub body: String,

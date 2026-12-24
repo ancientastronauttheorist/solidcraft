@@ -11,7 +11,6 @@
 use std::f64::consts::FRAC_PI_4;
 
 use cad_values::{Region2, Vec2};
-use serde::Serialize;
 use solidcraft_kernel::api::record::profile::line_family::LineFamily;
 use solidcraft_kernel::hatch::{Mark, clip_line_family, max_families};
 
@@ -21,7 +20,7 @@ pub const MAX_NAME_BYTES: usize = 31;
 pub const MAX_DESCRIPTION_CHARS: usize = 80;
 
 /// A named pattern whose definition can travel with a drawing.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
     pub name: String,

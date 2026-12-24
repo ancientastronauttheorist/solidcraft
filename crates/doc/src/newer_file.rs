@@ -26,7 +26,7 @@ use solidcraft_geom::CollectBTree as _;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use solidcraft_format::newer::{leave_out_unreadable, looks_default, read_around, short};
 
@@ -45,7 +45,7 @@ const CORE: [&str; 3] = ["name", "params", "features"];
 const CONTAINER_ONLY: [&str; 6] = ["step_blob", "mesh_blob", "image_blob", "points_blob", "hdr_blob", "texture_blob"];
 
 /// A feature as a newer build wrote it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(transparent)]
 pub struct RawFeature(pub Box<Value>);
 

@@ -73,7 +73,7 @@ impl<'de> Deserialize<'de> for SavedAgingLayer {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(transparent)]
 pub struct SavedAgingStack(Vec<SavedAgingLayer>);
 impl SavedAgingStack {

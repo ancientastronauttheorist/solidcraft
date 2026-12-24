@@ -17,7 +17,6 @@
 //! (#7990).
 
 use cad_values::{Loop2, Region2, Seg2, Vec2, Vec3};
-use serde::Serialize;
 use solidcraft_feature_sheet_metal::{
     Bead, BeadAgainst, BeadFace, BeadOutline, BeadPart, BeadRefusal, BeadSection, Fold, FormEdge, FormSurface, Surface,
 };
@@ -30,7 +29,7 @@ use crate::{DocError, Result, SurfaceSheet};
 pub const MAX_BEADS: usize = 200;
 
 /// A bead on a sheet, in its panel's chart (see the module notes).
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct SurfaceBead {
     /// The `sheet.bead` feature that pressed it.
     pub feature: u64,

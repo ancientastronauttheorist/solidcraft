@@ -36,7 +36,7 @@ pub(crate) enum Piece {
 
 /// The converted body's actual boundary edge and its two incident source faces. These are
 /// construction identities, never a geometric match to a generated wall.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ConvertedEdge {
     pub edge: usize,
     pub faces: [usize; 2],
@@ -44,7 +44,7 @@ pub struct ConvertedEdge {
 
 /// Complete source sets aligned with a region's actual segments. None means unknown;
 /// a boolean that meets an unknown boundary cannot manufacture a partial known set.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct RegionOrigins {
     pub outer: Vec<Option<Vec<ConvertedEdge>>>,
     pub holes: Vec<Vec<Option<Vec<ConvertedEdge>>>>,

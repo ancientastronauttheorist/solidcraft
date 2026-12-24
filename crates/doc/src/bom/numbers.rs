@@ -12,9 +12,6 @@
 
 use solidcraft_geom::SliceSort as _;
 use std::collections::{HashMap, HashSet};
-
-use serde::Serialize;
-
 use super::{Group, Member, Request, Row, RowKey, Tree, View, item_text, list, list_order};
 use crate::{DocError, Document, MAX_PLACEMENTS, Result};
 
@@ -23,7 +20,7 @@ pub const MAX_ITEM: u32 = 999_999;
 
 /// The item numbers saved for one view of one assembly, with the list options it was numbered
 /// with: the rows it numbers are listed by them.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ItemNumbers {
     /// The assembly: a component, or 0 for the design.
     pub source: u64,
@@ -43,7 +40,7 @@ pub struct ItemNumbers {
 }
 
 /// One row's saved item number.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ItemNumber {
     #[serde(flatten)]
     pub(crate) key: RowKey,

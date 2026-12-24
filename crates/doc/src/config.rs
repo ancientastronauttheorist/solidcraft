@@ -4,7 +4,7 @@
 
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ids::ObjectId;
@@ -25,7 +25,7 @@ pub use certificates::*;
 mod clone;
 pub use clone::*;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
     /// A parameter's expression.
@@ -48,7 +48,7 @@ pub enum Column {
     SuppressFolder(ObjectId),
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ConfigRow {
     /// Fixed for the row's life, from the design's id counter ([`Document::allocate_id`]): a rename
     /// keeps it. Undo can rewind the counter; external links also check [`ConfigTable::row_identity`].
@@ -58,7 +58,7 @@ pub struct ConfigRow {
     pub cells: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct ConfigTable {
     pub columns: Vec<Column>,
     /// Rows share their cell storage across document history; detach only the edited row.

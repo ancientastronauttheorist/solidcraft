@@ -3,8 +3,6 @@
 //! checks them along a motion; this crate holds only what a design saves.
 
 use cad_values::Vec3;
-use serde::Serialize;
-
 use crate::Document;
 
 /// One anchor of a saved cable route: a point on a part, in that part's own frame.
@@ -14,7 +12,7 @@ use crate::Document;
 /// component that path's leaf is expected to place. A part deleted, suppressed, reparented
 /// or replaced leaves the anchor broken, named by its index, until it is re-attached; the
 /// route is never silently shortened or re-bound to another copy.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct RouteAnchor {
     /// The occurrence path the point sits on, root to leaf, one instance of each. Empty: a
     /// point of the root itself.
@@ -58,7 +56,7 @@ pub struct RouteAnchor {
 
 /// One linked source an anchor was made against. This guards a component frame, not a
 /// particular face on one of its bodies.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct RouteSource {
     /// The component the link belongs to (the linked subassembly, not the parts inside it).
     pub link: u64,
@@ -94,7 +92,7 @@ impl RouteSource {
 /// A saved cable route: an ordered list of anchors on parts, with the bends the cable may
 /// round past. `route.check` walks it along a motion and reports what the motion asks of it;
 /// the viewport draws its centreline at the pose the world shows.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct CableRoute {
     pub id: u64,
     pub name: String,
@@ -122,7 +120,7 @@ pub struct CableRoute {
 }
 
 /// A cable's cross-section that is not round.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RouteSection {
     /// A flat cable (a ribbon, such as a flat flexible cable): `width` across its face and
@@ -133,7 +131,7 @@ pub enum RouteSection {
 }
 
 /// The installation a route's user accepted, as it stood where it was accepted.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct AcceptedInstallation {
     /// Each span's centreline, in world mm at the accepted pose: its length and its points,
     /// one a segment end.
@@ -148,7 +146,7 @@ pub struct AcceptedInstallation {
 }
 
 /// One span of an accepted installation's centreline.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct AcceptedSpan {
     /// The span's length, in mm.
     pub length_mm: f64,

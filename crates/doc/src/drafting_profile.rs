@@ -3,9 +3,6 @@
 //! old drawing reads; `differs_from_library` reports such a change and never applies it.
 
 use std::sync::LazyLock;
-
-use serde::Serialize;
-
 use crate::display_units::{DecimalMarker, DimensionStyle, MAX_DECIMALS, NumberFormat};
 use crate::expr::Kind;
 use crate::tolerance::{GeneralTolerance, Repeat};
@@ -15,7 +12,7 @@ use crate::{DocError, Result};
 const MAX_ID: usize = 64;
 const MAX_TEXT: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(deny_unknown_fields)]
 pub struct DraftingProfile {
     /// Lower-case letters, digits and `_`, starting with a letter: a built-in's id, or another

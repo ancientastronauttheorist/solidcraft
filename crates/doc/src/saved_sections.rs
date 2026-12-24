@@ -3,8 +3,6 @@
 //! state; what is kept here is only what a name stands for.
 
 use cad_values::Vec3;
-use serde::Serialize;
-
 /// Longest name a saved section may have (characters).
 pub const MAX_SAVED_SECTION_NAME_CHARS: usize = 128;
 /// Most sections a design keeps.
@@ -15,7 +13,7 @@ fn yes() -> bool {
 }
 
 /// One cutting plane of a saved section: what lies on the side its normal points to is hidden.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct SavedSectionPlane {
     /// The plane's id in the section (1 to 6); it decides the hatch angle.
     pub id: u64,
@@ -33,7 +31,7 @@ pub struct SavedSectionPlane {
 }
 
 /// A named Section Analysis.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct SavedSection {
     pub name: String,
     /// The planes, shown and hidden, by id.

@@ -35,9 +35,6 @@ use solidcraft_geom::SliceSort as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
-
-use serde::Serialize;
-
 use super::{
     Assembly, Joint, JointOrigin, MAX_JOINTS, Snap, Solution, SolutionTarget, Start, Vec3, component_bodies, mismatch, placement_moved,
     resolve_on_part,
@@ -47,7 +44,7 @@ use crate::{
 };
 
 /// Where one flexible occurrence of a linked subassembly has an occurrence inside it.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeDoc)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct PlacedPose {
     /// The occurrence this pose is for: a flexible occurrence of a linked component, or an
     /// occurrence a link keeps for one that is flexible in its linked design (the pose is then

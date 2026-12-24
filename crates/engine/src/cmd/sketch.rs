@@ -522,6 +522,23 @@ pub static COMMANDS: &[CommandSpec] = &[
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
+#[cold]
+#[inline(never)]
+fn err_sketch_edit_twice() -> EngineError {
+    EngineError::Other("sketch edit closure ran twice".into())
+}
+
+#[cold]
+#[inline(never)]
+fn err_sketch_edit_no_result() -> EngineError {
+    EngineError::Other("sketch edit produced no result".into())
+}
+
+#[inline(never)]
+fn sketch_solve_to_value(info: Option<SketchSolve>) -> Value {
+    info.and_then(|info| solidcraft_doc::json_layout::to_value(info).ok()).unwrap_or(Value::Null)
+}
+
 /// Edit a sketch: clone it, apply `f`, solve with the document's dimension values and store
 /// it. With `strict`, an edit that makes the constraints unsolvable is rejected.
 pub fn edit<T>(
@@ -532,7 +549,7 @@ pub fn edit<T>(
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<T>,
 ) -> Result<(T, Value)> {
     let (out, info) = edit_solve(s, p, cmd, strict, f)?;
-    Ok((out, info.and_then(|info| solidcraft_doc::json_layout::to_value(info).ok()).unwrap_or(Value::Null)))
+    Ok((out, sketch_solve_to_value(info)))
 }
 
 /// [`edit`] with the solve as its typed value (`None`: the edit did not solve the sketch again).
@@ -547,12 +564,12 @@ pub(super) fn edit_solve<T>(
     let mut out = None;
     let solve = edit_solve_impl(s, p, cmd, strict, &mut |sk, doc| {
         let Some(run) = f.take() else {
-            return Err(EngineError::Other("sketch edit closure ran twice".into()));
+            return Err(err_sketch_edit_twice());
         };
         out = Some(run(sk, doc)?);
         Ok(())
     })?;
-    let out = out.ok_or_else(|| EngineError::Other("sketch edit produced no result".into()))?;
+    let out = out.ok_or_else(err_sketch_edit_no_result)?;
     Ok((out, solve))
 }
 

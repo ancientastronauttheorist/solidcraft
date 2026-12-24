@@ -526,7 +526,11 @@ opt-level = "z"
 opt-level = "z"
 [profile.web-release.package.solidcraft-feature-holes]
 opt-level = "z"
+[profile.web-release.package.solidcraft-feature-forms]
+opt-level = "z"
 [profile.web-release.package.solidcraft-feature-frames]
+opt-level = "z"
+[profile.web-release.package.solidcraft-feature-mesh-fit]
 opt-level = "z"
 [profile.web-release.package.solidcraft-feature-route]
 opt-level = "z"

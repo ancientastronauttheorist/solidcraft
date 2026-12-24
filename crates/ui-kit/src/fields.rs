@@ -1786,6 +1786,28 @@ fn dropdown_menu_width(
     close_behavior: egui::PopupCloseBehavior,
     add: impl FnOnce(&mut Ui),
 ) -> Response {
+    let widget = ui.make_persistent_id(egui::IdSalt::new(&id));
+    let combo = egui::ComboBox::from_id_salt(id);
+    let mut add = Some(add);
+    dropdown_menu_width_impl(ui, widget, combo, current, leading_icon, compact, close_behavior, &mut |ui| {
+        if let Some(f) = add.take() {
+            f(ui);
+        }
+    })
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn dropdown_menu_width_impl(
+    ui: &mut Ui,
+    widget: egui::Id,
+    combo: egui::ComboBox,
+    current: &str,
+    leading_icon: Option<&str>,
+    compact: bool,
+    close_behavior: egui::PopupCloseBehavior,
+    add: &mut dyn FnMut(&mut Ui),
+) -> Response {
     super::settings_search::note_current(ui, current);
     // Only a search probe may skip the real control. A dialog's first frame is not visible yet,
     // and a stand-in there makes the next frame too short to show OK.
@@ -1801,8 +1823,7 @@ fn dropdown_menu_width(
         dimension(ui.available_width())
     };
     let selected_text = if leading_icon.is_some() { egui::WidgetText::from(leading_icon_text(current)) } else { current.into() };
-    let widget = ui.make_persistent_id(egui::IdSalt::new(&id));
-    let combo = egui::ComboBox::from_id_salt(id)
+    let combo = combo
         .width(width)
         .height(Tokens::get().space_24 * 14.0)
         .selected_text(selected_text)

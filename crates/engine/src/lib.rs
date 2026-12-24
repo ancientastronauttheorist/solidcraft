@@ -3529,10 +3529,23 @@ impl Session {
     /// when it changed (one undo step of the drawing, through `execute`; the design's other
     /// drawings shared).
     pub fn edit_drawing<T>(&mut self, cmd: &str, change: impl FnOnce(&mut solidcraft_doc::drawing::Drawing) -> Result<T>) -> Result<T> {
+        let mut change = Some(change);
+        let mut out = None;
+        self.edit_drawing_impl(cmd, &mut |d| {
+            let Some(run) = change.take() else {
+                return Err(EngineError::Other("drawing edit closure ran twice".into()));
+            };
+            out = Some(run(d)?);
+            Ok(())
+        })?;
+        out.ok_or_else(|| EngineError::Other("drawing edit produced no result".into()))
+    }
+
+    #[inline(never)]
+    fn edit_drawing_impl(&mut self, cmd: &str, change: &mut dyn FnMut(&mut solidcraft_doc::drawing::Drawing) -> Result<()>) -> Result<()> {
         let (open, mut d) = self.start_edit_drawing(cmd)?;
-        let out = change(&mut d)?;
-        self.finish_edit_drawing(cmd, &open, d)?;
-        Ok(out)
+        change(&mut d)?;
+        self.finish_edit_drawing(cmd, &open, d)
     }
 
     /// Source parameters can change a paper sketch without editing its record.

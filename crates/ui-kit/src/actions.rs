@@ -418,6 +418,24 @@ pub(super) fn draw_footer(
     stacked_height: Option<f32>,
     left: impl FnOnce(&mut Ui),
 ) -> Action {
+    let mut left = Some(left);
+    draw_footer_impl(ui, ok_label, cancel_label, ok_enabled, options, stacked_height, &mut |ui| {
+        if let Some(f) = left.take() {
+            f(ui);
+        }
+    })
+}
+
+#[inline(never)]
+fn draw_footer_impl(
+    ui: &mut Ui,
+    ok_label: &str,
+    cancel_label: &str,
+    ok_enabled: bool,
+    options: Footer<'_>,
+    stacked_height: Option<f32>,
+    left: &mut dyn FnMut(&mut Ui),
+) -> Action {
     let Footer { apply: apply_label, status, selected, danger, confirm, corners, secondary_left, nothing_to_apply, no_rule } = options;
     let t = Tokens::get();
     let ok_enabled = ok_enabled && !ok_label.is_empty();

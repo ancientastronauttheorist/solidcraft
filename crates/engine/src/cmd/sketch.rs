@@ -543,12 +543,36 @@ pub(super) fn edit_solve<T>(
     strict: bool,
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<T>,
 ) -> Result<(T, Option<SketchSolve>)> {
+    let mut f = Some(f);
+    let mut out = None;
+    let solve = edit_solve_impl(s, p, cmd, strict, &mut |sk, doc| {
+        let Some(run) = f.take() else {
+            return Err(EngineError::Other("sketch edit closure ran twice".into()));
+        };
+        out = Some(run(sk, doc)?);
+        Ok(())
+    })?;
+    let out = out.ok_or_else(|| EngineError::Other("sketch edit produced no result".into()))?;
+    Ok((out, solve))
+}
+
+#[inline(never)]
+fn edit_solve_impl(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    strict: bool,
+    f: &mut dyn FnMut(&mut Sketch, &mut solidcraft_doc::Document) -> Result<()>,
+) -> Result<Option<SketchSolve>> {
     if s.sheet_sketching() {
-        return sketch_store::edit_sheet(s, p, cmd, f);
+        return sketch_store::edit_sheet_dyn(s, p, cmd, f);
     }
     let id = sketch_store::target(s, p, cmd)?;
-    let (out, rep) = edit_solved(s, id, strict, Analysis::Freedom, |sk, doc| Ok((f(sk, doc)?, Left::Unsolved)))?;
-    Ok((out, rep.as_ref().map(solve_info)))
+    let rep = edit_solved_impl(s, id, strict, Analysis::Freedom, &mut |sk, doc| {
+        f(sk, doc)?;
+        Ok(Left::Unsolved)
+    })?;
+    Ok(rep.as_ref().map(solve_info))
 }
 
 /// A solve's outcome as commands return it: `dof` counts the 3D curves' freedoms too, and a

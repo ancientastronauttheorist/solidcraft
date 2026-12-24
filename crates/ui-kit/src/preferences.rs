@@ -657,34 +657,51 @@ fn settings_section_count_spaced<R>(
     compact: bool,
     mut add: impl FnMut(&mut Ui) -> R,
 ) -> Option<R> {
+    let mut out = None;
+    settings_section_count_spaced_impl(ui, key, title, count, compact, &mut |ui| {
+        out = Some(add(ui));
+    });
+    out
+}
+
+#[inline(never)]
+fn settings_section_count_spaced_impl(
+    ui: &mut Ui,
+    key: &str,
+    title: &str,
+    count: Option<&str>,
+    compact: bool,
+    add: &mut dyn FnMut(&mut Ui),
+) {
     if super::settings_search::querying(ui) {
         super::settings_search::begin_section(ui, title);
         if !ui.is_visible() {
-            return Some(add(ui));
+            add(ui);
+            return;
         }
         if super::settings_search::shows_all(ui) {
             let mut child = super::settings_search::detached_child(ui, ("prefs-search-section", key), false);
-            let result = add(&mut child);
+            add(&mut child);
             super::settings_search::place_search_child(ui, &child);
-            return Some(result);
+            return;
         }
         let mark = super::settings_search::search_layout_mark(ui);
         let before = super::settings_search::hits(ui);
-        let (gained, missed) = {
+        let gained = {
             let mut probe = super::settings_search::detached_child(ui, ("prefs-search-section-probe", key), true);
-            let missed = add(&mut probe);
-            (super::settings_search::hits(ui) > before, missed)
+            add(&mut probe);
+            super::settings_search::hits(ui) > before
         };
         super::settings_search::restore_search_layout(ui, mark);
         if !gained {
-            return Some(missed);
+            return;
         }
         // Keep search headings outside wrapped rows in this section.
         super::settings_search::reveal(ui);
         let mut child = super::settings_search::detached_child(ui, ("prefs-search-section", key), false);
-        let result = add(&mut child);
+        add(&mut child);
         super::settings_search::place_search_child(ui, &child);
-        return Some(result);
+        return;
     }
     let t = Tokens::get();
     let page = super::settings_page_active(ui);
@@ -698,20 +715,18 @@ fn settings_section_count_spaced<R>(
     if page {
         ui.spacing_mut().item_spacing.y = t.space_10;
     }
-    let result = super::section_count(ui, key, title, true, count, |ui| {
+    super::section_count(ui, key, title, true, count, |ui| {
         if let Some(rect) = solidcraft_ui_registry::rect_of(&format!("dialog:section:{title}")) {
             solidcraft_ui_registry::publish_rect(&format!("prefs:section:{key}"), rect);
         }
         ui.spacing_mut().item_spacing.y = if page { t.space_14 } else { t.space_8 };
         let start = ui.next_widget_position();
-        let result = add(ui);
+        add(ui);
         if page {
             solidcraft_ui_registry::publish_rect(&format!("prefs:section:{key}:body"), Rect::from_min_max(start, ui.min_rect().max));
         }
-        result
     });
     ui.spacing_mut().item_spacing.y = gap;
-    result
 }
 
 /// Full-width settings detail group. Container owns its surface; content cannot shrink the card.

@@ -68,6 +68,22 @@ pub fn from_json_bytes<'de, T: serde::Deserialize<'de>>(bytes: &'de [u8]) -> ser
     serde_json::from_str(text)
 }
 
+#[inline(never)]
+fn bytes_to_string(bytes: Vec<u8>) -> serde_json::Result<String> {
+    String::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))
+}
+
+#[inline(never)]
+fn bytes_to_value(bytes: &[u8]) -> serde_json::Result<serde_json::Value> {
+    from_json_bytes(bytes)
+}
+
+#[inline(never)]
+fn bytes_to_pretty(bytes: &[u8], spans: &[Range<usize>], inline_short_numbers: bool) -> serde_json::Result<String> {
+    let compact = std::str::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))?;
+    Ok(layout(compact, usize::MAX, spans, inline_short_numbers).unwrap_or_default())
+}
+
 /// Serialize `value` to compact JSON bytes through the document crate's canonical serializer.
 pub fn to_compact_bytes<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -77,15 +93,14 @@ pub fn to_compact_bytes<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::
 
 /// Serialize `value` to compact JSON text through the document crate's canonical serializer.
 pub fn to_compact_json<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<String> {
-    let bytes = to_compact_bytes(value)?;
-    String::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))
+    bytes_to_string(to_compact_bytes(value)?)
 }
 
 /// Serialize `value` into a `serde_json::Value` through the canonical compact serializer instead
 /// of monomorphizing `serde_json::value::Serializer` for every workspace type.
 pub fn to_json_value<T: ?Sized + serde::Serialize>(value: &T) -> serde_json::Result<serde_json::Value> {
     let bytes = to_compact_bytes(value)?;
-    from_json_bytes(&bytes)
+    bytes_to_value(&bytes)
 }
 
 /// Drop-in replacement for `serde_json::to_value` routed through the single canonical serializer.
@@ -102,8 +117,7 @@ fn serialize_pretty_inner<T: ?Sized + serde::Serialize>(value: &T, inline_short_
         Fragments { written: &written, spans: Some(&mut spans) },
     );
     value.serialize(&mut serializer)?;
-    let compact = std::str::from_utf8(&bytes).map_err(|why| serde_json::Error::io(io::Error::other(why)))?;
-    Ok(layout(compact, usize::MAX, &spans, inline_short_numbers).unwrap_or_default())
+    bytes_to_pretty(&bytes, &spans, inline_short_numbers)
 }
 
 /// Serialize `value` to standard two-space pretty JSON (matching `serde_json::to_string_pretty`

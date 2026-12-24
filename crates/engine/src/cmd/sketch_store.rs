@@ -156,6 +156,16 @@ pub(super) fn edit_sheet<T>(
 }
 
 #[inline(never)]
+pub(super) fn edit_sheet_dyn(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    change: &mut dyn FnMut(&mut Sketch, &mut Document) -> Result<()>,
+) -> Result<Option<crate::schema::frame::SketchSolve>> {
+    edit_sheet_impl(s, p, cmd, change)
+}
+
+#[inline(never)]
 fn edit_sheet_impl(
     s: &mut Session,
     p: &Value,

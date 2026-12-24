@@ -15,6 +15,7 @@
 //!
 //! Presentation only: nothing is decided about a model from it.
 
+use crate::sort::{SliceSort as _, CollectBTree as _, btree_map_from};
 use crate::det::DetMath;
 use crate::vec_geom::Vec3Geom;
 use cad_mesh::Mesh;
@@ -109,7 +110,7 @@ fn ends(mesh: &Mesh, placed: &mut [Option<[[f64; 2]; 3]>], widths: &mut BTreeMap
         .iter()
         .copied()
         .filter(|f| !widths.contains_key(f))
-        .collect();
+        .collect_btree_set();
     let mut more = Vec::new();
     for face in left.into_iter().take(MOST_EDGES) {
         if !normal(mesh, face).is_some_and(|(_, flat)| flat) {
@@ -258,7 +259,7 @@ fn patch(mesh: &Mesh) -> Option<Strips> {
         .collect::<BTreeSet<u32>>()
         .into_iter()
         .filter(|f| normal(mesh, *f).is_some_and(|(_, flat)| !flat))
-        .collect();
+        .collect_btree_set();
     let tris: Vec<Option<[Vec3; 3]>> = mesh
         .triangles
         .iter()
@@ -598,7 +599,7 @@ fn outlines(mesh: &Mesh) -> BTreeMap<u32, Outline> {
 fn outline(mesh: &Mesh, edges: Vec<usize>) -> Option<Outline> {
     let mut loops = loops(mesh, edges)?;
     let long = |pieces: &[Side]| pieces.iter().map(Side::length).sum::<f64>();
-    loops.sort_by(|a, b| long(b).total_cmp(&long(a)));
+    loops.sort_by_erased(|a, b| long(b).total_cmp(&long(a)));
     if let [a, b] = loops.as_slice()
         && corners(a) == corners(b)
     {
@@ -1132,7 +1133,7 @@ fn side_by_side(mesh: &Mesh, found: &BTreeMap<u32, (Strip, Cut)>) -> BTreeMap<u3
             continue;
         }
         // the sides' places in millimetres, from the first face on
-        let mut at: BTreeMap<u32, [f64; 2]> = BTreeMap::from([(*first, [0.0, width(*first)])]);
+        let mut at: BTreeMap<u32, [f64; 2]> = btree_map_from([(*first, [0.0, width(*first)])]);
         let mut next = vec![*first];
         let mut round = false;
         while let Some(f) = next.pop() {

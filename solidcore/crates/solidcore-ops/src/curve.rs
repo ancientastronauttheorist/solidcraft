@@ -20,6 +20,7 @@
 //! [`solidcore::intersect::api_intersectors::curve_crossings`]). Ops checks the inputs and
 //! converts.
 
+use solidcore::sort::SliceSort as _;
 use solidcore::curve::arc::ArcDefinition;
 use solidcore::curve::blend::{self as kblend, BlendEnd};
 use solidcore::curve::curve::Curve as KCurve;
@@ -1525,7 +1526,7 @@ pub fn stretch_cvs(
         .iter()
         .map(|&i| canonical(i))
         .collect::<Result<_>>()?;
-    picked.sort_unstable();
+    picked.sort_erased();
     picked.dedup();
     let v = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
     let given: Vec<Point3> = points.iter().map(|p| v(*p)).collect();

@@ -5,6 +5,7 @@
 //! words of its notes, the precision the collection stored a pitch with). A program that uses the library has no
 //! need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{Class, ClassLimits, Series, Thread, ACME_HEIGHT, STUB_HEIGHT};
 use crate::threads::num::py_round;
 use crate::threads::oracle::{fill_catalogue_row, Cell, Row, CATALOGUE_TAP_DRILL_COLUMNS};
@@ -110,7 +111,7 @@ pub fn centralizing_note(l: &ClassLimits) -> Option<String> {
             ),
         ));
     }
-    cells.sort_by_key(|(o, _)| *o);
+    cells.sort_by_key_erased(|(o, _)| *o);
     parts.extend(cells.into_iter().map(|(_, t)| t));
     Some(parts.join("; "))
 }
@@ -266,7 +267,7 @@ pub fn catalogue_rows() -> crate::Result<Vec<Row>> {
         for t in series.threads() {
             threads.push((t, catalogue_dimensions(t)?));
         }
-        threads.sort_by(|a, b| {
+        threads.sort_by_erased(|a, b| {
             a.1.major_diameter_mm
                 .total_cmp(&b.1.major_diameter_mm)
                 .then(b.1.pitch_mm.total_cmp(&a.1.pitch_mm))

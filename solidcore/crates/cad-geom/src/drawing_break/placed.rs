@@ -1,4 +1,5 @@
 //! Paper placement, retained fragments and break marks for parallel breaks.
+use crate::sort::SliceSort as _;
 use super::{BreakMap, Invalid, Result};
 use crate::Aabb2;
 use crate::prelude::*;
@@ -139,7 +140,7 @@ fn straight_step(
             }
         }
     }
-    at.sort_by(f64::total_cmp);
+    at.sort_by_erased(f64::total_cmp);
     at.dedup();
     for pair in at.windows(2) {
         if let (Some(&t0), Some(&t1)) = (pair.first(), pair.get(1))
@@ -215,7 +216,7 @@ fn arc_pieces(frame: &Placement, map: &BreakMap, arc: &Seg2) -> Result<(Vec<ArcP
             }
         }
     }
-    inner.sort_by(f64::total_cmp);
+    inner.sort_by_erased(f64::total_cmp);
     inner.dedup_by(|later, earlier| *later - *earlier <= angle_tolerance);
     let cuts: Vec<f64> = std::iter::once(0.0)
         .chain(inner)
@@ -551,7 +552,7 @@ fn markers_where(
                     .filter(|local| (local.dot(normal) - coordinate).abs() <= ON_LINE_MM)
                     .map(|local| local.dot(tangent))
                     .collect();
-                along.sort_by(f64::total_cmp);
+                along.sort_by_erased(f64::total_cmp);
                 along
             });
             // Where an end at `along` crosses: the cut point it is at, so that other ends near

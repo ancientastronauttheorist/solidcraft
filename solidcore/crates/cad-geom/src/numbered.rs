@@ -6,8 +6,8 @@
 //! loop and then its holes ([`profile_loops`]). Plain bookkeeping on profiles, shared by every
 //! kernel's builders and the features that build faces themselves.
 
+use crate::sort::CollectBTree as _;
 use crate::prelude::*;
-use std::collections::BTreeSet;
 
 use cad_values::{Loop2, Region2, Seg2};
 
@@ -398,7 +398,7 @@ fn union<'a>(sets: impl IntoIterator<Item = &'a [usize]>) -> Vec<usize> {
     sets.into_iter()
         .flatten()
         .copied()
-        .collect::<BTreeSet<usize>>()
+        .collect_btree_set()
         .into_iter()
         .collect()
 }

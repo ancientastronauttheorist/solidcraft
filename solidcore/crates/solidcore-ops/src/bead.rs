@@ -12,6 +12,7 @@
 //! indices; [`inside_corners`] and [`pair_angle`] read the corners an edge has and the angle of
 //! one.
 
+use solidcore::sort::SliceSort as _;
 use solidcore::blend::foot_blend::{foot_end, FootBlend};
 /// How two beads round an outside corner meet ([`beads_with`]): the kernel's.
 pub use solidcore::blend::weld_bead::OutsideCorner;
@@ -683,7 +684,7 @@ fn overlap(a: &[[f64; 2]], b: &[[f64; 2]]) -> Vec<[f64; 2]> {
             }
         }
     }
-    out.sort_by(|x, y| x[0].total_cmp(&y[0]));
+    out.sort_by_erased(|x, y| x[0].total_cmp(&y[0]));
     out
 }
 

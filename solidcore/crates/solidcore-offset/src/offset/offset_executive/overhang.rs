@@ -37,6 +37,7 @@
 //! Deviations: none (no upstream counterpart). No recursion; the search is bounded by the open
 //! faces' vertices and the faces at each.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::error::Result;
 use crate::geom::tol::ANG_TOL_DEG;
 use crate::kernel::Kernel;
@@ -179,7 +180,7 @@ pub(super) fn overhang_on_opening(
         let tol = b.tolerance();
         for v in face4::vertices(b, o, None, false, None)? {
             let mut at = vertex::faces(b, v)?;
-            at.sort_unstable();
+            at.sort_erased();
             at.dedup();
             for &p in &at {
                 if p == o || open.contains(&p) {

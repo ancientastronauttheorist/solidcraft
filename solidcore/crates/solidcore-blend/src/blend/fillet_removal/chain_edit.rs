@@ -1,6 +1,7 @@
 //! Collapse the transverse edges of a strip of fillets and sew each pair of rails
 //! together on the sharp curve. The adjacent faces keep their surfaces and identities.
 
+use solidcore_kernel::sort::CollectBTree as _;
 use super::ring::{extend_line_seam, RingFilletRemoval};
 use super::{
     bspline_part_with_nurb, curve_without_net, defect, edge_curve, edge_vertex, face_surface,
@@ -93,12 +94,12 @@ fn retained_sides(
         .iter()
         .map(|s| s.face)
         .chain(corners.iter().copied())
-        .collect();
+        .collect_btree_set();
     let strip: BTreeSet<_> = sections
         .iter()
         .flat_map(|s| s.rails)
         .chain(junctions.iter().map(|j| j.cross_edge))
-        .collect();
+        .collect_btree_set();
     let mut joins = Vec::new();
     let mut sides = SideTargets::new();
     for j in junctions {

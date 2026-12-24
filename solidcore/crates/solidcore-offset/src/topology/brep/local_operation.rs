@@ -65,6 +65,7 @@
 //! proved on it exactly: the face's copied UV loops keep their angles there, and its seam
 //! lifts to one edge, where it was refused as a seam opened.
 
+use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
 use crate::math::det;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -574,7 +575,7 @@ fn wall_heights(
         }
     }
     let mut heights: Vec<f64> = rims.iter().map(|&(h, _)| h).collect();
-    heights.sort_by(f64::total_cmp);
+    heights.sort_by_erased(f64::total_cmp);
     heights.dedup();
     let [low, high] = heights.as_slice() else {
         return Ok(None);
@@ -845,7 +846,7 @@ fn complete_cylinder_boundary(
     // meet it, but still come one after another, none over another, inside the side.
     let cut = !found.cuts.is_empty();
     let covers = |rim: &mut Vec<(f64, f64)>| {
-        rim.sort_by(|p, q| p.0.total_cmp(&q.0));
+        rim.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
         let mut at: Option<f64> = None;
         for &(from, to) in rim.iter() {
             let joined = if cut {
@@ -1999,7 +2000,7 @@ fn local_operation_on(
         .attributed_entities()
         .into_iter()
         .map(|e| (notifications.original_key_of)(e).key)
-        .collect();
+        .collect_btree_set();
     p2::seed_brep_attributes(
         notifications.attributes,
         b.attribute_store().clone(),

@@ -73,6 +73,7 @@
 // The fork's range tests are NaN-safe negations (`!(x > y)`); kept as written.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::math::det;
 use std::f64::consts::TAU;
 
@@ -1776,7 +1777,7 @@ fn sweep_meeting_turns(
     if radius.iter().any(|&r| r > 0.0) && (0.5 * TAU - frac).abs() * reach > tol_b {
         breaks.push(0.5 * TAU);
     }
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     breaks.dedup_by(|later, kept| (*later - *kept).abs() <= eps);
     let h = span_width(m.pitch.abs() / TAU, tolerance)?;
     let mut intervals: Vec<(f64, f64, Stations)> = Vec::new();
@@ -1908,7 +1909,7 @@ fn sweep_pieces(
         half += 0.5 * TAU;
     }
     breaks.push(total);
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     let rise = m.pitch.abs() / TAU;
     let h = span_width(rise, tolerance)?;
     let mut pieces = Vec::new();

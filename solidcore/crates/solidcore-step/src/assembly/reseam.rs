@@ -9,6 +9,7 @@
 //! there, and its two pieces joined the other way round at the old seam. It is the same surface,
 //! one period further on past the new start, so the face lies on it once.
 
+use solidcore::sort::SliceSort as _;
 use solidcore_record::brep::Surface as BSurface;
 
 use super::extend::{self, Lines};
@@ -64,7 +65,7 @@ pub(crate) fn gap_middle_of(spans: &[[f64; 2]], [a, b]: [f64; 2]) -> Option<f64>
             on.push([a, e - period]);
         }
     }
-    on.sort_by(|x, y| x[0].total_cmp(&y[0]));
+    on.sort_by_erased(|x, y| x[0].total_cmp(&y[0]));
     // The covered parts, merged where they meet or overlap.
     let mut merged: Vec<[f64; 2]> = Vec::new();
     for x in on {

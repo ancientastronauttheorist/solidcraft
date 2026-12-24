@@ -4,6 +4,7 @@
 //! Operations take a body and change it, as the kernel does; an application that keeps its
 //! input calls [`Body::copy`] first.
 
+use solidcore::sort::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 
@@ -867,7 +868,7 @@ impl Body {
         with_body("turn_over_sheet", self, |k, b| {
             // the kernel keeps every edge, so an order whose edges are all the body's maps
             // through the turned record below; any other is refused before the sheet turns
-            let edges: BTreeSet<_> = b.edge_list().iter().collect();
+            let edges: BTreeSet<_> = b.edge_list().iter().collect_btree_set();
             if !order.edges.iter().all(|e| edges.contains(e)) {
                 return Ok(Err(Error::Argument));
             }

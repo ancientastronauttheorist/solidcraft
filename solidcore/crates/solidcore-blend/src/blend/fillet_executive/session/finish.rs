@@ -40,6 +40,7 @@
 //! [`FilletSession::set_do_piecewise_merge`] selects the piecewise merge after it.
 //! No recursion.
 
+use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
 use super::original_trim::OriginalSurfaceDeletion;
 use super::{invalid, FilletBody, FilletObject, FilletSession, SessionObjects};
 use crate::blend::fillet_cliff_overflow::Refusal;
@@ -355,7 +356,7 @@ impl OpenInput {
     pub(crate) fn capture(target: &Brep) -> Result<Self> {
         let (pieces, _) = boundary_of(target)?;
         let mut faces = p1::faces(target, None)?;
-        faces.sort_unstable();
+        faces.sort_erased();
         let mut edges = pieces
             .iter()
             .enumerate()
@@ -366,7 +367,7 @@ impl OpenInput {
                 ))
             })
             .collect::<Result<Vec<_>>>()?;
-        edges.sort_unstable_by_key(|(edge, _)| *edge);
+        edges.sort_by_key_erased(|(edge, _)| *edge);
         Ok(Self {
             boundary: pieces.into_iter().map(|(_, piece)| piece).collect(),
             edges,
@@ -757,7 +758,7 @@ impl FilletFinishAccess<FilletObject> for FinishAccess<'_, '_> {
             // the ends it had. A split one is not: which of its pieces keeps the id follows
             // the edge's direction, so a part and its mirror image would keep different
             // pieces (#15768). Its pieces stay where they lie between two input faces.
-            let live: BTreeSet<EdgeId> = p1::edges(self.0.target, None)?.into_iter().collect();
+            let live: BTreeSet<EdgeId> = p1::edges(self.0.target, None)?.into_iter().collect_btree_set();
             for (&edge, ends) in edges {
                 if live.contains(&edge)
                     && crate::topology::edge::vertices(self.0.target, edge, None)? == *ends

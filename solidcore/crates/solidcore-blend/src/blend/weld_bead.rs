@@ -58,6 +58,7 @@
 //!
 //! Not upstream (solidcore's). No recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::blend_refusal::setback_below_resolution;
 use crate::blend::fillet_exact::ClassInputs;
 use crate::blend::fillet_executive::p1::is_radius_supported;
@@ -1714,7 +1715,7 @@ pub fn beads_among_within(
         }
     }
     let mut numbers = group.clone();
-    numbers.sort_unstable();
+    numbers.sort_erased();
     numbers.dedup();
     let mut found: Vec<Corner> = Vec::new();
     for n in numbers {
@@ -1751,7 +1752,7 @@ pub fn beads_among_within(
     let mut corners = Vec::new();
     for c in found {
         let mut meeting: Vec<usize> = c.ends.iter().map(|e| e.0).collect();
-        meeting.sort_unstable();
+        meeting.sort_erased();
         meeting.dedup();
         // a free end, or a closed joint's two ends meeting only each other: no corner
         if meeting.len() < 2 {
@@ -1773,7 +1774,7 @@ pub fn beads_among_within(
             .map(|e| e.0)
             .collect();
         let mut distinct = active.clone();
-        distinct.sort_unstable();
+        distinct.sort_erased();
         distinct.dedup();
         if distinct.len() != active.len() {
             return Err(not_built_at(c.site));
@@ -1896,7 +1897,7 @@ fn planar_and_foot(
                 ) =>
             {
                 foot.append(&mut planar);
-                foot.sort_unstable();
+                foot.sort_erased();
             }
             // a toe off its face: built by [`beads_together`], which carries a toe over a round
             // (T201). Where it does not build: its own error where that is the kernel's
@@ -3584,7 +3585,7 @@ pub fn inside_corners(k: &Kernel, target: &Brep, edge_id: EdgeId) -> Result<Vec<
     }
     let order = target.face_list();
     let mut sorted = edge_faces(target, edge_id)?;
-    sorted.sort_by_key(|f| order.iter().position(|g| g == f));
+    sorted.sort_by_key_erased(|f| order.iter().position(|g| g == f));
     let mut corners = Vec::new();
     for (i, &f) in sorted.iter().enumerate() {
         for &g in sorted.iter().skip(i + 1) {
@@ -4018,7 +4019,7 @@ fn corner_beads(
             .filter(|&(i, at_start)| reaching(i, at_start).is_some())
             .collect();
         let mut meeting: Vec<usize> = joined.iter().map(|e| e.0).collect();
-        meeting.sort_unstable();
+        meeting.sort_erased();
         meeting.dedup();
         if meeting.len() < 2 {
             continue;

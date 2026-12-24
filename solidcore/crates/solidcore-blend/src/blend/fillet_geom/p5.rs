@@ -145,6 +145,7 @@
 //! - **Arguments.** Out-params become return values; `iDebugLevel` and debug drawing
 //!   are dropped. No recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::p1::SplitHints;
 use crate::blend::fillet_corner::p3::{ExecutiveErrorObject, FilletCorner};
 use crate::blend::fillet_executive::p3::ErrorInfo;
@@ -4156,7 +4157,7 @@ fn snap_rail_end_to_knot(
             }
         })
         .collect();
-    inward.sort_by(|a, b| (a - param).abs().total_cmp(&(b - param).abs()));
+    inward.sort_by_erased(|a, b| (a - param).abs().total_cmp(&(b - param).abs()));
     inward.dedup();
     if inward.is_empty() {
         return Ok(param);

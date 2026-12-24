@@ -105,6 +105,7 @@
 //!   otherwise solves globally on the base, which finds a point on a closed surface's seam
 //!   once at each end of the period and refuses the two answers.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::edge_support::FanParameter;
 use crate::blend::fillet_custom_solver::{
     face_owner, offset_compute_inward_vector, offset_evaluate_1st, offset_evaluate_2nd,
@@ -234,7 +235,7 @@ fn closed_loop_ts(
         return Ok(None);
     }
     let mut order: Vec<usize> = (0..points.len()).collect();
-    order.sort_by(|&i, &j| {
+    order.sort_by_erased(|&i, &j| {
         let cp = |i: usize| points.get(i).map_or(f64::NAN, |p| p.curve_parameter);
         cp(i).total_cmp(&cp(j))
     });
@@ -3941,7 +3942,7 @@ impl CircularCrossSectionFsg {
                 let law_n = NurbsCurve::of(&law)?;
                 let t_of = |p: &TsectPnt| p.user_doubles.first().copied().unwrap_or(f64::NAN);
                 let mut by_t: Vec<&TsectPnt> = points.iter().collect();
-                by_t.sort_by(|a, b| t_of(a).total_cmp(&t_of(b)));
+                by_t.sort_by_erased(|a, b| t_of(a).total_cmp(&t_of(b)));
                 // the law above the tolerance over t from `t0` to `t1` (t0 <= t1)
                 let stays = |t0: f64, t1: f64| {
                     t0 <= t1

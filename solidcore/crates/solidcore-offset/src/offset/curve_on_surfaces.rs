@@ -75,6 +75,7 @@
 //! each knot span and [`MAX_SEGMENTS`] segments in all for one check, past which nothing is
 //! proved).
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::{curve_derivs_over, NurbsCurve};
 use crate::blend::fillet_section::interval::{round_down, round_up, Ivl};
 use crate::blend::fillet_section::series::V3;
@@ -496,7 +497,7 @@ fn cut_at_creases(
             cuts.push((lam, w));
         }
     }
-    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+    cuts.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let mut nodes = vec![(a, sa)];
     for (lam, w) in cuts {
         nodes.push((a + lam * (b - a), w));

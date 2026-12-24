@@ -15,6 +15,7 @@
 //! rounded. It keeps its shape and stops at a small part of its size ([`TIP`]), so the rails never
 //! meet in a point.
 
+use crate::sort::SliceSort as _;
 use cad_values::{Vec2, Vec3};
 
 use crate::path::{PathSpan, rotate_about};
@@ -406,7 +407,7 @@ fn sampled(legs: &[Leg], ends: [PathEnd; 2]) -> Option<(Vec<Station>, bool)> {
         places.extend(first.places());
         places.extend(last.places().map(|d| length - d));
     }
-    places.sort_by(f64::total_cmp);
+    places.sort_by_erased(f64::total_cmp);
     places.dedup_by(|b, a| *b - *a <= SAME);
     let mut out: Vec<Station> = Vec::with_capacity(places.len());
     let mut i = 0;

@@ -19,6 +19,7 @@
 //! ([`slab_outline`]). The directions are evaluated at the edge's middle ([`outward`]); the
 //! squareness is compared at [`SQUARE`].
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::chamfer_side::outward;
 use crate::blend::fillet_solver::p5::is_concave_edge;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
@@ -433,7 +434,7 @@ pub fn carried_loop(
         ));
     }
     let mut edges = edges.to_vec();
-    edges.sort_unstable();
+    edges.sort_erased();
     edges.dedup();
     if edges.len() < 2 {
         return Ok(None);
@@ -516,7 +517,7 @@ pub fn carried_loop(
     if faces.is_empty() {
         return Ok(None);
     }
-    faces.sort_unstable();
+    faces.sort_erased();
     let pick = if normal.x.abs() < 0.9 {
         Vec3::new(1.0, 0.0, 0.0)
     } else {

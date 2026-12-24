@@ -22,6 +22,7 @@
 //!
 //! Deviations: none (no upstream counterpart). Recursion: none.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::extrude::extrude_region;
 use super::inset::inset_convex_loop;
 use super::measure;
@@ -154,7 +155,7 @@ pub(crate) fn route(
     };
     sources.push(bottom);
     let mut sorted = sources.clone();
-    sorted.sort_unstable();
+    sorted.sort_erased();
     sorted.dedup();
     if sorted.len() != sources.len()
         || sorted.contains(&open)

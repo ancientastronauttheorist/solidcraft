@@ -5,6 +5,7 @@
 //! of the tables and readings, its notes, its spelling of a thread, the series label of a line). A program that
 //! uses the kernel has no need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     handbook_thread, Class, Drill, Editions, HandbookThread, Of, Series, Thread, HANDBOOK,
 };
@@ -435,7 +436,7 @@ pub fn catalogue_rows() -> crate::Result<Vec<Row>> {
             .position(|i| *i == text_of(r, "item"))
             .unwrap_or(CATALOGUE_ORDER.len())
     };
-    all.sort_by_key(order);
+    all.sort_by_key_erased(order);
     let mut out = Vec::with_capacity(all.len());
     for r in all {
         let c = catalogue_drill(&text_of(&r, "item"), &text_of(&r, "designation"))?;

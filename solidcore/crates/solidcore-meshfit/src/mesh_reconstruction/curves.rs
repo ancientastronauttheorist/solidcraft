@@ -2,6 +2,7 @@
 //!
 //! Deviations: no upstream counterpart. No recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use solidcore_kernel::math::det;
 use std::collections::BTreeMap;
 
@@ -107,7 +108,7 @@ pub(super) fn hints(mesh: &TriMesh, axis: Vec3, tolerance: f64, epsilon: f64) ->
             levels.push(h.iter().sum::<f64>() / 3.);
         }
     }
-    levels.sort_by(f64::total_cmp);
+    levels.sort_by_erased(f64::total_cmp);
     levels.dedup_by(|a, b| (*a - *b).abs() <= epsilon * 3.);
     if levels.len() > 64 {
         return Vec::new();

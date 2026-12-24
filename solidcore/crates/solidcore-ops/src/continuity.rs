@@ -16,6 +16,7 @@
 //! first across the seam (the side sewing would orient it to: the two edge uses running
 //! opposite ways along the run, in the sense the kernel's run reports).
 
+use solidcore::sort::SliceSort as _;
 use solidcore::curve::proximity::Overlap;
 use solidcore::geom::object::Shape;
 use solidcore::nurbs::b_spline_surface_n_lib::p2::OrientType;
@@ -174,7 +175,7 @@ pub(crate) fn tooth(c: CurvatureAt) -> CombTooth {
 /// two faces (an open boundary, or a periodic face's own seam).
 fn two_faces(b: &Brep, e: EdgeId) -> solidcore::Result<Option<[FaceId; 2]>> {
     let mut fs = edge::faces(b, e, None)?;
-    fs.sort();
+    fs.sort_erased();
     fs.dedup();
     Ok(match fs.as_slice() {
         &[x, y] => Some([x, y]),
@@ -334,7 +335,7 @@ impl Body {
             }
         } else {
             let mut sorted = edges.to_vec();
-            sorted.sort_unstable();
+            sorted.sort_erased();
             sorted.dedup();
             for i in sorted {
                 picked.push((i, order::edge(order, i)?));

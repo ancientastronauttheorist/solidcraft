@@ -11,6 +11,7 @@
 //! are then moved by whole turns (four parameters each) so that every one starts where the one
 //! before it ends and the loop lies on the form.
 
+use solidcore::sort::SliceSort as _;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, TAU};
 
 use crate::kernel::{CurveEval, form};
@@ -221,7 +222,7 @@ fn hermite_pieces(label: &BSurface, curve: &BCurve, [a, b]: [f64; 2], tol: f64) 
     let mut stops: Vec<f64> = (1..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect();
     if a < b {
         stops.extend(knots_within(curve, a, b));
-        stops.sort_by(f64::total_cmp);
+        stops.sort_by_erased(f64::total_cmp);
         stops.dedup_by(|x, y| (*x - *y).abs() <= 1e-12 * (b - a));
         if let Some(last) = stops.last_mut() {
             *last = b;

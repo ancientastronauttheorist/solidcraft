@@ -1,5 +1,6 @@
 //! The tests of `blend::fillet_section::definition_box` that build blends: they run above the blend layer.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::is_foot_past_domain_end;
 use crate::blend::fillet_section::definition_box::*;
 use crate::blend::fillet_section::station::{as_b_spline, knot, span, Nurbs};
@@ -268,7 +269,7 @@ fn check_feet_models_on_a_definition() {
         .map(|i| l0 + (l1 - l0) * f64::from(i) / 8.0)
         .chain(lk.iter().copied().filter(|&x| x > l0 && x < l1))
         .collect();
-    sigma.sort_by(f64::total_cmp);
+    sigma.sort_by_erased(f64::total_cmp);
     sigma.dedup();
     let point = Trunc::new(0, 0).unwrap();
     // both sides +1, the foot on the round started a tenth of the way across its section

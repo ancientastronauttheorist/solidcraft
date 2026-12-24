@@ -22,6 +22,7 @@
 //! deviation is measured at the points and at three points in every span; it is not
 //! yet a proved bound.
 
+use solidcore::sort::SliceSort as _;
 use crate::patches::{CurveKind, CurvePoint, Intersection, Patch};
 use solidcore::curve::curve::Curve;
 use solidcore::geom::vector2d::Point2;
@@ -343,7 +344,7 @@ impl Domains {
                 }
             }
         }
-        hits.sort_by(|p, q| p.0.total_cmp(&q.0));
+        hits.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
         hits
     }
 

@@ -6,6 +6,7 @@
 //!
 //! Upstream: none (regularized inner offsets).
 
+use solidcore_kernel::sort::CollectBTree as _;
 use std::collections::BTreeMap;
 
 use super::attributes;
@@ -47,7 +48,7 @@ pub(super) fn private_cavity(
     let source_owners: BTreeMap<_, _> = attributes::live_entities(source)
         .into_iter()
         .map(|entity| (entity, source.owner_identity(entity)))
-        .collect();
+        .collect_btree_map();
     p3::rebind_geometry_owners(
         source,
         |entity| {
@@ -109,7 +110,7 @@ pub(super) fn adopt(mut cavity: Brep, caller: &mut OffsetNotifications<'_>) -> R
     let owners: BTreeMap<_, _> = attributes::live_entities(&cavity)
         .into_iter()
         .map(|entity| (entity, cavity.owner_identity(entity)))
-        .collect();
+        .collect_btree_map();
     p3::rebind_geometry_owners(
         &mut cavity,
         |entity| {

@@ -23,6 +23,7 @@
     clippy::doc_markdown
 )]
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::body::Edge;
 use super::vec::V3;
 use super::CurveAccuracy;
@@ -348,7 +349,7 @@ impl C3 {
             }
             C3::Line { .. } => {}
         }
-        out.sort_by(f64::total_cmp);
+        out.sort_by_erased(f64::total_cmp);
         // Only equal knots merge: a span narrower than rounding can still carry a whole arc.
         out.dedup();
         out

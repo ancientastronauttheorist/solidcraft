@@ -4,6 +4,7 @@
 //! Disconnected vertex links are accepted, as they were by the reducer's
 //! original edge-based validation.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     buffer, check_cancel, check_stride, collision, dot, face_normal, filled, invalid, invariant,
     orient, Result,
@@ -259,7 +260,7 @@ pub(super) fn validate_with_cancel(
                 continue;
             }
             let mut face = [a, b, c];
-            face.sort_unstable();
+            face.sort_erased();
             faces.push((face, i));
         }
         sort_records(&mut faces, cancel)?;

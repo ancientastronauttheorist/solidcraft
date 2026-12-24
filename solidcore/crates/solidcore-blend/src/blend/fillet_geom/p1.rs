@@ -221,6 +221,7 @@
 //! - **Bounds.** `sm_ExamineNFixFilletGeoms` copies at most the smaller control net
 //!   row; indices are checked. No input-driven recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::math::det;
 use std::collections::BTreeMap;
 
@@ -2556,7 +2557,7 @@ impl FilletBrep {
         if pieces.len() < 2 {
             return Ok(None);
         }
-        pieces.sort_by(|x, y| x.0.total_cmp(&y.0));
+        pieces.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
 
         // end to end: from the curve's start, each piece starting where the one before
         // ends, to its end

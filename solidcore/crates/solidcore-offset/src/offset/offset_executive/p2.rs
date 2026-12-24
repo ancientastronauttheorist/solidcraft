@@ -72,6 +72,7 @@
 //!
 //! Cancellation: the solid, extended and shell paths poll the kernel's cancel token (#2136, #2372) per face, edge use, vertex and stitch pass; the static offset's status collapse passes `Cancelled` through, and the shell and offset APIs return `Cancelled`, not `Ok`, under a fired token.
 
+use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::attributes;
@@ -1092,7 +1093,7 @@ fn boundary_samples(
         for ((curve, ivl), mut at) in edges.iter().zip(cuts) {
             at.push(ivl.min());
             at.push(ivl.max());
-            at.sort_by(f64::total_cmp);
+            at.sort_by_erased(f64::total_cmp);
             let mut ts = vec![ivl.min()];
             ts.extend(at.windows(2).filter_map(|w| match w {
                 [lo, hi] if lo < hi => Some(0.5 * (lo + hi)),
@@ -2520,7 +2521,7 @@ impl OffsetExecutive {
                 .iter()
                 .copied()
                 .filter(|&u| self.crosses_at_edgeuse(u))
-                .collect();
+                .collect_btree_set();
             let is_shell_tangent =
                 |k: &Kernel, orig: &mut Brep, eu: EdgeuseId, rad: EdgeuseId| -> Result<bool> {
                     if !is_inset || shell_faces_list.is_empty() {
@@ -6392,7 +6393,7 @@ const DIFFERENCE_RESULT_MISSING: &str = "the difference reported its result in i
 /// its end and each listed edge use is placed at its first sighting. Edge uses not
 /// found in `brep` go last, in their input order.
 fn order_edgeuses_by_brep(brep: &Brep, edgeuses: &[EdgeuseId]) -> Result<Vec<EdgeuseId>> {
-    let mut unplaced: BTreeSet<EdgeuseId> = edgeuses.iter().copied().collect();
+    let mut unplaced: BTreeSet<EdgeuseId> = edgeuses.iter().copied().collect_btree_set();
 
     let mut brep_order = Vec::new();
     for f in bp1::faces(brep, None)? {

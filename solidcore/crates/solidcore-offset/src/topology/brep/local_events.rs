@@ -15,6 +15,7 @@
 //!
 //! Deviations: none.
 
+use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
 use crate::blend::fillet_section::interval::{sin_cos_certified, Ivl};
 use crate::geom::expansion as ex;
 use crate::kernel::Kernel;
@@ -500,7 +501,7 @@ fn trig_roots(c: [Ivl; 3], angle: f64) -> Vec<(Ivl, Decision)> {
             k += 1.0;
         }
     }
-    candidates.sort_by(f64::total_cmp);
+    candidates.sort_by_erased(f64::total_cmp);
     let mut out = Vec::new();
     for t in candidates {
         let mut ambiguous = None;
@@ -554,7 +555,7 @@ pub fn classify_planar(
             return Ok(report);
         }
     }
-    let moved: BTreeSet<FaceId> = faces.iter().copied().collect();
+    let moved: BTreeSet<FaceId> = faces.iter().copied().collect_btree_set();
     let mut planes: BTreeMap<FaceId, Option<PlaneWave>> = BTreeMap::new();
     let mut plane_wave = |f: FaceId, report: &mut EventReport| -> Result<Option<PlaneWave>> {
         if let Some(p) = planes.get(&f) {
@@ -756,7 +757,7 @@ pub fn classify_planar(
             EventKind::FaceToEdge { face } | EventKind::FaceToPoint { face } => Some(face),
             _ => None,
         })
-        .collect();
+        .collect_btree_set();
     for &m in &moved {
         // a moved face that is not a plane is named at its vertices already
         let (nm, qm) = match outward_plane(b, m)? {
@@ -839,7 +840,7 @@ pub fn classify_planar(
             }
         }
     }
-    report.events.sort_by(|a, b| {
+    report.events.sort_by_erased(|a, b| {
         a.at.lo
             .total_cmp(&b.at.lo)
             .then_with(|| event_key(&a.kind).cmp(&event_key(&b.kind)))
@@ -993,7 +994,7 @@ fn face_closures(
             continue;
         }
         let loop_edges: BTreeSet<EdgeId> =
-            face4::edges(b, f, None, false, None)?.into_iter().collect();
+            face4::edges(b, f, None, false, None)?.into_iter().collect_btree_set();
         let mine: Vec<usize> = (0..events.len())
             .filter(|&i| vanishing(i).is_some_and(|e| loop_edges.contains(&e)))
             .collect();
@@ -1023,7 +1024,7 @@ fn face_closures(
                     Together::Apart => {}
                 }
             }
-            let covered: BTreeSet<EdgeId> = members.iter().filter_map(|&j| vanishing(j)).collect();
+            let covered: BTreeSet<EdgeId> = members.iter().filter_map(|&j| vanishing(j)).collect_btree_set();
             let rest: Vec<EdgeId> = loop_edges.difference(&covered).copied().collect();
             let kind = match rest[..] {
                 [] => EventKind::FaceToPoint { face: f },

@@ -5,6 +5,7 @@
 //! station is an exact chart endpoint, not a snapped trim coordinate.
 //! Deviations: new construction; iteration is bounded by the input members.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{bad, Result, Surface, Vec3};
 use crate::kernel::Kernel;
 use crate::surface::procedural_sweep::{ProceduralSweep, ScrewMotion};
@@ -27,7 +28,7 @@ impl<'a> Family<'a> {
     }
 
     fn cover(&mut self) -> Result<()> {
-        self.members.sort_by(|a, b| {
+        self.members.sort_by_erased(|a, b| {
             a.1.stations()
                 .first()
                 .copied()

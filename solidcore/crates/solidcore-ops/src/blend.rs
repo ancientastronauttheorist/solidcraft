@@ -40,6 +40,7 @@
 //! a result must pass the validity check at level 2 where the body it was given is a solid that
 //! does (`Expect::with_valid`); a corner opened into holes is a sheet and is not held to it.
 
+use solidcore::sort::SliceSort as _;
 use std::collections::{HashMap, HashSet};
 
 use solidcore::blend::blend_corner::crossing_ends::{plan as crossing_end_plan, CrossingEndPlan};
@@ -1594,7 +1595,7 @@ fn pass_turning_corner_seams(
             let mut pairs = Vec::with_capacity(p.edges.len());
             for &e in p.edges {
                 let mut f = edge::faces(b, e, None)?;
-                f.sort();
+                f.sort_erased();
                 pairs.push(f);
             }
             let turned = turn_seams(k, b, turns)?;
@@ -1604,7 +1605,7 @@ fn pass_turning_corner_seams(
                     continue;
                 }
                 let mut f = edge::faces(b, e, None)?;
-                f.sort();
+                f.sort_erased();
                 if f.len() != 2 {
                     continue;
                 }
@@ -4020,7 +4021,7 @@ fn blend_impl_in(
                 .filter(|et| et.turn == Turn::Auto)
                 .map(|et| et.group)
                 .collect();
-            auto_groups.sort_unstable();
+            auto_groups.sort_erased();
             auto_groups.dedup();
             auto_groups.reverse();
             let mut cutoffs: Vec<Option<u32>> = Vec::new();
@@ -4536,7 +4537,7 @@ fn crossing_in_turns(
         return Ok(None);
     }
     let mut by_place: Vec<usize> = (0..edges.len()).collect();
-    by_place.sort_unstable_by_key(|&i| places.get(i).copied().unwrap_or(usize::MAX));
+    by_place.sort_by_key_erased(|&i| places.get(i).copied().unwrap_or(usize::MAX));
     let mut turn_of: Vec<Option<usize>> = vec![None; edges.len()];
     for &i in &by_place {
         if turn_of.get(i).copied().flatten().is_some() {
@@ -4858,7 +4859,7 @@ fn touching_faces_first(
                 b.remove_attribute(EntityRef::Face(f), h)?;
             }
         }
-        made.sort_unstable();
+        made.sort_erased();
         Ok(Ok::<_, Error>(made))
     })??;
     body.take_from(&out);
@@ -5354,7 +5355,7 @@ fn in_turns(
         if let TurnBuild::Sides { along, .. } = build {
             let faces = b.face_list().to_vec();
             let mut places: Vec<usize> = along.to_vec();
-            places.sort_unstable();
+            places.sort_erased();
             places.dedup();
             for place in places {
                 let Some(&f) = faces.get(place) else {
@@ -6817,7 +6818,7 @@ fn splits_out_at(
     let (at, held): (PickVertices, PickVertices) = seen
         .into_iter()
         .filter_map(|(v, mut at)| {
-            at.sort_unstable();
+            at.sort_erased();
             (at.len() >= 2).then_some((v, at))
         })
         .partition(|(_, picks)| only.is_none_or(|only| only.contains(picks)));

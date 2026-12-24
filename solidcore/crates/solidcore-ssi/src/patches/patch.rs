@@ -6,6 +6,7 @@
 //! absent) and full knot vectors. Its domain is `[u_knots[p], u_knots[n + 1]]`
 //! by the same in v, clamped or not.
 
+use solidcore::sort::SliceSort as _;
 use crate::patches::piece::{
     add_dn, add_up, div_dn, div_up, mul_dn, mul_up, next_dn_1ulp, next_up_1ulp, sub_dn, sub_up,
     HIvl, Piece, H, MAX_DEGREE,
@@ -555,7 +556,7 @@ fn decompose_curve(
         .copied()
         .filter(|&t| t >= start && t <= end)
         .collect();
-    values.sort_by(f64::total_cmp);
+    values.sort_by_erased(f64::total_cmp);
     values.dedup();
     for t in values {
         let mut multiplicity = knots.iter().filter(|&&knot| knot == t).count();

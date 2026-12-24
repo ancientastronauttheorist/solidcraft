@@ -27,6 +27,7 @@
 
 // the fork's NaN-safe tests (`!(a > b)`) are kept as written
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
+use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
 use crate::blend::fillet_executive::session::ball_regular::{
     ball_law, ball_section_at, ball_section_from, rolls_a_ball, section_symmetry, set_ball_radius,
     SectionSymmetry, SymmetryDomains,
@@ -858,7 +859,7 @@ fn capped(
     let others: BTreeSet<FaceId> = vertex::faces(target, v)?
         .into_iter()
         .filter(|f| !blended.contains(f))
-        .collect();
+        .collect_btree_set();
     let mut others = others.into_iter();
     let (Some(end), None) = (others.next(), others.next()) else {
         return Ok(false);
@@ -1409,7 +1410,7 @@ impl Band {
         if out.iter().any(|s| !s.is_finite()) {
             return Ok(None);
         }
-        out.sort_by(f64::total_cmp);
+        out.sort_by_erased(f64::total_cmp);
         out.dedup_by(|b, a| *b - *a <= tol);
         Ok(Some(out))
     }
@@ -1991,7 +1992,7 @@ fn section_breaks_through(
         }
     }
     // along the section, and at one parameter in the order of the faces
-    meets.sort_by(|x, y| x.t.total_cmp(&y.t).then(x.order.cmp(&y.order)));
+    meets.sort_by_erased(|x, y| x.t.total_cmp(&y.t).then(x.order.cmp(&y.order)));
     // the bounds of the section's pieces: its rails and the meets between them; piece `i`
     // runs from `at[i]` to `at[i + 1]`, so meet `j` ends piece `j` and starts piece `j + 1`
     let mut at = Vec::with_capacity(meets.len() + 2);

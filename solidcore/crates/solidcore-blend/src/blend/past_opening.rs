@@ -38,6 +38,7 @@
 //! boundary faces are all ruled along one direction ([`crate::blend::fill_past_rim::SQUARE`])
 //! and whose material faces down that direction, the end lying above it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::chamfer_side::outward;
 use crate::blend::fill_past_rim::{
     exact_implicit_of, exact_ruling, faces_profile, frame_square_to, seen, walls_direction, Piece,
@@ -752,7 +753,7 @@ pub fn runs_on_through(b: &Brep, v: VertexId, edges: &[EdgeId]) -> Result<bool> 
     };
     let faces_of = |e: EdgeId| -> Result<Vec<FaceId>> {
         let mut f = edge::faces(b, e, None)?;
-        f.sort_unstable();
+        f.sort_erased();
         f.dedup();
         Ok(f)
     };

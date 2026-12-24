@@ -96,6 +96,7 @@
 //! stations, `MAX_TURNS` turns of an arc or helix; the root isolation's bounds are
 //! `bernstein_roots`'.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::{Result, SolidError};
 use crate::kernel::Kernel;
@@ -592,7 +593,7 @@ impl Path {
                     return Err(unsupported("where a helix piece meets a plane"));
                 }
             }
-            local.sort_by(f64::total_cmp);
+            local.sort_by_erased(f64::total_cmp);
             if on0 && !joint_on {
                 out.push(start / m.total);
             }
@@ -803,7 +804,7 @@ pub fn fractions(path: &Path, laws: &Laws<'_>) -> Result<Vec<f64>> {
         .clamp(MIN_SKIN_STATIONS, MAX_SKIN_STATIONS);
     let mut out: Vec<f64> = (0..=n).map(|j| j as f64 / n as f64).collect();
     out.extend((1..m.pieces.len()).filter_map(|j| m.fraction(j)));
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out.dedup();
     Ok(out)
 }
@@ -1293,7 +1294,7 @@ fn spline_plane_roots(c: &NurbCurve, origin: Point3, n: Vec3) -> Result<Vec<f64>
             });
         }
     }
-    roots.sort_by(f64::total_cmp);
+    roots.sort_by_erased(f64::total_cmp);
     roots.dedup();
     Ok(roots)
 }

@@ -4,6 +4,7 @@
 //! Built for the tests only: what is here exists only because of how the database wrote its files (in what order
 //! it lists the threads, its ids, its note). A program that uses the library has no need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{crest_clearance_um, Class, ClassLimits, Pitch, Series, Source, Thread};
 use crate::threads::num::py_round;
 use crate::threads::oracle::{fill_catalogue_row, Cell, Row};
@@ -57,7 +58,7 @@ pub fn limits_file_threads() -> crate::Result<Vec<Thread>> {
         .into_iter()
         .filter(|t| !added.contains(t))
         .collect();
-    threads.sort();
+    threads.sort_erased();
     threads.extend(added);
     Ok(threads)
 }

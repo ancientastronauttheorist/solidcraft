@@ -7,6 +7,7 @@
 // becomes `Argument` or a named cause when the status goes)
 #![allow(deprecated)]
 
+use solidcore::sort::SliceSort as _;
 use solidcore::curve::from_parameters;
 use solidcore::error::EntityRef;
 use solidcore::geom::attribute::{AttributeStore, ObjectKey};
@@ -1608,7 +1609,7 @@ impl Body {
             })
             .collect::<Result<Vec<_>>>()?;
         // ties (one point, one distance) in the record's face order
-        hits.sort_by(|p, q| p.distance.total_cmp(&q.distance).then(p.face.cmp(&q.face)));
+        hits.sort_by_erased(|p, q| p.distance.total_cmp(&q.distance).then(p.face.cmp(&q.face)));
         Ok(hits)
     }
 
@@ -2547,7 +2548,7 @@ impl Body {
                     }
                 }
             }
-            cuts.sort_by(f64::total_cmp);
+            cuts.sort_by_erased(f64::total_cmp);
             Ok(Ok(cuts))
         })?
     }

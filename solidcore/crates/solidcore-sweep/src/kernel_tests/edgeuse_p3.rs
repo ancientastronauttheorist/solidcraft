@@ -1,5 +1,6 @@
 //! The tests of `topology::edgeuse::p3` that build sweeps: they run above it, in `solidcore-sweep`.
 
+use solidcore_kernel::sort::CollectBTree as _;
 use crate::curve::curve::Curve;
 use crate::curve::curve::CurveKind;
 use crate::geom::content::Content;
@@ -217,7 +218,7 @@ fn fit_tolerance_memoizes_uncached_gaps_including_defined_spline_faces() {
     let distinct_faces: std::collections::BTreeSet<_> = eus
         .iter()
         .filter_map(|&eu| eu1::face(&b, eu).unwrap())
-        .collect();
+        .collect_btree_set();
     let expected_faces = u64::try_from(distinct_faces.len()).unwrap();
     assert!(expected_faces >= 2, "edge should bound two faces");
 

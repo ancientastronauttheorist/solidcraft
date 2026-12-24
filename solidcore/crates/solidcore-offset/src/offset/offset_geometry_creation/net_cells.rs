@@ -1,5 +1,6 @@
 //! Conservative rejection of tensor-product knot cells using their actual homogeneous controls.
 //! Strict inequalities alone remove cells. Every retained cell is passed on to the native solver.
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::fillet_section::interval::Ivl;
 use crate::curve::curve::p2::{Curve, CurveKind};
 use crate::error::{nurbs::NurbsFailure, Failure};
@@ -344,7 +345,7 @@ fn solve_separated_cells<O: SolutionObject>(
     }
     result
         .as_mut_slice()
-        .sort_unstable_by(|a, b| a.start.parameters[0].total_cmp(&b.start.parameters[0]));
+        .sort_by_erased(|a, b| a.start.parameters[0].total_cmp(&b.start.parameters[0]));
     for pair in result.as_slice().windows(2) {
         let [a, b] = pair else { return Ok(None) };
         let p = c.evaluate_point(k, a.start.parameters[0])?;
@@ -472,7 +473,7 @@ fn solve_angular_windows<O: SolutionObject>(
     let (_, _, swapped) = sweep.definition_map();
     let start = |&[u, v, ..]: &[f64; 4]| if swapped { u } else { v };
     let end = |&[.., u, v]: &[f64; 4]| if swapped { u } else { v };
-    cells.sort_by(|(a, _), (b, _)| start(a).total_cmp(&start(b)));
+    cells.sort_by_erased(|(a, _), (b, _)| start(a).total_cmp(&start(b)));
     let mut windows: Vec<AngularWindow> = Vec::new();
     windows
         .try_reserve_exact(cells.len())
@@ -546,7 +547,7 @@ fn solve_angular_windows<O: SolutionObject>(
         all.add(root);
     }
     all.as_mut_slice()
-        .sort_unstable_by(|a, b| a.start.parameters[0].total_cmp(&b.start.parameters[0]));
+        .sort_by_erased(|a, b| a.start.parameters[0].total_cmp(&b.start.parameters[0]));
     for pair in all.as_slice().windows(2) {
         let [a, b] = pair else { return Ok(None) };
         let p = curve.evaluate_point(k, a.start.parameters[0])?;
@@ -600,7 +601,7 @@ fn separated_footprints(
         let Some(range) = range else { return false };
         *dest = range + Ivl::new(-tol, tol);
     }
-    ranges.sort_unstable_by(|x, y| x.lo.total_cmp(&y.lo));
+    ranges.sort_by_erased(|x, y| x.lo.total_cmp(&y.lo));
     ranges
         .iter()
         .zip(ranges.iter().skip(1))

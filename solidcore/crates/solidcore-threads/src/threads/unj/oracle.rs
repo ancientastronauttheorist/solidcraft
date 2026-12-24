@@ -5,6 +5,7 @@
 //! rows it collected before it read the specification, the spelling and series id of a row, the precision a
 //! collection stored a pitch with). A program that uses the library has no need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     tpi_text, ClassLimits, Series, Thread, COL_7, COL_8, K_MINOR_EXTERNAL, K_MINOR_INTERNAL,
     K_PITCH,
@@ -74,7 +75,7 @@ pub fn limits_file_threads() -> Vec<Thread> {
     let mut out = Vec::new();
     for series in Series::ALL {
         let mut threads: Vec<Thread> = series.threads();
-        threads.sort_by_key(|t| (!collected(*t), t.size, t.tpi));
+        threads.sort_by_key_erased(|t| (!collected(*t), t.size, t.tpi));
         out.extend(threads);
     }
     out
@@ -256,7 +257,7 @@ pub fn catalogue_rows() -> crate::Result<Vec<Row>> {
     for t in limits_file_threads() {
         threads.push((t, catalogue_dimensions(t)?));
     }
-    threads.sort_by(|a, b| {
+    threads.sort_by_erased(|a, b| {
         a.1.major_diameter_mm
             .total_cmp(&b.1.major_diameter_mm)
             .then(b.1.pitch_mm.total_cmp(&a.1.pitch_mm))

@@ -5,6 +5,7 @@
 //! order its collection holds the sizes in, its spelling of an MJ designation, its ids, the order it lists the
 //! classes in, and its note on a row). A program that uses the library has no need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::iso965::{self, Position, Tolerance};
 use super::{
     class, mm_text, Class, ClassLimits, Profile, Series, Thread, ISO_COARSE_MAX, K_MINOR_EXTERNAL,
@@ -139,7 +140,7 @@ pub const LARGE_COLLECTED_OVER_100: [(u32, u32); 11] = [
 pub const SMALL_ADDED_FROM_ISO_261: [(u32, u32); 2] = [(2600, 150), (3800, 150)];
 
 fn sorted(mut v: Vec<Thread>) -> Vec<Thread> {
-    v.sort_by_key(|t| (t.diameter, t.pitch));
+    v.sort_by_key_erased(|t| (t.diameter, t.pitch));
     v
 }
 
@@ -345,7 +346,7 @@ pub fn catalogue_rows() -> crate::Result<Vec<Row>> {
     let mut rows = Vec::new();
     for (item, series) in CATALOGUE_ITEMS {
         let mut threads: Vec<Thread> = series.iter().flat_map(|s| s.threads()).collect();
-        threads.sort_by(|a, b| a.diameter.cmp(&b.diameter).then(b.pitch.cmp(&a.pitch)));
+        threads.sort_by_erased(|a, b| a.diameter.cmp(&b.diameter).then(b.pitch.cmp(&a.pitch)));
         for t in threads {
             let (d, p) = (t.diameter(), t.pitch());
             let mj = t.profile() == Profile::Mj;

@@ -79,6 +79,7 @@
 //!
 //! Deviations: none (not a port). No recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::step_edge::{edge_interval, EdgeVertices};
 use crate::error::{Result, SolidError};
@@ -546,7 +547,7 @@ fn widest_gap_middle(k: &Kernel, b: &Brep, f: FaceId, edges: &[EdgeId]) -> Resul
         };
         spans.push(bounds);
     }
-    spans.sort_by(|a, z| a.0.total_cmp(&z.0));
+    spans.sort_by_erased(|a, z| a.0.total_cmp(&z.0));
     let mut best: Option<(f64, f64)> = None;
     let mut reached = u0;
     for (lo, hi) in spans {

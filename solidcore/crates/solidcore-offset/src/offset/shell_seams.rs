@@ -122,6 +122,7 @@
 //! and after it the result is the same valid body with that face's seam at the turned azimuth.
 //! A cancellation or an unported step is passed on, as everywhere.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::extent1d::Extent1d;
@@ -946,7 +947,7 @@ fn touching_holes(
     seam_ends: &[VertexId],
 ) -> Result<std::result::Result<(f64, f64), Leave>> {
     let mut ends: Vec<VertexId> = edges.iter().flat_map(|&(_, s, z)| [s, z]).collect();
-    ends.sort_unstable();
+    ends.sort_erased();
     if ends.chunk_by(|a, z| a == z).any(|run| run.len() % 2 != 0) {
         return Ok(Err(Leave::NotABand));
     }

@@ -11,6 +11,7 @@
 //! own material. Anything else leaves the face unchanged. No recursion.
 //! Upstream: none (regularized inner offset boundaries).
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::p1::OffsetExecutive;
 use super::p2::OffsetNotifications;
 use crate::curve::crv_on_surf::CrvOnSurf;
@@ -532,7 +533,7 @@ fn plan(k: &Kernel, b: &Brep, f: FaceId) -> Result<Option<Vec<Vec<Span>>>> {
     if cuts.is_empty() {
         return Ok(None);
     }
-    cuts.sort_by(|x, y| x.1.total_cmp(&y.1));
+    cuts.sort_by_erased(|x, y| x.1.total_cmp(&y.1));
     let mut spans = Vec::new();
     for &source in &uses {
         let e = required(eu::edge(b, source)?, EDGE_MISSING, f)?;
@@ -814,7 +815,7 @@ pub(super) fn repair(
                 }
             }
             exec.replace_face_relations(f, &made_faces)?;
-            pairs.sort_unstable();
+            pairs.sort_erased();
             pairs.dedup();
             for (source, target) in pairs {
                 topology::notify(

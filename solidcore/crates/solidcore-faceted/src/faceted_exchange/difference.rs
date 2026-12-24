@@ -1,6 +1,7 @@
 //! Difference of oriented, piecewise-planar source boundaries. The result is a
 //! faceted boundary, not a reconstruction of an editable analytic solid.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::geometry::{bounds_of, boxes_overlap};
 use crate::Vec3;
 
@@ -39,7 +40,7 @@ pub fn orient(points: &[P], triangles: &mut [Tri]) -> Result<()> {
                 return Ok(false);
             }
             // Use source order both for choosing the reference point and summing.
-            members.sort_unstable();
+            members.sort_erased();
             let mut origin = None;
             let mut volume = 0.;
             for &i in members.iter() {

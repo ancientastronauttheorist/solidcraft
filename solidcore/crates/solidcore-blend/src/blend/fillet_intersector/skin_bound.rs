@@ -87,6 +87,7 @@
 //! Deviations: not upstream. No recursion: the pieces wait on a work list, at most
 //! [`MAX_PIECES`] per span.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::geom::certified::{above, next_down, next_up};
 use crate::geom::extent2d::Extent2d;
 use crate::kernel::Kernel;
@@ -465,7 +466,7 @@ pub(crate) fn round_within_radius(
         None,
         origin,
     )?;
-    spine.sort_by(|a, b| a.uv[1].total_cmp(&b.uv[1]));
+    spine.sort_by_erased(|a, b| a.uv[1].total_cmp(&b.uv[1]));
     let lower = next_up(radius - tolerance);
     let upper = next_down(radius + tolerance);
     let limit_lo = next_up(lower * lower);

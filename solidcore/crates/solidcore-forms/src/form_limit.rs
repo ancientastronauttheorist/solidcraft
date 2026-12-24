@@ -21,6 +21,7 @@
 //!
 //! Upstream: none. No recursion: the caller splits cells one at a time.
 
+use solidcore_kernel::sort::{CollectBTree as _, btree_map_from};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::form_subdivision::{
@@ -92,7 +93,7 @@ impl Links {
     /// The first face of each connected part of `faces`, joined by edges.
     #[must_use]
     pub fn parts(&self, faces: &[usize]) -> Vec<usize> {
-        let mut left: BTreeSet<usize> = faces.iter().copied().collect();
+        let mut left: BTreeSet<usize> = faces.iter().copied().collect_btree_set();
         let mut beside: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for edge in &self.edges {
             if let [Some(a), Some(b)] = edge.faces {
@@ -865,7 +866,7 @@ impl<'a> Weights<'a> {
                     face: ring.face,
                     rows: ids
                         .into_iter()
-                        .map(|id| BTreeMap::from([(id, 1.0)]))
+                        .map(|id| btree_map_from([(id, 1.0)]))
                         .collect(),
                 }
             } else {

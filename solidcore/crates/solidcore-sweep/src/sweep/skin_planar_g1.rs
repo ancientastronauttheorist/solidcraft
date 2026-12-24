@@ -8,6 +8,7 @@
 //! At a matched vertex the same two points and the same derivative define the same run curve
 //! on both adjacent walls.
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::fillet_section::interval::Ivl;
 use crate::error::{Result, SolidError};
 use crate::eval::Frame;
@@ -407,7 +408,7 @@ pub fn skin_planar_g1(
             .copied()
             .chain(right.iter().map(|&j| first.segs.len() + j))
             .collect();
-        from.sort_unstable();
+        from.sort_erased();
         from.dedup();
         sources.push((f, from));
     }

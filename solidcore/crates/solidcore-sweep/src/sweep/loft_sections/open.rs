@@ -29,6 +29,7 @@
 //!
 //! Deviations: none (new code). Work is bounded by the pieces and `max_segments`.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     axes_fit, length, nearest_closely, runs, split_at, tangent, to_world, LoftMatch, LoftSection,
     MatchedSection, SectionPoint, ShownConnector, Traced, MIN_EDGE, OP,
@@ -146,7 +147,7 @@ fn cut_at(
         starts.push(pieces.len());
         let flag = i > 0 && flags.and_then(|f| f.get(i)).copied().unwrap_or(false);
         let mut cuts = inside.get(i).cloned().unwrap_or_default();
-        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        cuts.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         // The cuts kept apart, each with the connectors at it.
         let mut ts: Vec<f64> = Vec::new();
         let mut owners: Vec<Vec<usize>> = Vec::new();
@@ -201,7 +202,7 @@ fn connector_order(open: &[Open]) -> Result<Vec<usize>> {
         return Ok(Vec::new());
     };
     let mut order: Vec<usize> = (0..first.at.len()).collect();
-    order.sort_by_key(|c| (first.at.get(*c).copied().unwrap_or(0), *c));
+    order.sort_by_key_erased(|c| (first.at.get(*c).copied().unwrap_or(0), *c));
     for (s, here) in open.iter().enumerate().skip(1) {
         for w in order.windows(2) {
             let &[a, b] = w else { continue };
@@ -618,6 +619,6 @@ fn open_shown(
             points,
         });
     }
-    shown.sort_by_key(|s| s.vertex);
+    shown.sort_by_key_erased(|s| s.vertex);
     shown
 }

@@ -78,6 +78,7 @@ pub mod sheet_crossing;
 pub mod simple_region;
 pub mod simplify;
 pub mod sketch;
+pub mod sort;
 pub mod space_section;
 pub mod strip;
 pub mod surf;

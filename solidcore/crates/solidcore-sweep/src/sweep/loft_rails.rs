@@ -105,6 +105,7 @@
 //! chord's own measure of that part (`turn_map`), which the map multiplies them by, so rails
 //! almost in line along the loft land on both. No recursion: the refinement is a loop.
 
+use solidcore_kernel::sort::SliceSort as _;
 pub mod centerline;
 pub mod side_planes;
 mod warp;
@@ -2259,7 +2260,7 @@ fn skin_and_certify(
                 hits,
             });
         }
-        wires.sort_by(|a, b| a.span.cmp(&b.span).then(a.f.total_cmp(&b.f)));
+        wires.sort_by_erased(|a, b| a.span.cmp(&b.span).then(a.f.total_cmp(&b.f)));
         let skin = skin_of(k, &wires, opts)?;
         let (bounds, failing) = certify(k, &skin, &wires, rails, tolerance)?;
         reached = bounds.iter().copied().fold(0.0_f64, |worst, bound| {
@@ -2409,7 +2410,7 @@ fn certify(
         }
         bounds.push(worst);
     }
-    failing.sort_unstable();
+    failing.sort_erased();
     Ok((bounds, failing))
 }
 

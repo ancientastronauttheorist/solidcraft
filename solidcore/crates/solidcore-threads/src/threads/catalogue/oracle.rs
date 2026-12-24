@@ -4,6 +4,7 @@
 //! and the tap drill family the three tap drill columns of every row (`tap_drills::oracle::catalogue_rows`). This
 //! module puts them together in the file's order and adds the column `grade` where a rule gives it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{find, readings, Item, Thread};
 use crate::error::threads::ThreadFailure;
 use crate::threads::oracle::{Cell, Row, CATALOGUE_TAP_DRILL_COLUMNS};
@@ -58,7 +59,7 @@ pub fn family_rows() -> crate::Result<Vec<Row>> {
         all.extend(rows);
     }
     // A row whose item is unknown sorts last and then fails the comparison by its key.
-    all.sort_by_key(|r| {
+    all.sort_by_key_erased(|r| {
         item_of(r)
             .and_then(|i| Item::ALL.iter().position(|x| *x == i))
             .unwrap_or(Item::ALL.len())

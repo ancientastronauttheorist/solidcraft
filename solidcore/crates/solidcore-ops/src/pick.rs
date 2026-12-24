@@ -24,6 +24,7 @@
 //! Indices are the body's native lists', as [`crate::blend`] takes them; a copy keeps the order
 //! ([`Body::copy`]).
 
+use solidcore::sort::CollectBTree as _;
 use solidcore::query::api_queries as q;
 use std::collections::BTreeMap;
 
@@ -277,7 +278,7 @@ impl Body {
             .iter()
             .enumerate()
             .map(|(i, &f)| (f, i))
-            .collect();
+            .collect_btree_map();
         let grown = read_body("faces_on_one_surface", self, |_, b| {
             let mut out: Vec<FaceId> = Vec::new();
             for f in seeds {
@@ -549,7 +550,7 @@ pub fn edge_end(
         .filter(|&e| faces_of(record, e).is_subset(&ends))
         .collect();
     let joined: std::collections::BTreeSet<usize> =
-        between.iter().flat_map(|&e| faces_of(record, e)).collect();
+        between.iter().flat_map(|&e| faces_of(record, e)).collect_btree_set();
     let smooth = joined == ends
         && crate::tangent::edges_smooth_ordered(
             &body,

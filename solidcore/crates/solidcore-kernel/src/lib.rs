@@ -65,6 +65,8 @@ pub mod query;
 pub mod surface;
 pub mod sweep;
 
+pub use cad_geom::sort;
+
 pub use beside::{count_apart, work_out_beside, works_alone, Beside};
 pub use error::EntityRef;
 pub use error::Result;

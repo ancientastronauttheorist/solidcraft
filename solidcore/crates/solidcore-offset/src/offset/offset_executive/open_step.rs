@@ -25,6 +25,7 @@
 //!
 //! The merge joins them. Deviations: none (no upstream counterpart).
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::open_lens::{chain_orientations, ends, outward_plane, Slot};
 use super::p1::OffsetExecutive;
 use super::p2::OffsetNotifications;
@@ -135,7 +136,7 @@ fn crossings(k: &Kernel, a: &Curve, b: &Curve, tol: f64) -> Result<Vec<(f64, f64
             out.push((ta, tb));
         }
     }
-    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    out.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     Ok(out)
 }
 

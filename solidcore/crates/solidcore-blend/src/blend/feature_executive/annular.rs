@@ -2,6 +2,7 @@
 //! Each circle bounds an entire period of the support. Trimming to either one alone
 //! discards the very band between them.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     add_patch, bp1, copy_faces_carrying, defect, edge_vertices, stitch_and_orient, Feature,
     FeatureLoop, RebuildBrepType,
@@ -522,7 +523,7 @@ impl Closure {
                 rims.push(e);
             }
         }
-        rim_vertices.sort_unstable();
+        rim_vertices.sort_erased();
         rim_vertices.dedup();
         p5::remove_topological_joins(k, base, &rims, &rim_vertices)?;
         let remaining = supports

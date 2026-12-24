@@ -5,6 +5,7 @@
 //! SolidCraft's T-spline Surface feature (#446) uses these; it keeps the saved form and the
 //! choices.
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::{BTreeSet, HashMap};
 
 use super::{frame, invalid, Cut, Segment, SplineError, SplineResult, TMesh, TSpline};
@@ -310,7 +311,7 @@ impl TSpline {
             // An edge's line, and its place along that line.
             let split = |e: &(usize, usize)| if column { (e.0, e.1) } else { (e.1, e.0) };
             let (n, h) = if column { (nt, ht) } else { (ns, hs) };
-            let lines: BTreeSet<usize> = edges.iter().map(|e| split(e).0).collect();
+            let lines: BTreeSet<usize> = edges.iter().map(|e| split(e).0).collect_btree_set();
             lines
                 .into_iter()
                 .filter(|&l| {

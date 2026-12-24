@@ -14,6 +14,7 @@
 //! handles both growing and shrinking neighbours in one pass without splitting untouched base
 //! faces.
 
+use solidcore_kernel::sort::CollectBTree as _;
 use super::{
     bp1, copy_faces_carrying, edge_curves, extension_distance, face_edges, manifold_xor, new_brep,
     on_loop_curve, piecewise_merge, point_in_face, remove_faces, stitch_and_orient, Feature,
@@ -55,8 +56,8 @@ pub(super) fn has_shrinking_neighbour(k: &Kernel, base: &Brep, feature: &Feature
         return Ok(false);
     }
 
-    let feature_set: BTreeSet<FaceId> = feature.faces.iter().copied().collect();
-    let loop_set: BTreeSet<EdgeId> = the_loop.base_edges.iter().copied().collect();
+    let feature_set: BTreeSet<FaceId> = feature.faces.iter().copied().collect_btree_set();
+    let loop_set: BTreeSet<EdgeId> = the_loop.base_edges.iter().copied().collect_btree_set();
     let mut neighbours: Vec<FaceId> = Vec::new();
     let mut loop_verts: BTreeSet<VertexId> = BTreeSet::new();
     for &e in &the_loop.base_edges {
@@ -107,7 +108,7 @@ pub(super) fn has_shrinking_neighbour(k: &Kernel, base: &Brep, feature: &Feature
 
     let tol = tol::brep_zone_tol_3d(k, base, SmallTopoType::default());
     let margin = tol.max(1e-5);
-    let planar_set: BTreeSet<FaceId> = planar.iter().map(|&(f, _, _)| f).collect();
+    let planar_set: BTreeSet<FaceId> = planar.iter().map(|&(f, _, _)| f).collect_btree_set();
 
     for &(p1, n1, d1) in &planar {
         for e_side in face_edges(base, p1, false)? {
@@ -189,7 +190,7 @@ pub(super) fn remove(
         return Ok(false);
     }
 
-    let feature_set: BTreeSet<FaceId> = feature.faces.iter().copied().collect();
+    let feature_set: BTreeSet<FaceId> = feature.faces.iter().copied().collect_btree_set();
     let mut neighbours: Vec<FaceId> = Vec::new();
     for &e in &loop_edges {
         for f in edge::faces(base, e, None)? {
@@ -210,7 +211,7 @@ pub(super) fn remove(
         }
     }
 
-    let neighbour_set: BTreeSet<FaceId> = neighbours.iter().copied().collect();
+    let neighbour_set: BTreeSet<FaceId> = neighbours.iter().copied().collect_btree_set();
     let all_faces = bp1::faces(base, None)?;
     let keep_faces: Vec<FaceId> = all_faces
         .iter()
@@ -220,7 +221,7 @@ pub(super) fn remove(
     if keep_faces.is_empty() {
         return Ok(false);
     }
-    let keep_set: BTreeSet<FaceId> = keep_faces.iter().copied().collect();
+    let keep_set: BTreeSet<FaceId> = keep_faces.iter().copied().collect_btree_set();
 
     // Pending features in the same batch must be wholly disjoint from the removed feature and its
     // rebuilt neighbours so their references can be translated cleanly via `keep_faces`.
@@ -482,7 +483,7 @@ pub(super) fn remove(
         .iter()
         .copied()
         .zip(copied_keep.iter().copied())
-        .collect();
+        .collect_btree_map();
     match copy_faces_carrying(
         k,
         &mut merged_neighbours,

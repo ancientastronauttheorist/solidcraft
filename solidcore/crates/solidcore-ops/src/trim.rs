@@ -32,6 +32,7 @@
 //! Faces are record indices ([`Order`]). Ops sequences the kernel's calls and compares what they
 //! return; it computes nothing. Every operation works on a copy: its operands are unchanged.
 
+use solidcore::sort::SliceSort as _;
 use std::collections::{BTreeMap, HashSet};
 
 use solidcore::blend::feature_executive::{EndCap, FeatureExecutive, RebuildBrepType};
@@ -265,7 +266,7 @@ pub fn split_face_by_curves(
         };
         regions.push(Region { face: i, inside: p });
     }
-    regions.sort_by_key(|r| r.face);
+    regions.sort_by_key_erased(|r| r.face);
     Ok((b, regions))
 }
 
@@ -407,7 +408,7 @@ pub fn trim_sheet(body: &Body, sheet: &Body, points: &[[f64; 3]]) -> Result<Body
             } else {
                 row.push((r, distance));
             }
-            row.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+            row.sort_by_erased(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
             row.truncate(2);
         }
     }
@@ -451,7 +452,7 @@ pub fn trim_sheet(body: &Body, sheet: &Body, points: &[[f64; 3]]) -> Result<Body
 pub fn split_sheet(body: &Body, sheet: &Body) -> Result<Vec<Body>> {
     let (cut, order, region, _) = sheet_regions("split_sheet", body, sheet, true)?;
     let mut roots: Vec<usize> = region.clone();
-    roots.sort_unstable();
+    roots.sort_erased();
     roots.dedup();
     roots
         .iter()
@@ -684,7 +685,7 @@ fn keep_picked(
     let mut kept = HashSet::new();
     for row in &nearest {
         let mut by_distance: Vec<(f64, usize)> = row.iter().map(|(r, d)| (*d, *r)).collect();
-        by_distance.sort_by(|a, b| a.0.total_cmp(&b.0));
+        by_distance.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         let Some(&(least, region)) = by_distance.first() else {
             return Err(Error::Exception);
         };
@@ -870,7 +871,7 @@ pub fn faces_left_without_area(body: &Body, order: &Order, faces: &[usize]) -> R
                 .ok_or(Error::Exception)
         })
         .collect::<Result<Vec<_>>>()?;
-    indices.sort_unstable();
+    indices.sort_erased();
     Ok(indices)
 }
 

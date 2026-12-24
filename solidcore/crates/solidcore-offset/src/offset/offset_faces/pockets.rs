@@ -28,6 +28,7 @@
 //! vertex; and no face of the body over the pocket's mouth within the cut's reach
 //! ([`clear_above`]). Any failure on the way leaves the draft's first refusal standing.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     face_across, face_edges, holes, FollowedBlendMark, OffsetFacesExecutive, OffsetFacesRefusal,
     MARK_MOVED,
@@ -201,7 +202,7 @@ pub(super) fn pocket_from(
             .unwrap_or(usize::MAX);
         ordered.push((at, w));
     }
-    ordered.sort_by_key(|&(at, _)| at);
+    ordered.sort_by_key_erased(|&(at, _)| at);
     let mut faces: Vec<FaceId> = ordered.into_iter().map(|(_, w)| w).collect();
     faces.push(floor);
     Ok(Some(Pocket {

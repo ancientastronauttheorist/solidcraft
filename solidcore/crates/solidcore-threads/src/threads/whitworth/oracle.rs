@@ -5,6 +5,7 @@
 //! notes, the precision its collection stored a pitch with, the unrounded millimetre formula of its catalogue). A
 //! program that uses the library has no need of it.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{ClassLimits, Misprint, Series, Side, Thread, BA_RULE, DEPTH_FACTOR};
 use crate::threads::num::py_round;
 use crate::threads::oracle::{fill_catalogue_row, Cell, Row, CATALOGUE_TAP_DRILL_COLUMNS};
@@ -236,7 +237,7 @@ pub fn catalogue_rows() -> crate::Result<Vec<Row>> {
         for t in series.threads() {
             threads.push((t, catalogue_dimensions(t)?));
         }
-        threads.sort_by(|a, b| {
+        threads.sort_by_erased(|a, b| {
             a.1.major_diameter_mm
                 .total_cmp(&b.1.major_diameter_mm)
                 .then(b.1.pitch_mm.total_cmp(&a.1.pitch_mm))

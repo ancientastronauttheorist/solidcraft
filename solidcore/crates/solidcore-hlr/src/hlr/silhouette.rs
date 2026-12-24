@@ -23,6 +23,7 @@
     clippy::doc_markdown
 )]
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::curve::C3;
 use super::surface::{Analytic, S3};
 use super::trim::Trim;
@@ -208,7 +209,7 @@ pub(crate) fn silhouettes(
             }
             ranges.extend(inside_ranges(&curve, s, trim, slack));
         }
-        ranges.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        ranges.sort_by_erased(|a, b| a[0].total_cmp(&b[0]));
         let [t0, t1] = curve.domain();
         let mut merged: Vec<[f64; 2]> = Vec::new();
         for r in ranges {
@@ -369,7 +370,7 @@ pub(crate) fn inside_ranges(c: &C3, s: &S3, trim: &Trim, slack: f64) -> Vec<[f64
             .filter_map(|q| closest.param(*q).filter(|t| c.at(*t).dist(*q) <= near)),
     );
     ts.retain(|t| *t >= t0 && *t <= t1);
-    ts.sort_by(f64::total_cmp);
+    ts.sort_by_erased(f64::total_cmp);
     ts.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * (t1 - t0));
     let mut hints = Vec::new();
     let states: Vec<bool> = ts

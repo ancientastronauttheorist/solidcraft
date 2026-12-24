@@ -17,6 +17,7 @@
 // The range tests refuse NaN by negation (`!(x > y)`), kept as written.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use solidcore::sort::SliceSort as _;
 use solidcore::blend::fillet_section::interval::Ivl;
 use solidcore::boolean::api_brep::{boolean_2d, boolean_2d_with_edge_history, Boolean2dOutcome};
 use solidcore::boolean::edge_history::{BoundaryHistory, EdgeSources};
@@ -842,7 +843,7 @@ fn planar_regions_boolean_impl(
         if values.is_empty() {
             return None;
         }
-        values.sort_unstable();
+        values.sort_erased();
         values.dedup();
         Some(values)
     };
@@ -1669,7 +1670,7 @@ pub fn planar_faces_on(
                 regions: read.regions.iter().map(convert::record_region2).collect(),
             });
         }
-        out.sort_by_key(|f| f.face);
+        out.sort_by_key_erased(|f| f.face);
         Ok(out)
     })
 }
@@ -1773,7 +1774,7 @@ fn groups_of_meeting(boxes: &[cad_geom::Aabb3]) -> Vec<usize> {
             .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
     };
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&a, &b| {
+    order.sort_by_erased(|&a, &b| {
         key(a)
             .into_iter()
             .flatten()

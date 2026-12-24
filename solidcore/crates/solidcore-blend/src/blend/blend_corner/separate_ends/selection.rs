@@ -1,5 +1,6 @@
 //! Plan the two passes of a selection made entirely of separate Ends.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{independent_separate_ends, SectionKind, SeparateEndFit, SeparateEndPair};
 use crate::error::blend::BlendFailure;
 use crate::error::topology::TopologyFailure;
@@ -67,7 +68,7 @@ pub fn plan(
                 .map(|v| (v, i)),
         );
     }
-    endpoints.sort_unstable_by_key(|&(v, _)| v);
+    endpoints.sort_by_key_erased(|&(v, _)| v);
 
     let mut paired = Vec::new();
     reserve(&mut paired, count)?;

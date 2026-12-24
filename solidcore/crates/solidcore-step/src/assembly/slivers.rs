@@ -27,6 +27,7 @@
 //! body after it. It has no short edges, so it is no chamfer a few µm wide either (that has
 //! four). The faces either side of it meet along the edge kept.
 
+use solidcore::sort::SliceSort as _;
 use crate::vec::Vec3Geom as _;
 use std::collections::{HashMap, HashSet};
 
@@ -429,7 +430,7 @@ impl Assembly<'_> {
             }
             ends.push(([p.min(q), p.max(q)], e));
         }
-        ends.sort_unstable();
+        ends.sort_erased();
         let mut matched: Vec<(u32, u32)> = Vec::new();
         let mut at = 0;
         while at < ends.len() {

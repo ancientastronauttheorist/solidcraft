@@ -19,6 +19,7 @@
 //! [`WallRoom::NotShown`] claims nothing (the capi refuses the shell then; C++ SMLib corrupts
 //! memory on a wall with no room, solidcore#380).
 
+use solidcore_kernel::sort::SliceSort as _;
 use crate::error::native_failure;
 use crate::geom::certified::above;
 use crate::geom::extent2d::Extent2d;
@@ -207,7 +208,7 @@ impl FaceSet {
             .collect();
         // (many boxes can hold `p`, all at box distance 0: the face the step left from is the
         // likeliest under `h`, and nearest-box order could solve every other one first)
-        near.sort_by(|a, b| {
+        near.sort_by_erased(|a, b| {
             (a.1 != first)
                 .cmp(&(b.1 != first))
                 .then(a.0.total_cmp(&b.0))

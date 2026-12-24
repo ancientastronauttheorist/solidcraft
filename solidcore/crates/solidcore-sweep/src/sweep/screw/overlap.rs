@@ -3,6 +3,7 @@
 //! section's curves cross each other's copies, each crossing is polished to rounding, and each
 //! stretch between crossings is classed by which side of the copy its material lies.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{bad, bspline_of, MAX_TURNS, OP};
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::Curve;
@@ -406,7 +407,7 @@ pub(super) fn arrange(
         let (start, end) = (item(&ivs, i)?.min(), item(&ivs, i)?.max());
         let end_pt = item(&curves, i)?.evaluate_point(k, end)?;
         let mut ts = std::mem::take(slot(&mut params, i)?);
-        ts.sort_by(f64::total_cmp);
+        ts.sort_by_erased(f64::total_cmp);
         let mut cuts = vec![start];
         let mut last = (start, item(&curves, i)?.evaluate_point(k, start)?);
         for t in ts {

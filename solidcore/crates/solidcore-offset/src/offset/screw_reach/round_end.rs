@@ -1,5 +1,6 @@
 //! Exact circular rounding on the cylindrical land at the end of a screw.
 
+use solidcore_kernel::sort::btree_set_from;
 use super::{boxed, dot, norm, subtract, Kernel, Result, Surface, SurfaceKind, Vec3};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::surface::procedural_blend::{exact::circle_round_torus, BlendRef};
@@ -184,7 +185,7 @@ pub(super) fn terminal_round(
     }
     let side = (stored.origin() - centre).dot(round_axis).signum();
     let mut pending = vec![start];
-    let mut seen = BTreeSet::from([start]);
+    let mut seen = btree_set_from([start]);
     let mut members = Vec::new();
     let mut caps = BTreeSet::new();
     while let Some(face) = pending.pop() {

@@ -51,6 +51,7 @@
 //!
 //! Deviations: no upstream counterpart. No recursion.
 
+use solidcore_kernel::sort::SliceSort as _;
 use super::{
     across_curves, blend, centroid, invalid, paired_sections, size_of, skin_through, unsupported,
     Plain, RailSection, MAX_SECTIONS,
@@ -129,7 +130,7 @@ pub fn centerline_crossings(
             .zip(&met)
             .map(|(frame, u)| (frame.at.distance(*middle), *u))
             .collect();
-        by_distance.sort_by(|a, b| a.0.total_cmp(&b.0));
+        by_distance.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         let (Some(&(nearest, u)), Some(&(next, _))) = (by_distance.first(), by_distance.get(1))
         else {
             return Err(invalid("a section's crossings"));

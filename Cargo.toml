@@ -496,6 +496,8 @@ opt-level = "z"
 opt-level = "z"
 [profile.web-release.package.solidcraft-dynamics]
 opt-level = "z"
+[profile.web-release.package.solidcraft-geom]
+opt-level = "z"
 [profile.web-release.package.solidcraft-gpu]
 opt-level = "z"
 [profile.web-release.package.solidcraft-image-orientation]

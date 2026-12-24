@@ -170,26 +170,34 @@ fn record_path_with_key(key: &str) {
     });
 }
 
+#[cold]
+#[inline(never)]
+fn finish_path_err(scope: PathScope, inner: Error) -> PathError {
+    let state = scope.finish();
+    PathError { path: state.recorded.unwrap_or_default(), inner }
+}
+
 /// Deserialize `T` from `value`, recording the path to the first deserialization error.
 pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathError> {
     let scope = PathScope::enter();
-    let res = T::deserialize(ValuePathDeserializer { value });
-    let state = scope.finish();
-    match res {
-        Ok(parsed) => Ok(parsed),
-        Err(inner) => Err(PathError { path: state.recorded.unwrap_or_default(), inner }),
+    match T::deserialize(ValuePathDeserializer { value }) {
+        Ok(parsed) => {
+            let _ = scope.finish();
+            Ok(parsed)
+        }
+        Err(inner) => Err(finish_path_err(scope, inner)),
     }
 }
 
 /// Drop-in replacement for `serde_json::from_value` routed through [`ValuePathDeserializer`] so
 /// command and UI deserialization shares one concrete `Value` deserializer across the binary.
 pub fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, Error> {
-    deserialize_value(&value).map_err(|e| e.inner)
+    from_value_ref(&value)
 }
 
 /// Deserialize `T` from `&serde_json::Value` through [`ValuePathDeserializer`].
 pub fn from_value_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
-    deserialize_value(value).map_err(|e| e.inner)
+    T::deserialize(ValuePathDeserializer { value })
 }
 
 /// Direct `serde_json::Map<String, Value>` field reader used by `#[derive(DeserializePath)]` to

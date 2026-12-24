@@ -1666,7 +1666,6 @@ pub fn read_container_bytes(path: &str) -> Option<Vec<u8>> {
 /// names no component links. The file is read as opening one reads it: inside the folders this
 /// process may use, a regular file, within the design size limit.
 pub fn read_design_link_paths(path: &str) -> Result<Vec<String>> {
-    use serde::Deserialize;
     /// The part of a design's JSON that names its links' files.
     #[derive(solidcraft_derive::DeserializePath)]
     struct Links {

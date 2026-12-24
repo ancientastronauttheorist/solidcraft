@@ -122,7 +122,7 @@ pub struct CableRoute {
 }
 
 /// A cable's cross-section that is not round.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RouteSection {
     /// A flat cable (a ribbon, such as a flat flexible cable): `width` across its face and

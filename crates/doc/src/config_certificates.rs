@@ -2,7 +2,7 @@
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use crate::{DocError, Document, FeatureKind, ModelBody, Result, SolvedSketch};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::{Seg2, Vec2, Vec3};
 
@@ -180,7 +180,7 @@ pub(crate) fn thin_extrude_cap_bindings(curves: &[String], regions: usize, bodie
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FaceCertificate {
     Box {

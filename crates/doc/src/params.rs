@@ -1917,7 +1917,7 @@ impl Document {
 }
 
 /// Something that uses a parameter.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ParamUser {
     /// Another parameter's expression (a stored one or a feature input).

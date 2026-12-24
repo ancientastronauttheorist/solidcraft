@@ -33,7 +33,7 @@ pub struct NamedEdge {
     pub name: String,
     pub pick: Vec3,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SupportRef {
     Face { body: BodyName, name: String, pick: Vec3 },

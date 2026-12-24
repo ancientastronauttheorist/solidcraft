@@ -33,7 +33,7 @@ pub const MAX_PROFILE_POINTS: usize = 20_000;
 pub const MAX_PROFILE_EDGES: usize = 64;
 
 /// Where a cam's profile comes from.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CamProfile {
     /// A closed profile of a sketch (feature id) in the cam's component, by the ids of its outer
@@ -55,7 +55,7 @@ pub enum CamProfile {
 }
 
 /// What touches the cam.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Follower {
     /// A point (a knife edge seen along the cam's axis).

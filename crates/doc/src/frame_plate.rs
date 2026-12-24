@@ -38,7 +38,7 @@ pub fn plate_member(doc: &Document, state: &ModelState, plane: &crate::PlaneRef)
 }
 
 /// The outline of a mounting plate, centred on its support face.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlateShape {
     Rectangle {
@@ -54,7 +54,7 @@ pub enum PlateShape {
 }
 
 /// Through holes in the plate only. The rectangular pattern always has four holes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "pattern", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlateHoles {
     #[default]

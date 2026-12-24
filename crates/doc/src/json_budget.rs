@@ -100,6 +100,46 @@ pub fn from_value_bounded<T: de::DeserializeOwned>(value: Value) -> std::result:
     from_value_bounded_typed(&value, MAX_VALUE_MEMORY_BYTES)
 }
 
+#[cold]
+#[inline(never)]
+pub(crate) fn value_unexpected(value: &Value) -> de::Unexpected<'_> {
+    match value {
+        Value::Null => de::Unexpected::Unit,
+        Value::Bool(b) => de::Unexpected::Bool(*b),
+        Value::Number(n) => {
+            if let Some(u) = n.as_u64() {
+                de::Unexpected::Unsigned(u)
+            } else if let Some(i) = n.as_i64() {
+                de::Unexpected::Signed(i)
+            } else {
+                de::Unexpected::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        Value::String(s) => de::Unexpected::Str(s),
+        Value::Array(_) => de::Unexpected::Seq,
+        Value::Object(_) => de::Unexpected::Map,
+    }
+}
+
+/// Re-wrap an internally-tagged JSON object `{ "<tag_field>": "<tag>", ...rest }` into the
+/// externally-tagged compact JSON string `{"<tag>":{...rest}}` so tagged enums can deserialize
+/// directly through [`from_str_bounded_typed`] without `serde::private::de::content` bloat.
+#[inline(never)]
+pub(crate) fn rewrap_tagged_json(value: Value, tag_field: &'static str) -> std::result::Result<String, serde_json::Error> {
+    let mut map = match value {
+        Value::Object(map) => map,
+        other => return Err(de::Error::invalid_type(value_unexpected(&other), &"a map")),
+    };
+    let tag = match map.remove(tag_field) {
+        Some(Value::String(tag)) => tag,
+        Some(other) => return Err(de::Error::invalid_type(value_unexpected(&other), &"a string")),
+        None => return Err(de::Error::missing_field(tag_field)),
+    };
+    let mut wrapper = Map::new();
+    wrapper.insert(tag, Value::Object(map));
+    crate::json_layout::to_compact_json(&wrapper)
+}
+
 /// Serde `deserialize_with` helper for [`crate::LinkImporter::options`].
 pub(crate) fn deserialize_options_value<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Value, D::Error> {
     deserialize_bounded_value(deserializer, MAX_OPTIONS_VALUE_BYTES)

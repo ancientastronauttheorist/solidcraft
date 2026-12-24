@@ -23,7 +23,7 @@ use crate::expr::{Kind, Value};
 use crate::{DocError, Document, PlaneRef, Result};
 
 /// Something picked to build construction geometry from.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GeoRef {
     /// A fixed point.
@@ -104,7 +104,7 @@ pub enum SnapAt {
 }
 
 /// How a construction axis is defined.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AxisDef {
     /// The axis of a cylinder, cone or torus face (or a circular edge).
@@ -120,7 +120,7 @@ pub enum AxisDef {
 }
 
 /// How a construction point is defined.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PointDef {
     /// At a vertex, sketch point or fixed point.

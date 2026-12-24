@@ -168,7 +168,7 @@ pub struct Cut {
 
 /// How one end of a frame member's body is finished, as its Frame Member feature built it (#4003): what a cut list
 /// reads its end angles from. Coordinates are the frame's own, as its bodies'.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EndCut {
     /// Left square to its line, at the line's end.

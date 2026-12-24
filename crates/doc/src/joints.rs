@@ -50,7 +50,7 @@ pub enum AxisRef {
 }
 
 /// A structured reference to an axis.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AxisTarget {
     /// An origin axis: "X", "Y", or "Z" (the side's own component's).
@@ -110,7 +110,7 @@ pub struct FacePick {
 }
 
 /// Where a joint origin sits on a component's geometry (component coordinates).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Snap {
     /// An explicit frame (origin, z axis, x axis).
@@ -315,7 +315,7 @@ impl<'de> Deserialize<'de> for XRef {
 
 /// A directional or positional identity, resolved in the origin component on every solve. There is no
 /// nearest-geometry or captured-vector fallback when one disappears or changes its kind.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AlignmentRef {
     Edge {
@@ -1454,7 +1454,7 @@ pub enum Size {
 }
 
 /// The geometry a motion link's ratio comes from. `reverse` turns the follower the other way.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Coupling {
     /// Two gears on revolute joints, `ra` on a's and `rb` on b's (pitch radii, or any two lengths

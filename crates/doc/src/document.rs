@@ -56,7 +56,7 @@ impl Param {
 }
 
 /// How points of the target body are projected onto the base surface in `surface.morph`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MorphProjection {
     /// Closest-point (normal) projection onto the base surface.
@@ -99,7 +99,7 @@ pub struct PlaneTrimPiece {
 }
 
 /// Where a sketch lies.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PlaneRef {
     /// `XY`, `XZ` or `YZ`.
@@ -279,7 +279,7 @@ impl<'de> Deserialize<'de> for WholeProfileBoundary {
 }
 
 /// Which closed profiles of a sketch a feature uses.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ProfileSel {
     /// Every profile.
@@ -522,7 +522,7 @@ pub struct PlatePick {
 /// placed by a shared sheet metal joint (or, later, on open edges). That route is not built yet:
 /// nothing writes one, and a feature that holds one skips it (`sheet_route_not_built`). The
 /// record has room for it now, so the sheet metal route needs no new format.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SheetPick {
     /// A shared sheet metal joint, by its persistent name.
@@ -1054,7 +1054,7 @@ impl ThinSide {
 
 /// What a Scale grows its bodies about. Each evaluation finds the point again, so it follows
 /// the features before the Scale when they change.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ScaleAbout {
     /// The centre of the bodies' exact bounding box, as the features before the Scale leave them.
@@ -1065,7 +1065,7 @@ pub enum ScaleAbout {
 }
 
 /// Revolve axis.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AxisRef {
     /// A line of a sketch. `sketch` names the sketch that owns the line (#6548); without it
@@ -1339,7 +1339,7 @@ impl<'de> Deserialize<'de> for FlangeEdge {
 
 /// One side of an Align by frames (#6257): an origin and a z direction, found again from the
 /// geometry each time the design is evaluated, so the bodies follow it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AlignFrame {
     /// A joint origin on the model (its component's coordinates): its origin and z.
@@ -1407,7 +1407,7 @@ impl FoldSide {
 // A Shaft Spline keeps every number of its teeth as an expression (28 of them), so it is larger than the
 // other variants. Boxing them would cost an allocation each, and a design holds one value per feature.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FeatureKind {
     /// A feature a newer SolidCraft saved that this build can't read ([`crate::newer_file`]): it
@@ -4917,7 +4917,7 @@ pub enum ExtendTo {
 }
 
 /// How a fillet's size is given.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FilletStyle {
     #[default]
@@ -5544,7 +5544,7 @@ impl HoleMeasure {
 }
 
 /// Hole shapes.
-#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HoleKind {
     /// Plain hole; blind holes get a drill point when `tip_angle` is set.
@@ -5589,7 +5589,7 @@ pub enum HoleKind {
 
 /// A seat on the far side of a hole (#17908), cut into the face the hole comes out of: the same
 /// shapes as a near-side counterbore or countersink, sized and measured from that face.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HoleSeat {
     Counterbore {
@@ -5694,7 +5694,7 @@ pub enum PatternMemberKey {
 }
 
 /// Persistent source identity, independent of the current ordering of tools or bodies.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PatternMemberIdentity {
     Single,
@@ -5744,7 +5744,7 @@ pub struct PatternMarker {
 }
 
 /// Pattern layouts.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged, solidcraft_derive::Walk)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PatternKind {
     Rectangular {
@@ -6820,7 +6820,7 @@ pub fn part_scope_participants(component: u64) -> Vec<String> {
     vec![format!("{PART_SCOPE}{component}")]
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Feature {
     pub id: u64,
     pub name: String,
@@ -6972,6 +6972,153 @@ pub struct Feature {
     pub profile_frame: Option<crate::Mat>,
     #[serde(flatten)]
     pub kind: FeatureKind,
+}
+
+impl<'de> Deserialize<'de> for Feature {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        deserialize_feature_value(value).map_err(serde::de::Error::custom)
+    }
+}
+
+#[inline(never)]
+fn deserialize_feature_value(value: serde_json::Value) -> std::result::Result<Feature, serde_json::Error> {
+    const HEADER_KEYS: [&str; 29] = [
+        "id",
+        "name",
+        "suppressed",
+        "body_names",
+        "requested_body_names",
+        "param_names",
+        "component",
+        "started_component",
+        "edge_refs",
+        "edge_names",
+        "face_names",
+        "plain_face_names",
+        "participants",
+        "shell_piece_order",
+        "kernel_piece_order",
+        "least_face_piece_order",
+        "name_kept_by",
+        "section_face_order",
+        "plate_face_history",
+        "pattern_names_in_order",
+        "made_component",
+        "link_faces",
+        "link_threads",
+        "touching",
+        "keep_removed",
+        "kept_names",
+        "requested_kept_names",
+        "split_names",
+        "profile_frame",
+    ];
+    #[derive(Deserialize)]
+    struct FeatureHeader {
+        id: u64,
+        name: String,
+        #[serde(default)]
+        suppressed: bool,
+        #[serde(default)]
+        body_names: Vec<String>,
+        #[serde(default)]
+        requested_body_names: Vec<String>,
+        #[serde(default)]
+        param_names: Vec<String>,
+        #[serde(default)]
+        component: u64,
+        #[serde(default)]
+        started_component: u64,
+        #[serde(default)]
+        edge_refs: Vec<crate::EdgeRef>,
+        #[serde(default)]
+        edge_names: Vec<String>,
+        #[serde(default)]
+        face_names: Vec<String>,
+        #[serde(default)]
+        plain_face_names: bool,
+        #[serde(default)]
+        participants: Vec<String>,
+        #[serde(default)]
+        shell_piece_order: bool,
+        #[serde(default)]
+        kernel_piece_order: bool,
+        #[serde(default)]
+        least_face_piece_order: bool,
+        #[serde(default)]
+        name_kept_by: Option<Vec<(u64, String)>>,
+        #[serde(default)]
+        section_face_order: bool,
+        #[serde(default)]
+        plate_face_history: bool,
+        #[serde(default)]
+        pattern_names_in_order: bool,
+        #[serde(default)]
+        made_component: Option<u64>,
+        #[serde(default)]
+        link_faces: Vec<Vec<String>>,
+        #[serde(default)]
+        link_threads: Vec<Vec<crate::ThreadInfo>>,
+        #[serde(default)]
+        touching: Touching,
+        #[serde(default)]
+        keep_removed: bool,
+        #[serde(default)]
+        kept_names: Vec<String>,
+        #[serde(default)]
+        requested_kept_names: Vec<String>,
+        #[serde(default)]
+        split_names: Vec<String>,
+        #[serde(default)]
+        profile_frame: Option<crate::Mat>,
+    }
+
+    let mut map = match value {
+        serde_json::Value::Object(map) => map,
+        other => return Err(serde::de::Error::invalid_type(crate::json_budget::value_unexpected(&other), &"a map")),
+    };
+    let mut header_map = serde_json::Map::new();
+    for key in HEADER_KEYS {
+        if let Some(val) = map.remove(key) {
+            header_map.insert(key.to_owned(), val);
+        }
+    }
+    let header: FeatureHeader =
+        crate::json_budget::from_value_bounded_typed(&serde_json::Value::Object(header_map), crate::json_budget::MAX_VALUE_MEMORY_BYTES)?;
+    let kind = FeatureKind::__deserialize_tagged_value(serde_json::Value::Object(map))?;
+    Ok(Feature {
+        id: header.id,
+        name: header.name,
+        suppressed: header.suppressed,
+        body_names: header.body_names,
+        requested_body_names: header.requested_body_names,
+        param_names: header.param_names,
+        component: header.component,
+        started_component: header.started_component,
+        edge_refs: header.edge_refs,
+        edge_names: header.edge_names,
+        face_names: header.face_names,
+        plain_face_names: header.plain_face_names,
+        participants: header.participants,
+        shell_piece_order: header.shell_piece_order,
+        kernel_piece_order: header.kernel_piece_order,
+        least_face_piece_order: header.least_face_piece_order,
+        name_kept_by: header.name_kept_by,
+        section_face_order: header.section_face_order,
+        plate_face_history: header.plate_face_history,
+        pattern_names_in_order: header.pattern_names_in_order,
+        made_component: header.made_component,
+        link_faces: header.link_faces,
+        link_threads: header.link_threads,
+        touching: header.touching,
+        keep_removed: header.keep_removed,
+        kept_names: header.kept_names,
+        requested_kept_names: header.requested_kept_names,
+        split_names: header.split_names,
+        profile_frame: header.profile_frame,
+        kind,
+    })
 }
 
 /// Record `name` as the request in `slot` of `requests`; an empty name clears it.

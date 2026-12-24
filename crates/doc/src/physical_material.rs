@@ -172,7 +172,7 @@ pub enum MaterialAxes {
 /// - `FlexuralStrength` and `FlexuralModulus`: ISO 178 values.
 /// - `TensileModulus`: Young's modulus from a tensile test in one direction, as printed parts'
 ///   sheets give it. `Elasticity` stays the complete stiffness.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PropertyData {
     Density { kg_m3: f64 },
@@ -193,7 +193,7 @@ pub enum PropertyData {
     TensileModulus { pa: f64 },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "symmetry", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Elasticity {
     Isotropic {

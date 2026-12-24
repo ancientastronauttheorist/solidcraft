@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// The motion retained by an associative trace. Joint bounds keep their expressions, in
 /// command units (degrees or millimetres); studies are referenced by their stable identity.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TraceMotion {
     Joint { joint: u64, index: usize, from: serde_json::Value, to: serde_json::Value },

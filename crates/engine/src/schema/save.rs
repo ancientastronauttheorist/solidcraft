@@ -331,7 +331,7 @@ pub struct PackageResult {
 }
 
 /// Save every open design that has unsaved changes and a writable file.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveAllParams {}
 

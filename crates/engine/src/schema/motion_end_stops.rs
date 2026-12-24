@@ -35,7 +35,7 @@ pub struct EndStopsParam {
 }
 
 /// One limit (or both limits) of a joint value that stops differently from the rest.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct EndStopOverride {
@@ -123,7 +123,7 @@ pub enum ImpactElement {
 }
 
 /// One impact of a joint value on an end-stop or a damper.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct ImpactReport {
     /// When the value reached it, s.
     pub time: f64,

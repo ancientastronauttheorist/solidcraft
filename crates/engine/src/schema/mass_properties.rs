@@ -4,7 +4,7 @@
 //! units are kg, mm and kg·mm² throughout.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// Mass, centre of mass and inertia tensor of every occurrence of the design and of every rigid
 /// group (occurrences joined by rigid joints, which move as one body), from each body's material
@@ -30,7 +30,7 @@ pub struct MassFrame {
 }
 
 /// Mass, centre of mass and inertia tensor of one rigid body (or of several taken as one).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct RigidMass {
     /// Mass in kg.
     pub mass_kg: f64,

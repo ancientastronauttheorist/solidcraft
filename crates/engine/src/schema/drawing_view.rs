@@ -35,7 +35,7 @@ pub const DPI_RANGE: std::ops::RangeInclusive<f64> = 25.0..=2400.0;
 
 /// What `drawing.view.snapshot` takes: the view's settings, the page it fits on, and where its
 /// centre goes.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct SnapshotParams {
@@ -1221,7 +1221,7 @@ pub struct BaseParams {
 }
 
 /// What `drawing.view.projected` takes: its parent, the side of it it sits on, and where.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct ProjectedParams {
@@ -1249,7 +1249,7 @@ pub enum AuxiliaryMode {
 
 /// What `drawing.view.auxiliary` takes: its parent, the edge or the face it looks square to (one of
 /// them), the side of its parent it sits on, and where.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct AuxiliaryParams {
@@ -1448,7 +1448,7 @@ pub struct ProjectionForResult {
 
 /// What `drawing.view.detail` takes: its parent, the region of the parent it shows (on the parent's
 /// plane, or as drawn on the sheet), its scale and where it sits.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DetailParams {
@@ -1501,7 +1501,7 @@ impl From<DetailBoundary> for DetailBoundaryResult {
 
 /// What `drawing.view.section` takes: its parent, the cutting line drawn across the parent, and
 /// where it sits.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct SectionParams {

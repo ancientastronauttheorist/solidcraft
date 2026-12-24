@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::render_jobs::Job;
 
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckReport {
     /// Report text, bounded to 65536 UTF-8 bytes by the command handler.
@@ -132,7 +132,7 @@ pub struct ResultViewParams {
 /// No parameters: `render.result.close` returns to the model preview. A call that gives a key is
 /// refused by the check as an unknown key, or, with the check off, by the handler's own
 /// `expected no parameters`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CloseResultParams {}
 

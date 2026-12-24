@@ -409,7 +409,7 @@ pub struct PointCloudDeleteResult {
 }
 
 /// `pointcloud.list` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PointCloudListParams {}
 

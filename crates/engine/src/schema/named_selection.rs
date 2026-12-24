@@ -2,7 +2,7 @@
 //! (#18716): a selection kept under a name in the design, to select again in one click.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 /// Keep a selection under a name: the items given, or what is selected now. One undo step.
@@ -105,7 +105,7 @@ pub struct SelectionDeleted {
 }
 
 /// `named_selection.list` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SelectionListParams {}
 

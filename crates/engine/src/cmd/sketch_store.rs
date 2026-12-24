@@ -134,27 +134,6 @@ pub(super) fn sheet_target(s: &Session, p: &Value, cmd: &str) -> Result<std::syn
     Ok(entry.clone())
 }
 
-/// Apply an existing geometry tool through R2. The legacy callback may read its
-/// Document, but any attempted source mutation is refused before publication.
-/// This is the sheet receiver of this store, not a second store or solver.
-pub(super) fn edit_sheet<T>(
-    s: &mut Session,
-    p: &Value,
-    cmd: &str,
-    change: impl FnOnce(&mut Sketch, &mut Document) -> Result<T>,
-) -> Result<(T, Option<crate::schema::frame::SketchSolve>)> {
-    let mut change = Some(change);
-    let mut out = None;
-    let solve = edit_sheet_impl(s, p, cmd, &mut |candidate, source| {
-        if let Some(f) = change.take() {
-            out = Some(f(candidate, source)?);
-        }
-        Ok(())
-    })?;
-    let out = out.ok_or_else(|| bad(cmd, "sheet sketch edit did not run"))?;
-    Ok((out, solve))
-}
-
 #[inline(never)]
 pub(super) fn edit_sheet_dyn(
     s: &mut Session,

@@ -44,7 +44,7 @@ pub enum TabViewEdge {
 }
 
 /// The destination of a view within the window showing the design.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TabViewPlacement {
     /// An empty cell, numbered from zero in reading order.
@@ -244,7 +244,7 @@ pub struct TabViewMoveParams {
 }
 
 /// `tab.view.reopen` and `tab.view.list` take no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TabViewNoParams {}
 

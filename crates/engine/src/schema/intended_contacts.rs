@@ -2,7 +2,7 @@
 //! (#32248): pairs of parts that touch or overlap by design, saved in the design.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::motion::PartRef;
 
@@ -35,7 +35,7 @@ pub struct IntendedContactRemoveParams {
 }
 
 /// No parameters: `assembly.intended_contact.list` lists every saved pair.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct IntendedContactListParams {}
 

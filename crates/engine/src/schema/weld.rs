@@ -1220,7 +1220,7 @@ pub enum SymbolFont {
 }
 
 /// Non-destructive testing of one weld.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldNdtParams {
     /// Method (VT, PT, MT, UT, RT) -> extent in per cent of the weld, above 0 and at most 100.
@@ -1233,7 +1233,7 @@ pub struct WeldNdtParams {
 
 /// The other side's own weld, on a weld on both sides (ISO 2553:2019 5.4.2: each side dimensioned
 /// on its own). The picks and everything else are the arrow side's.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldOtherSideParams {
     /// Type id, as weld_type.
@@ -1256,7 +1256,7 @@ pub struct WeldOtherSideParams {
 }
 
 /// A weld's treatment; at least one field set.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldTreatmentParams {
     /// Pre-heat, one plain line of at most 64 bytes, e.g. "min 100 °C".
@@ -1271,7 +1271,7 @@ pub struct WeldTreatmentParams {
 }
 
 /// Intermittent elements; dimensions accept length expressions in mm.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WeldSpansParams {
     pub count: u32,
@@ -1306,7 +1306,7 @@ pub struct WeldSectionParams {
 
 /// One corner of the weld's path turned on its own, against `corners` (clicked in the Weld
 /// panel's preview).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WeldCornerAtParams {
     /// The corner's point in mm, as the weld's build reads it.
@@ -1318,7 +1318,7 @@ pub struct WeldCornerAtParams {
 /// A floating weld's path: the sketch (its feature id) and its curves' ids, chained end to end
 /// from the first curve's start, or closed contours of it, welded round (a surfacing weld fills
 /// them, holes left out); the second leg stands on the sketch's normal side.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WeldPathParams {
     pub sketch: u64,
@@ -1358,7 +1358,7 @@ pub struct WeldPickParams {
 
 /// Where a spot weld's point came from. The id is used once in its system, and once among the
 /// points with no system; a weld that repeats one is refused.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldPickSource {
     /// The point's id there: 1 to 256 bytes of text.
@@ -1433,7 +1433,7 @@ pub struct WeldCreated {
     pub param_warnings: Vec<String>,
 }
 /// Remove one saved weld graphic.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldDeleteParams {
@@ -1455,7 +1455,7 @@ pub struct WeldDeleted {
     pub param_warnings: Vec<String>,
 }
 /// Set, clear or read the design's weld sequence (#24180 W55).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSequenceParams {
@@ -1486,7 +1486,7 @@ pub struct WeldSequenceStep {
     pub weld: String,
 }
 /// Edit the manufacturing data of several welds at once (#24180 W65).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldEditParams {
@@ -1510,7 +1510,7 @@ pub struct WeldEdited {
     pub param_warnings: Vec<String>,
 }
 /// Set, clear or read the design's execution class to EN 1090-2 (#24180 W43).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldExecutionClassParams {
@@ -1530,7 +1530,7 @@ pub struct WeldExecutionClass {
     pub param_warnings: Vec<String>,
 }
 /// Measure a fillet weld's size up to a picked edge, face or vertex, once: nothing is saved.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSizeUpToParams {
     /// The weld as weld.create takes it; its line picks name the joint. Its sizes and symbol are
@@ -1578,7 +1578,7 @@ pub struct WeldSizeMeasured {
 }
 /// Move a weld's symbol in the 3D view: where its arrow lands along the weld's run and where the
 /// symbol sits from it. What is left out stays as it is.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSymbolPlaceParams {
@@ -1595,7 +1595,7 @@ pub struct WeldSymbolPlaceParams {
 }
 /// Suppress welds or bring them back (W87): a suppressed weld keeps its settings, but no bead is
 /// built or drawn and its symbol is not shown.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSuppressParams {
@@ -1613,7 +1613,7 @@ pub struct WeldSuppressed {
     pub param_warnings: Vec<String>,
 }
 /// Convert welds to bodies (W78): each bead copied into a body of its own, as any other.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldToBodiesParams {
@@ -1647,7 +1647,7 @@ pub struct WeldsToBodies {
     pub param_warnings: Vec<String>,
 }
 /// Delete welds' symbols from the model, or bring them back (W87): the beads stay.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSymbolDeleteParams {
@@ -1677,7 +1677,7 @@ pub struct WeldSymbolPlaced {
 }
 /// Set how weld symbols look in the 3D view (W79): one weld's own look, or with no id the design's
 /// default, which every symbol takes where its own leaves a part unset.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSymbolLookParams {
@@ -1700,7 +1700,7 @@ pub struct WeldSymbolLooked {
     pub param_warnings: Vec<String>,
 }
 /// Show or hide welds' symbols in the 3D view, each on its own (#24180, W18).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldSymbolVisibilityParams {
     /// Weld identities returned by weld.create: 1 to 10000, each once.
@@ -1718,7 +1718,7 @@ pub struct WeldSymbolVisibility {
 }
 /// Where the design's welds stand with their parts as they are now: each found again by its picks'
 /// names and built there. Read only: nothing is saved.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldStatusParams {
@@ -1818,7 +1818,7 @@ pub enum WeldExportFormat {
 }
 /// The design's saved welds as a list for quality assurance: what each weld's record holds, nothing
 /// measured, built or worked out beyond the sums the list names. Read only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldExportParams {

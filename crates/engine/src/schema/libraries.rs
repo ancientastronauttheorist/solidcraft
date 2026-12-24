@@ -3,7 +3,7 @@
 //! like them, a contract refuses unknown keys.
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use solidcraft_io::catalog::{Catalog, Definition, FORMAT, Provenance, V1_FORMAT};
 
@@ -281,7 +281,7 @@ fn applied_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// List the library places: the built-in library, My Library and the user's places, in the
 /// order their libraries are used. Reads no files: it answers from what the session holds.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryPlacesListParams {}
 
@@ -686,7 +686,7 @@ pub struct LibraryEntryFavorited {
 
 /// List the user's starred material entries and the entries copied into a design most recently,
 /// each with whether the session's libraries can use it now. Reads no files.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryEntryPicksParams {}
 

@@ -15,7 +15,7 @@ pub enum PlateOutline {
 }
 
 /// A bolt pattern centred on the plate, turning with it. Holes affect the plate only.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "pattern", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BoltPattern {
     #[default]

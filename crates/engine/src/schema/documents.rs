@@ -5,10 +5,10 @@
 //! (its one design). The desktop window answers them for every design tab it has open.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// List the designs that are open, in tab order. Reads only.
-#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentListParams {}
 

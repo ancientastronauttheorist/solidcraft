@@ -251,7 +251,7 @@ pub struct ContactEnableParams {
 
 /// No parameters: `contact.enable_all` (every occurrence takes part in contact, as one set),
 /// `contact.disable_all` (contact off), `contact.list` and `contact.check` (read only).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ContactNoParams {}
 
@@ -573,7 +573,7 @@ pub struct MotionStudyParams {
 
 /// List the design's motion studies, each with its keys in the units `motion.study` takes, and its
 /// associative traces. Nothing is changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MotionListParams {}
 
@@ -1155,7 +1155,7 @@ pub struct ExplodeShowParams {
 }
 
 /// List the design's exploded views. Nothing is changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExplodeListParams {}
 

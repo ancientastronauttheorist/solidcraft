@@ -410,7 +410,7 @@ mod tests;
 /// sends them as a draft and opens it in the person's browser to review and file. Ask the person
 /// first. Their design and crash dumps are never sent on an agent's word: asking for them shows
 /// the report dialog for the person to tick them.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ReportIssueParams {
     /// A short title for the problem.
@@ -456,7 +456,7 @@ pub enum ReportKind {
 }
 
 /// Where a report is.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct ReportIssueReply {
     /// The report's id, for `diagnostics.report_issue_status`.
     pub report: String,
@@ -482,7 +482,7 @@ pub struct ReportIssueReply {
 }
 
 /// Where a report from `diagnostics.report_issue` is now.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ReportIssueStatusParams {
     /// The report's id, as `diagnostics.report_issue` returned it.

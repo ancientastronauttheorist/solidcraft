@@ -1,7 +1,7 @@
 //! Typed contracts for the bend note commands (RFC 0025, §4.6).
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_doc::ids::ObjectId;
 
 /// Add a note on every bend of a sheet-metal body, as one undo step.
@@ -62,7 +62,7 @@ pub struct BendNoteDeleted {
 }
 
 /// List the design's bend notes (takes nothing).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BendNoteListParams {}
 

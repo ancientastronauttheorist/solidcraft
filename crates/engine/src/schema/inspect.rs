@@ -85,7 +85,7 @@ pub const MAX_CLASSIFY_POINTS: usize = 256;
 /// Classify world-space points against an exact body. In the interior of a face the gap may
 /// reach the sum of the body and face tolerances (0.00002 mm if each is 0.00001 mm).
 /// At a vertex the combined body and vertex tolerances apply separately along each axis.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ClassifyPointsParams {
     /// The body's name (1–512 UTF-8 bytes), including a placed copy's name for an occurrence.
@@ -179,7 +179,7 @@ pub enum ClassifiedPoint {
 }
 
 /// List the design's cosmetic threads.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ModelThreadsParams {}
 
@@ -1279,7 +1279,7 @@ impl From<solidcraft_sketch::SolveStatus> for SketchStatus {
 
 /// The design's id and the revision its contents were last seen under (`document.revision`):
 /// the command reads no keys.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DocumentRevisionParams {}
 
@@ -1298,7 +1298,7 @@ pub struct RevisionResult {
 }
 
 /// `doc.info` reads no keys.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DocInfoParams {}
 
@@ -1353,7 +1353,7 @@ pub enum MeasureRegionMode {
 /// How `inspect.measure` selects: bodies, or picked items (one or two, or three or more round
 /// ones for their spacing). With `items`, `bodies` and
 /// `names_only` are not read, so the check leaves them alone.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MeasureKeys {
     /// The bodies to measure, by name. Default: all. Not read with `items`.
@@ -1726,7 +1726,7 @@ pub enum MeasureKind {
 
 /// List every command: its id, label, category, ribbon placements, icon, shortcut, parameter prose and
 /// whether it can run now.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CommandsParams {}
 
@@ -1777,7 +1777,7 @@ impl From<crate::cmd::CommandInfo> for CommandEntry {
 }
 
 /// `material.list` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MaterialListParams {}
 

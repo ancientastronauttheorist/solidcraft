@@ -202,7 +202,7 @@ fn path_or_profile_required(schema: &mut Schema) {
 }
 
 /// `settings.profile.list`: no parameters. The app answers it; without an app the call does nothing.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ProfileListParams {}
 

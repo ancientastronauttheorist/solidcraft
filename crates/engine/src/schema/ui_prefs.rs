@@ -54,7 +54,7 @@ pub struct ThemeChoice {
     pub label: String,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ThemeOptionKind {
     Bool {

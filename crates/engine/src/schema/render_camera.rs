@@ -152,7 +152,7 @@ fn render_camera<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RenderCamera>
 }
 
 /// The camera set in the view, if any. No parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct GetParams {}
 

@@ -23,14 +23,14 @@ impl From<Boundary> for solidcraft_doc::WholeProfileBoundary {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Paint {
     Solid,
     Hatch { pattern: String, pen_width_mm: f64 },
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Create {
     pub sketch: String,
@@ -38,7 +38,7 @@ pub struct Create {
     pub paint: Paint,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
     pub fill: String,
@@ -96,7 +96,7 @@ fn one() -> f64 {
     1.0
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PatternImport {
     Pat {

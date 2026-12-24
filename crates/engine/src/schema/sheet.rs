@@ -787,7 +787,7 @@ pub struct HardwareInfo {
 /// Add a field of round perforations over a whole flat sheet, or inside a sketch's outline: holes
 /// in the flat pattern, the DXF (layer PERFORATION) and the measured volume, and with `cut: model`
 /// in the solid too. `participants` changes nothing.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PerforateParams {
     /// The holes' diameter, more than 0.
@@ -1160,7 +1160,7 @@ pub struct SheetBodyMeasure {
 }
 
 /// List the design's sheet metal rules (the built-in steel rule if none are saved).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RulesParams {}
 

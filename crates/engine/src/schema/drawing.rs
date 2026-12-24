@@ -356,7 +356,7 @@ pub struct TemplateSaveResult {
 }
 
 /// List the templates a new drawing can start from.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TemplateListParams {}
 

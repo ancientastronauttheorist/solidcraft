@@ -835,7 +835,7 @@ pub enum Plane {
 /// GPU path tracer, and as the source `render.library.surface.bind` saves. Nothing in the design
 /// changes. Height and displacement maps and true anisotropy are not included. The body must be
 /// opaque.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = surface_required)]
 pub struct SurfacePrepareParams {
     // `id`, `body_index` and `body_name` are optional in the type and required in the schema

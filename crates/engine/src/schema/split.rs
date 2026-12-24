@@ -101,7 +101,7 @@ pub struct SplitBodyParams {
 /// Divide faces of a body along a plane, a face of another body (its surface extended), a
 /// sketch's curves (along the sketch's normal) or a sketch's 3D curves (along the faces' normal
 /// at them), without cutting the body: each face becomes several, and the body keeps its shape.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SplitFaceParams {
     /// The faces to split.

@@ -13,7 +13,7 @@ use super::types::{not_blank_pattern, present};
 use crate::PickMode;
 
 /// Assistant visibility is UI-owned and takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct AssistantParams {}
 
@@ -22,12 +22,12 @@ pub struct AssistantParams {}
 pub struct AssistantResult {}
 
 /// Reset the connected app's saved application bar. No design or parameters are needed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct AppBarResetParams {}
 
 /// Validate access to the app-owned editor. Only an interactive start toggles its tray.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct AppBarCustomizeParams {}
 
@@ -43,7 +43,7 @@ pub struct AppBarResetResult {
 }
 
 /// Command search is UI-owned and takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PaletteParams {}
 
@@ -52,7 +52,7 @@ pub struct PaletteParams {}
 pub struct PaletteResult {}
 
 /// `ui.toggle_visibility` takes nothing: it acts on the app's selection.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ToggleVisibilityParams {}
 
@@ -61,7 +61,7 @@ pub struct ToggleVisibilityParams {}
 pub struct ToggleVisibilityResult {}
 
 /// `ui.dialog_ok` takes nothing: it runs OK in the app's open dialog.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DialogOkParams {}
 
@@ -70,7 +70,7 @@ pub struct DialogOkParams {}
 pub struct DialogOkResult {}
 
 /// `edit.repeat` takes no parameters: it starts the last tool with its defaults.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RepeatParams {}
 
@@ -104,7 +104,7 @@ pub struct TimelinePlayResult {
 }
 
 /// `edit.undo` takes no parameters: it takes back the last step of the undo history.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct UndoParams {}
 
@@ -124,7 +124,7 @@ pub struct UndoResult {
 }
 
 /// `edit.redo` takes no parameters: it does again the last step undone.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RedoParams {}
 
@@ -566,7 +566,7 @@ impl JsonSchema for SetFields {
 
 /// `timeline.compute_all` takes no parameters: it throws away every cached result and computes
 /// the whole timeline again.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TimelineComputeAllParams {}
 
@@ -735,7 +735,7 @@ marker_params!(
 
 /// `timeline.step_back` and `timeline.step_forward` take no parameters: the marker steps one
 /// feature from where it is now.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TimelineStepParams {}
 

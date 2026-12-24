@@ -1,7 +1,7 @@
 //! Input/output contracts for the first sheet-sketch command lifecycle.
 use super::TypedContract;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 #[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -27,7 +27,7 @@ pub struct Edit {
 pub struct Inspect {
     pub sketch: Option<String>,
 }
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
 

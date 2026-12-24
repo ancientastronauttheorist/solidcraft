@@ -131,7 +131,7 @@ impl From<ReturnTo> for DockReturn {
         }
     }
 }
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Location {
     Dock { zone: Zone },
@@ -147,7 +147,7 @@ impl From<Location> for SectionLocation {
         }
     }
 }
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Placement {
     NewSection { section: SectionId, index: usize, location: Location, size: OuterSize },
@@ -168,7 +168,7 @@ impl From<Placement> for Destination {
     }
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]

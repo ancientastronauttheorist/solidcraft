@@ -247,7 +247,7 @@ pub struct SelectAllParams {
 }
 
 /// `select.clear` takes no parameters: it deselects everything. Not an undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SelectClearParams {}
 
@@ -267,7 +267,7 @@ pub struct SelectClearResult {
 /// faces or edges of it is not swapped for the other bodies: the invert stays inside it. Other
 /// selected items, such as features or sketch curves, stay selected. Refused when nothing of
 /// those three kinds is selected, or when the result would exceed 10,000 items. Not an undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SelectInvertParams {}
 

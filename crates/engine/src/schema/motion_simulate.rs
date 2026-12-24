@@ -9,7 +9,7 @@ use crate::schema::types::IdOrName;
 
 /// Simulate the assembly's moving rigid groups as rigid bodies under gravity, through its joints
 /// and motion links, from where they are now and at rest. Read-only: the design does not move.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SimulateParams {
     /// Simulated time, s (> 0, at most 3600).
@@ -111,7 +111,7 @@ impl<'de> Deserialize<'de> for IntegratorParam {
 /// A value along time (s). Its numbers are in the units of what it describes: degrees (and
 /// degrees per second) for an angular drive, mm for a linear one, N·m for a motor on an angular
 /// value, N for one on a linear value. `phase` is in degrees and `frequency` in Hz.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProfileParam {
     /// `value`.
@@ -199,7 +199,7 @@ pub struct AnchorParam {
 }
 
 /// A force element.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ForceParam {
     /// A motor: an effort (N·m on an angular value, N on a linear one) along a joint value, on a

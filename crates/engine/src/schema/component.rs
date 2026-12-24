@@ -56,7 +56,7 @@ pub struct EditInPlaceResult {
 /// it. It fails while the part has unsaved changes (save it first) or something is open in it;
 /// asked while the part's agent is in its turn, it finishes once the turn ends (`queued`). Outside the window
 /// nothing is edited in place, so nothing changes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct FinishEditParams {}
 
@@ -759,7 +759,7 @@ impl JsonSchema for ActivateParams {
 /// Make the parent of the active component the active one, at the placement the active one sits
 /// in: one level up a call, the design at the top. Refused while the design itself is active. A
 /// change of what is active, not an undo step. Replies as `component.activate` does.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ActivateParentParams {}
 

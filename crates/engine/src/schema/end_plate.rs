@@ -4,7 +4,7 @@ use super::end_cap::Direction;
 use super::features::FeatureResult;
 use super::{FeatureCommon, LengthExpr, Point3, feature_common};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// A member end picked in the view (a face pick, as End Cap's), and its number in the plate names
 /// (`EP-1.3`).
@@ -118,7 +118,7 @@ pub struct HoleParams {
     pub vertical: bool,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct EndPlateParams {
     /// The member ends to fit, each a planar end face of a frame member.

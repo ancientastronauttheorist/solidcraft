@@ -221,6 +221,29 @@ impl PathObjReader {
         deserializer.deserialize_map(UniqueObjVisitor)
     }
 
+    #[inline(never)]
+    pub(crate) fn take_tag(&mut self, tag_field: &'static str) -> Result<String, Error> {
+        let Some(v) = self.map.remove(tag_field) else {
+            return Err(Self::missing(tag_field));
+        };
+        match v {
+            Value::String(s) => Ok(s),
+            other => {
+                push_key(tag_field);
+                let err = invalid_type_err(&other, &"a string");
+                pop_seg(false);
+                Err(err)
+            }
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn unknown_variant(tag: &str, expected: &'static [&'static str]) -> Error {
+        record_path();
+        de::Error::unknown_variant(tag, expected)
+    }
+
     #[cold]
     #[inline(never)]
     pub(crate) fn missing(key: &'static str) -> Error {

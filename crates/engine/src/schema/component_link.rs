@@ -823,7 +823,7 @@ pub struct RenamedParameter {
 }
 
 /// `component.links` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct LinksParams {}
 

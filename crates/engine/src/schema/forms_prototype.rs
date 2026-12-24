@@ -544,7 +544,7 @@ pub struct MakeCircular {
     /// In mm (0.01): the report counts differences larger than this. It changes nothing else.
     pub tolerance: Option<f64>,
 }
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
 #[derive(solidcraft_derive::DeserializePath, JsonSchema)]
@@ -701,7 +701,7 @@ pub struct Unweld {
     pub separate: bool,
     pub name: Option<String>,
 }
-#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FormObject {
     Draft { part: u64 },

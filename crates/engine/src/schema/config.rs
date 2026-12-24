@@ -22,7 +22,7 @@ use crate::params::{self, MAX_STRING_LIST, json_brief};
 
 /// The configuration table: its columns, rows and rules, the active row, and whether the design
 /// still matches it. Read-only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ConfigTableParams {}
 
@@ -899,7 +899,7 @@ pub struct ConfigRowReply {
 /// Rebuild every configuration row on a copy of the design, one after another, and remember on
 /// each row the features and sketches that fail in it (the table's `failures`). The design and
 /// its history are unchanged.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ConfigRebuildAllParams {}
 

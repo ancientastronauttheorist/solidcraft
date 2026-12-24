@@ -1,6 +1,6 @@
 //! Typed contracts for the `storage.*` commands: the data a plugin keeps in a design.
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 /// Read a plugin's data in the open design. A plugin reads its own and leaves `plugin` out.
@@ -85,7 +85,7 @@ pub struct BlobDeleted {
 }
 
 /// List the plugins that keep data in the open design (takes nothing).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StorageListParams {}
 

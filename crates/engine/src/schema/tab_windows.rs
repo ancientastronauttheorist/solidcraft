@@ -123,7 +123,7 @@ pub enum TabWindowOptionsReply {
 }
 
 /// List the windows of the active design.
-#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TabWindowListParams {}
 

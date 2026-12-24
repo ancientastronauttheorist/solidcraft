@@ -2,7 +2,7 @@
 //! and `route.delete` (part of #3719). Their anchors are `route.check`'s form.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 
 use super::motion::require;
@@ -41,7 +41,7 @@ pub struct RouteCreateParams {
 }
 
 /// A cable's cross-section that is not round.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RouteSectionParam {
     /// A flat cable (a ribbon): `width` across its face and `thickness` through it, in mm,
@@ -92,7 +92,7 @@ pub struct RouteEditParams {
 }
 
 /// List the saved routes. Takes an empty object.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RouteListParams {}
 

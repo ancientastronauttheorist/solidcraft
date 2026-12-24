@@ -195,7 +195,7 @@ pub struct PmiWritten {
 
 /// Export bodies as an OBJ mesh file (`file.export_obj`), the colours of the bodies in a material
 /// library, `.mtl`, written next to it. The file is OBJ whatever the path's extension.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportMeshParams {
     /// The file to write.
@@ -228,7 +228,7 @@ pub struct ExportMeshParams {
 }
 
 /// Export bodies as a binary STL file (`file.export_stl`), whatever the path's extension.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportStlParams {
     /// The file to write.
@@ -285,7 +285,7 @@ pub enum SolidsParam {
 }
 
 /// Export bodies as a 3MF file, whatever the path's extension.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct Export3mfParams {
     /// The file to write.
@@ -1829,7 +1829,7 @@ pub struct VerifyResult {
 }
 
 /// `file.gpg_keys` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct GpgKeysParams {}
 
@@ -2163,13 +2163,13 @@ pub enum FileExportResult {
     Sdf(SdfExportResult),
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportCacheClearParams {}
 
 /// Read the active design again from the file it was opened or saved as, as File > Revert to
 /// Saved does. It takes nothing and never asks: unsaved changes are lost.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RevertSavedParams {}
 

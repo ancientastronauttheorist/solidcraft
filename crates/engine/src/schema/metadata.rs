@@ -1,12 +1,12 @@
 //! Contracts and result types for the commands in `cmd/metadata.rs`.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 /// Read the design's properties: its `metadata` object as saved, and SolidCraft's own design
 /// properties (project, part number, revision…) as text.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MetadataParams {}
 

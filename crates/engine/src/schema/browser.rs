@@ -255,7 +255,7 @@ pub struct DocumentUnitsResult {
 /// export (STEP) also proves any unchecked face first. The design is evaluated again under the
 /// new setting. One undo step; the same setting again
 /// changes nothing.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DocumentCertifyGeometryParams {
     /// Whether the design proves its geometry's bounds.
@@ -1108,7 +1108,7 @@ pub struct BrowserSwapParams {
 
 /// `browser.toggle_planes`, `browser.toggle_reference` and `browser.unisolate` take no
 /// parameters: an empty object.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BrowserToggleParams {}
 
@@ -1776,7 +1776,7 @@ pub struct ViewSetHomeParams {
 
 /// `view.reset_home` takes no parameters: Home frames the model from the iso view again. One undo
 /// step; refused when the design has no Home view of its own.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ViewResetHomeParams {}
 
@@ -1868,7 +1868,7 @@ pub struct PlaneSized {
 }
 
 /// `view.list` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ViewListParams {}
 

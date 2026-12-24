@@ -4,7 +4,7 @@
 //! an agent can start only a program the user chose.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::types::StringList;
 
@@ -98,7 +98,7 @@ pub struct SendToAppResult {
 }
 
 /// `file.apps` takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct AppsParams {}
 

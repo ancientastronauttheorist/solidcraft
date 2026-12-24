@@ -130,7 +130,7 @@ pub struct NavigationBarResult {
 }
 
 /// Empty input for the read-only viewport effect query.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatusItemsParams {}
 
@@ -244,7 +244,7 @@ pub struct CameraReply {
 }
 
 /// `view.next_tab` and `view.previous_tab` take no parameters (#8565).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TabStepParams {}
 
@@ -271,7 +271,7 @@ pub struct RibbonTabsOnlyParams {
 
 /// `view.toolbar_reset_all`: put every toolbar tab's buttons back to their defaults (#11471).
 /// It takes no parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ToolbarResetAllParams {}
 
@@ -694,7 +694,7 @@ pub enum IsolateShow {
 
 /// `view.isolate_others`: how the view shows what an Isolate hid. A display setting the app
 /// keeps; the design is not changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct IsolateOthersParams {
     /// How the parts show: hidden, transparent or wireframe.
@@ -1123,7 +1123,7 @@ fn style_required(schema: &mut Schema) {
 /// window applies in its own view (with a drawing open, its sheet): the design is not changed,
 /// nothing is added to undo, and no dialog opens. Both refuse a key they don't read, so one
 /// contract describes both calls.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct FitHomeParams {}
 

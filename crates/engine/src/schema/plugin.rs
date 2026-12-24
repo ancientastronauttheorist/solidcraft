@@ -155,7 +155,7 @@ pub struct MeshResult {
     pub param_warnings: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListParams {}
 #[derive(Debug, Serialize, JsonSchema)]
@@ -178,7 +178,7 @@ pub struct ListResult {
 }
 
 /// Ask whether the plugin run under way is a live preview (`plugin.preview`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewParams {}
 #[derive(Debug, Serialize, JsonSchema)]
@@ -190,7 +190,7 @@ pub struct PreviewResult {
     pub param_warnings: Vec<String>,
 }
 /// Ask for the last failed run of the plugin whose run is under way (`plugin.last_failure`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LastFailureParams {}
 #[derive(Debug, Serialize, JsonSchema)]
@@ -471,7 +471,7 @@ pub struct RemoveResult {
     pub param_warnings: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GrantsParams {}
 /// Whether a stored approval still applies to the installed plugin.
@@ -693,7 +693,7 @@ pub struct ScreenResult {
 }
 
 /// List the faces live-screen plugins draw on (`plugin.screen`). Read-only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ScreensParams {}
 

@@ -1,7 +1,7 @@
 //! Typed contracts for the note commands (#1631).
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_doc::ids::ObjectId;
 
 use super::types::{Point3, present};
@@ -56,7 +56,7 @@ pub struct NoteDeleteParams {
 }
 
 /// List the design's notes (takes nothing).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct NoteListParams {}
 

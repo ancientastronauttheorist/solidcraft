@@ -105,7 +105,7 @@ fn bodies_required(schema: &mut Schema) {
 
 /// Sew surface bodies into the first one along the edges they share; a solid when they close.
 /// Keeps the first body's name unless `body_name` is given. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = bodies_required)]
 pub struct StitchParams {
     // Optional in the type, required in the schema: left out, the handler refuses the call with
@@ -473,7 +473,7 @@ fn fair_iterations_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// Fair a surface body's free-form faces: smooth their control points so curvature changes
 /// evenly, staying within `tolerance` of where they are. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct FairParams {
     /// The surface body, by name.

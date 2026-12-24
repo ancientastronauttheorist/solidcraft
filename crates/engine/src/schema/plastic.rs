@@ -147,7 +147,7 @@ fn bodies_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// List the plastic rules (the library's and the design's), the active rule and the rules
 /// assigned to bodies. No parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RulesParams {}
 

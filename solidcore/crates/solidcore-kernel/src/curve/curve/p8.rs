@@ -1079,7 +1079,7 @@ impl Curve {
                 analytic_handles: [Some(own[2]), Some(own[3])],
             };
             return Ok(self
-                .global_curve_intersect_cached_with_zone_tols(
+                .global_curve_intersect_body(
                     k,
                     interval,
                     other,
@@ -1090,24 +1090,68 @@ impl Curve {
                     &mut None,
                     zone_tols,
                     contact_tol,
+                    false,
                     excluded_target_ends,
                 )?
                 .without_objects());
         }
-        self.global_curve_intersect_body(
+        let orig = [
+            opts.handles[0],
+            opts.handles[1],
+            opts.analytic_handles[0],
+            opts.analytic_handles[1],
+        ];
+        let erased = OperandObject::erase_handles(orig);
+        let inner = CurveIntersectOptions {
+            skip_global_coincidence_check: opts.skip_global_coincidence_check,
+            handles: [erased[0], erased[1]],
+            analytic_handles: [erased[2], erased[3]],
+        };
+        let mut c1 = match cache1.take() {
+            Some(c) => match c.try_retag_into(erased[0]) {
+                Ok(mapped) => Some(mapped),
+                Err(orig_c) => {
+                    *cache1 = Some(orig_c);
+                    None
+                }
+            },
+            None => None,
+        };
+        let mut c2 = match cache2.take() {
+            Some(c) => match c.try_retag_into(erased[1]) {
+                Ok(mapped) => Some(mapped),
+                Err(orig_c) => {
+                    *cache2 = Some(orig_c);
+                    None
+                }
+            },
+            None => None,
+        };
+        let res = self.global_curve_intersect_body(
             k,
             interval,
             other,
             other_interval,
             dist_tol,
-            opts,
-            cache1,
-            cache2,
+            &inner,
+            &mut c1,
+            &mut c2,
             zone_tols,
             contact_tol,
             false,
             excluded_target_ends,
-        )
+        );
+        if let Some(c) = c1 {
+            if let Ok(restored) = c.try_retag_into(opts.handles[0]) {
+                *cache1 = Some(restored);
+            }
+        }
+        if let Some(c) = c2 {
+            if let Ok(restored) = c.try_retag_into(opts.handles[1]) {
+                *cache2 = Some(restored);
+            }
+        }
+        Ok(res?.map_objects(|e| e.restore(&orig)))
     }
 
     /// [`Curve::global_curve_intersect`] for a caller that names no handles, keeping
@@ -1164,26 +1208,27 @@ impl Curve {
     /// callee's locals, dropped on return; the top-box return (#14453) skips filling
     /// them. A caller's kept slots (`false`) are filled as before, wherever the
     /// intersection needs the caches.
-    fn global_curve_intersect_body<O: SolutionObject>(
+    #[inline(never)]
+    fn global_curve_intersect_body(
         &self,
         k: &Kernel,
         interval: &Extent1d,
         other: &Self,
         other_interval: &Extent1d,
         dist_tol: f64,
-        opts: &CurveIntersectOptions<O>,
-        cache1_slot: &mut Option<CurveCache<O>>,
-        cache2_slot: &mut Option<CurveCache<O>>,
+        opts: &CurveIntersectOptions<OperandObject>,
+        cache1_slot: &mut Option<CurveCache<OperandObject>>,
+        cache2_slot: &mut Option<CurveCache<OperandObject>>,
         zone_tols: [Option<f64>; 2],
         contact_tol: f64,
         own_slots: bool,
         excluded_target_ends: [bool; 2],
-    ) -> Result<SolutionArray<O>> {
+    ) -> Result<SolutionArray<OperandObject>> {
         let [h_this, h_other] = opts.handles;
         let same_curve = core::ptr::eq(self, other);
 
         // init outputs
-        let mut sols: SolutionArray<O> = SolutionArray::new();
+        let mut sols: SolutionArray<OperandObject> = SolutionArray::new();
 
         // locals
         let mut needs_more_intersections = true;

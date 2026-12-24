@@ -470,6 +470,26 @@ impl<O: Copy + PartialEq> CurveCache<O> {
         })
     }
 
+    /// Moves this cache into another handle space without cloning its [`CurveCacheCore`].
+    /// Returns `Err(self)` unchanged when the tree names objects other than its curve.
+    pub(crate) fn try_retag_into<P: Copy + PartialEq>(
+        self,
+        handle: Option<P>,
+    ) -> core::result::Result<CurveCache<P>, Self> {
+        let tree = match &self.tree {
+            Some(t) => match t.retag_curve_tree(handle) {
+                Some(mapped) => Some(mapped),
+                None => return Err(self),
+            },
+            None => None,
+        };
+        Ok(CurveCache {
+            core: self.core,
+            curve_handle: handle,
+            tree,
+        })
+    }
+
     /// Sets the handle of the cached curve, reported as the owner object of the
     /// tree built afterwards.
     pub fn set_curve_handle(&mut self, handle: Option<O>) {

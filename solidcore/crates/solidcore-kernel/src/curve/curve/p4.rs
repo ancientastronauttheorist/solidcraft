@@ -1402,9 +1402,65 @@ impl<'a, C: CurveEvaluate + ?Sized> CurvePropertyEfo<'a, C> {
     }
 }
 
+struct CurveRef<'a, C: ?Sized>(&'a C);
+
+impl<C: CurveEvaluate + ?Sized> CurveEvaluate for CurveRef<'_, C> {
+    fn dim(&self) -> u64 {
+        self.0.dim()
+    }
+    fn natural_interval(&self) -> Extent1d {
+        self.0.natural_interval()
+    }
+    fn evaluate(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        from_left: bool,
+        non_zero_tangents: bool,
+    ) -> Result<Vec<Vec3>> {
+        self.0
+            .evaluate(k, t, num_derivs, from_left, non_zero_tangents)
+    }
+    fn evaluate_into(
+        &self,
+        k: &Kernel,
+        t: f64,
+        num_derivs: usize,
+        out: &mut [Vec3],
+    ) -> Result<bool> {
+        self.0.evaluate_into(k, t, num_derivs, out)
+    }
+    fn evaluate_point(&self, k: &Kernel, t: f64) -> Result<Point3> {
+        self.0.evaluate_point(k, t)
+    }
+    fn is_closed_virtual(&self, k: &Kernel, interval: &Extent1d, tol: f64) -> Result<bool> {
+        self.0.is_closed_virtual(k, interval, tol)
+    }
+    fn as_crv_on_surf(&self) -> Option<&crate::curve::crv_on_surf::CrvOnSurf> {
+        self.0.as_crv_on_surf()
+    }
+}
+
 impl<C: CurveEvaluate + ?Sized> EvalFunction for CurvePropertyEfo<'_, C> {
     // `signal_errors` only chooses whether upstream prints the error.
-    fn evaluate(&mut self, t: f64, out: &mut FunctionValue, _signal_errors: bool) -> Result<()> {
+    fn evaluate(&mut self, t: f64, out: &mut FunctionValue, signal_errors: bool) -> Result<()> {
+        let curve = CurveRef(self.curve);
+        let mut erased = CurvePropertyEfo::<dyn CurveEvaluate + '_> {
+            kernel: self.kernel,
+            curve: &curve,
+            property: self.property,
+            property_value: self.property_value,
+            opt_vectors: self.opt_vectors,
+            squared_tolerance: self.squared_tolerance,
+        };
+        erased.evaluate_dyn(t, out, signal_errors)
+    }
+}
+
+impl CurvePropertyEfo<'_, dyn CurveEvaluate + '_> {
+    #[inline(never)]
+    fn evaluate_dyn(&mut self, t: f64, out: &mut FunctionValue, _signal_errors: bool) -> Result<()> {
         let undefined = |t: f64, why: FunctionGap| {
             SolidError::curve(OP_EFO, CurveFailure::FunctionUndefined { t, why })
         };
@@ -1997,6 +2053,21 @@ impl<'a, C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcTangentIntEnf
         f: &mut [f64],
         jacobian: Option<&mut Matrix>,
     ) -> Result<bool> {
+        let c1 = CurveRef(curve1);
+        let c2 = CurveRef(curve2);
+        static_evaluate_tangent_dyn(k, &c1, &c2, x, f, jacobian)
+    }
+}
+
+#[inline(never)]
+fn static_evaluate_tangent_dyn(
+    k: &Kernel,
+    curve1: &dyn CurveEvaluate,
+    curve2: &dyn CurveEvaluate,
+    x: &[f64],
+    f: &mut [f64],
+    jacobian: Option<&mut Matrix>,
+) -> Result<bool> {
         let (Some(&x0), Some(&x1)) = (x.first(), x.get(1)) else {
             return Err(SolidError::InvalidInput {
                 operation: OP_TAN,
@@ -2050,7 +2121,6 @@ impl<'a, C1: CurveEvaluate + ?Sized, C2: CurveEvaluate + ?Sized> CcTangentIntEnf
 
         // all done
         Ok(found)
-    }
 }
 
 /// The curve/curve intersection equations (`SmCCIntersectENFO`): the gap dotted
@@ -2267,7 +2337,29 @@ impl<C: CurveEvaluate + ?Sized> EvalNFunctions for CpDistAtEnfo<'_, C> {
         f: &mut [f64],
         jacobian: Option<&mut Matrix>,
     ) -> Result<bool> {
-        let k = self.kernel;
+        let curve = CurveRef(self.curve);
+        eval_cp_dist_at_dyn(
+            self.kernel,
+            &curve,
+            self.point,
+            self.target_distance_sq,
+            x,
+            f,
+            jacobian,
+        )
+    }
+}
+
+#[inline(never)]
+fn eval_cp_dist_at_dyn(
+    k: &Kernel,
+    curve: &dyn CurveEvaluate,
+    point: Point3,
+    target_distance_sq: f64,
+    x: &[f64],
+    f: &mut [f64],
+    jacobian: Option<&mut Matrix>,
+) -> Result<bool> {
         let [x0, x1, x2, x3] = match x {
             [a, b, c, d, ..] => [*a, *b, *c, *d],
             _ => {
@@ -2288,7 +2380,7 @@ impl<C: CurveEvaluate + ?Sized> EvalNFunctions for CpDistAtEnfo<'_, C> {
         let found = false;
 
         // CurvePoint position and tangent (nonZeroTangent values)
-        let pv: [Vec3; 2] = eval_n(k, self.curve, x0, 1, true, true)?;
+        let pv: [Vec3; 2] = eval_n(k, curve, x0, 1, true, true)?;
         let tan_len_sq1 = pv[1].length_squared();
 
         // if we have a zero length tangent then we must fail
@@ -2300,10 +2392,10 @@ impl<C: CurveEvaluate + ?Sized> EvalNFunctions for CpDistAtEnfo<'_, C> {
         }
 
         // gap = C(s) - TestPoint
-        let gap = pv[0] - self.point;
+        let gap = pv[0] - point;
 
         if let Some(j) = jacobian {
-            let p = self.point;
+            let p = point;
             let rows = [
                 [2.0 * pv[1].x * (pv[0].x - p.x), -1.0, 0.0, 0.0],
                 [2.0 * pv[1].y * (pv[0].y - p.y), 0.0, -1.0, 0.0],
@@ -2322,11 +2414,10 @@ impl<C: CurveEvaluate + ?Sized> EvalNFunctions for CpDistAtEnfo<'_, C> {
         *f0 = fun_vec.x - x1;
         *f1 = fun_vec.y - x2;
         *f2 = fun_vec.z - x3;
-        *f3 = x1 + x2 + x3 - self.target_distance_sq;
+        *f3 = x1 + x2 + x3 - target_distance_sq;
 
         // all done
         Ok(found)
-    }
 }
 
 #[cfg(test)]

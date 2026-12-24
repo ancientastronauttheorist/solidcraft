@@ -4151,7 +4151,7 @@ pub(crate) fn deserialize_features<'de, D: Deserializer<'de>>(deserializer: D) -
             let mut features = Vec::new();
             while let Some(raw) = seq.next_element::<&'de RawValue>()? {
                 let feature = match peek_feature_type(raw.get()).as_deref() {
-                    Some("sketch") => from_str_bounded_typed::<SketchWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
+                    Some("sketch") => from_str_bounded_streaming::<SketchWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
                         .map(crate::Feature::from)
                         .map_err(de::Error::custom)?,
                     Some("import") => from_str_bounded_streaming::<ImportWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)

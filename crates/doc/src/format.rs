@@ -735,7 +735,7 @@ fn design_file_json_err(e: serde_json::Error) -> DocError {
 /// value paths do not monomorphize a second `serde_json::Value` deserializer tree for `Document`
 /// and `FeatureKind`.
 pub(crate) fn deserialize_document_text(s: &str) -> Result<Document> {
-    stream::with_streaming_features(|| crate::json_budget::from_str_bounded_typed(s, crate::json_budget::MAX_VALUE_MEMORY_BYTES))
+    stream::with_streaming_features(|| crate::json_budget::from_str_bounded_streaming(s, crate::json_budget::MAX_VALUE_MEMORY_BYTES))
         .map_err(design_file_json_err)
 }
 

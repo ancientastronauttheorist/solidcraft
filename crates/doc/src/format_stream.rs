@@ -20,7 +20,8 @@ use serde_json::{Value, value::RawValue};
 
 use crate::format::MAX_REAL;
 use crate::json_budget::{
-    BorrowedKey, MAX_SMALL_VALUE_BYTES, MAX_VALUE_MEMORY_BYTES, NumberDepthSeed, check_numbers_str, from_str_bounded, from_str_bounded_typed,
+    BorrowedKey, MAX_SMALL_VALUE_BYTES, MAX_VALUE_MEMORY_BYTES, NumberDepthSeed, check_numbers_str, from_str_bounded, from_str_bounded_streaming,
+    from_str_bounded_typed,
 };
 use crate::{DocError, Result};
 
@@ -4153,10 +4154,10 @@ pub(crate) fn deserialize_features<'de, D: Deserializer<'de>>(deserializer: D) -
                     Some("sketch") => from_str_bounded_typed::<SketchWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
                         .map(crate::Feature::from)
                         .map_err(de::Error::custom)?,
-                    Some("import") => from_str_bounded_typed::<ImportWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
+                    Some("import") => from_str_bounded_streaming::<ImportWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
                         .map(crate::Feature::from)
                         .map_err(de::Error::custom)?,
-                    Some("mesh_import") => from_str_bounded_typed::<MeshImportWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
+                    Some("mesh_import") => from_str_bounded_streaming::<MeshImportWire>(raw.get(), MAX_VALUE_MEMORY_BYTES)
                         .map(crate::Feature::from)
                         .map_err(de::Error::custom)?,
                     _ => from_str_bounded_typed::<crate::Feature>(raw.get(), MAX_VALUE_MEMORY_BYTES).map_err(de::Error::custom)?,

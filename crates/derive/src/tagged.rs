@@ -246,10 +246,8 @@ enum Backend {
 
 impl Backend {
     fn reader_ty(self) -> Tokens {
-        match self {
-            Self::Doc => quote!(crate::json_budget::DocObjReader),
-            Self::Path => quote!(crate::schema::path_de::PathObjReader),
-        }
+        let _ = self;
+        quote!(::solidcraft_geom::path_de::PathObjReader)
     }
 }
 

@@ -694,7 +694,7 @@ impl Drawing {
         }
         Self::check_raw_streaming(s)?;
         let wire: DrawingWire<'_> =
-            crate::json_budget::from_str_bounded_typed(s, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
+            crate::json_budget::from_str_bounded_streaming(s, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
         let mut d = wire.into_drawing()?;
         d = Self::finish_decode(d)?;
         Ok(Drawing { format: DRAWING.format_string(DRAWING.current()), format_pending: DRAWING.pending_names(), ..d })
@@ -812,7 +812,7 @@ impl Drawing {
         fill::check_raw(&v).map_err(damaged)?;
         let text = crate::json_layout::to_compact_json(&v).map_err(damaged)?;
         let wire: DrawingWire<'_> =
-            crate::json_budget::from_str_bounded_typed(&text, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
+            crate::json_budget::from_str_bounded_streaming(&text, crate::json_budget::MAX_VALUE_MEMORY_BYTES).map_err(damaged_json)?;
         let d = wire.into_drawing()?;
         Self::finish_decode(d)
     }

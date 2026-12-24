@@ -148,7 +148,7 @@ mod browser {
             let (input, draft) = bytes.split_at_checked(size).ok_or("incomplete Form preview document")?;
             let Input { document, params, validation, param_check } =
                 doc::json_layout::from_json_bytes(input).map_err(|error| format!("invalid Form preview document: {error}"))?;
-            let document: doc::Document = doc::json_budget::from_str_bounded_typed(&document, doc::json_budget::MAX_VALUE_MEMORY_BYTES)
+            let document: doc::Document = doc::json_budget::from_str_bounded_streaming(&document, doc::json_budget::MAX_VALUE_MEMORY_BYTES)
                 .map_err(|error| format!("invalid Form preview document: {error}"))?;
             if !independent_design(&document) {
                 return Err(SOURCE_LIMIT.into());

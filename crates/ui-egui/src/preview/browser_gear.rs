@@ -109,7 +109,7 @@ impl BrowserGearPreview {
         if input.commands.len() != 1 || !input.commands.iter().all(|(command, _)| matches!(command.as_str(), "gear.insert" | "gear.edit")) {
             return Err("expected one gear preview command".into());
         }
-        let document: solidcraft_engine::doc::Document = solidcraft_engine::doc::json_budget::from_str_bounded_typed(
+        let document: solidcraft_engine::doc::Document = solidcraft_engine::doc::json_budget::from_str_bounded_streaming(
             &input.document,
             solidcraft_engine::doc::json_budget::MAX_VALUE_MEMORY_BYTES,
         )

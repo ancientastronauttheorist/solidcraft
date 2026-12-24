@@ -68,7 +68,7 @@ pub struct WireControl {
     pub degree: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wire {
     pub id: String,
     /// Polyline in `space` coordinates.

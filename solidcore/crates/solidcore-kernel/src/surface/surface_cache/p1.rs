@@ -1890,9 +1890,10 @@ impl PolarMemo {
 }
 
 /// A node's data with its object handles translated by `map`.
+#[inline(never)]
 fn map_aux<O: Copy, P>(
     a: &BezierAux2d<O>,
-    map: &impl Fn(O) -> Result<P>,
+    map: &dyn Fn(O) -> Result<P>,
 ) -> Result<BezierAux2d<P>> {
     let mut vertex_list = Vec::new();
     for v in &a.vertex_list {
@@ -2369,7 +2370,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         &self,
         map: impl Fn(O) -> Result<P>,
     ) -> Result<SurfaceCache<P>> {
-        self.map_handles_with_surface(&map, |surface| map(surface).map(Some))
+        self.map_handles_with_surface_dyn(&map, &|surface| map(surface).map(Some))
     }
 
     pub(crate) fn map_handles_with_surface<P: Copy + PartialEq>(
@@ -2377,11 +2378,20 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         map: impl Fn(O) -> Result<P>,
         map_surface: impl Fn(O) -> Result<Option<P>>,
     ) -> Result<SurfaceCache<P>> {
-        let map_aux = |a: &BezierAux2d<O>| map_aux(a, &map);
+        self.map_handles_with_surface_dyn(&map, &map_surface)
+    }
+
+    #[inline(never)]
+    fn map_handles_with_surface_dyn<P: Copy + PartialEq>(
+        &self,
+        map: &dyn Fn(O) -> Result<P>,
+        map_surface: &dyn Fn(O) -> Result<Option<P>>,
+    ) -> Result<SurfaceCache<P>> {
+        let map_aux_item = |a: &BezierAux2d<O>| map_aux(a, map);
         let mut patches = Vec::new();
         for p in &self.patches {
             patches.push(BezierPatch {
-                aux: map_aux(&p.aux)?,
+                aux: map_aux_item(&p.aux)?,
                 bezier: p.bezier.clone(),
                 u_curve_conts: p.u_curve_conts,
                 v_curve_conts: p.v_curve_conts,
@@ -2390,7 +2400,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         }
         let mut auxs = Vec::new();
         for a in &self.auxs {
-            auxs.push(map_aux(a)?);
+            auxs.push(map_aux_item(a)?);
         }
         let mut subdivision_surfaces = Vec::new();
         for (o, s) in &self.subdivision_surfaces {
@@ -2405,14 +2415,14 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             trimmed_face: self
                 .trimmed_face
                 .filter(|_| binding_current)
-                .map(&map)
+                .map(map)
                 .transpose()?,
             trimmed_face_key: self.trimmed_face_key.filter(|_| binding_current),
             alt_caches: self.alt_caches.clone(),
             tree: self
                 .tree
                 .as_ref()
-                .map(|t| t.map_objects_with_surface(&map, &map_surface))
+                .map(|t| t.map_objects_with_surface(map, map_surface))
                 .transpose()?,
             surface,
             surface_handle: self.surface_handle.map(map_surface).transpose()?.flatten(),

@@ -589,63 +589,9 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         // and a freshly
         // made plane NURB has no knots for the fix-up to move.
         let node_surface = self.node_surface(Some(handle))?;
-        let surface = if let SurfaceKind::Plane(_) = node_surface.kind() {
-            node_surface.clone()
-        } else {
-            node_surface.clone_for_evaluation()?
-        };
-        let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
         let opts = *self.options();
-
-        // remember need to check diagonal when all natural isoParam Curves are linear
-        let mut check_diagonals = false;
-        // (SmBSplineSurface_TYPE or SmSurfOfExtrusion_TYPE: the extrusion's iso curves
-        // evaluate its inherited B-spline evaluation)
-        let diagonal_candidate = match surface.kind_with_nurb(k)? {
-            SurfaceKind::BSpline(bss) => Some(bss),
-            SurfaceKind::SurfOfExtrusion(s) => Some(s.base()),
-            _ => None,
-        };
-        if let Some(bss) = diagonal_candidate {
-            let tol = if opts.chord_height_tolerance > 0.0 {
-                opts.chord_height_tolerance / 2.0
-            } else {
-                EFF_ZERO_SQRT
-            };
-            let iso_linear = |param: SurfParamType, value: f64| -> Result<bool> {
-                let c = Curve::from(IsoCurve::new(bss.copy(), param, value, true, true));
-                Ok(c.is_linear(k, tol, false)?.linear)
-            };
-            if iso_linear(SurfParamType::U, uv_domain.min().x)?
-                && iso_linear(SurfParamType::V, uv_domain.min().y)?
-                && iso_linear(SurfParamType::U, uv_domain.max().x)?
-                && iso_linear(SurfParamType::V, uv_domain.max().y)?
-            {
-                check_diagonals = true;
-            }
-        }
-
-        let ang_deg = opts.ang_tol_rad * 180.0 / PI;
-        // UDir tessellation points
-        let mut v_splits = surface.find_tessellation_splits(
-            k,
-            SurfParamType::U,
-            &uv_domain,
-            opts.chord_height_tolerance,
-            ang_deg,
-            opts.max_side_length_3d,
-            check_diagonals,
-        )?;
-        // VDir tessellation points
-        let mut u_splits = surface.find_tessellation_splits(
-            k,
-            SurfParamType::V,
-            &uv_domain,
-            opts.chord_height_tolerance,
-            ang_deg,
-            opts.max_side_length_3d,
-            check_diagonals,
-        )?;
+        let (surface, mut u_splits, mut v_splits) =
+            compute_block_splits(k, node_surface, &opts)?;
 
         self.block_from_splits(k, node, handle, &surface, &mut u_splits, &mut v_splits)
     }
@@ -1253,6 +1199,71 @@ fn sub_patch_bbox(k: &Kernel, surface: &Surface, node_uv: &Extent2d) -> Result<O
         expand_tolerance: None,
     };
     Ok(ignore(patch.calculate_bounding_box(k, &patch_domain, &req))?.and_then(|b| b.normal))
+}
+
+#[inline(never)]
+fn compute_block_splits(
+    k: &Kernel,
+    node_surface: &Surface,
+    opts: &crate::surface::surface_cache::p1::SurfaceCacheOptions,
+) -> Result<(Surface, Vec<f64>, Vec<f64>)> {
+    let surface = if let SurfaceKind::Plane(_) = node_surface.kind() {
+        node_surface.clone()
+    } else {
+        node_surface.clone_for_evaluation()?
+    };
+    let uv_domain = surface.natural_uv_domain_with_nurb(k)?;
+
+    // remember need to check diagonal when all natural isoParam Curves are linear
+    let mut check_diagonals = false;
+    // (SmBSplineSurface_TYPE or SmSurfOfExtrusion_TYPE: the extrusion's iso curves
+    // evaluate its inherited B-spline evaluation)
+    let diagonal_candidate = match surface.kind_with_nurb(k)? {
+        SurfaceKind::BSpline(bss) => Some(bss),
+        SurfaceKind::SurfOfExtrusion(s) => Some(s.base()),
+        _ => None,
+    };
+    if let Some(bss) = diagonal_candidate {
+        let tol = if opts.chord_height_tolerance > 0.0 {
+            opts.chord_height_tolerance / 2.0
+        } else {
+            EFF_ZERO_SQRT
+        };
+        let iso_linear = |param: SurfParamType, value: f64| -> Result<bool> {
+            let c = Curve::from(IsoCurve::new(bss.copy(), param, value, true, true));
+            Ok(c.is_linear(k, tol, false)?.linear)
+        };
+        if iso_linear(SurfParamType::U, uv_domain.min().x)?
+            && iso_linear(SurfParamType::V, uv_domain.min().y)?
+            && iso_linear(SurfParamType::U, uv_domain.max().x)?
+            && iso_linear(SurfParamType::V, uv_domain.max().y)?
+        {
+            check_diagonals = true;
+        }
+    }
+
+    let ang_deg = opts.ang_tol_rad * 180.0 / PI;
+    // UDir tessellation points
+    let v_splits = surface.find_tessellation_splits(
+        k,
+        SurfParamType::U,
+        &uv_domain,
+        opts.chord_height_tolerance,
+        ang_deg,
+        opts.max_side_length_3d,
+        check_diagonals,
+    )?;
+    // VDir tessellation points
+    let u_splits = surface.find_tessellation_splits(
+        k,
+        SurfParamType::V,
+        &uv_domain,
+        opts.chord_height_tolerance,
+        ang_deg,
+        opts.max_side_length_3d,
+        check_diagonals,
+    )?;
+    Ok((surface, u_splits, v_splits))
 }
 
 /// An all-zero box (zero-filled `SmMemBlockMgr` memory).

@@ -567,6 +567,14 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
         &self,
         map: impl Fn(O) -> Result<P>,
     ) -> Result<TrimSrfCache<P>> {
+        self.map_handles_dyn(&map)
+    }
+
+    #[inline(never)]
+    fn map_handles_dyn<P: Copy + PartialEq>(
+        &self,
+        map: &dyn Fn(O) -> Result<P>,
+    ) -> Result<TrimSrfCache<P>> {
         let edgeuse_curves = self
             .edgeuse_curves
             .iter()
@@ -581,7 +589,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
             })
             .collect::<Result<_>>()?;
         Ok(TrimSrfCache {
-            base: self.base.map_handles(&map)?,
+            base: self.base.map_handles(map)?,
             edgeuse_curves,
             poly_edge_geometry: self
                 .poly_edge_geometry

@@ -2536,7 +2536,7 @@ impl JsonSchema for PlaneName {
 /// references, flattened into its parameters with [`feature_common`]. Not [`FeatureCommon`]: it
 /// makes no body, so `body_name` and `body_names` would do nothing. `participants` stays because
 /// `timeline.redefine` passes a feature's own back.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct ConstructionCommon {
     /// The feature's name in the timeline.
     #[serde(default)]
@@ -2548,7 +2548,7 @@ pub struct ConstructionCommon {
 }
 
 /// [`ConstructionCommon`] for a construction plane, whose name may not name an origin plane.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct PlaneCommon {
     #[serde(default)]
     pub name: Option<PlaneName>,
@@ -2564,7 +2564,7 @@ pub struct PlaneCommon {
 }
 
 /// [`ConstructionCommon`] for a construction axis, which can be reversed.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct AxisCommon {
     /// The feature's name in the timeline.
     #[serde(default)]
@@ -2594,7 +2594,7 @@ pub struct AxisCommon {
 /// feature (a cut where the active component has no bodies takes part in all of them), but only
 /// the commands that combine bodies take one; those declare it with their own type
 /// ([`OperationParam`] or [`ExtrudeOperation`]), and for the rest it is a caller's mistake.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct FeatureCommon {
     /// The feature's name in the timeline.
     #[serde(default)]

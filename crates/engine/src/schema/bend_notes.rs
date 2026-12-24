@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use solidcraft_doc::ids::ObjectId;
 
 /// Add a note on every bend of a sheet-metal body, as one undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BendNotesAddParams {
     /// The sheet-metal body (default: the last one).
@@ -23,7 +23,7 @@ pub struct BendNotesAdded {
 }
 
 /// Move a bend note's label. What is left out stays as it is.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BendNotePlaceParams {
     /// The note's id.
@@ -47,7 +47,7 @@ pub struct BendNotePlaced {
 }
 
 /// Delete a bend note: its placement only, never the bend.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BendNoteDeleteParams {
     /// The note's id.

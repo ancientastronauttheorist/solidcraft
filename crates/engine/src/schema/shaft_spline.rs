@@ -64,7 +64,7 @@ pub enum MasterSplineParam {
 /// from z = 0 to `length`, and the hub is the same length around it. Angle 0 (the tooth on +X for a shaft along
 /// Z) comes from the world axes. Each number is a number or an expression: lengths in the design's unit, angles
 /// in degrees.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ShaftSplineParams {
     /// The kind of teeth: involute, straight or serration.

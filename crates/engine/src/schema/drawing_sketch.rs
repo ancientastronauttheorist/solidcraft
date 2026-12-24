@@ -3,7 +3,7 @@ use super::TypedContract;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Create {
     /// Exact sheet or view id in the open drawing, as returned by drawing.inspect.
@@ -14,7 +14,7 @@ pub struct Create {
     #[schemars(range(min = 1, max = 9007199254740992_u64))]
     pub view: Option<u64>,
 }
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
     pub sketch: String,
@@ -22,7 +22,7 @@ pub struct Edit {
     #[schemars(range(min = 1, max = 9007199254740992_u64))]
     pub view: Option<u64>,
 }
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Inspect {
     pub sketch: Option<String>,

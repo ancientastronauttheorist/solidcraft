@@ -223,7 +223,7 @@ impl JsonSchema for FamilyParam {
 }
 
 /// List the built-in profiles and the standard steel sizes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ProfileListParams {
     /// List only this family's sizes. Default: every family.
@@ -324,7 +324,7 @@ fn profile_required(schema: &mut Schema) {
 
 /// Work out a built-in profile's section: its area, centroid and second moments, about axes
 /// through the centroid, parallel to the profile's x and y.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = profile_required)]
 pub struct ProfilePropertiesParams {
     // Optional in the type and required in the schema (`profile_required`).
@@ -431,7 +431,7 @@ impl JsonSchema for RemovedMembers {
 /// Take tubes out of a Frame Member, as one undo step: a pair goes from its `pairs`, a sketch
 /// line from its `lines` (the line stays in its sketch). Taking out its last tube deletes the
 /// Frame Member. Returns the edited feature, or `{deleted}` with the deleted feature's name.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = members_required)]
 pub struct RemoveMemberParams {
     // Required in the schema (`members_required`), optional in the type.
@@ -547,7 +547,7 @@ impl JsonSchema for TrimKind {
 /// Set, change or remove one corner override of a Frame Member, as one undo step: the corner, crossing or overlap
 /// `members` meet at finished its own way. Replaces the override of the same members, or adds one. Returns the
 /// edited feature as `frame.member` does.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = trim_required)]
 pub struct MultiTrimParams {
     // `feature` and `members` are required in the schema (`trim_required`), optional in the type.
@@ -631,7 +631,7 @@ impl JsonSchema for Radians {
 
 /// Draw a built-in profile into a sketch as lines and arcs, placed by its anchor and turned about
 /// it. A tube's inside is drawn too, so the wall is one profile. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = profile_required)]
 pub struct ProfileInsertParams {
     // Optional in the type and required in the schema (`profile_required`).
@@ -658,7 +658,7 @@ pub struct ProfileInsertParams {
 }
 
 /// The ids of what a sketch edit added, stable and never reused.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct CreatedIds {
     /// The points added.
     pub points: Vec<String>,
@@ -674,7 +674,7 @@ pub struct CreatedIds {
 }
 
 /// The sketch's solve after an edit.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct SketchSolve {
     /// Whether the constraints solved, keeping the sketch's orientation.
     pub solved: bool,
@@ -1011,7 +1011,7 @@ fn member_locate_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// One group's explicit lines and independent placement, in the feature's shared section.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MemberGroupParams {
     /// The frame sketch's line ids, each once; a group must list its lines.
@@ -1105,7 +1105,7 @@ impl JsonSchema for Participants {
 }
 
 /// One member between two points: from `a` to `b`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MemberPairParam {
     /// The pair's id (`pair<N>`, below `next_pair`) as the feature has it, which Edit Feature
@@ -1210,7 +1210,7 @@ fn member_required(schema: &mut Schema) {
 /// is a built-in `profile` or the profiles of a `profile_sketch`, one of them. Each member keeps
 /// its name when other lines or pairs are added or deleted. Returns the feature and the bodies it
 /// made.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = member_required)]
 pub struct FrameMemberKeys {
     // `sketch` or `pairs` is required in the schema (`member_required`).
@@ -1456,7 +1456,7 @@ pub enum End {
 }
 
 /// Trim or extend frame members to member sides, planes, planar faces, points, straight lines, faces or bodies.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TrimParams {
     /// Members to rebuild, by body name or {feature, line}. Between 1 and 1000 members.
@@ -1512,7 +1512,7 @@ impl JsonSchema for SeamAngle {
 }
 
 /// `frame.cope`: cut a round-tube member's end to fit the outside of its mating members.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CopeParams {
     pub member: String,
@@ -1526,7 +1526,7 @@ pub struct CopeParams {
 }
 
 /// `frame.export_cope_dxf`: a retained cope as a 1:1 DXF template of the tube's outside.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CopeDxfParams {
     pub member: String,

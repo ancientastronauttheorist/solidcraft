@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::TypedContract;
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Boundary {
     pub outer: Vec<String>,
@@ -46,31 +46,31 @@ pub struct Edit {
     pub paint: Option<Paint>,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FillId {
     pub fill: String,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Inspect {
     pub fill: Option<String>,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatternId {
     pub pattern: String,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatternInspect {
     pub pattern: Option<String>,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileParams {
     pub sketch: String,

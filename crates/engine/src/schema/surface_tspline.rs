@@ -5,13 +5,13 @@
 //! change one in place and return a [`TsplineEdited`].
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_doc::tspline_surface::{MAX_PICKS, MAX_POINTS};
 
 use super::types::{FeatureCommon, IdOrName, Move3, PlaneParam, Point3, feature_common};
 
 /// A new T-spline Surface: a flat grid of control points on a plane.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TsplineParams {
     /// The plane the grid lies on (default XY): an origin plane, a construction plane, or
@@ -35,7 +35,7 @@ pub struct TsplineParams {
 }
 
 /// Move control points of a T-spline Surface.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MovePointsParams {
     /// The T-spline Surface feature, by id or name.
@@ -53,7 +53,7 @@ pub struct MovePointsParams {
 }
 
 /// Grid squares of a T-spline Surface to split, or to merge.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SquaresParams {
     /// The T-spline Surface feature, by id or name.
@@ -65,7 +65,7 @@ pub struct SquaresParams {
 }
 
 /// Read the control net of a T-spline Surface.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct NetParams {
     /// The T-spline Surface feature, by id or name.

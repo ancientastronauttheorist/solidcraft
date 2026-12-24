@@ -16,7 +16,7 @@ pub enum BeltProfile {
 }
 
 /// Insert a timing-belt pulley as a new component at the origin, its axis along Z. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PulleyInsertParams {
     pub profile: BeltProfile,

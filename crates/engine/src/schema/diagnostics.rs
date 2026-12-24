@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 /// List this computer's crash reports, newest first. They stay on this computer and are never
 /// sent anywhere. Read one with `diagnostics.crash_report`; reproduce one with
 /// `solidcraft-cli crashes replay <id>`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CrashReportsParams {
     /// How many reports to list, newest first. Default: 20; at most 1000 are listed, whatever
@@ -33,7 +33,7 @@ pub struct CrashReportList {
 }
 
 /// Read one crash report: the whole report as it was saved, with the paths of its files.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CrashReportParams {
     /// The report's id, as `diagnostics.crash_reports` lists it.
@@ -94,7 +94,7 @@ impl JsonSchema for CrashReport {
 }
 
 /// Delete one crash report, or all of them.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CrashReportsClearParams {
     /// The report to delete, as `diagnostics.crash_reports` lists it. Default: every report. An
@@ -115,7 +115,7 @@ pub struct CrashReportsCleared {
 
 /// Check that crash reports work, by crashing on purpose. Only when the SOLIDCRAFT_CRASH_TEST
 /// environment variable is set.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CrashTestParams {
     /// What to break.
@@ -186,7 +186,7 @@ fn path<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Err
 }
 
 /// What `diagnostics.profile` should do besides reporting.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ProfileParams {
     /// Start (`true`) or stop (`false`) recording, after the report is taken.
@@ -339,7 +339,7 @@ impl From<solidcraft_kernel::Validation> for ValidationMode {
 }
 
 /// Read, or set, when SMLib's full check runs on the features computed from now on.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ValidationParams {
     /// The mode to compute features under from now on. Default: leave it as it is. The results

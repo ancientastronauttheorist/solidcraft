@@ -117,7 +117,7 @@ pub struct MidsurfaceParams {
 /// their sheets are joined there (the T, X and L joint lines between flat walls with their ends,
 /// the circles where flat walls meet round ones) or why not; and what building the confident
 /// pairs would leave out.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MidsurfaceAnalyzeParams {
     /// The solid, by name.

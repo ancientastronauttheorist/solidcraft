@@ -22,7 +22,7 @@ pub enum PartingDraftMethod {
 
 /// Draft every wall of a body away from a parting plane, on both sides, with no face picking.
 /// `body_names` (with `split`) names the side on the plane's normal first, then the other.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PartingDraftParams {
     /// The parting plane. Each side is drafted away from it. A plane that misses the body is

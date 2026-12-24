@@ -408,7 +408,7 @@ impl<'de> Deserialize<'de> for DrawingSizeFrom {
 
 /// The keys `sketch.insert_airfoil` reads. See [`InsertAirfoilParams`], which leaves `path`
 /// unread next to a `text`, as the handler does.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = airfoil_source_required)]
 pub struct InsertAirfoilKeys {
     /// The file itself, as text. Wins over `path`. At most 1 MiB (`MAX_AIRFOIL_BYTES`).
@@ -696,7 +696,7 @@ pub struct SketchSolve {
 /// Save a sketch's curves as an ASCII DXF: to the file `path`, or, without it, as text in the
 /// reply. Construction curves are left out; without `curves`, splines and other curves are
 /// written as line segments.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportDxfParams {
     /// The sketch: its feature id or its name. Default: the one being edited.
@@ -821,7 +821,7 @@ pub enum DxfExported {
 /// without one, so it opens 1:1. Each closed profile is one closed path with its holes as further
 /// sub-paths; circles, arcs and lines stay what they are and other curves are written as line
 /// segments. Construction curves are left out.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportSvgParams {
     /// The sketch: its feature id or its name. Default: the one being edited.

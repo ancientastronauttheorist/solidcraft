@@ -150,7 +150,7 @@ fn rows_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// The keys `inspect.silhouette` reads, once `view` and `camera` are known not to come together.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SilhouetteKeys {
     /// A standard view to look from. Not with `camera`. Default: front.
@@ -356,7 +356,7 @@ fn path_schema(_: &mut SchemaGenerator) -> Schema {
 /// sketches are hidden behind bodies and the active sketch is drawn on top; a perspective
 /// camera is projected onto the target plane; there is no viewport crop and no overlay. Writes
 /// the file when `path` is given, else returns the text.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = camera_required)]
 pub struct ExportViewDxfParams {
     // Optional in the type and required in the schema (`camera_required`).
@@ -395,7 +395,7 @@ pub struct ExportViewDxfParams {
 }
 
 /// One plane a view DXF is cut with ([`ExportViewDxfParams::section`]).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DxfSectionPlane {
     /// A point on the plane, in mm.

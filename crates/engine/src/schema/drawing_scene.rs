@@ -15,7 +15,7 @@ use super::drawing_view::{BoxResult, LineSourceResult, LinesStatsResult, PathSeg
 use crate::drawing_scene::{FillState, FillStatus, SheetObject, SketchState, SketchStatus, ViewState};
 
 /// Draw one sheet of the open drawing. Read-only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SheetSceneParams {
     /// The sheet, by id or name.
@@ -252,7 +252,7 @@ impl From<SheetObject> for SheetObjectResult {
 }
 
 /// What is under a point of one sheet of the open drawing. Read-only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct SheetHitParams {
@@ -285,7 +285,7 @@ pub struct SheetHitResult {
 }
 
 /// The line under a point of one sheet of the open drawing. Read-only.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct SheetLineParams {

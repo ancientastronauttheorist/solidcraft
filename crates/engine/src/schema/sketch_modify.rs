@@ -1020,7 +1020,7 @@ pub struct MoveParams {
 
 /// Translation and pivot are in world millimetres. The rotation is in degrees, first about
 /// world X, then Y, then Z through `center`, followed by `translate`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct SpatialMoveParams {

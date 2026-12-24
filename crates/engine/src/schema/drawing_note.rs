@@ -114,7 +114,7 @@ pub enum BranchParam {
 }
 
 /// What `drawing.note.add` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct AddParams {
@@ -146,7 +146,7 @@ pub struct AddParams {
 }
 
 /// What `drawing.note.inspect` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct InspectParams {
@@ -154,7 +154,7 @@ pub struct InspectParams {
 }
 
 /// What `drawing.note.edit` takes: the note, and what to change.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct EditParams {
@@ -164,7 +164,7 @@ pub struct EditParams {
 
 /// What `drawing.note.edit` changes, each only when given. What a note belongs to isn't one of them:
 /// to point at something else, add a new one.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct NoteSet {
@@ -192,7 +192,7 @@ pub struct NoteSet {
 }
 
 /// The branches an edit takes out and adds, as a dimension set's targets edit does.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct BranchesSet {
@@ -203,7 +203,7 @@ pub struct BranchesSet {
 }
 
 /// What `drawing.note.delete` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DeleteParams {

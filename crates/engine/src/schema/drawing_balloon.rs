@@ -49,7 +49,7 @@ pub enum AtEdge {
 }
 
 /// What `drawing.balloon.add` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct AddParams {
@@ -71,7 +71,7 @@ pub struct AddParams {
 }
 
 /// What `drawing.balloon.inspect` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct InspectParams {
@@ -79,7 +79,7 @@ pub struct InspectParams {
 }
 
 /// What `drawing.balloon.edit` takes: the balloon, and what to change.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct EditParams {
@@ -89,7 +89,7 @@ pub struct EditParams {
 
 /// What `drawing.balloon.edit` changes, each only when given. The part a balloon numbers stays: to
 /// number another part, add a new one.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct BalloonSet {
@@ -113,7 +113,7 @@ pub struct BalloonSet {
 
 /// What `drawing.balloon.repair` takes: the balloon, and the edge it points at now (`{edge: …}`), on
 /// the part it numbers.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct RepairParams {
@@ -122,7 +122,7 @@ pub struct RepairParams {
 }
 
 /// What `drawing.balloon.delete` takes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DeleteParams {

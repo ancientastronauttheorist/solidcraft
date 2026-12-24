@@ -44,7 +44,7 @@ pub enum BoltPattern {
 
 /// Create a separate mounting plate centred on a persistently identified planar face.
 /// The member is not modified. `participants` has no effect on the result.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PlateParams {
     /// A world-space point on the planar support face, in millimetres.

@@ -28,7 +28,7 @@ const MAX_LIST: usize = 10_000;
 /// refused. With a drawing open, `items` may instead name its views, dimensions, balloons,
 /// notes, tables, placed symbols and placed images (`{"type": "drawing", "drawing": id, "object": id}`),
 /// deleted apart from the model.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SelectionDeleteParams {
     /// Keep identifiable surviving projection edges linked when deleting sketch geometry. Default: false, break the remaining link.

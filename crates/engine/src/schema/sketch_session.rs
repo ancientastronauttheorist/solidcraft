@@ -360,7 +360,7 @@ impl JsonSchema for InsidePlane {
 }
 
 /// The keys of a `sketch.create` call.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CreateKeys {
     /// Open Model view to edit in; defaults to the focused or most recent Model view.
@@ -542,7 +542,7 @@ fn entities_required(schema: &mut Schema) {
 /// curves may switch too. A centerline that becomes construction stops being a centerline, and
 /// a normal line is a finite one. A construction point is reference geometry that features
 /// reading a sketch's points (a Hole from the whole sketch) leave out. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = curves_or_points)]
 pub struct ConstructionParams {
     // Optional in the type; the schema asks for curves, points or both (`curves_or_points`).
@@ -580,7 +580,7 @@ pub struct ConstructionResult {
 
 /// Delete curves, points and constraints (dimensions too) from a sketch, by id; a sketch's
 /// wires and linked geometry too. The sketch origin cannot be deleted. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = entities_required)]
 pub struct DeleteParams {
     /// Keep identifiable surviving projection edges linked. Default: false, break the remaining
@@ -640,7 +640,7 @@ fn opt_offset_point<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Move2>, D:
 
 /// Detach a sketch curve from a shared or coincident point, placing its detached endpoint at an
 /// optional 2D offset so the curve can be dragged independently.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = detach_point_required)]
 pub struct DetachPointParams {
     /// The curve to detach.
@@ -697,7 +697,7 @@ fn unlink_curve_group_required(schema: &mut Schema) {
 
 /// Remove a curve from its connected `Equal` or `Parallel` constraint group while preserving
 /// constraints among any remaining curves in that group.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = unlink_curve_group_required)]
 pub struct UnlinkCurveGroupParams {
     /// The curve to unlink from the group.
@@ -737,7 +737,7 @@ fn move_point_required(schema: &mut Schema) {
 
 /// Move a sketch point to a position and solve the sketch within its constraints: the point
 /// goes as far toward it as they allow. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = move_point_required)]
 pub struct MovePointParams {
     // `point` and `to` are optional in the type and required in the schema
@@ -859,7 +859,7 @@ fn tolerance_schema(_: &mut SchemaGenerator) -> Schema {
 /// Move several sketch points, each to its own target, in one edit (one undo step), and solve the
 /// sketch within its constraints: every point goes as far toward its target as they allow. A
 /// point that parameters place is refused, naming them.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = move_points_required)]
 pub struct MovePointsParams {
     // `moves` is optional in the type and required in the schema (`move_points_required`), so a
@@ -914,7 +914,7 @@ fn drag_required(schema: &mut Schema) {
 /// moves keep the solution branch, and arcs cannot sweep through their starts. With
 /// `live: true` (one frame of a drag; such calls are not checked against this schema yet), later
 /// features stay stale until `sketch.drag_end`, and `dof` stays from before the drag.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = drag_required)]
 pub struct DragParams {
     // `entity` and `to` are optional in the type and required in the schema (`drag_required`).
@@ -1002,7 +1002,7 @@ impl JsonSchema for DragConstraint {
 /// (not kept if it over-constrains the sketch), then evaluate the whole model once. Returns the
 /// constraint's result and the sketch's solved state and degrees of freedom. It reads only the
 /// design, not the evaluated model.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DragEndParams {
     /// The constraint to add, `{command, params}`. Default: none.
@@ -1030,7 +1030,7 @@ pub struct DragEndResult {
 // sketch.dimension_text
 
 /// `sketch.dimension_text`'s keys.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = dimension_text_required)]
 pub struct DimensionTextKeys {
     // `dimension` is optional in the type and required in the schema, and so is `at` unless
@@ -1108,7 +1108,7 @@ pub struct DimensionTextResult {
 
 /// Show or hide what a sketch's palette shows, and read the options. Without any option, only
 /// reads them. Changing an option is one undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct OptionsParams {
     /// Show the profiles (the filled regions).
@@ -1225,7 +1225,7 @@ pub enum OptionsReply {
 /// Browser is drawn in it; projected, lost, construction, centreline and locked curves, and every
 /// curve while the sketch is edited, keep the theme's colours. The colour is saved with the
 /// design and nothing is evaluated again. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SetColorParams {
     /// The sketch. Default: the one being edited.
@@ -1258,7 +1258,7 @@ fn curve_required(schema: &mut Schema) {
 
 /// The curves joined end to end to a curve, as a double-click selects them. The design is not
 /// changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = curve_required)]
 pub struct ChainParams {
     // Optional in the type and required in the schema (`curve_required`).
@@ -1283,7 +1283,7 @@ pub struct ChainResult {
 
 /// Report a sketch's solver status and degrees of freedom, as last evaluated. The design is not
 /// changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SolveParams {
     /// The sketch. Default: the one being edited.

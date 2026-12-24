@@ -32,7 +32,7 @@ pub enum CoatingEffect {
 }
 
 /// A live measurement in one saved drawing. IDs keep the source independent of the open view.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DrawingDimensionReference {
     /// The drawing's stable ID, as `drawing.create` or `drawing.inspect` reports it.
@@ -49,7 +49,7 @@ pub struct DrawingDimensionReference {
 }
 
 /// One dimensional contributor in a 1D tolerance stackup chain.
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct StackContributorInput {
     /// Display name for this contributor (defaults to `item_<index>`).
@@ -117,7 +117,7 @@ fn sigma_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// `inspect.tolerance_stack`: 1D worst-case, RSS and Monte Carlo fit/clearance stackup analysis.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ToleranceStackParams {
     /// Ordered list of 1 to 256 dimensional contributors forming the 1D chain.

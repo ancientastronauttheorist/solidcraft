@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// A face picked in the view: a world point on it, and the body and face it was picked on.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FacePick {
     pub face: Point3,
@@ -25,7 +25,7 @@ pub enum Direction {
     Inward,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct EndCapParams {
     /// The open end faces to close, each a planar end of a frame member.

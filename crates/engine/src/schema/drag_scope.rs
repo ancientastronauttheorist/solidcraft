@@ -41,7 +41,7 @@ impl DragScope {
 
 /// `assembly.drag_scope`: what a left drag on a part does, in any workspace. A setting the window
 /// keeps for the session; the design doesn't change.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 #[serde(deny_unknown_fields)]
 pub struct DragScopeParams {

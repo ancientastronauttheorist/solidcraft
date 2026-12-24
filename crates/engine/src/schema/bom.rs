@@ -25,7 +25,7 @@ use super::types::{IdOrName, present};
 /// Let one occurrence count as another bill of materials type in every bill of materials, in
 /// place of its component's, or as its component again. An occurrence inside a subassembly
 /// belongs to its definition, so the type holds wherever the subassembly is placed. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct OccurrenceBomTypeParams {
     /// The occurrence: its id, or its name.
@@ -121,7 +121,7 @@ fn text_or_null_schema(_: &mut SchemaGenerator) -> Schema {
 /// Read the part properties of a component, or of the design itself (`0` or `root`): part
 /// number, description, revision, bill of materials type, the `metadata` object as saved and the
 /// free properties.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = component_required)]
 pub struct ComponentMetadataParams {
     #[serde(default, deserialize_with = "component_key", skip_serializing_if = "Option::is_none")]
@@ -373,7 +373,7 @@ pub struct ComponentMetadataSetResult {
 /// number. Each placement counts as its occurrence's bom type, else its component's: a phantom has
 /// no row (what it holds counts where it is placed), a reference counts nowhere, and a purchased or
 /// inseparable component is one row.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct BomParams {
     /// The component, by id or name (default: the design).

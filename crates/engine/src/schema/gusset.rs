@@ -3,7 +3,7 @@ use super::{FeatureCommon, LengthExpr, Point3, feature_common};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FacePick {
     pub face: Point3,
@@ -21,7 +21,7 @@ pub enum Placement {
     Positive,
     Negative,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct GussetParams {
     /// Exactly two ordered, planar support faces in world coordinates.

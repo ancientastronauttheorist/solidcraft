@@ -132,7 +132,7 @@ pub enum StepStructureParam {
 
 /// Export bodies as a STEP file. By default a design with components and no `bodies` selection
 /// exports as an assembly, otherwise as one product. The file is STEP whatever the path's extension.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportStepParams {
     /// Per-export names by placed body and persistent face reference. Each name can appear on several faces.
@@ -327,7 +327,7 @@ pub struct Export3mfParams {
 
 /// Export the whole assembly as a robot description (URDF), with an STL mesh for each link
 /// written next to it (docs/urdf.md).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportUrdfParams {
     /// The `.urdf` file to write; the meshes go in its folder unless `mesh_prefix` names another.
@@ -472,7 +472,7 @@ impl From<&solidcraft_io::urdf::RobotReport> for RobotExportReport {
 /// `meshes/` folder with an STL mesh for each body and, for each shown decal, an OBJ quad with
 /// texture coordinates, and a `textures/` folder with each decal's image, which `model.sdf` names
 /// as the visual's mesh and its albedo map.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportSdfParams {
     /// The model folder to write, made if missing; a `.sdf` ending is dropped. Files of the model
@@ -527,7 +527,7 @@ pub struct ExportSdfParams {
 
 /// Export the whole assembly as a MuJoCo model (MJCF, docs/mjcf.md), with an STL mesh for each
 /// body written next to it.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportMjcfParams {
     /// The `.xml` file to write; the meshes go in its folder.
@@ -1521,7 +1521,7 @@ fn kicad_representation_schema(_: &mut SchemaGenerator) -> Schema {
 /// tab of its own then, and `new_tab` requests one even for an empty design. When the
 /// window reuses an existing tab the reply says `already_open: true`, `reloaded: false`,
 /// and whether the tab has unsaved changes (`dirty`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct OpenParams {
     /// The file to open; the kind of file is read from its extension.
@@ -1674,7 +1674,7 @@ pub struct OpenParams {
 }
 
 /// The placement and reading options shared with `sketch.insert_svg`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SvgPlacement {
     /// Where the anchor goes, in millimetres. Default: [0, 0].
@@ -1812,7 +1812,7 @@ pub struct SignatureRecord {
 }
 
 /// `file.verify`'s parameters.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct VerifyParams {
     /// The design file to verify. Default: the design's current file.
@@ -2026,7 +2026,7 @@ pub struct OpenReply {
 
 /// List the designs that apps which crashed, or closed with unsaved changes, autosaved. Nothing is
 /// changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RecoveryListParams {
     /// The recovery folder. Default: the app's own; a blank value, or one of 4096 bytes or more, counts as no value.
@@ -2069,7 +2069,7 @@ pub struct RecoveryListResult {
 }
 
 /// Open an autosaved design, replacing the open design, with its file path and as unsaved.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RecoverParams {
     /// The entry to open: an `id` from `doc.recovery_list`.
@@ -2122,7 +2122,7 @@ pub struct RecoverResult {
 }
 
 /// Delete one autosaved design, or all of them.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RecoveryDiscardParams {
     /// The entry to delete: an `id` from `doc.recovery_list`. Needed unless `all` is true, and

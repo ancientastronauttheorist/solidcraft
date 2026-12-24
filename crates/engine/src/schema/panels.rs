@@ -61,7 +61,7 @@ impl From<Target> for LayoutTarget {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OuterSize {
     pub width: f32,
@@ -72,7 +72,7 @@ impl From<OuterSize> for Size {
         Self { width: value.width, height: value.height }
     }
 }
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Origin {
     pub x: f32,
@@ -83,13 +83,13 @@ impl From<Origin> for Point {
         Self { x: value.x, y: value.y }
     }
 }
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReturnJoin {
     pub section: SectionId,
     pub index: usize,
 }
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReturnTo {
     pub zone: Zone,
@@ -171,7 +171,7 @@ impl From<Placement> for Destination {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Open {
     pub kind: PanelKind,
@@ -179,7 +179,7 @@ pub struct Open {
     pub destination: Option<Placement>,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Select {
     pub target: Option<Target>,
@@ -187,7 +187,7 @@ pub struct Select {
     pub id: Option<String>,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Move {
     pub target: Option<Target>,
@@ -197,7 +197,7 @@ pub struct Move {
     #[serde(default)]
     pub activate: bool,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HeaderAction {
     pub target: Option<Target>,
@@ -205,7 +205,7 @@ pub struct HeaderAction {
     pub action: ControlId,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Resize {
     pub target: Option<Target>,
@@ -217,7 +217,7 @@ pub struct Resize {
     pub thickness_only: bool,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Collapse {
     pub target: Option<Target>,
@@ -225,12 +225,12 @@ pub struct Collapse {
     pub collapsed: bool,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResizePair {
     pub first: SectionId,
@@ -239,14 +239,14 @@ pub struct ResizePair {
     pub second_size: OuterSize,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResetPair {
     pub first: SectionId,
     pub second: SectionId,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Save {
     pub name: String,
@@ -257,20 +257,20 @@ pub struct Save {
     pub overwrite: bool,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Apply {
     pub name: String,
     pub expected_revision: Option<u64>,
 }
 /// Delete a layout the user saved. Built-in layouts can't be deleted.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Delete {
     pub name: String,
     pub expected_revision: Option<u64>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceSelect {
     pub workspace: WorkspaceId,

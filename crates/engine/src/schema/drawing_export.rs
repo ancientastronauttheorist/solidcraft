@@ -10,7 +10,7 @@ use super::drawing_scene::{
 use super::drawing_sheet::sheet_ref;
 
 /// Write one sheet of the open drawing to a file, or return it; a PDF can hold several sheets.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportParams {
@@ -68,7 +68,7 @@ pub struct ExportParams {
 }
 
 /// Print the whole open drawing: its PDF, written to a file or returned.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct PrintParams {
@@ -224,7 +224,7 @@ impl ExportLines {
 
 /// A person's own colour for each kind of line on white paper, as opaque sRGB bytes; a kind not
 /// given keeps SolidCraft's (hidden magenta, centre red, dimension lines green, their words blue).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct LineColours {

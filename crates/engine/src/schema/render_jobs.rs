@@ -60,7 +60,7 @@ impl JsonSchema for Job {
 }
 
 /// Render Progress (`render.status`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct StatusParams {
     /// The job to report. Without it, or with `null`, the reply has the shot queue only. Asking
@@ -71,7 +71,7 @@ pub struct StatusParams {
 }
 
 /// Cancel Render (`render.cancel`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CancelParams {
     /// The job to cancel. Without it, or with `null`: the shot queue's job, and its waiting
@@ -81,7 +81,7 @@ pub struct CancelParams {
 }
 
 /// Retain Displayed Render Result (`render.result.pin`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PinParams {
     /// The finished job to select among the eight results kept (the oldest is dropped first).
@@ -91,7 +91,7 @@ pub struct PinParams {
 }
 
 /// Copy Render Image (`render.result.copy`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CopyParams {
     /// The finished job whose image to copy. Without it, or with `null`: the selected result.
@@ -101,7 +101,7 @@ pub struct CopyParams {
 }
 
 /// Regrade Linear Master (`render.result.regrade`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RegradeParams {
     /// The finished job whose linear master to regrade: it must have kept one (a CPU or GPU job
@@ -212,7 +212,7 @@ impl ExportFormat {
 }
 
 /// Export Render Image (`render.export`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExportParams {
     /// The finished job whose image to write. Without it, or with `null`: the selected result.
@@ -249,7 +249,7 @@ pub enum JobPhase {
 }
 
 /// A job's progress.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct JobProgress {
     pub phase: JobPhase,
     /// The work done, of `total`, in the job's own units (passes or tiles).
@@ -258,7 +258,7 @@ pub struct JobProgress {
 }
 
 /// Why a job failed.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct JobFailure {
     /// The kind of failure, in snake_case: `invalid_request`, `limit_exceeded`, `cancelled`,
     /// `not_completed` and others.
@@ -267,7 +267,7 @@ pub struct JobFailure {
 }
 
 /// A finished image.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct Frame {
     /// The job that made it.
     pub job: Job,
@@ -291,7 +291,7 @@ pub struct Frame {
 
 /// A render job's status: what Render Progress gives for a job, and what Cancel Render and
 /// Regrade Linear Master return.
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct JobState {
     pub job: Job,
     /// The design revision its scene was captured from.

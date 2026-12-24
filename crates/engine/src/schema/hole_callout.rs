@@ -57,7 +57,7 @@ impl JsonSchema for DecimalsParam {
 
 /// What a drawing's callout of one Hole feature's hole says, worked out from the model. Read-only:
 /// nothing is saved and nothing is placed on a sheet. Works with a drawing open or with none.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct CalloutParams {

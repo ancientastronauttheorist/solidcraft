@@ -70,7 +70,7 @@ pub enum CellClipParam {
 /// a loop inside it is a keep-out that no cell crosses. The cells are cut in one operation, up to
 /// 1000 (the command help names the limit); a sheet metal body is refused (use
 /// `sheet.perforate`). The faces cut have no stable names yet.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CellGridParams {
     /// The sketch holding the field, by id or name. Default: the active sketch, else the last one.

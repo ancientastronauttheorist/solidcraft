@@ -39,7 +39,7 @@ pub enum HelixDirectionParam {
 }
 
 /// Where the helix starts or ends: exactly one of `angle` and `point`.
-#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct HelixEndParam {
     /// An angle in degrees about the face's axis, from the world axis X, Y or Z least aligned
@@ -57,7 +57,7 @@ pub struct HelixEndParam {
 /// given its turns, its pitch or both; it winds clockwise or counter-clockwise. The turns are a
 /// target: the helix makes the nearest number of turns that ends at the end angle (the reply
 /// gives the turns and pitch made). One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = required)]
 pub struct HelixParams {
     /// A point [x, y, z] in mm on the face: it picks the face (the body's face nearest it), which

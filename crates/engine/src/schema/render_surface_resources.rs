@@ -10,7 +10,7 @@ fn strength() -> f64 {
     1.0
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextureFile {
     /// Scoped local image path, read once and never saved in the design.
@@ -19,7 +19,7 @@ pub struct TextureFile {
     pub expected_sha256: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextureFiles {
     /// Encoded sRGB color; normalized before interpolation.
@@ -30,7 +30,7 @@ pub struct TextureFiles {
     pub metallic_linear: Option<TextureFile>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
     pub author: String,
@@ -40,7 +40,7 @@ pub struct Provenance {
     pub license: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SurfaceFrame {
     pub origin: [f64; 3],
@@ -49,7 +49,7 @@ pub struct SurfaceFrame {
     pub v: [f64; 3],
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportParams {
     pub name: String,
@@ -72,7 +72,7 @@ pub struct ImportParams {
 #[serde(deny_unknown_fields)]
 pub struct ListParams {}
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveParams {
     pub sha256: String,

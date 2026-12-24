@@ -22,7 +22,7 @@ pub struct MetadataResult {
 
 /// Change design properties in one undo step: `key` and `value`, or `values` for several at
 /// once (all or nothing). A change that sets what is already there makes no undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MetadataSetParams {
     /// The property to set: one of SolidCraft's keys (the ones `document.metadata`'s
@@ -56,7 +56,7 @@ pub struct MetadataSetResult {
 
 /// Remove design properties in one undo step: `key`, or `keys` for several. Any key can go,
 /// also one another tool wrote; a key that isn't there is left out of `removed`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MetadataRemoveParams {
     /// The property to remove. Not with `keys`.

@@ -369,7 +369,7 @@ pub struct DimensionResult {
 
 /// Set, change or clear a sketch dimension's tolerance, its role and its count (RFC 0025), without
 /// typing its value again. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DimensionToleranceParams {

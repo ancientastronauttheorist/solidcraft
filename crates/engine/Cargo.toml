@@ -115,6 +115,7 @@ flate2 = { workspace = true }
 image = { workspace = true, features = ["jpeg"] }
 # an SVG canvas or decal image, drawn into a PNG as it is inserted (src/cmd/canvas_svg.rs)
 resvg = { workspace = true }
+solidcraft-derive = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -140,9 +141,6 @@ solidcraft-testkit = { workspace = true }
 # Every command family (crates/engine-*), installed when a test binary loads (engine-app's
 # `test-support`), so no test has to call solidcraft_engine_app::install() itself.
 solidcraft-engine-app = { workspace = true, features = ["test-support"] }
-# The tests' `json!`: the value serde_json::json! gives, compiled to far less code (the tests
-# hold over 60,000 of them; crates/derive/src/json.rs).
-solidcraft-derive = { workspace = true }
 # The engine's own tests may stop a plugin call's time-limit clock.
 craft-plugin = { workspace = true, features = ["test-support"] }
 solidcraft-profile = { workspace = true, features = ["enabled"] }

@@ -20,7 +20,7 @@ pub enum HingeClipParam {
 }
 
 /// The pattern's keys, shared by every form of the command.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct HingePattern {
     /// A slot's length tip to tip, as cut: more than `slot_width` by at least 0.001 mm.
     pub slot_length: LengthExpr,

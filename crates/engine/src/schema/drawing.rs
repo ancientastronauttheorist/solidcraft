@@ -14,7 +14,7 @@ use super::drawing_view::{LineGroupParam, SheetParam, TangentEdgesParam};
 use super::types::present;
 
 /// Make a drawing of the design from a template, with ids of its own, and open it.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DrawingCreateParams {
@@ -81,7 +81,7 @@ pub struct DrawingCreateParams {
 }
 
 /// Open one of the design's drawings.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct DrawingOpenParams {
     /// Its id (`drawing.list`), or a name only one drawing has.
@@ -123,7 +123,7 @@ pub struct DrawingSheetShortReply {
 }
 
 /// Change the open drawing's own settings: one undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DrawingSetParams {
@@ -284,7 +284,7 @@ fn revision_numbering_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// Give each sheet of the drawing open the paper, drawing border and title block of a template's
 /// sheet, moving nothing.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TemplateApplyParams {
     /// A built-in's name, as `drawing.template.list` lists it, or a .scdwgt template file
@@ -332,7 +332,7 @@ pub struct TemplateApplyResult {
 /// Write the drawing open as a template file: its sheets, borders, title blocks and the text typed
 /// over their cells, its projection, units, language and properties, and nothing it draws or
 /// documents.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct TemplateSaveParams {
     /// The file to write: a .scdwgt path, at most 4096 bytes long. A .json or .scdwg path gets the

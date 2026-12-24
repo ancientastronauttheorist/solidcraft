@@ -31,7 +31,7 @@ pub enum CamPlane {
 }
 
 /// One ordered angular stage of a parametric radial lift cam.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CamStageParam {
     /// Motion law for this stage (`dwell`, `linear`, `harmonic`, `cycloidal`).
@@ -48,7 +48,7 @@ pub struct CamStageParam {
 }
 
 /// Parameters for `solid.cam`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CamParams {
     /// Base circle radius `R0` of the cam surface at zero lift (mm, `> 0`, `<= 10000`).

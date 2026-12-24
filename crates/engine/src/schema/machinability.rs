@@ -24,7 +24,7 @@ pub enum Machine {
 
 /// `inspect.machinability`: check whether bodies can be milled, and which cutters their inside
 /// corners ask for.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MachinabilityParams {
     /// One body to check (default: every visible solid body).

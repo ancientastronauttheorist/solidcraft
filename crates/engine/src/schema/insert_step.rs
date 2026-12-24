@@ -156,7 +156,7 @@ enum EnvelopeParam {
 
 /// The keys `file.insert_step` reads. See [`InsertStepParams`], which leaves out the keys the
 /// handler does not read for the call.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = insert_step_schema)]
 pub struct InsertStepKeys {
     // Optional in the type and required in the schema (`insert_step_schema`): left out, the

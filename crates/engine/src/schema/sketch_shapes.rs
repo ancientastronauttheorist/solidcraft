@@ -376,7 +376,7 @@ impl JsonSchema for Sweep {
 }
 
 /// Draw a line through two or more points, or a closed polyline.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct LineParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -405,7 +405,7 @@ pub struct LineParams {
 }
 
 /// Add a point to the sketch, or a point made by a snap that holds it.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -428,7 +428,7 @@ pub struct PointParams {
 }
 
 /// Draw a circle from its centre and its radius or diameter.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CircleCenterParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -461,7 +461,7 @@ pub struct CircleCenterParams {
 }
 
 /// Draw a circle from the two ends of a diameter.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CircleTwoPointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -484,7 +484,7 @@ pub struct CircleTwoPointParams {
 }
 
 /// Draw a circle through three points.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct CircleThreePointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -506,7 +506,7 @@ pub struct CircleThreePointParams {
 }
 
 /// Draw an arc from its two ends and a point on it.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ArcThreePointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -532,7 +532,7 @@ pub struct ArcThreePointParams {
 }
 
 /// Draw an arc round a centre, from a start point to an end point or through a sweep.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ArcCenterPointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -578,7 +578,7 @@ fn slot_required(schema: &mut Schema) {
 }
 
 /// Draw a slot from the centres of its two round ends and its width.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = slot_required)]
 pub struct SlotCenterToCenterParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -606,7 +606,7 @@ pub struct SlotCenterToCenterParams {
 }
 
 /// Draw a slot from the two ends of its whole length and its width.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = slot_required)]
 pub struct SlotOverallParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -800,7 +800,7 @@ impl JsonSchema for PlainNumber {
 }
 
 /// Draw an axis-aligned rectangle from two opposite corners.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RectTwoPointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -832,7 +832,7 @@ pub struct RectTwoPointParams {
 }
 
 /// Draw a rectangle from one edge and a point on the opposite edge, at any angle.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RectThreePointParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -862,7 +862,7 @@ pub struct RectThreePointParams {
 
 /// Draw an axis-aligned rectangle from its centre and one corner, with construction diagonals
 /// that hold the centre.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RectCenterParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -895,7 +895,7 @@ pub struct RectCenterParams {
 
 /// Draw a rectangle from the middle of one edge and a corner of the opposite edge (#4798). The
 /// edge can run in any direction; the middle stays at the middle of its edge.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RectEdgeCenterParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -927,7 +927,7 @@ pub struct RectEdgeCenterParams {
 
 /// Draw an axis-aligned rectangle from two opposite corners, its four corners rounded alike, as
 /// one undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RectRoundedParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -957,7 +957,7 @@ pub struct RectRoundedParams {
 }
 
 /// Draw a regular polygon whose corners lie on a circle round its centre.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PolygonInscribedParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -988,7 +988,7 @@ pub struct PolygonInscribedParams {
 }
 
 /// Draw a regular polygon whose sides touch a circle round its centre.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PolygonCircumscribedParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.
@@ -1024,7 +1024,7 @@ pub struct PolygonCircumscribedParams {
 
 /// Draw a regular polygon from one of its sides: the polygon lies to the left of the side from
 /// `p0` to `p1`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PolygonEdgeParams {
     /// The sketch to draw in: its feature id or name. Default: the one being edited.

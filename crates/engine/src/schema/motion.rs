@@ -15,7 +15,7 @@ use super::check::{located, whole};
 
 /// Find where each value of a joint can go before the parts it moves touch another body. The
 /// design is not changed.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct FindLimitsParams {
     pub joint: JointRef,
@@ -241,7 +241,7 @@ const MAX_OCCURRENCES: usize = 10_000;
 
 /// Turn contact sets on or off: while on, driving a joint or playing a motion study stops where
 /// bodies in one contact set would pass through each other. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ContactEnableParams {
     /// Whether contact sets are on. Default: true.
@@ -257,7 +257,7 @@ pub struct ContactNoParams {}
 
 /// Make a contact set: occurrences whose bodies may touch but not pass through each other while
 /// joints move. Contact sets are turned on. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = occurrences_required)]
 pub struct ContactCreateParams {
     // Optional in the type and required in the schema (`occurrences_required`): left out, the
@@ -272,7 +272,7 @@ pub struct ContactCreateParams {
 
 /// Change a contact set: its occurrences, its name, or whether it's suppressed; or delete it. One
 /// undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = set_required)]
 pub struct ContactEditParams {
     // Required in the schema (`set_required`), optional in the type, as `occurrences` above.
@@ -543,7 +543,7 @@ const MAX_POINT_MAGNITUDE: f64 = 1e9;
 /// one joint at some steps, linear in between and held before the first and after the last, with
 /// optional step-keyed configuration switches (`configs`) and parameter overrides (`params`). With
 /// `study`, change that study instead. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct MotionStudyParams {
     /// A study to change, by id (a number) or name; left out, a new one is made.
@@ -578,7 +578,7 @@ pub struct MotionStudyParams {
 pub struct MotionListParams {}
 
 /// Delete a motion study. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = study_required)]
 pub struct MotionStudyDeleteParams {
     // Required in the schema (`study_required`), optional in the type: left out, the handler
@@ -1002,7 +1002,7 @@ pub struct MotionStudyDeleted {
 /// its placements. One undo step. With `moves`, each occurrence moves as given; otherwise,
 /// occupied groups immediately below the common enclosing occurrence move away from their
 /// mean centre by `scale` times their offset.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExplodeCreateKeys {
     /// The view's name. Default: "Exploded View" and the first number no view's name has.
@@ -1145,7 +1145,7 @@ impl JsonSchema for ViewRef {
 
 /// Show an exploded view in the model: the occurrences are drawn moved apart, and the design
 /// keeps its placements. Without a view (or `none`), show the assembled placement again.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ExplodeShowParams {
     /// The view to show, by id (a number) or name. Default: none, which shows the assembled
@@ -1160,7 +1160,7 @@ pub struct ExplodeShowParams {
 pub struct ExplodeListParams {}
 
 /// Delete an exploded view. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = view_required)]
 pub struct ExplodeDeleteParams {
     // Required in the schema (`view_required`), optional in the type: left out, the handler

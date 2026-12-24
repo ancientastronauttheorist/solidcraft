@@ -37,7 +37,7 @@ pub enum BrowserScrollWheel {
     AlwaysPan,
 }
 
-#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct PrefsParams {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::types::present")]
     #[schemars(with = "BrowserScrollWheel")]
@@ -48,7 +48,7 @@ pub struct PrefsParams {
     pub settings: BTreeMap<String, Value>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct ThemeChoice {
     pub id: String,
     pub label: String,
@@ -82,13 +82,13 @@ pub enum ThemeOptionKind {
 }
 
 /// What the Custom accent accepts on one theme.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct ThemeAccentLimits {
     pub hue: [f32; 2],
     pub vividness: [f32; 2],
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct ThemeOptionDef {
     pub id: String,
     #[serde(flatten)]
@@ -114,13 +114,13 @@ pub enum ThemeOptionNoticeKind {
     OutOfRange,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct ThemeOptionNotice {
     pub id: String,
     pub kind: ThemeOptionNoticeKind,
 }
 
-#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
 pub struct ThemeOptionsReply {
     pub theme_option_defs: Vec<ThemeOptionDef>,
     pub theme_option_values: BTreeMap<String, ThemeOptionValue>,

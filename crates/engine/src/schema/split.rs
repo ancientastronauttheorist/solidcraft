@@ -171,7 +171,7 @@ pub enum TrimPlaneParam {
 }
 
 /// One result of splitting a solid by the trim planes.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TrimPieceParams {
     /// One side per plane in selection order, true for the positive side.

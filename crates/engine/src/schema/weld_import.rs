@@ -11,7 +11,7 @@ pub enum WeldImportCoordinates {
 }
 
 /// Import resistance spot-weld points from CSV text or a CSV file.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldImportPointsParams {

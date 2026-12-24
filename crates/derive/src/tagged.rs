@@ -265,27 +265,30 @@ fn gen_named_fields(
 ) -> syn::Result<Tokens> {
     let reader_ty = backend.reader_ty();
     let mut normal_stmts = Vec::new();
-    let mut flatten_fields: Vec<(&syn::Ident, FieldAttrs)> = Vec::new();
+    let mut flatten_fields: Vec<(syn::Ident, FieldAttrs)> = Vec::new();
     let mut field_names = Vec::new();
+    let mut field_vars = Vec::new();
     let mut expected_keys: Vec<String> = Vec::new();
-    let mut fallback_fields: Vec<(&syn::Ident, syn::Ident)> = Vec::new();
+    let mut fallback_fields: Vec<(&syn::Ident, syn::Ident, syn::Ident)> = Vec::new();
 
-    for f in &fields.named {
+    for (idx, f) in fields.named.iter().enumerate() {
         let ident = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
+        let var = format_ident!("__f_{idx}");
         let fa = parse_field_attrs(&f.attrs)?;
         field_names.push(ident);
+        field_vars.push(var.clone());
 
         if fa.skip_de {
             if let Some(df) = &fa.default_fn {
-                normal_stmts.push(quote!(let #ident = #df();));
+                normal_stmts.push(quote!(let #var = #df();));
             } else {
-                normal_stmts.push(quote!(let #ident = ::core::default::Default::default();));
+                normal_stmts.push(quote!(let #var = ::core::default::Default::default();));
             }
             continue;
         }
 
         if fa.flatten {
-            flatten_fields.push((ident, fa));
+            flatten_fields.push((var, fa));
             continue;
         }
 
@@ -297,10 +300,10 @@ fn gen_named_fields(
         let alias_slice = quote!(&[#(#aliases),*]);
         let opt_implicit_default = !fa.default && fa.deserialize_with.is_none() && is_option_type(&f.ty);
 
-        if struct_default && !fa.default && !opt_implicit_default {
+        if struct_default && !fa.default {
             // Field falls back to container `Default::default()` (or `default_fn()`) if missing.
-            let opt_var = format_ident!("__opt_{}", ident);
-            fallback_fields.push((ident, opt_var.clone()));
+            let opt_var = format_ident!("__opt_{idx}");
+            fallback_fields.push((ident, var, opt_var.clone()));
             match &fa.deserialize_with {
                 Some(de_fn) => {
                     normal_stmts.push(quote! {
@@ -322,7 +325,7 @@ fn gen_named_fields(
                 (None, true, None) => quote!(__r.def(#key, #alias_slice)?),
                 (None, true, Some(df)) => quote!(__r.def_fn(#key, #alias_slice, #df)?),
             };
-            normal_stmts.push(quote!(let #ident = #expr;));
+            normal_stmts.push(quote!(let #var = #expr;));
         }
     }
 
@@ -331,15 +334,15 @@ fn gen_named_fields(
     }
 
     let mut post_stmts = Vec::new();
-    if let Some((ident, fa)) = flatten_fields.into_iter().next() {
+    if let Some((var, fa)) = flatten_fields.into_iter().next() {
         let rest_expr = match &fa.deserialize_with {
             Some(de_fn) => quote! {
                 let __rest = __r.into_value();
-                let #ident = #reader_ty::decode_value_with(&__rest, |__d| #de_fn(__d))?;
+                let #var = #reader_ty::decode_value_with(&__rest, |__d| #de_fn(__d))?;
             },
             None => quote! {
                 let __rest = __r.into_value();
-                let #ident = #reader_ty::decode_value(__rest)?;
+                let #var = #reader_ty::decode_value(__rest)?;
             },
         };
         post_stmts.push(rest_expr);
@@ -351,23 +354,23 @@ fn gen_named_fields(
 
     let construct = if fallback_fields.is_empty() {
         quote! {
-            Ok(#constructor { #(#field_names,)* })
+            Ok(#constructor { #(#field_names: #field_vars,)* })
         }
     } else {
-        let conds: Vec<Tokens> = fallback_fields.iter().map(|(_, ov)| quote!(#ov.is_none())).collect();
+        let conds: Vec<Tokens> = fallback_fields.iter().map(|(_, _, ov)| quote!(#ov.is_none())).collect();
         let def_call = match struct_default_fn {
             Some(df) => quote!(#df()),
             None => quote!(<Self as ::core::default::Default>::default()),
         };
         let mut unwrap_stmts = Vec::new();
-        for (ident, ov) in &fallback_fields {
-            unwrap_stmts.push(quote!(let #ident = #ov.unwrap_or(__def.#ident);));
+        for (ident, var, ov) in &fallback_fields {
+            unwrap_stmts.push(quote!(let #var = #ov.unwrap_or(__def.#ident);));
         }
         let mut present_stmts = Vec::new();
-        for (ident, ov) in &fallback_fields {
+        for (ident, var, ov) in &fallback_fields {
             // Only reached when every fallback field is Some.
             present_stmts.push(quote! {
-                let Some(#ident) = #ov else {
+                let Some(#var) = #ov else {
                     return Err(#reader_ty::missing(stringify!(#ident)));
                 };
             });
@@ -376,10 +379,10 @@ fn gen_named_fields(
             if #(#conds)||* {
                 let __def = #def_call;
                 #(#unwrap_stmts)*
-                Ok(#constructor { #(#field_names,)* })
+                Ok(#constructor { #(#field_names: #field_vars,)* })
             } else {
                 #(#present_stmts)*
-                Ok(#constructor { #(#field_names,)* })
+                Ok(#constructor { #(#field_names: #field_vars,)* })
             }
         }
     };

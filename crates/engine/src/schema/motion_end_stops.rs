@@ -67,7 +67,7 @@ pub enum DamperModelParam {
 
 /// A damper's internal return spring: it pushes the value back out by `stiffness·x + preload`
 /// (x the compression) whatever the speed.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct ReturnSpringParam {

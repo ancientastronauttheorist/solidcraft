@@ -61,7 +61,7 @@ pub enum GeometryType {
 }
 
 /// A range of a measure: either end may be left out. Both ends count as inside.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct Range {

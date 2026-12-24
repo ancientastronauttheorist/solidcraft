@@ -116,7 +116,7 @@ fn unit_names() -> String {
 
 /// The keys `file.insert_mesh` reads. See [`InsertMeshParams`], which leaves out the keys the
 /// handler does not read for the call.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = path_required)]
 pub struct InsertMeshKeys {
     // Optional in the type and required in the schema (`path_required`): left out, the handler
@@ -372,7 +372,7 @@ impl JsonSchema for MeshUnits {
 
 /// The keys `file.stl_to_step` reads. See [`StlToStepParams`], which checks them in the
 /// handler's order.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = stl_to_step_shapes)]
 pub struct StlToStepKeys {
     /// The STL file to convert: a `.stl` path (any case), not blank and fewer than 4096 UTF-8 bytes.

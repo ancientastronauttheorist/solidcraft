@@ -10,7 +10,7 @@ use super::route_check::{RouteAnchorParam, route_key, route_schema};
 use super::types::present;
 
 /// Make a saved cable route from anchors in `route.check`'s form. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct RouteCreateParams {
     /// The route's anchors, in order along it: 2 to 64, as `route.check` takes them. Each is
@@ -57,7 +57,7 @@ pub enum RouteSectionParam {
 
 /// Change a saved route: its name, its outside diameter, or its whole list of anchors. One
 /// undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = route_required)]
 pub struct RouteEditParams {
     // Optional in the type and required in the schema (`route_required`), as Motion Trace's
@@ -97,7 +97,7 @@ pub struct RouteEditParams {
 pub struct RouteListParams {}
 
 /// Delete a saved route. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = route_required)]
 pub struct RouteDeleteParams {
     #[serde(default, deserialize_with = "route_key", skip_serializing_if = "Option::is_none")]
@@ -110,7 +110,7 @@ pub struct RouteDeleteParams {
 /// or an edit moves a part the route is tied to, and seen by interference checks and exports.
 /// A route with lengths lays the cable as the shape `route.check` solves (solved afresh at each
 /// rebuild); one without, along its anchors with its rounded corners. Only in the top assembly.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = route_required)]
 pub struct RouteBodyParams {
     #[serde(default, deserialize_with = "route_key", skip_serializing_if = "Option::is_none")]
@@ -254,7 +254,7 @@ pub struct RouteAcceptedListed {
 /// chain and the Cable body's rebuild are seeded from it, so a cable with two mirror shapes
 /// follows the side the user installed instead of whichever side a cold solve lands on. One
 /// undo step. Editing the route's anchors or lengths clears it.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = route_required)]
 pub struct RouteAcceptParams {
     #[serde(default, deserialize_with = "route_key", skip_serializing_if = "Option::is_none")]

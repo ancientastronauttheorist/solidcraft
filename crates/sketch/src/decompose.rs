@@ -55,6 +55,7 @@
 //! down well and a branch the reference does not decide is unknown, so neither is merged
 //! (the solver starts those points where they are).
 
+use cad_geom::sort::SliceSort as _;
 use solidcraft_geom::prelude::*;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1009,7 +1010,7 @@ impl<'a> Graph<'a> {
             }
         }
         self.work += work;
-        picks.sort_by_key(|(key, _)| *key);
+        picks.sort_by_key_erased(|(key, _)| *key);
         picks.into_iter().filter_map(|((.., id), pin)| self.pose(id, pin)).collect()
     }
 

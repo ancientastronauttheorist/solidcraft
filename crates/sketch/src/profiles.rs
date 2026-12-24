@@ -7,6 +7,7 @@
 //! the innermost loop containing it, so a circle inside a rectangle gives two profiles: the
 //! rectangle with a hole, and the disc.
 
+use cad_geom::sort::{SliceSort as _, CollectBTree as _};
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::collections::HashSet;
@@ -233,7 +234,7 @@ fn complete_loop(tags: &[Option<(Piece, bool)>], expected: &std::collections::Ha
         }
         ids.push(sk.curves.get(ci)?.id.clone());
     }
-    ids.sort();
+    ids.sort_erased();
     if ids.windows(2).any(|w| w[0] == w[1]) {
         return None;
     }
@@ -1283,14 +1284,14 @@ pub fn text_counters(sk: &Sketch, profiles: &[Profile]) -> Vec<bool> {
     } else {
         // Sweep along x keeping active text loops sorted by (area, index), matching `assemble`.
         let mut box_order: Vec<usize> = (0..text_indices.len()).filter(|&j| boxes.get(j).is_some_and(|b| !b.is_empty())).collect();
-        box_order.sort_by(|&a, &b| {
+        box_order.sort_by_erased(|&a, &b| {
             let ax = boxes.get(a).map_or(f64::INFINITY, |box_a| box_a.min.x);
             let bx = boxes.get(b).map_or(f64::INFINITY, |box_b| box_b.min.x);
             ax.total_cmp(&bx)
         });
         let mut probe_order: Vec<usize> =
             (0..text_indices.len()).filter(|&i| probes.get(i).copied().flatten().is_some_and(|p| p.is_finite())).collect();
-        probe_order.sort_by(|&a, &b| {
+        probe_order.sort_by_erased(|&a, &b| {
             let ax = probes.get(a).copied().flatten().map_or(f64::INFINITY, |pa| pa.x);
             let bx = probes.get(b).copied().flatten().map_or(f64::INFINITY, |pb| pb.x);
             ax.total_cmp(&bx)
@@ -1772,7 +1773,7 @@ fn islands(sk: &Sketch, curves: &[usize]) -> Vec<Vec<usize>> {
         }
     }
     // Sweep along x: a box meets only boxes still open when it starts.
-    boxes.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
+    boxes.sort_by_erased(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
     let mut parent: Vec<usize> = (0..curves.len()).collect();
     let mut open: Vec<usize> = Vec::new();
     let mut pairs = 0usize;
@@ -2168,7 +2169,7 @@ fn island_loops(sk: &Sketch, curves: &[usize], max_edges: usize) -> Island {
         .flatten()
         .filter(|p| p.is_finite())
         .collect();
-    curve_ends.sort_by(|a, b| a.x.total_cmp(&b.x));
+    curve_ends.sort_by_erased(|a, b| a.x.total_cmp(&b.x));
     for &ci in curves {
         let Some(c) = sk.curves.get(ci) else { continue };
         if c.construction || c.centerline || c.infinite {
@@ -2392,7 +2393,7 @@ fn island_loops(sk: &Sketch, curves: &[usize], max_edges: usize) -> Island {
         }
     }
     for p in &mut partners {
-        p.sort_unstable();
+        p.sort_erased();
         p.dedup();
     }
     // Lines (and arcs) lying on a line (or an arc) are one path with it, carried by it: another
@@ -2584,7 +2585,7 @@ fn island_loops(sk: &Sketch, curves: &[usize], max_edges: usize) -> Island {
     let mut edges: Vec<Edge> = Vec::new();
     for (k, (ci, sh)) in shapes.iter().enumerate() {
         let mut ts = cuts.get(k).cloned().unwrap_or_default();
-        ts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ts.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         // Cuts closer than a few tolerances are one cut (tangent touches give near-double roots);
         // a cut apart is one cut only with a cut within the tolerance of it.
         // A weak cut gives way to the other: it only adds a cut where there was none.
@@ -3192,7 +3193,7 @@ fn polyline_through(seg: &Seg2, ends: &[Vec2], tol: f64) -> Vec<Vec2> {
     if on.is_empty() {
         return poly;
     }
-    on.sort_by(|a, b| a.0.total_cmp(&b.0));
+    on.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     on.dedup_by(|a, b| a.1.dist(b.1) <= tol);
     // Split the segment at each end in turn and sample the pieces; the end itself joins them,
     // so the curve ending there meets the polyline at exactly its end point.
@@ -3224,7 +3225,7 @@ fn assemble(sk: &Sketch, islands: &[Arc<Island>]) -> Vec<Profile> {
     // of their first edge (edges follow the curves in sketch order).
     let mut all: Vec<((usize, usize), &IslandLoop)> =
         islands.iter().enumerate().flat_map(|(k, island)| island.loops.iter().map(move |l| ((k, l.comp), l))).collect();
-    all.sort_by_key(|(_, l)| l.key);
+    all.sort_by_key_erased(|(_, l)| l.key);
     let loops: Vec<(&Loop2, &Vec<String>, (usize, usize), &Option<Vec<String>>)> =
         all.iter().map(|(c, l)| (&l.lp, &l.ids, *c, &l.complete)).collect();
 
@@ -3256,13 +3257,13 @@ fn assemble(sk: &Sketch, islands: &[Arc<Island>]) -> Vec<Profile> {
         }
     } else {
         let mut box_order: Vec<usize> = (0..loops.len()).filter(|&j| boxes.get(j).is_some_and(|b| !b.is_empty())).collect();
-        box_order.sort_by(|&a, &b| {
+        box_order.sort_by_erased(|&a, &b| {
             let ax = boxes.get(a).map_or(f64::INFINITY, |box_a| box_a.min.x);
             let bx = boxes.get(b).map_or(f64::INFINITY, |box_b| box_b.min.x);
             ax.total_cmp(&bx)
         });
         let mut probe_order: Vec<usize> = (0..loops.len()).filter(|&i| probes.get(i).is_some_and(|p| p.is_finite())).collect();
-        probe_order.sort_by(|&a, &b| {
+        probe_order.sort_by_erased(|&a, &b| {
             let ax = probes.get(a).map_or(f64::INFINITY, |pa| pa.x);
             let bx = probes.get(b).map_or(f64::INFINITY, |pb| pb.x);
             ax.total_cmp(&bx)
@@ -3336,7 +3337,7 @@ fn assemble(sk: &Sketch, islands: &[Arc<Island>]) -> Vec<Profile> {
             let centroid = region.centroid();
             let mut complete_holes = kids.iter().map(|k| loops.get(*k)?.3.clone()).collect::<Option<Vec<_>>>();
             if let Some(holes) = &mut complete_holes {
-                holes.sort();
+                holes.sort_erased();
             }
             Profile {
                 region,
@@ -3355,7 +3356,7 @@ fn assemble(sk: &Sketch, islands: &[Arc<Island>]) -> Vec<Profile> {
     let index: std::collections::HashMap<&str, usize> = sk.curves.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
     let first_curve = |p: &Profile| p.outer_curves.iter().filter_map(|id| index.get(id.as_str()).copied()).min().unwrap_or(usize::MAX);
     let mut keyed: Vec<(usize, Profile)> = out.into_iter().map(|p| (first_curve(&p), p)).collect();
-    keyed.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.area.total_cmp(&a.1.area)));
+    keyed.sort_by_erased(|a, b| a.0.cmp(&b.0).then(b.1.area.total_cmp(&a.1.area)));
     let out: Vec<Profile> = keyed.into_iter().map(|x| x.1).collect();
     out
 }
@@ -3370,7 +3371,7 @@ thread_local! {
 /// Only loops of nearly equal area whose boxes meet are compared, so a long list stays cheap.
 fn without_repeated_loops<'a>(kids: &[usize], loop_of: impl Fn(usize) -> Option<&'a Loop2>, area_of: impl Fn(usize) -> f64) -> Vec<usize> {
     let mut by_area: Vec<usize> = kids.to_vec();
-    by_area.sort_by(|&a, &b| area_of(a).total_cmp(&area_of(b)));
+    by_area.sort_by_erased(|&a, &b| area_of(a).total_cmp(&area_of(b)));
     let areas: Vec<f64> = by_area.iter().map(|&k| area_of(k)).collect();
     // Each loop once, in area order: as compared (counter-clockwise), its size and its box.
     let loops: Vec<Option<(Region2, f64, Option<Aabb2>)>> = by_area
@@ -3421,7 +3422,7 @@ fn without_repeated_loops<'a>(kids: &[usize], loop_of: impl Fn(usize) -> Option<
             None => near.extend(lo..n),
         }
         // Nearest in area order first, as a scan back from this one meets them.
-        near.sort_unstable();
+        near.sort_erased();
         for &m in near.iter().rev() {
             let Some(&j) = by_area.get(m) else { continue };
             if dropped.contains(&j) {
@@ -3459,14 +3460,14 @@ pub enum CurvePick {
 /// another curve lies on (a side drawn on a projected edge, #20503) may stand for that curve.
 pub fn profile_by_curves(profiles: &[Profile], ids: &[String]) -> Result<usize, CurvePick> {
     use std::collections::BTreeSet;
-    let want: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let want: BTreeSet<&str> = ids.iter().map(String::as_str).collect_btree_set();
     if want.is_empty() {
         return Err(CurvePick::Missing);
     }
     let mut hits: Vec<usize> = profiles
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.outer_curves.iter().map(String::as_str).collect::<BTreeSet<_>>() == want)
+        .filter(|(_, p)| p.outer_curves.iter().map(String::as_str).collect_btree_set() == want)
         .map(|(i, _)| i)
         .collect();
     if hits.is_empty() {
@@ -3490,7 +3491,7 @@ pub fn profile_by_curves(profiles: &[Profile], ids: &[String]) -> Result<usize, 
         _ => {
             fn sorted(v: &[String]) -> Vec<&str> {
                 let mut v: Vec<&str> = v.iter().map(String::as_str).collect();
-                v.sort_unstable();
+                v.sort_erased();
                 v
             }
             let exact = sorted(ids);
@@ -4029,7 +4030,7 @@ fn split_partial_overlaps(segs: &mut Vec<Seg2>, loop_ids: &mut Vec<usize>, alive
             }
         }
     }
-    endpoints.sort_by(|a, b| a.0.total_cmp(&b.0));
+    endpoints.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
 
     let mut checked: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
     let mut splits: std::collections::BTreeMap<usize, Vec<f64>> = std::collections::BTreeMap::new();
@@ -4086,7 +4087,7 @@ fn split_partial_overlaps(segs: &mut Vec<Seg2>, loop_ids: &mut Vec<usize>, alive
             new_alive.push(true);
             continue;
         };
-        ts.sort_by(f64::total_cmp);
+        ts.sort_by_erased(f64::total_cmp);
         let mut cuts: Vec<f64> = Vec::with_capacity(ts.len() + 2);
         cuts.push(0.0);
         for t in ts {
@@ -4238,7 +4239,7 @@ pub fn merge_regions(regions: &[Region2]) -> Vec<Region2> {
             // the round-off of the tangents, which went round two regions touching there as one.
             let next_tol = (best_next_dist + MERGE_TOL).min(tol);
             nearby.retain(|&(_, dist)| dist <= next_tol);
-            nearby.sort_by_key(|&(k, _)| k);
+            nearby.sort_by_key_erased(|&(k, _)| k);
             let leaving = nearby.iter().filter_map(|&(k, _)| rest.get(k).map(|s| (*s, k)));
             match first_turn((-seg.end_tangent()).angle(), curvature(&seg.reversed()), chord(&seg), leaving) {
                 Some(k) => cur = k,

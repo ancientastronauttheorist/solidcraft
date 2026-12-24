@@ -38,6 +38,7 @@
 //!   bounds. Every run of a line starts where the line does, its glyphs placed along the whole line.
 //!   A text is measured once ([`PaperLines`]) and set from what was measured.
 
+use cad_geom::sort::{SliceSort as _, CollectBTree as _};
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -187,7 +188,7 @@ impl PaperTextFlow {
         let mut order = Vec::new();
         order.try_reserve_exact(run_ranges.len()).map_err(|_| flow_invalid("cannot allocate bounded source-range validation"))?;
         order.extend(0..run_ranges.len());
-        order.sort_unstable_by_key(|&i| run_ranges.get(i).map(|range| (range.start, range.end)));
+        order.sort_by_key_erased(|&i| run_ranges.get(i).map(|range| (range.start, range.end)));
         let mut end = 0usize;
         for index in order {
             let range = run_ranges.get(index).ok_or_else(|| flow_invalid("missing original-text range"))?;
@@ -273,7 +274,7 @@ impl PaperSourceFlow {
             order.try_reserve(spans.len()).map_err(|_| flow_invalid("cannot allocate bounded source spans"))?;
             order.extend(spans.iter());
         }
-        order.sort_unstable_by_key(|span| (span.start, span.end));
+        order.sort_by_key_erased(|span| (span.start, span.end));
         let gap = |s: &str| s.bytes().all(|b| b == b'\n' || (wrapped && b == b' '));
         let mut end = 0usize;
         for span in order {
@@ -644,7 +645,7 @@ fn measure(
     let metrics = TextMetrics::new(&data, style)?;
     let (k, pitch) = (metrics.scale(height)?, metrics.line_pitch(height)?);
     // The fonts this text falls back to, and which sets each character its own font lacks.
-    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).collect();
+    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).collect_btree_set();
     let (others, found) = fallback_faces(dirs, language, text, &lacking, style, wait)?;
     let mut faces = vec![&metrics];
     let other_metrics = others.iter().map(|(data, _)| TextMetrics::new(data, style)).collect::<Result<Vec<_>>>()?;
@@ -843,7 +844,7 @@ fn run_records(laid: &LaidLine, run: &Run, line: &str) -> Result<(Vec<PlacedGlyp
     let glyphs = laid.glyphs.get(run.glyphs.clone()).ok_or_else(invalid)?;
     let text = line.get(run.text.clone()).ok_or_else(invalid)?;
     let mut starts: Vec<usize> = glyphs.iter().map(|g| g.cluster).collect();
-    starts.sort_unstable();
+    starts.sort_erased();
     starts.dedup();
     let index = |v: usize| u32::try_from(v).map_err(|_| invalid());
     let mut clusters = Vec::new();
@@ -1076,7 +1077,7 @@ fn stem(face: &ttf_parser::Face, metrics: &TextMetrics) -> Option<u16> {
             }
         }
     }
-    xs.sort_by(f64::total_cmp);
+    xs.sort_by_erased(f64::total_cmp);
     let width = xs.get(1)? - xs.first()?;
     u16::try_from(width.round() as i64).ok().filter(|w| *w > 0)
 }

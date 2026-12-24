@@ -11,6 +11,7 @@
 //! the font's own rules, so letters join, conjuncts form, and marks sit where the font puts them; every other line
 //! is set glyph by glyph, as it always was. Text on paper is laid out by the same rule (`paper_text`).
 
+use cad_geom::sort::{SliceSort as _, CollectBTree as _};
 use cad_geom::det::DetMath;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -929,7 +930,7 @@ pub(crate) fn sketch_text_font_note_in(dirs: &[PathBuf], font: Option<&str>, tex
     let style = TextStyle { bold, italic, ..TextStyle::default() };
     let (data, _) = font_data_styled(font, bold, italic).ok()?;
     let metrics = TextMetrics::new(&data, &style).ok()?;
-    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).filter(|ch| is_complex_script(*ch)).collect();
+    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).filter(|ch| is_complex_script(*ch)).collect_btree_set();
     if lacking.is_empty() {
         return None;
     }
@@ -1050,7 +1051,7 @@ pub(crate) fn lay_text_with_missing_in(
     let (sin, cos) = angle.det_sin_cos();
     let lift = style.vertical_align.shift(text.split('\n').count(), height, pitch, metrics.descent(height)?);
 
-    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).filter(|ch| is_complex_script(*ch)).collect();
+    let lacking: BTreeSet<char> = text.split('\n').flat_map(|line| metrics.missing(line)).filter(|ch| is_complex_script(*ch)).collect_btree_set();
     let (other_data, found) = sketch_fallback_faces(dirs, &lacking, style);
     let mut unresolved_complex = lacking.iter().any(|ch| !found.contains_key(ch));
     let other_metrics = other_data.iter().map(|d| TextMetrics::new(d, style)).collect::<Result<Vec<_>>>()?;
@@ -1103,7 +1104,7 @@ pub(crate) fn lay_text_with_missing_in(
                     }
                 } else {
                     let mut starts: Vec<usize> = glyphs.iter().map(|g| g.cluster).collect();
-                    starts.sort_unstable();
+                    starts.sort_erased();
                     starts.dedup();
                     for g in glyphs {
                         if g.id.0 != 0 {
@@ -1151,7 +1152,7 @@ pub(crate) fn lay_text_with_missing_in(
                 }
             }
         }
-        line_missing.sort_by_key(|(pos, _)| *pos);
+        line_missing.sort_by_key_erased(|(pos, _)| *pos);
         for (_, ch) in line_missing {
             if seen_missing.insert(ch) {
                 missing.push(ch);

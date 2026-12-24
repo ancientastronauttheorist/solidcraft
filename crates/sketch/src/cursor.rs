@@ -1,5 +1,6 @@
 //! Feasible cursor motion: optimize only within the design Jacobian's null space, then
 //! retract to the constraint manifold. Mouse error never competes with design residuals.
+use cad_geom::sort::SliceSort as _;
 use super::{
     ACCEPT, Hold, Layout, State, TOL, build_blocks, columns, initial_x, layout, lm_capped_with_budget, local_system, max_abs, points_on_curves,
     residual_work, system, within_budget,
@@ -186,7 +187,7 @@ fn move_cursor_towards(
         // only an exactly zero gradient would strand reversed drags after rounding.
         let influence = |v: &&Vec<f64>| cursor_direction(v, &axes).len();
         let mut probes: Vec<_> = z.iter().collect();
-        probes.sort_by(|a, b| influence(b).total_cmp(&influence(a)));
+        probes.sort_by_erased(|a, b| influence(b).total_cmp(&influence(a)));
         for v in probes.into_iter().take(2) {
             directions.push((v.iter().map(|x| x * max_step).collect(), true));
             directions.push((v.iter().map(|x| -x * max_step).collect(), true));

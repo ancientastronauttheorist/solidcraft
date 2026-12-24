@@ -2,6 +2,7 @@
 //! planar geometry — included 3D edges, curves projected onto surfaces, intersection curves.
 //! They are reference geometry: drawn and usable as paths, not part of profiles or the solver.
 
+use cad_geom::sort::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -795,7 +796,7 @@ impl Sketch {
         if cuts.is_empty() {
             return Err(SketchError::Invalid("the curve is already broken there".into()));
         }
-        cuts.sort_by(f64::total_cmp);
+        cuts.sort_by_erased(f64::total_cmp);
         let mut bounds = vec![0.0];
         bounds.extend(&cuts);
         bounds.push(1.0);

@@ -2,6 +2,7 @@
 //! sketch's own geometry held on it. The new entities are made first; the sketch's curves and
 //! constraints on the old ones move to the new ones that match them (the same corner, the same
 //! circle, the same side or the piece of it that is left); only then do the old ones go.
+use cad_geom::sort::{SliceSort as _, CollectBTree as _};
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::FRAC_PI_2;
@@ -257,10 +258,10 @@ fn circle_map(
 ) -> BTreeMap<usize, usize> {
     let olds = circle_grid(cur, old, &|k| pick.contains(&k) || context.contains(&k));
     let news = circle_grid(&lay.curves, &lay.pts, &|j| !taken.contains(&j));
-    let classes = |grid: &CircleGrid| grid.keys().map(|k| k.0).collect::<BTreeSet<i32>>();
+    let classes = |grid: &CircleGrid| grid.keys().map(|k| k.0).collect_btree_set();
     let (old_classes, new_classes) = (classes(&olds), classes(&news));
     let mut seeds: Vec<&Circle> = olds.values().flatten().collect();
-    seeds.sort_by_key(|o| o.0);
+    seeds.sort_by_key_erased(|o| o.0);
     let (mut grouped, mut used, mut out) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
     let mut work = 0usize;
     'families: for &&(k, _, at, r) in &seeds {
@@ -273,7 +274,7 @@ fn circle_map(
         let mut seen = 9 * old_classes.len();
         let mut family: Vec<&Circle> =
             around(&olds, &old_classes, at).inspect(|_| seen += 1).filter(|o| !grouped.contains(&o.0) && concentric(o.2, o.3, at, r)).collect();
-        family.sort_by_key(|o| o.0);
+        family.sort_by_key_erased(|o| o.0);
         family.dedup_by_key(|o| o.0);
         grouped.extend(family.iter().map(|o| o.0));
         // The `context` circles are not paired, and neither is one whose radius is not told from
@@ -283,7 +284,7 @@ fn circle_map(
         // The points the family's centres became; the first of them is where it is now, or where
         // the seed's was when none became a point (centres that merge or split where the section
         // did not move are found where they were, and no new point stands for them).
-        let on: BTreeSet<usize> = family.iter().filter_map(|o| map.get(o.1).copied().flatten()).collect();
+        let on: BTreeSet<usize> = family.iter().filter_map(|o| map.get(o.1).copied().flatten()).collect_btree_set();
         let to = family.iter().find_map(|o| map.get(o.1).copied().flatten()).and_then(|i| lay.pts.get(i)).copied().unwrap_or(at);
         let starts: Vec<Vec2> = if on.is_empty() { vec![to] } else { on.iter().filter_map(|i| lay.pts.get(*i)).copied().collect() };
         let mut fresh: BTreeMap<usize, f64> = BTreeMap::new();
@@ -522,8 +523,8 @@ fn face_points(map: &mut [Option<usize>], cur: &[LCurve], lay: &Layout, identiti
             [old] => Some((*old, new)),
             _ => None,
         })
-        .collect();
-    let taken: BTreeSet<usize> = by_face.values().copied().collect();
+        .collect_btree_map();
+    let taken: BTreeSet<usize> = by_face.values().copied().collect_btree_set();
     for (old, slot) in map.iter_mut().enumerate() {
         if let Some(new) = by_face.get(&old) {
             *slot = Some(*new);
@@ -574,13 +575,13 @@ impl Sketch {
     ) -> Result<()> {
         let same_loop = |k: usize, j: usize| depths.is_none_or(|(old, new)| old.get(k) == new.get(j));
         let keep = self.links.clone();
-        let old_point: BTreeMap<usize, usize> = points.iter().enumerate().map(|(k, p)| (*p, k)).collect();
-        let old_curve: BTreeMap<usize, usize> = curves.iter().enumerate().map(|(k, c)| (*c, k)).collect();
-        let old_ids: BTreeSet<String> = points.iter().filter_map(|p| self.points.get(*p)).map(|p| p.id.clone()).collect();
+        let old_point: BTreeMap<usize, usize> = points.iter().enumerate().map(|(k, p)| (*p, k)).collect_btree_map();
+        let old_curve: BTreeMap<usize, usize> = curves.iter().enumerate().map(|(k, c)| (*c, k)).collect_btree_map();
+        let old_ids: BTreeSet<String> = points.iter().filter_map(|p| self.points.get(*p)).map(|p| p.id.clone()).collect_btree_set();
         let old_pos: Vec<Vec2> = points.iter().map(|p| self.points.get(*p).map_or(Vec2::ZERO, |q| q.pos)).collect();
         let mut identities = named_curve_identities(cur.unwrap_or_default(), &old_pos, lay, named_edges, by_face);
-        let named_old: BTreeSet<usize> = identities.keys().copied().collect();
-        let named_fresh: BTreeSet<usize> = identities.values().map(|(j, _)| *j).collect();
+        let named_old: BTreeSet<usize> = identities.keys().copied().collect_btree_set();
+        let named_fresh: BTreeSet<usize> = identities.values().map(|(j, _)| *j).collect_btree_set();
         // What refers to the old entities: the sketch's own curves and its constraints.
         let mut needed: BTreeSet<usize> = BTreeSet::new();
         let mut needed_curves: BTreeSet<usize> = BTreeSet::new();
@@ -616,7 +617,7 @@ impl Sketch {
                 if by_face {
                     face_points(&mut map, cur, lay, &identities);
                 }
-                let needed_geom: BTreeSet<usize> = needed_curves.iter().copied().filter(|k| !named_old.contains(k)).collect();
+                let needed_geom: BTreeSet<usize> = needed_curves.iter().copied().filter(|k| !named_old.contains(k)).collect_btree_set();
                 // Past the work bound no point was matched, and no circle is either.
                 let within_held = held.len().saturating_mul(lay.pts.len()) <= MAX_MATCH_WORK;
                 let circles = if within_held && needed_geom.iter().any(|k| matches!(cur.get(*k), Some(LCurve::Circle(..)))) {
@@ -646,10 +647,10 @@ impl Sketch {
                 }
                 // Past the work bound no point was matched, and the curves are not either.
                 let within = rest.len().saturating_mul(lay.pts.len()) <= MAX_MATCH_WORK;
-                let mut taken: BTreeSet<usize> = curve_map.values().map(|(j, _)| *j).chain(named_fresh.iter().copied()).collect();
-                let taken_old: BTreeSet<usize> = needed_curves.iter().copied().chain(named_old.iter().copied()).collect();
+                let mut taken: BTreeSet<usize> = curve_map.values().map(|(j, _)| *j).chain(named_fresh.iter().copied()).collect_btree_set();
+                let taken_old: BTreeSet<usize> = needed_curves.iter().copied().chain(named_old.iter().copied()).collect_btree_set();
                 // The circles nothing holds, among the new ones the held and named ones left.
-                let free: BTreeSet<usize> = (0..cur.len()).filter(|k| !taken_old.contains(k)).collect();
+                let free: BTreeSet<usize> = (0..cur.len()).filter(|k| !taken_old.contains(k)).collect_btree_set();
                 let none = BTreeSet::new();
                 let id_circles = if within { circle_map(cur, &old_pos, &id_points, lay, &free, &none, &taken_old, &taken) } else { BTreeMap::new() };
                 // (a piece, old curve, new curve): whole matches take their curve first.
@@ -661,7 +662,7 @@ impl Sketch {
                         Some((piece, k, j))
                     })
                     .collect();
-                found.sort_by_key(|f| f.0);
+                found.sort_by_key_erased(|f| f.0);
                 let mut id_curves: BTreeMap<usize, usize> = BTreeMap::new();
                 for (_, k, j) in found {
                     if taken.insert(j) {
@@ -680,7 +681,7 @@ impl Sketch {
             .iter()
             .enumerate()
             .filter_map(|(k, c)| Some((k, circle_of_arc(c, &old_pos, &point_map, lay).filter(|j| same_loop(k, *j))?)))
-            .collect();
+            .collect_btree_map();
         let mut end_on_circle: BTreeMap<usize, usize> = BTreeMap::new();
         for (k, j) in &arcs_on_circles {
             if let Some(LCurve::Arc(_, a, b)) = cur.and_then(|cur| cur.get(*k)) {
@@ -703,7 +704,7 @@ impl Sketch {
             .filter(|c| c.link.as_deref() != Some(id))
             .flat_map(|c| c.kind.point_ids())
             .filter(|p| old_point.contains_key(p) && new_point(*p).is_none())
-            .collect();
+            .collect_btree_set();
         let mut held_on: Vec<(usize, usize)> = Vec::new();
         for p in unmatched {
             let pos = self.points.get(p).map_or(Vec2::ZERO, |q| q.pos);
@@ -791,7 +792,7 @@ impl Sketch {
             .iter()
             .enumerate()
             .filter_map(|(k, p)| Some((self.points.get(id_point(k)?)?.id.clone(), self.points.get(*p)?.id.clone())))
-            .collect();
+            .collect_btree_map();
         let mut curve_ids: BTreeMap<String, String> = BTreeMap::new();
         // A new curve that is an old one keeps how the sketch used it: a projected outline set to
         // construction stays out of profiles (#17732).
@@ -815,7 +816,7 @@ impl Sketch {
         }
         // The halves of a circle that is one curve now: the first half's id names the circle.
         let matched = curve_map.iter().map(|(k, (j, _))| (k, j));
-        let mut stable_ids: BTreeSet<String> = curve_ids.values().cloned().collect();
+        let mut stable_ids: BTreeSet<String> = curve_ids.values().cloned().collect_btree_set();
         for (k, j) in arcs_on_circles.iter().chain(matched).chain(&id_curves) {
             if let (Some(new), Some(old)) = (self.curves.get(first_curve + j), curves.get(*k).and_then(|c| self.curves.get(*c))) {
                 if curve_ids.contains_key(&new.id) || !stable_ids.insert(old.id.clone()) {
@@ -827,8 +828,8 @@ impl Sketch {
         }
         // Transfer ids before deletion. Pruning must see the retired generated ids,
         // not stable ids still named by offsets, equations, patterns or features.
-        let retired: BTreeMap<String, String> = curve_ids.iter().map(|(new, old)| (old.clone(), new.clone())).collect();
-        let old_curves: BTreeSet<usize> = curves.iter().copied().collect();
+        let retired: BTreeMap<String, String> = curve_ids.iter().map(|(new, old)| (old.clone(), new.clone())).collect_btree_map();
+        let old_curves: BTreeSet<usize> = curves.iter().copied().collect_btree_set();
         for (i, curve) in self.curves.iter_mut().enumerate() {
             if old_curves.contains(&i) {
                 if let Some(temporary) = retired.get(&curve.id) {
@@ -879,7 +880,7 @@ impl Sketch {
         self.remove_curves(curves);
         // A rebuild is not a user deletion. An unresolved source must still
         // report "offset source vanished", rather than silently break its offset.
-        let remaining: BTreeSet<&str> = self.curves.iter().map(|c| c.id.as_str()).collect();
+        let remaining: BTreeSet<&str> = self.curves.iter().map(|c| c.id.as_str()).collect_btree_set();
         self.freeform_chain_offsets = chain_offsets.into_iter().filter(|o| o.outputs.iter().all(|id| remaining.contains(id.as_str()))).collect();
         let rest: Vec<usize> = self.points.iter().enumerate().filter(|(_, p)| old_ids.contains(&p.id)).map(|(i, _)| i).collect();
         self.remove_points(&rest);

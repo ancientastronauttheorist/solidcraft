@@ -24,6 +24,7 @@
 //! - A point of the curve close enough to the plane counts as lying on it, so a curve that
 //!   touches the plane at its end pierces there.
 
+use cad_geom::sort::SliceSort as _;
 use cad_values::{Plane, Vec2, Vec3};
 use solidcraft_geom::prelude::*;
 
@@ -127,7 +128,7 @@ pub fn with_exact_crossings(plane: &Plane, curve: &[Vec3], hits: &[Vec2]) -> Vec
             placed.push((i, t, x));
         }
     }
-    placed.sort_by(|p, q| p.0.cmp(&q.0).then(p.1.total_cmp(&q.1)));
+    placed.sort_by_erased(|p, q| p.0.cmp(&q.0).then(p.1.total_cmp(&q.1)));
     let mut out = Vec::with_capacity(curve.len() + placed.len());
     let mut next = placed.iter().peekable();
     for (i, p) in curve.iter().enumerate() {

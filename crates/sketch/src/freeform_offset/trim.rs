@@ -10,6 +10,7 @@
 //! like a linked offset; a corner's arc is exact. Every pair of fitted spans is proven
 //! apart except at the nodes they share. The result is ordinary curves: it is not linked
 //! to its source.
+use cad_geom::sort::SliceSort as _;
 use super::{Certificate, H, MAX_OFFSET_WORK, MAX_PIECES, OFFSET_TOLERANCE, Result, bad, certify, certify_hermite, normal_point, too_many_pieces};
 use crate::{CurveKind, Sketch, fit_beziers_mode};
 use cad_geom::det::DetMath;
@@ -509,7 +510,7 @@ fn overlapping_boxes(boxes: &[(Vec2, Vec2)]) -> Option<Vec<Vec<usize>>> {
     }
     let mut rows = vec![Vec::new(); boxes.len()];
     let mut order: Vec<usize> = (0..boxes.len()).collect();
-    order.sort_by(|&i, &j| boxes[i].0.x.total_cmp(&boxes[j].0.x));
+    order.sort_by_erased(|&i, &j| boxes[i].0.x.total_cmp(&boxes[j].0.x));
     for (n, &i) in order.iter().enumerate() {
         for &j in order.iter().skip(n).take_while(|&&j| boxes[j].0.x <= boxes[i].1.x) {
             if boxes_overlap(&boxes[i], &boxes[j]) {
@@ -517,7 +518,7 @@ fn overlapping_boxes(boxes: &[(Vec2, Vec2)]) -> Option<Vec<Vec<usize>>> {
             }
         }
     }
-    rows.iter_mut().for_each(|row| row.sort_unstable());
+    rows.iter_mut().for_each(|row| row.sort_erased());
     Some(rows)
 }
 
@@ -741,7 +742,7 @@ fn near_candidates(src: &[Vec2], near: &Nearness, q: Vec2, limit: f64) -> Option
         }
     }
     // Stable, so equal distances keep the order of their samples, as before.
-    candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
+    candidates.sort_by_erased(|a, b| a.1.total_cmp(&b.1));
     candidates.truncate(64);
     Some(candidates.into_iter().map(|(i, _)| i).collect())
 }
@@ -770,7 +771,7 @@ fn kept_arcs(raw: &Raw, crossings: &[Crossing], us: &[f64], src: &[Vec2]) -> Res
     let norm = |u: f64| if raw.closed { u.rem_euclid(n) } else { u };
     let mut cuts: Vec<(f64, End)> =
         crossings.iter().enumerate().flat_map(|(i, c)| [(norm(c.u), End::Crossing(i)), (norm(c.w), End::Crossing(i))]).collect();
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     let mut bounds = Vec::new();
     if raw.closed {
         match cuts.first().copied() {

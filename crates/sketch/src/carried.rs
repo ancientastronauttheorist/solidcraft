@@ -25,6 +25,7 @@
 //! of its members' middle. [`Moments`] gives the axis ends' columns the damping the members'
 //! moves added.
 
+use cad_geom::sort::SliceSort as _;
 use super::{Block, Layout, State, Vec2, max_abs, set_point, system};
 use crate::linalg::Reduced;
 use crate::model::Sketch;
@@ -208,7 +209,7 @@ pub(super) fn carry<'a>(sk: &Sketch, lay: &Layout, blocks: Blocks<'a>, reads_con
         if vars.is_empty() {
             continue;
         }
-        vars.sort_unstable();
+        vars.sort_erased();
         kept_constant.push(vars.len() < 4);
         kept.push((Block::Carried(frame.moments()), vars));
     }
@@ -312,7 +313,7 @@ impl Carried<'_> {
     #[cfg(test)]
     pub(super) fn points(&self) -> Vec<usize> {
         let mut out: Vec<usize> = self.frames.iter().flat_map(|f| f.points.iter().map(|(p, _, _)| *p)).collect();
-        out.sort_unstable();
+        out.sort_erased();
         out
     }
 
@@ -401,7 +402,7 @@ impl Carried<'_> {
             })
             .collect();
         let mut wanted: Vec<usize> = slots.iter().flatten().flatten().copied().collect();
-        wanted.sort_unstable();
+        wanted.sort_erased();
         wanted.dedup();
         let vectors = if wanted.is_empty() { Vec::new() } else { pose.reduced.null_on(&wanted) };
         slots

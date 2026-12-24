@@ -9,6 +9,7 @@
 //! design's parameters too. A 3D curve's coordinates are the sketch's own 3D coordinates, the
 //! space its other 3D curves are drawn in.
 
+use cad_geom::sort::SliceSort as _;
 use cad_values::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -188,7 +189,7 @@ impl Sketch {
         // The old points no other curve uses (the in-between points, and an end a closed curve
         // no longer has) go, with the constraints on them.
         let mut gone: Vec<usize> = unused.into_iter().filter(|p| *p != 0 && !self.curves.iter().any(|c| c.kind.uses(*p))).collect();
-        gone.sort_unstable();
+        gone.sort_erased();
         gone.dedup();
         self.remove_points(&gone);
         match self.equations.iter_mut().find(|e| e.curve == id) {

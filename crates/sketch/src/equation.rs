@@ -50,7 +50,7 @@ impl VariableUnit {
 /// says otherwise. Plain angles read degrees unless `radians_trig` preserves the older radians
 /// convention. A formula's result without a unit is in the design's length unit. A `z` formula
 /// (#12662) lifts the curve off the plane into a 3D curve.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct EquationCurve {
     /// The fit point spline it places (a curve id of the sketch), or the drawn 3D curve it
     /// places when it has a `z` formula (a wire id of the sketch).

@@ -32,7 +32,7 @@ impl LookKind {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct LookLayer {
     pub kind: LookKind,

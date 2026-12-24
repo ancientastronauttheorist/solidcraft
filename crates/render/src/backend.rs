@@ -83,7 +83,7 @@ pub enum RenderFeature {
     Progressive,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Availability {
     Available,
@@ -91,7 +91,7 @@ pub enum Availability {
 }
 
 /// A supported combination, rather than the Cartesian product of independent feature flags.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct RenderProfile {
     pub mode: RenderMode,
@@ -102,7 +102,7 @@ pub struct RenderProfile {
 }
 
 /// Admission policy for the new resolver. Existing snapshot entry points retain their limits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct RenderLimits {
     pub max_dimension: u64,
@@ -158,7 +158,7 @@ impl RenderLimits {
 }
 
 /// Estimated pixel-buffer cost, excluding scene/texture/geometry and codec-internal memory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct ScratchLayout {
     pub sample_scale: u64,
@@ -193,7 +193,7 @@ impl ScratchLayout {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct ExecutorDescriptor {
     pub id: ExecutorId,
@@ -210,7 +210,7 @@ impl ExecutorDescriptor {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct BackendDescriptor {
     pub id: BackendId,
@@ -227,7 +227,7 @@ pub enum RenderPolicy {
     Strict,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct RenderRequest {
     /// Omitted means the integrated backend, never "whichever engine happens to be available".

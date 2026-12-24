@@ -94,7 +94,7 @@ pub enum DynamicsError {
 pub type Result<T> = std::result::Result<T, DynamicsError>;
 
 /// A body's state at one time (world).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct BodyState {
     /// Centre of mass (mm).
     pub position: Vec3,
@@ -144,7 +144,7 @@ impl JointResult {
 }
 
 /// Energies at one time (kg·mm²/s² = µJ).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct Energy {
     pub kinetic: f64,
     /// Potential energy of gravity, zero at the world origin.
@@ -171,7 +171,7 @@ impl Energy {
 }
 
 /// The system at one output time.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct Sample {
     /// Time (s).
     pub time: f64,
@@ -200,7 +200,7 @@ pub struct Stats {
 }
 
 /// A run's result: the samples at t = 0, one output interval, two, … up to the duration.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct Trajectory {
     pub samples: Vec<Sample>,
     pub stats: Stats,

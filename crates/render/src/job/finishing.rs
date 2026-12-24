@@ -3,7 +3,7 @@
 use super::{ErrorCode, JobError, Result};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Finishing {
     #[serde(default, skip_serializing_if = "super::looks::LookStack::is_empty")]
@@ -87,7 +87,7 @@ pub enum BackdropMode {
     Horizontal,
     Radial,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Backdrop {
     pub mode: BackdropMode,

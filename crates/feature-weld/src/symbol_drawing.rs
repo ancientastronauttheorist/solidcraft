@@ -213,7 +213,7 @@ pub enum Contour {
 
 /// Centre-to-centre pitch, never the clear gap between elements. Supports single-sided
 /// intermittent fillets or matching two-sided chain fillets, never a staggered arrangement.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Intermittent {
     /// Number of elements when specified. An omitted ISO count covers the joint length.
@@ -222,7 +222,7 @@ pub struct Intermittent {
     pub pitch_mm: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct WeldSide {
     pub kind: Kind,

@@ -19,7 +19,7 @@ pub enum HingeClip {
 }
 
 /// The pattern's parameters, in mm.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct LivingHingeSpec {
     /// A slot's length tip to tip, round ends included.
     pub slot_length: f64,
@@ -50,7 +50,7 @@ pub enum SlotKind {
 }
 
 /// One planned slot, in the hinge frame.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct HingeSlot {
     /// The row index.
     pub row: i64,
@@ -70,7 +70,7 @@ pub struct HingeSlot {
 }
 
 /// The plan: the slots, the rows holding one and the lattice slots left out.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct LivingHingePlan {
     /// Slots sorted by row, then along it.
     pub slots: Vec<HingeSlot>,

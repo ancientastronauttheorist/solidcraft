@@ -45,7 +45,7 @@ const POINT_GROUP: &str = "point";
 
 /// Where a weld symbol's arrow lands and where its elbow sits, as the user left them. Both `None`:
 /// the arrow at the joint's middle and the elbow at the display's default place.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Placement {
     /// The elbow's offset from the arrow, mm, in the joint's frame ([`Tie::frame`]): along the run,
@@ -99,7 +99,7 @@ pub enum Font {
 /// and as the design's default (`Document::weld_symbol_look`). A part left unset takes the
 /// design's default, then the view's own: the theme's text colour and body font, lines a tenth of
 /// the lettering height (ISO 3098-2 lettering B, as ISO 2553:2019 4.1 asks).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Look {
     /// sRGB.

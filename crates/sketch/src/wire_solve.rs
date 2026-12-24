@@ -68,7 +68,7 @@ const ARC_TOL: f64 = 1e-3;
 const PROGRESS: f64 = 1e-6;
 
 /// One fit point of a drawn 3D curve: `index` into its wire's `fit`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WirePoint {
     pub wire: String,
     pub index: usize,
@@ -107,7 +107,7 @@ impl Axis {
 
 /// The expressions placing a 3D point, over the design's parameters, in the coordinates of its
 /// curve's space; a coordinate without one keeps the number in its Fix.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct PointExprs3 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<String>,
@@ -179,7 +179,7 @@ impl OriginPlane {
 /// (`LinkSource::Plane`), a construction plane by id (`LinkSource::ConstructionPlane`), or a planar face of a body (`LinkSource::Face`, kept by its face
 /// name like other face references). The document resolves it, exactly, whenever the sketch's
 /// links are refreshed; until then it is unresolved and the constraint does not solve.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, solidcraft_derive::DeserializePath)]
 pub struct ModelPlane {
     pub source: crate::LinkSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -261,7 +261,7 @@ impl PlaneOf {
 /// What a 3D constraint asks for. Its points and lines are drawn 3D geometry, which the solve
 /// moves, or fixed geometry it is held to (#10616): a 3D curve included from the model (its
 /// ends, and its line or circle), or a point or curve of the sketch's own 2D geometry.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WireConstraintKind {
     /// Two fit points at the same place.
@@ -758,7 +758,7 @@ fn directed<P: std::ops::Sub<Output = P>>(a: P, b: P, reversed: bool) -> P {
 }
 
 /// A 3D constraint as a sketch stores it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WireConstraint {
     pub id: String,
     #[serde(flatten)]
@@ -776,7 +776,7 @@ pub struct WireConstraint {
 
 /// How a 3D solve went: apart from the planar sketch's report, whose freedoms and failures it
 /// does not change.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WireReport {
     /// Every 3D constraint holds.
     pub ok: bool,

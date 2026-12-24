@@ -36,21 +36,21 @@ enum DimensionToleranceWire {
     Fit(FitWire),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct PlusMinusWire {
     plus: f64,
     minus: f64,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct LimitsWire {
     upper: f64,
     lower: f64,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct FitWire {
     fit: String,

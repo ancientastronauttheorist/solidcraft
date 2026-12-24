@@ -18,6 +18,7 @@ solidcraft-geom = { workspace = true }
 solidcraft-kernel = { workspace = true }
 solidcraft-math = { workspace = true }
 cad-values = { workspace = true }
+solidcraft-derive = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]

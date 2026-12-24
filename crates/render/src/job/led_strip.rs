@@ -31,7 +31,7 @@ impl StripTint {
 /// Full dimensions in millimetres; unit axes are explicit world orientation.
 /// `length_axis cross width_axis` is the emitting side. Intensity is illustrative
 /// emitted radiance (0..=64), not lumens or total strip power.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct LedStripOptions {
     pub center_mm: [f64; 3],

@@ -49,7 +49,7 @@ pub enum Clip {
 }
 
 /// The grid's parameters, in the sketch's units (mm and radians).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct CellGridSpec {
     /// The cell's shape.
     pub shape: CellShape,
@@ -131,7 +131,7 @@ pub enum CellKind {
 }
 
 /// One cell's opening.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct GridCell {
     /// Lattice index along the first axis: with the parameters, `(i, j)` names the cell.
     pub i: i64,
@@ -148,7 +148,7 @@ pub struct GridCell {
 }
 
 /// The cells to open, and what they add up to.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct CellGridPlan {
     /// The cells.
     pub cells: Vec<GridCell>,
@@ -166,7 +166,7 @@ pub struct CellGridPlan {
 
 /// A sketched cell and its layout, in the sketch's units (mm and radians): one closed profile of
 /// lines and arcs repeated on the lattice `a = (pitch_x, 0)`, `b = (stagger * pitch_x, pitch_y)`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SketchCell {
     /// The cell's outline in the cell's own coordinates.
     pub profile: Loop2,

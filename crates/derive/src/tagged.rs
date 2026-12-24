@@ -467,7 +467,7 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
         impl #name {
             #[inline(never)]
             #[doc(hidden)]
-            pub(crate) fn __deserialize_tagged_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::serde_json::Error> {
+            pub(crate) fn __deserialize_tagged_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::solidcraft_geom::path_de::JsonError> {
                 let __tag = __r.take_tag(#tag_field)?;
                 match __tag.as_str() {
                     #(#arms)*
@@ -508,7 +508,7 @@ fn expand_struct(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
         impl #name {
             #[inline(never)]
             #[doc(hidden)]
-            pub(crate) fn __deserialize_map_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::serde_json::Error> {
+            pub(crate) fn __deserialize_map_reader(mut __r: #reader_ty) -> ::core::result::Result<Self, ::solidcraft_geom::path_de::JsonError> {
                 #body
             }
         }

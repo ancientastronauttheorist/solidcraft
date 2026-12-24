@@ -48,7 +48,7 @@ pub const ROOTS: &[&str] = &["as_welded", "melt_through", "backing_run", "backin
 pub const CORNERS: &[&str] = &["mitred", "rounded", "wrapped"];
 
 /// One corner of a weld's path turned on its own (pg2 W2: clicked in the Weld panel's preview).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct CornerAt {
     /// The corner's point, as the build read it.
     pub at: [f64; 3],
@@ -123,7 +123,7 @@ pub fn size_keys(weld_type: &str) -> &'static [&'static str] {
     }
 }
 /// Intermittent elements; pitch is measured centre to centre in millimetres.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct WeldSpans {
     pub count: u32,
@@ -166,7 +166,7 @@ pub struct WeldSection {
 /// A floating weld's path (T79): curves of one sketch, by id, chained end to end from the first
 /// one's start, and closed contours of it. The weld is built along them as they are drawn now, so
 /// it follows the sketch.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct WeldPath {
     /// The sketch's feature id.
@@ -196,7 +196,7 @@ impl WeldPath {
     }
 }
 /// Fixed points or exact topology references in the body/index form used by other commands.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct WeldPick {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,7 +229,7 @@ pub struct WeldPick {
 /// Where a spot weld's point came from ([`WeldPick::source`]): its id there, and the system (the
 /// originating program or data set, as the user named it; never a file's path). The two together
 /// identify the spot: one id is used once in a system, and once among the points with no system.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct PickSource {
     pub id: String,
@@ -256,7 +256,7 @@ impl std::fmt::Display for PickSource {
     }
 }
 /// A place's distances in from two straight edges of its face ([`WeldPick::from_edges`]).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct FromEdges {
     /// The two edges' persistent names.
@@ -298,7 +298,7 @@ impl WeldPick {
 }
 /// A weld's treatment, in the user's words: what the WPS or drawing asks for, not values the app
 /// picks or checks (#24180 W39).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeldTreatment {
     /// Pre-heat, e.g. `min 100 °C, interpass max 250 °C`.
@@ -312,7 +312,7 @@ pub struct WeldTreatment {
     pub low_hydrogen: bool,
 }
 /// Non-destructive testing: each method's extent in per cent of the weld, and a free note.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeldNdt {
     pub methods: BTreeMap<String, f64>,
@@ -322,7 +322,7 @@ pub struct WeldNdt {
 /// The other side's own weld, where a weld on both sides differs from side to side (ISO 2553:2019
 /// 4.4.3 and 5.4.2: each side of a double-sided weld is given, and dimensioned, on its own): its
 /// type, groove shape, penetration, face and sizes. Everything else is the arrow side's.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeldOtherSide {
     pub weld_type: String,
@@ -1192,12 +1192,12 @@ pub struct WeldRecord {
 }
 /// A weld converted to bodies (#24180 W78): `feature`, a base feature, holds a copy of one of the
 /// beads of weld `weld`. While that feature builds, the weld's own beads are not drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WeldBody {
     pub weld: u64,
     pub feature: u64,
 }
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct WrittenRecord {
     id: u64,

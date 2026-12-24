@@ -47,7 +47,7 @@ impl<'de> Deserialize<'de> for GroupScale {
 }
 
 /// A set of sketch curves that keeps its shape (see the module documentation).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SketchGroup {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

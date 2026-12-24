@@ -23,7 +23,7 @@ pub enum OffsetRoleKind {
     Line,
     Arc,
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct OffsetRoleFlags {
     pub construction: bool,
     pub centerline: bool,
@@ -46,7 +46,7 @@ impl OffsetRoleFlags {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct OffsetRole {
     pub output: String,
     pub kind: OffsetRoleKind,
@@ -56,7 +56,7 @@ pub struct OffsetRole {
     #[serde(default, skip_serializing_if = "OffsetRoleFlags::is_default")]
     pub flags: OffsetRoleFlags,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct OffsetTopology {
     pub version: u8,
     pub id: String,

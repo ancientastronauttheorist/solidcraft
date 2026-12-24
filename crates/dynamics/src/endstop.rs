@@ -48,7 +48,7 @@ impl Bound {
 
 /// How a damper's force follows the compression `x` (rad or mm from where it starts) and its rate
 /// `ẋ`, while it is being compressed (`ẋ > 0`). Forces in mN (mN·mm on an angle).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DamperForce {
     /// `c·ẋ`.
@@ -108,7 +108,7 @@ fn table_force(points: &[(f64, f64)], x: f64) -> f64 {
 }
 
 /// What an end-stop element does to a value that goes past its position.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StopLaw {
     /// A one-sided spring-damper: `stiffness` (kg/s² for a length, mN·mm/rad for an angle) and

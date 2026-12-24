@@ -49,7 +49,7 @@ impl WireSpace {
 /// An exact circular arc drawn in 3D space: centre, unit normal of its plane, radius, and the
 /// arc from `start` to `end` counter-clockwise about `normal` (through the wire's middle fit
 /// point). All coordinates are in the wire's `space`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WireArc {
     pub center: Vec3,
     pub normal: Vec3,
@@ -63,12 +63,12 @@ pub struct WireArc {
 /// last of them; the others pull it towards them. Fewer control points than `degree + 1` lower
 /// the degree to one less than their count, as for a control spline on the sketch plane
 /// ([`crate::curves::bspline_beziers`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WireControl {
     pub degree: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct Wire {
     pub id: String,
     /// Polyline in `space` coordinates.
@@ -104,7 +104,7 @@ pub struct Wire {
 }
 
 /// One exact piece of a 3D sketch curve ([`Wire::exact`]): a record curve on its interval.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct WireCurve {
     pub curve: solidcraft_kernel::api::record::brep::Curve,
     pub interval: [f64; 2],

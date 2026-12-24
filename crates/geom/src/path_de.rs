@@ -17,6 +17,9 @@ use serde::de::{
 };
 use serde_json::{Error, Map, Number, Value};
 
+/// Re-exported `serde_json::Error` so crates deriving `DeserializePath` need no direct `serde_json` dep.
+pub type JsonError = Error;
+
 /// A deserialization error together with the path in the input value where it occurred.
 #[derive(Debug)]
 pub struct PathError {

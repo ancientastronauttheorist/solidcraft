@@ -4,7 +4,7 @@ use solidcraft_geom::CollectBTree as _;
 use super::{Cage, Result, bad, key as edge_key};
 use cad_geom::symmetry::{CircularAxis, MirrorPlane, SymmetryMap};
 use cad_values::Vec3;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,7 +14,7 @@ const PARTNER_TOLERANCE: f64 = 2e-6;
 const AXIS_NORMAL: f64 = 1e-12;
 /// A plane or an axis this close to the Form's origin is saved as passing through it.
 const AXIS_OFFSET: f64 = 1e-9;
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Symmetry {
     /// The coordinate axis the mirror plane stands on, or the largest component of `normal` or of
@@ -32,7 +32,7 @@ pub struct Symmetry {
     pub circular: Option<Circular>,
 }
 /// `sectors` equal sectors around an axis.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Circular {
     /// The point of the axis nearest the Form's origin.

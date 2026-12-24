@@ -96,7 +96,7 @@ impl PatternDistance {
 /// (#23878), as a solid Rectangular Pattern's direction is. The pattern's `count` and `spacing`
 /// always hold what the direction came to, so everything that reads them sees the copies as
 /// placed.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SketchPatternRow {
     /// What the direction is given: the rest is worked out.
     #[serde(default, skip_serializing_if = "PatternDistance::is_default")]
@@ -151,7 +151,7 @@ impl SketchPatternRow {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SketchPatternKind {
     Circular {
@@ -233,7 +233,7 @@ impl SketchPatternKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct PatternInstance {
     pub index: [usize; 2],
     pub curves: Vec<String>,
@@ -242,7 +242,7 @@ pub struct PatternInstance {
     pub constraints: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SketchPattern {
     pub id: String,
     pub entities: Vec<String>,

@@ -3,10 +3,10 @@ use cad_geom::sort::{SliceSort as _, CollectBTree as _};
 use crate::{ConstraintKind, CurveKind, Shape, Sketch, SketchError, intersections};
 use cad_geom::det::DetMath;
 use cad_values::Vec2;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_geom::prelude::*;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct OffsetChain {
     pub sources: Vec<(String, bool)>,
     pub outputs: Vec<String>,

@@ -13,6 +13,10 @@ fn main() {
         eprintln!("themes: {e}");
         std::process::exit(1);
     }
+    if let Err(e) = compressed_fonts() {
+        eprintln!("fonts: {e}");
+        std::process::exit(1);
+    }
 }
 
 /// The SVG masters and aliases in `icons/design`, plus the colour crate's palette,
@@ -208,4 +212,25 @@ fn builtin_themes() -> Result<(), String> {
     std::fs::write(std::path::Path::new(&out_dir).join("builtin_themes.z"), compressed).map_err(|e| e.to_string())?;
     let dest = std::path::Path::new(&out_dir).join("builtin_themes.rs");
     std::fs::write(dest, out).map_err(|e| e.to_string())
+}
+
+/// Deflate the bundled IBM Plex TTF faces so the web wasm embeds compressed bytes instead of
+/// ~670 KB of raw TrueType tables; inflated once at startup via `solidcraft_ui_text`.
+fn compressed_fonts() -> Result<(), String> {
+    use std::io::Write as _;
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?;
+    let out_dir = std::env::var("OUT_DIR").map_err(|e| e.to_string())?;
+    for (rel, out_name) in [
+        ("fonts/ibm-plex-sans/IBMPlexSans-Variable.ttf", "plex_sans.ttf.z"),
+        ("fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf", "plex_mono.ttf.z"),
+    ] {
+        let src = std::path::Path::new(&manifest).join(rel);
+        println!("cargo:rerun-if-changed={}", src.display());
+        let raw = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        enc.write_all(&raw).map_err(|e| e.to_string())?;
+        let z = enc.finish().map_err(|e| e.to_string())?;
+        std::fs::write(std::path::Path::new(&out_dir).join(out_name), z).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }

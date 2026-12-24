@@ -32,6 +32,13 @@ pub const SHARED_ENGLISH: &str = include_str!("../locales/en.json");
 include!(concat!(env!("OUT_DIR"), "/shared_locales.rs"));
 
 /// Inflate a zlib-compressed UTF-8 text bundle embedded at build time.
+pub fn inflate_zlib_bytes(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(bytes).read_to_end(&mut out)?;
+    Ok(out)
+}
+
 pub fn inflate_zlib_str(bytes: &[u8]) -> std::io::Result<String> {
     use std::io::Read as _;
     let mut text = String::new();

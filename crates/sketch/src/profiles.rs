@@ -15,7 +15,7 @@ use std::f64::consts::TAU;
 use std::sync::{Arc, OnceLock};
 
 use cad_values::{Loop2, MAX_BEZIER_DEGREE, Region2, Seg2, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use solidcraft_geom::{Aabb2, Aabb3, Bvh, Ring};
 
 use crate::model::{CurveKind, Sketch};
@@ -59,7 +59,7 @@ fn chord(s: &Seg2) -> f64 {
 const MAX_EDGES: usize = 50_000;
 
 /// A closed region usable by features, with the ids of the curves bounding it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Profile {
     pub region: Region2,
     /// Curve ids of the outer loop.

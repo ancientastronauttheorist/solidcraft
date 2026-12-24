@@ -2,7 +2,7 @@
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::types::IdOrName;
@@ -93,7 +93,7 @@ fn faces_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// One measured point.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DeviationPoint {
     /// The point's index in the cloud.
     pub index: usize,
@@ -107,7 +107,7 @@ pub struct DeviationPoint {
 }
 
 /// A point that could not be measured.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DeviationFailure {
     /// The point's index in the cloud.
     pub index: usize,
@@ -117,7 +117,7 @@ pub struct DeviationFailure {
 
 /// What `pointcloud.deviation` returns. The statistics cover the measured points only, each
 /// point counted once (not weighted by area). Each is `null` when no point was measured, never 0.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PointCloudDeviationResult {
     /// The cloud, by id.
     #[schemars(with = "u64")]

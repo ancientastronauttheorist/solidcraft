@@ -89,7 +89,7 @@ fn dir_under(root: &Path, title_case: bool) -> PathBuf {
 }
 
 /// What an entry's `<id>.json` holds.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Entry {
     pub id: String,
     /// The design's file, if it had one.
@@ -102,7 +102,7 @@ pub struct Entry {
 
 /// How the design may be saved over its file, kept beside the entry in `<id>.json`: the file as
 /// the app last read or wrote it, and whether it opened it read-only.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub(crate) struct Saving {
     #[serde(default)]
     pub(crate) disk: Option<FileStamp>,
@@ -393,7 +393,7 @@ pub fn remove(dir: &Path, id: &str) -> Result<()> {
 /// One run of the app, as a crash restart names it (`apps/solidcraft/src/watchdog.rs`): its
 /// process id and when it started and ended (seconds since 1970). Process ids repeat (every
 /// Flatpak start may get the same one), so what a run left is told apart by both.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Run {
     pub pid: u32,
     pub from: u64,
@@ -423,7 +423,7 @@ fn record_stamp() -> u128 {
 }
 
 /// What a running app records of its open designs ([`record_open_designs`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct OpenDesigns {
     /// The design files open, in tab order.
     pub files: Vec<String>,

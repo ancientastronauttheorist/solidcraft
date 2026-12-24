@@ -87,7 +87,7 @@ use solidcraft_geom::prelude::*;
 use std::sync::{Arc, Weak};
 
 use cad_values::Vec3;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use solidcraft_doc::drawing::Owner;
 use solidcraft_doc::{Document, Model, ModelState};
@@ -315,7 +315,7 @@ impl std::fmt::Display for Undrawn {
 
 /// What a click on the model picks while no dialog or tool takes the pick: the window's selection
 /// mode (#4255, `select.mode`). The selection filter narrows it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PickMode {
     /// Faces, edges and vertices.
@@ -343,7 +343,7 @@ impl PickMode {
 }
 
 /// Something selected in the model.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Sel {
     /// An exact placement, including its containing occurrence placements.
@@ -2068,7 +2068,7 @@ impl std::fmt::Debug for Checkpoint {
 }
 
 /// How Thickness Analysis measures wall thickness behind each face point.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThicknessMethod {
     /// Ray along the face's inward normal to the opposite face (default).
@@ -2079,7 +2079,7 @@ pub enum ThicknessMethod {
 }
 
 /// A way of shading the model's faces to judge their shape (view state, not part of the design).
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SurfaceAnalysis {
     /// Reflected stripes: `stripes` across the view.
@@ -2113,7 +2113,7 @@ pub enum SurfaceAnalysis {
 
 /// One plane of a Section Analysis: what lies on its normal's side is hidden, whatever the other
 /// planes keep. View state only.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct SectionPlane {
     /// Its number in the section, from 1 (`inspect.section`'s `remove` takes it).
     pub id: u64,
@@ -2212,7 +2212,7 @@ impl Session {
 
 /// One seam measured by `inspect.continuity`, where the viewport shades it: the stations it was
 /// sampled at, in world coordinates, and how it reads. View state only: the design is untouched.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct ContinuitySeam {
     /// The body the seam is an edge of.
     pub body: String,
@@ -2330,7 +2330,7 @@ pub fn on_window_thread() -> bool {
 
 /// A face Isocurve Analysis shows: the body, the picked point on the face (its face is found
 /// from it again whenever the body changes) and how many curves each way. View state only.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct IsoPick {
     pub body: String,
     pub at: Vec3,
@@ -2339,7 +2339,7 @@ pub struct IsoPick {
 
 /// A face Control Net Analysis shows: the body, the picked point on the face (its face is found
 /// from it again whenever the body changes) and what of its net is drawn. View state only.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct NetPick {
     pub body: String,
     pub at: Vec3,
@@ -2351,7 +2351,7 @@ pub struct NetPick {
 
 /// What Curvature Comb Analysis shows: the picks, the options every comb is drawn with, and
 /// the teeth drawn, all at one scale so their lengths compare. View state only.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 pub struct CombView {
     pub picks: Vec<CombPick>,
     /// Teeth per curve.
@@ -2367,7 +2367,7 @@ pub struct CombView {
 }
 
 /// A curve Curvature Comb Analysis shows, as it was picked (found again whenever it is drawn).
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CombPick {
     /// A sketch curve.

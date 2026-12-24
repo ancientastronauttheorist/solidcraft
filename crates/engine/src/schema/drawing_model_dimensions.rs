@@ -2,8 +2,6 @@
 //! #13054).
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 use super::drawing_view::ViewIdParam;
 
 /// Bring the model's own dimensions into a view.
@@ -27,7 +25,7 @@ pub struct FromModelParams {
 }
 
 /// What defines a model dimension. A closed list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     Sketch,
@@ -40,7 +38,7 @@ impl SourceKind {
 }
 
 /// A model dimension: a sketch and its constraint's id, or a feature and its parameter's label.
-#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ModelSource {
     pub kind: SourceKind,
     /// The sketch's feature id, for a sketch's dimension.
@@ -58,7 +56,7 @@ pub struct ModelSource {
 }
 
 /// Why a model dimension wasn't brought in. A closed list, so a script can act on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SkipReason {
     /// A dimension of the drawing already shows it.
@@ -97,7 +95,7 @@ impl SkipReason {
 }
 
 /// A model dimension brought in.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Added {
     /// The new dimension, by id.
     pub dimension: String,
@@ -105,7 +103,7 @@ pub struct Added {
 }
 
 /// A model dimension left out, and why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Skipped {
     pub from: ModelSource,
     pub reason: SkipReason,
@@ -118,7 +116,7 @@ pub struct Skipped {
 
 /// What `drawing.dimension.from_model` returns, each list in timeline order, then in the sketch's
 /// own order of dimensions.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FromModelResult {
     pub added: Vec<Added>,
     pub skipped: Vec<Skipped>,

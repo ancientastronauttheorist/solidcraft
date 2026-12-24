@@ -1,7 +1,6 @@
 //! Portable read model for lights in a saved setup or an unsaved Render draft.
 
 use schemars::JsonSchema;
-use serde::Serialize;
 use serde_json::Value;
 
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
@@ -14,12 +13,12 @@ pub struct ListParams {
     pub settings: Option<Value>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ListResult {
     pub lights: Vec<Light>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct Light {
     /// Family and zero-based source slot: directional:N, point:N, spot:N or area:N.
     /// Point and spot share their punctual-list index. Stable across numerical edits,
@@ -41,7 +40,7 @@ pub struct Light {
     pub geometry: Geometry,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Geometry {
     Directional {
@@ -85,7 +84,7 @@ impl Geometry {
 }
 
 /// Ephemeral per-document light visibility. Never part of RenderSetup or a design.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Visibility {
     pub solo: Option<String>,
@@ -102,21 +101,21 @@ impl Visibility {
     }
 }
 
-#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SoloParams {
     pub id: Option<String>,
     pub solo: bool,
 }
 
-#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MuteParams {
     pub id: String,
     pub mute: bool,
 }
 
-#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LightPatch {
     pub kind: Option<String>,
@@ -162,14 +161,14 @@ pub struct EditParams {
 /// A surviving source's address before and after this exact structural edit.
 /// `before` verifies the mapping belongs to the caller's draft, not a different
 /// settings override. New or duplicated sources never inherit an old identity.
-#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LightIdRemap {
     pub before: Light,
     pub after_id: String,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EditResult {
     pub id: Option<String>,
     #[schemars(length(max = 20))]

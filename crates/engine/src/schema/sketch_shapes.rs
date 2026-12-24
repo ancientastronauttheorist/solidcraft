@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use cad_values::Vec2;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::check::whole;
@@ -636,7 +636,7 @@ pub struct SlotOverallParams {
 }
 
 /// What a command added to its sketch: the ids that the sketch has now and did not before.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Created {
     /// Point ids.
     pub points: Vec<String>,
@@ -652,7 +652,7 @@ pub struct Created {
 }
 
 /// What a drawing command returns for a line, a circle, an arc or a slot.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DrawResult {
     /// The ids of the curves drawn, in order.
     pub curves: Vec<String>,
@@ -672,7 +672,7 @@ pub struct DrawResult {
 }
 
 /// What a straight slot returns, including its construction centre and middle point.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SlotResult {
     #[serde(flatten)]
     pub drawn: DrawResult,
@@ -681,7 +681,7 @@ pub struct SlotResult {
 }
 
 /// What `sketch.point` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PointResult {
     /// The id of the point made.
     pub point: String,
@@ -1045,7 +1045,7 @@ pub struct PolygonEdgeParams {
 }
 
 /// An axis-aligned rectangle's sides by place, as line ids.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RectSides {
     /// The bottom side (least y).
     pub bottom: Option<String>,
@@ -1058,7 +1058,7 @@ pub struct RectSides {
 }
 
 /// An axis-aligned rectangle's corners by place, as point ids.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RectCorners {
     /// The corner with the least x and y.
     pub bottom_left: Option<String>,
@@ -1071,7 +1071,7 @@ pub struct RectCorners {
 }
 
 /// What `sketch.rectangle.two_point` and `sketch.rectangle.center` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RectResult {
     /// The ids of the four sides, counter-clockwise from the bottom side.
     pub curves: Vec<String>,
@@ -1094,7 +1094,7 @@ pub struct RectResult {
 
 /// An edge-centre rectangle's sides, as line ids. It may be turned at any angle, so they are
 /// named from the first edge, not by place.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EdgeCenterRectSides {
     /// The first edge, whose middle is the anchor.
     pub anchor: Option<String>,
@@ -1107,7 +1107,7 @@ pub struct EdgeCenterRectSides {
 }
 
 /// An edge-centre rectangle's corners, as point ids, named from the first edge.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EdgeCenterRectCorners {
     /// The first edge's start.
     pub anchor_start: Option<String>,
@@ -1120,7 +1120,7 @@ pub struct EdgeCenterRectCorners {
 }
 
 /// What `sketch.rectangle.edge_center` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EdgeCenterRectResult {
     /// The ids of the four sides: the first edge, then on round the rectangle.
     pub curves: Vec<String>,
@@ -1143,7 +1143,7 @@ pub struct EdgeCenterRectResult {
 }
 
 /// What `sketch.rectangle.rounded` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RoundedRectResult {
     /// The construction diagonal between opposite corner-arc centres.
     pub diagonal: Option<String>,
@@ -1174,7 +1174,7 @@ pub struct RoundedRectResult {
 }
 
 /// What the polygon commands return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PolygonResult {
     /// The ids of the sides, in order round the polygon.
     pub curves: Vec<String>,

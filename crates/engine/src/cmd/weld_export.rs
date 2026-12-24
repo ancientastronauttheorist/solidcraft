@@ -57,7 +57,7 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new(CMD, "Export Welds", cr
     ))];
 
 /// The list as its JSON file holds it.
-#[derive(Serialize)]
+#[derive(solidcraft_derive::SerializeJson)]
 struct List {
     format: &'static str,
     version: u32,
@@ -65,14 +65,14 @@ struct List {
     welds: Vec<Entry>,
 }
 
-#[derive(Serialize)]
+#[derive(solidcraft_derive::SerializeJson)]
 struct Units {
     length: &'static str,
     ndt: &'static str,
 }
 
 /// One weld. Every key is always written: `None` is `null`.
-#[derive(Serialize)]
+#[derive(solidcraft_derive::SerializeJson)]
 struct Entry {
     id: u64,
     number: u32,
@@ -104,14 +104,14 @@ struct Entry {
     status_reason: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(solidcraft_derive::SerializeJson)]
 struct Ndt {
     methods: BTreeMap<String, f64>,
     note: Option<String>,
 }
 
 /// One side of a weld's joint. A weld on both sides has the same settings on each today.
-#[derive(Serialize)]
+#[derive(solidcraft_derive::SerializeJson)]
 struct Side {
     side: &'static str,
     size: BTreeMap<String, f64>,

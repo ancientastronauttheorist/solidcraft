@@ -3,7 +3,6 @@
 //! control spline without them is the clamped uniform B-spline over its points.
 
 use cad_values::{Seg2, Vec2};
-use serde::Serialize;
 use solidcraft_geom::bspline::{self, HPoint};
 
 use crate::model::{Result, SketchError};
@@ -14,7 +13,7 @@ const SPAN_SAMPLES: usize = 24;
 /// The knot vector and weights of a control spline of `degree` over `n` points: clamped (each
 /// end knot `degree + 1` times, no interior knot more than `degree` times), `n + degree + 1`
 /// non-decreasing knots, and one positive weight per point (none: all 1).
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Nurbs {
     pub knots: Vec<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

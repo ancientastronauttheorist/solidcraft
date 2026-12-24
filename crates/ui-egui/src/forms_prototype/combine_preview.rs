@@ -8,7 +8,6 @@ const NATIVE_DISPLAY_BUDGET: (usize, usize) = (2_000_000, 8_000_000);
 #[cfg(any(target_arch = "wasm32", test))]
 mod browser {
     use super::*;
-    use serde::Serialize;
     use solidcraft_engine::{forms_prototype::validation::BrowserCheck, recovery};
 
     #[cfg(target_arch = "wasm32")]
@@ -39,13 +38,13 @@ mod browser {
     pub type BrowserPreviewOutcome = Result<BrowserPreview, String>;
 
     /// Display-only result. The host never adopts the worker's scratch design or CAD state.
-    #[derive(Serialize, solidcraft_derive::DeserializePath)]
+    #[derive(solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
     pub struct BrowserPreview {
         replaced: BTreeSet<String>,
         entries: Vec<DisplayEntry>,
     }
 
-    #[derive(Serialize, solidcraft_derive::DeserializePath)]
+    #[derive(solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
     struct DisplayEntry {
         name: Option<String>,
         mesh: Arc<Mesh>,
@@ -55,7 +54,7 @@ mod browser {
         sharp_edges: Vec<bool>,
     }
 
-    #[derive(Serialize, solidcraft_derive::DeserializePath)]
+    #[derive(solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
     #[serde(deny_unknown_fields)]
     struct Input {
         document: String,

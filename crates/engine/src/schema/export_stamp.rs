@@ -2,8 +2,6 @@
 //! `drawing.export` and a STEP `file.export` report they stamped, and `file.verify_export`.
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 /// Check an exported drawing PDF or SVG, or a STEP file, against the design it was made from.
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -17,7 +15,7 @@ pub struct VerifyExportParams {
 }
 
 /// What a provenance stamp says, as an export carries it. Digests are SHA-256 in lowercase hex.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct StampReport {
     /// The design's name.
     pub design: String,
@@ -48,7 +46,7 @@ pub struct StampReport {
 }
 
 /// What the design's signature says about the export.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ExportSignature {
     /// The design file's signature: `unsigned`, `valid`, `not_covered` (signed earlier, saved since
     /// without a key), `invalid` or `unsupported`, as `file.verify` reports it.
@@ -70,7 +68,7 @@ pub struct ExportSignature {
 }
 
 /// What `file.verify_export` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct VerifyExportResult {
     /// The export checked.
     pub path: String,

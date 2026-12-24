@@ -2,9 +2,7 @@
 //! convolutions spread positive scene-linear highlights. This is an artistic
 //! screen-space filter, not a lens simulation or a transport estimator.
 use super::{CancelToken, ErrorCode, GPU_PATH_LIMITS, JobError, Result};
-use serde::Serialize;
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Bloom {
     pub strength: f64,

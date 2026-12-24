@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use cad_values::Vec3;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 use solidcraft_doc::joints::cam::MAX_PROFILE_EDGES;
 use solidcraft_doc::joints::{Constraint, Coupling, JointExprs, JointKind, Snap};
@@ -70,7 +70,7 @@ fn alignment_reference_schema() -> Value {
 }
 
 /// Optional secondary alignment: null clears, omission retains it during editing.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson)]
 #[serde(transparent)]
 pub struct AlignmentArg(pub Value);
 
@@ -193,7 +193,7 @@ pub struct EditJointParams {
 }
 
 /// A joint the solve reports: its id, name and why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointProblem {
     /// The joint, by id.
     pub joint: u64,
@@ -228,7 +228,7 @@ impl JointProblem {
 }
 
 /// What a conflict is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConflictKind {
     /// The joint joins two held parts (grounded, or the root): nothing can move to close it.
@@ -251,7 +251,7 @@ impl From<solidcraft_doc::joints::ConflictKind> for ConflictKind {
 }
 
 /// A joint of a conflicting loop.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConflictJoint {
     /// The joint, by id.
     pub id: u64,
@@ -260,7 +260,7 @@ pub struct ConflictJoint {
 }
 
 /// An occurrence of a conflicting loop.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConflictOccurrence {
     /// The occurrence, by id (0 is the root).
     pub id: u64,
@@ -269,7 +269,7 @@ pub struct ConflictOccurrence {
 }
 
 /// An origin of a conflicting loop's joint, with the persistent names it holds.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConflictOrigin {
     /// The joint the origin belongs to, by id.
     pub joint: u64,
@@ -285,7 +285,7 @@ pub struct ConflictOrigin {
 }
 
 /// The degrees of freedom one occurrence keeps (6 free, 0 fixed).
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct OccurrenceDof {
     /// The occurrence, by id (0 is the root).
     pub occurrence: u64,
@@ -296,7 +296,7 @@ pub struct OccurrenceDof {
 /// What `joint.edit` returns: the edited joint, the joints that disagree with the solved
 /// placement, and those the solve could not apply. Unless `quiet`, also each occurrence's degrees
 /// of freedom and the occurrences fixed in place.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EditJointResult {
     /// The edited joint, by id.
     pub joint: u64,
@@ -1286,7 +1286,7 @@ impl<'de> Deserialize<'de> for DeleteJointParams {
 /// What every joint command that moves parts reports: the joints that disagree with the solved
 /// placement, and those it could not apply.
 /// Unless `quiet`, also each occurrence's degrees of freedom and the occurrences fixed in place.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SolveReport {
     /// The joints that disagree with the placement found through others.
     pub conflicts: Vec<JointProblem>,
@@ -1301,7 +1301,7 @@ pub struct SolveReport {
 }
 
 /// What `joint.limits` and `joint.solve` return: the solve.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SolveResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -1314,7 +1314,7 @@ pub struct SolveResult {
 }
 
 /// What `joint.create` and `joint.as_built` return: the solve after the joint is added.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointAddedResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -1337,7 +1337,7 @@ pub struct JointAddedResult {
 }
 
 /// The unit of a joint value.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ValueUnit {
     /// Degrees: an angle.
@@ -1347,7 +1347,7 @@ pub enum ValueUnit {
 }
 
 /// One of a joint's values, as `joint.list` gives it (rounded for reading).
-#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NamedValue {
     /// The coordinate's name (angle, distance, slide, …).
     pub name: String,
@@ -1362,7 +1362,7 @@ pub struct NamedValue {
 }
 
 /// A joint value's saved dynamics, in SI (`joint.dynamics`); each `null` when not set.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ValueDynamics {
     /// The most force or torque, in N or N m.
     pub effort: Option<f64>,
@@ -1375,7 +1375,7 @@ pub struct ValueDynamics {
 }
 
 /// A joint's type as the replies name it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JointKindName {
     Rigid,
@@ -1394,7 +1394,7 @@ pub enum JointKindName {
 }
 
 /// The expressions a joint's numbers follow, over the design's parameters.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointExpressions {
     /// The lateral x offset's expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1464,7 +1464,7 @@ impl JsonSchema for CouplingShape {
 }
 
 /// A cam's follower travel over one turn of the cam.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CamLift {
     /// The follower's lowest value, in `unit`.
     pub min: f64,
@@ -1477,7 +1477,7 @@ pub struct CamLift {
 }
 
 /// A motion link, as `joint.list` and `joint.inspect` give it: b's value follows a's.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct LinkInfo {
     /// The driving joint, by id.
     pub a: u64,
@@ -1513,7 +1513,7 @@ pub struct LinkInfo {
 }
 
 /// A joint origin's frame in the world.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointFrame {
     /// The origin [x, y, z], in mm.
     pub origin: [f64; 3],
@@ -1522,7 +1522,7 @@ pub struct JointFrame {
 }
 
 /// A joint as `joint.list` gives it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ListedJoint {
     /// The joint, by id.
     pub id: u64,
@@ -1575,7 +1575,7 @@ pub struct ListedJoint {
 }
 
 /// A named joint origin.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ListedOrigin {
     /// Its name.
     pub name: String,
@@ -1585,7 +1585,7 @@ pub struct ListedOrigin {
 
 /// Joints joined to nothing grounded, which the solver holds afloat: it keeps one of their parts
 /// where the design has it and places the rest, so driving them moves nothing.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FloatingChain {
     /// The chain's occurrences, by name.
     pub occurrences: Vec<String>,
@@ -1594,7 +1594,7 @@ pub struct FloatingChain {
 }
 
 /// What `joint.list` returns: the solve, then every joint, motion link and joint origin.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ListJointsResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -1623,7 +1623,7 @@ pub struct ListJointsResult {
 }
 
 /// A rigid group as `joint.list` gives it.
-#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ListedRigidGroup {
     /// Its id.
@@ -1637,7 +1637,7 @@ pub struct ListedRigidGroup {
 }
 
 /// The rows a filter left out of a reply, counted so that a caller knows they are there.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Omitted {
     /// How many joints were left out.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -1665,7 +1665,7 @@ fn is_zero(n: &usize) -> bool {
 }
 
 /// Every joint in a few numbers, for an assembly too large to read row by row.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointSummary {
     /// How many joints there are.
     pub joints: usize,
@@ -1683,7 +1683,7 @@ pub struct JointSummary {
 }
 
 /// The smaller rigid groups a summary counts instead of listing.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MoreRigidGroups {
     /// How many components.
     pub groups: usize,
@@ -1692,7 +1692,7 @@ pub struct MoreRigidGroups {
 }
 
 /// The rigid joints holding one component's contents together.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RigidGroupSummary {
     /// The component, by id.
     pub component: u64,
@@ -1787,7 +1787,7 @@ pub struct InspectJointParams {
 }
 
 /// What a face reference says about the feature that made the face.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum MadeBy {
     /// The feature.
@@ -1810,7 +1810,7 @@ pub enum MadeBy {
 }
 
 /// The sketch curve a face was swept from.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum SweptFrom {
     /// The curve, in a sketch the feature takes.
@@ -1834,7 +1834,7 @@ pub enum SweptFrom {
 }
 
 /// What a face's persistent name refers to.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FaceReference {
     /// The persistent name, as saved.
     pub name: String,
@@ -1853,7 +1853,7 @@ pub struct FaceReference {
 }
 
 /// What an edge's persistent name refers to: its two faces.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EdgeReference {
     /// The persistent name, as saved.
     pub name: String,
@@ -1865,7 +1865,7 @@ pub struct EdgeReference {
 }
 
 /// A persistent sketch-point reference held by a joint origin (`Snap::SketchPoint`).
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SketchPointReference {
     /// The sketch feature id.
     pub sketch: u64,
@@ -1879,7 +1879,7 @@ pub struct SketchPointReference {
 }
 
 /// What a reference names.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum Referent {
     /// A face.
@@ -1891,7 +1891,7 @@ pub enum Referent {
 }
 
 /// What part of the snap a reference is.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReferenceRole {
     /// The face the origin is on.
@@ -1909,7 +1909,7 @@ pub enum ReferenceRole {
 }
 
 /// A persistent name a joint origin holds, with what it refers to.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Reference {
     /// The part of the snap that holds the name.
     pub role: ReferenceRole,
@@ -1918,7 +1918,7 @@ pub struct Reference {
 }
 
 /// A joint origin's frame in the world.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct WorldFrame {
     /// The origin [x, y, z], in mm.
     pub origin: [f64; 3],
@@ -1929,7 +1929,7 @@ pub struct WorldFrame {
 }
 
 /// One of a joint's origins.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointSide {
     /// The occurrence the origin is on, by id (0 is the root).
     pub occurrence: u64,
@@ -1961,7 +1961,7 @@ pub struct JointSide {
 }
 
 /// Which end of a motion link a joint is.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LinkRole {
     /// The joint drives the link.
@@ -1971,7 +1971,7 @@ pub enum LinkRole {
 }
 
 /// A motion link a joint takes part in.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointLink {
     /// The link's index.
     pub index: usize,
@@ -1982,7 +1982,7 @@ pub struct JointLink {
 }
 
 /// A joint as `joint.inspect` gives it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct InspectedJoint {
     /// The joint, by id.
     pub id: u64,
@@ -2036,7 +2036,7 @@ pub struct InspectedJoint {
 }
 
 /// What `joint.inspect` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct InspectJointResult {
     /// The joint asked for, or every joint the filters keep.
     pub joints: Vec<InspectedJoint>,
@@ -2049,7 +2049,7 @@ pub struct InspectJointResult {
 }
 
 /// One driven value that ended up elsewhere than asked.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct HeldValue {
     /// The coordinate's name.
     pub name: String,
@@ -2064,7 +2064,7 @@ pub struct HeldValue {
 }
 
 /// Where contact stopped a drive.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct ContactStop {
     /// One of the bodies that touch.
     pub a: String,
@@ -2075,7 +2075,7 @@ pub struct ContactStop {
 }
 
 /// Where a closed loop stopped a drive.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct LoopStop {
     /// The joint whose loop opens first, by name.
     pub joint: String,
@@ -2084,7 +2084,7 @@ pub struct LoopStop {
 }
 
 /// Where a contact check's budget stopped a drive (`stop_at_budget`).
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct BudgetStop {
     /// Which budget ran out: `samples`, `work` or `intersections`; or `frame`, a reach's `frame_checks`.
     pub budget: String,
@@ -2093,7 +2093,7 @@ pub struct BudgetStop {
 }
 
 /// What `joint.drive` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DriveJointResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -2136,7 +2136,7 @@ pub struct DriveJointResult {
 }
 
 /// What `joint.delete` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DeleteJointResult {
     #[serde(flatten)]
     pub deleted: JointDeleted,
@@ -2146,7 +2146,7 @@ pub struct DeleteJointResult {
 }
 
 /// What was deleted.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum JointDeleted {
     /// A joint origin (`origin`).
@@ -2409,7 +2409,7 @@ impl JsonSchema for OccurrenceList {
 read_with!(JointKeyList, OccurrenceList);
 
 /// Which follower a cam drives.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CamFollower {
     /// A point on the cam's outline.
@@ -3007,7 +3007,7 @@ impl<'de> Deserialize<'de> for MakeJointOriginParams {
 }
 
 /// What `joint.origin` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MakeJointOriginResult {
     /// The new joint origin's name, as joints take it for a side.
     pub origin: String,
@@ -3042,7 +3042,7 @@ impl<'de> Deserialize<'de> for RigidGroupParams {
 }
 
 /// What `joint.rigid_group` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RigidGroupResult {
     /// The rigid joints made, by id: one for each occurrence after the first.
     pub joints: Vec<u64>,
@@ -3181,7 +3181,7 @@ impl<'de> Deserialize<'de> for ReachParams {
 }
 
 /// `joint.reach`'s `scope`: which joints of the occurrence's chain may move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReachScopeName {
     Chain,
@@ -3190,7 +3190,7 @@ pub enum ReachScopeName {
 }
 
 /// Which limit of a value a reach rests on.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LimitSide {
     /// The lowest the value goes.
@@ -3200,7 +3200,7 @@ pub enum LimitSide {
 }
 
 /// A limit a reach came to rest on, short of the point.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct LimitStop {
     /// The joint, by name.
     pub joint: String,
@@ -3211,14 +3211,14 @@ pub struct LimitStop {
 }
 
 /// The closed loop that stopped a reach.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ReachLoopStop {
     /// The joint that closes the loop, by name.
     pub joint: String,
 }
 
 /// A joint a reach moved.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ReachedJoint {
     /// The joint, by id.
     pub joint: u64,
@@ -3229,7 +3229,7 @@ pub struct ReachedJoint {
 }
 
 /// What `joint.reach` returns: the solve, then how close the occurrence's point got.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ReachResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -3348,7 +3348,7 @@ impl<'de> Deserialize<'de> for MotionLinkParams {
 }
 
 /// What the coupling commands return: the solve, then the motion link made and its ratio.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CouplingResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -3362,7 +3362,7 @@ pub struct CouplingResult {
 }
 
 /// What `joint.motion_link` returns: the solve, then the motion link made or replaced.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MotionLinkResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -3613,7 +3613,7 @@ impl<'de> Deserialize<'de> for CamParams {
 }
 
 /// What `joint.cam` returns: the solve, then the motion link made and the follower's travel.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CamResult {
     #[serde(flatten)]
     pub solved: SolveReport,
@@ -3658,7 +3658,7 @@ pub struct JointDynamicsParams {
 }
 
 /// What `joint.dynamics` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct JointDynamicsResult {
     /// The joint, by id.
     pub joint: u64,
@@ -3689,7 +3689,7 @@ pub struct OriginFrameParams {
 }
 
 /// What `joint.origin_frame` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct OriginFrameResult {
     /// The joint origin.
     pub origin: String,

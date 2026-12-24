@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::check::whole;
@@ -50,7 +50,7 @@ fn dimension_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Err
 }
 
 /// What `sketch.toggle_diameter` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ToggleDiameterResult {
     /// The dimension's constraint id (unchanged).
     pub constraint: String,
@@ -347,7 +347,7 @@ pub struct SnapParams {
 }
 
 /// What the curvature constraint returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConstraintAdded {
     /// The new constraint's id.
     pub constraint: String,
@@ -369,7 +369,7 @@ pub struct ConstraintAdded {
 }
 
 /// What `sketch.constrainer` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConstrainerResult {
     /// The new constraint's id.
     pub constraint: String,
@@ -394,7 +394,7 @@ pub struct ConstrainerResult {
 }
 
 /// What the polygon constraint returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PolygonResult {
     /// The new constraints' ids: equal sides, then the corners on the circle.
     pub constraints: Vec<String>,
@@ -410,7 +410,7 @@ pub struct PolygonResult {
 }
 
 /// What the Auto Constrain commands return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct AutoConstrainResult {
     /// The ids of the constraints and dimensions it added.
     pub added: Vec<String>,
@@ -428,7 +428,7 @@ pub struct AutoConstrainResult {
 }
 
 /// What `sketch.toggle_driven` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ToggleDrivenResult {
     /// The dimension's constraint id (unchanged).
     pub constraint: String,
@@ -449,7 +449,7 @@ pub struct ToggleDrivenResult {
 }
 
 /// One constraint of `sketch.glyphs`, with where its glyph goes.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Glyph {
     /// The constraint's id.
     pub id: String,
@@ -472,7 +472,7 @@ pub struct Glyph {
 }
 
 /// What `sketch.glyphs` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct GlyphsResult {
     /// The sketch's feature id.
     pub sketch: u64,
@@ -493,7 +493,7 @@ pub struct GlyphsResult {
 }
 
 /// One thing a click would snap to or infer.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Snap {
     /// An existing point (an end point, a centre, the origin): the click is made coincident.
@@ -530,7 +530,7 @@ pub enum Snap {
 }
 
 /// What `sketch.snap` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SnapResult {
     /// At most eight, best first: the first is what a click would use.
     pub snaps: Vec<Snap>,

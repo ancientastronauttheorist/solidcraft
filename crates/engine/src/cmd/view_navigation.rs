@@ -47,14 +47,14 @@ const ORIGIN_AXES_ACROSS_VIEW_CONTRACT: TypedContract<crate::schema::view_naviga
 const SCALE_BAR_CONTRACT: TypedContract<crate::schema::view_navigation::ScaleBarParams> = TypedContract::new();
 
 // Both existing request forms share the Browser command and its published schema.
-#[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[derive(serde::Deserialize, solidcraft_derive::SerializeJson, schemars::JsonSchema)]
 #[serde(untagged)]
 enum RenderBrowserRequest {
     Open(RenderBrowser),
     Controls(RenderBrowserControls),
 }
 
-#[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[derive(serde::Deserialize, solidcraft_derive::SerializeJson, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RenderBrowserControls {
     #[serde(skip_serializing_if = "Option::is_none")]

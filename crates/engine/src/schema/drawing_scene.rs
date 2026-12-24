@@ -4,7 +4,6 @@ use std::borrow::Cow;
 
 use cad_values::{MAX_BEZIER_CTRL, MAX_BEZIER_DEGREE, Seg2};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Serialize;
 use serde_json::json;
 use solidcraft_doc::ids;
 use solidcraft_geom::paper::ObjectKind;
@@ -30,7 +29,7 @@ pub struct SheetSceneParams {
 /// note), each view's label, balloons, centre marks and centre lines, then parts lists and revision
 /// tables, sheet notes and revision tags, sheet fills and sketches, placed symbols (object: the
 /// placement), and the title block.
-#[derive(Debug, Serialize)]
+#[derive(Debug, solidcraft_derive::SerializeJson)]
 #[serde(transparent)]
 pub struct SheetPaperScene(pub solidcraft_geom::paper::Scene);
 
@@ -66,7 +65,7 @@ impl JsonSchema for SheetPaperScene {
 
 /// A sheet's exact paper geometry, including freeforms independently of writer support.
 /// Projected-view paths retain their separate line/arc-only `PathSegResult` contract.
-#[derive(Debug, Serialize)]
+#[derive(Debug, solidcraft_derive::SerializeJson)]
 #[serde(transparent)]
 pub struct SheetPathSegResult(pub Seg2);
 
@@ -90,7 +89,7 @@ impl JsonSchema for SheetPathSegResult {
 
 /// One view on the sheet: `drawn`, `placeholder` (nothing to measure, so no lines) or `failed`,
 /// with why. A drawn view can say why too, as a note does: its position names joints that are gone.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneView {
     pub view: String,
     pub status: &'static str,
@@ -109,7 +108,7 @@ pub struct SheetSceneView {
 
 /// One body's hatching in a section view: its lines' angle on paper (45 or 135 degrees) and
 /// spacing, or painted solid when its cut faces are too thin to hatch.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneHatch {
     pub body: String,
     pub angle_deg: f64,
@@ -144,7 +143,7 @@ impl From<ViewState> for SheetSceneView {
 }
 
 /// A view's label on the sheet: whether it is in the scene, with why not, or why its text is left out.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneLabel {
     pub drawn: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,7 +152,7 @@ pub struct SheetSceneLabel {
 
 /// One dimension of a view on the sheet: where it stands with the model, in
 /// `drawing.dimension.inspect`'s words, and whether its lines are in the scene, with why not.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneDimension {
     pub dimension: String,
     pub view: String,
@@ -166,7 +165,7 @@ pub struct SheetSceneDimension {
 /// One note of the sheet: on a view (or what it shows) or on the sheet itself; where what it points
 /// at stands with the model, in `drawing.dimension.inspect`'s words (ok when it points at nothing);
 /// and whether it is in the scene, with why not, or what of it is left out.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneNote {
     pub note: String,
     /// The view it moves with; none for a note on the sheet.
@@ -179,7 +178,7 @@ pub struct SheetSceneNote {
 }
 
 /// A centre annotation omitted from the scene and why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetAnnotationFailure {
     pub object: String,
     pub view: String,
@@ -196,7 +195,7 @@ impl From<crate::drawing_scene::AnnotationFailure> for SheetAnnotationFailure {
 
 /// One table on the sheet: `ok`, or `failed` when it can't be read or laid out, and whether its lines
 /// are in the scene, with why not. The rest of the sheet still draws.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneTable {
     pub table: String,
     pub status: &'static str,
@@ -209,7 +208,7 @@ pub struct SheetSceneTable {
 /// `drawing.dimension.inspect`'s words; what it reads of its parts list, in
 /// `drawing.balloon.inspect`'s words, and its number when it has one; and whether it is in the scene,
 /// with why not, or what of it is left out.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneBalloon {
     pub balloon: String,
     pub view: String,
@@ -224,7 +223,7 @@ pub struct SheetSceneBalloon {
 }
 
 /// One revision tag on the sheet: whether it is in the scene, with why not, or why its text is left out.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneTag {
     pub tag: String,
     pub drawn: bool,
@@ -234,7 +233,7 @@ pub struct SheetSceneTag {
 
 /// Where one object of the scene sits on paper: the box round what it draws, along its lines' paths
 /// (with no lines, its boundary), and a view's boundary.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetObjectResult {
     pub object: String,
     #[schemars(with = "String")]
@@ -268,7 +267,7 @@ pub struct SheetHitParams {
 
 /// The object a point hit, with its kind as `drawing.scene`'s objects give it, and whether the point
 /// is on its box's edge.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct HitResult {
     pub object: String,
     #[schemars(with = "String")]
@@ -277,7 +276,7 @@ pub struct HitResult {
 }
 
 /// What `drawing.scene.hit` returns: the object, or null when the point hits nothing.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetHitResult {
     pub hit: Option<HitResult>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -306,7 +305,7 @@ fn one_mm() -> f64 {
 
 /// The line a point names: its view, what drew it in `drawing.view.snapshot`'s words, and how far
 /// the point is from it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct LineHitResult {
     pub view: String,
     /// The occurrences that place its body, from the design's root.
@@ -321,7 +320,7 @@ pub struct LineHitResult {
 
 /// A place of a flat pattern view's flat a point names (#19754): a straight edge, a bend line or a
 /// round cut-out.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FlatHitResult {
     pub view: String,
     /// The sheet metal body whose flat the view draws.
@@ -334,7 +333,7 @@ pub struct FlatHitResult {
 }
 
 /// What `drawing.scene.line` returns: the line, or null when the point names none.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetLineResult {
     pub line: Option<LineHitResult>,
     /// On a flat pattern view, which draws no model lines: the place of its flat the point names.
@@ -357,7 +356,7 @@ pub struct DrawingStatusParams {}
 pub struct DrawingUpdateParams {}
 
 /// What `drawing.update` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DrawingUpdateResult {
     /// How many views wait to be drawn on the sheet page. For a deferred drawing a command that reads
     /// their sheet draws them too; an automatic drawing's scenes and exports draw from the model at
@@ -368,7 +367,7 @@ pub struct DrawingUpdateResult {
 }
 
 /// One view: `current`, `out_of_date`, `placeholder` or `failed`, with why for the last two.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewStatusResult {
     pub view: String,
     pub sheet: String,
@@ -378,7 +377,7 @@ pub struct ViewStatusResult {
 }
 
 /// One dimension, in the words `drawing.dimension.inspect` uses.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DimensionStatusResult {
     pub dimension: String,
     pub status: &'static str,
@@ -391,7 +390,7 @@ pub struct DimensionStatusResult {
 }
 
 /// What `drawing.status` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DrawingStatusResult {
     /// Each view of the drawing, in id order.
     pub views: Vec<ViewStatusResult>,
@@ -409,7 +408,7 @@ pub struct DrawingStatusResult {
 
 /// One sheet sketch, in id order. `drawn` admits exact scene geometry; a selected writer can
 /// still refuse that geometry. A failed sketch draws nothing and reports why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SheetSceneSketch {
     pub sketch: String,
@@ -436,7 +435,7 @@ impl From<SketchState> for SheetSceneSketch {
 
 /// A fill retains its saved last region when its exact boundary is lost.
 /// Failed expansion draws nothing. Both conditions prevent export.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SheetSceneFill {
     pub fill: String,
@@ -463,7 +462,7 @@ impl From<FillState> for SheetSceneFill {
 }
 
 /// What `drawing.scene` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SheetSceneResult {
     pub sheet: String,
     pub scene: SheetPaperScene,

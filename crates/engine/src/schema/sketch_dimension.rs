@@ -22,7 +22,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 use super::check::whole;
@@ -314,7 +314,7 @@ impl<'de> Deserialize<'de> for SketchDimensionParams {
 }
 
 /// What `sketch.dimension` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DimensionResult {
     /// For a 3D sketch's dimension (#10608): its constraint id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -395,7 +395,7 @@ pub struct DimensionToleranceParams {
 }
 
 /// A dimension's role.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleParam {
     Normal,
@@ -415,7 +415,7 @@ impl RoleParam {
 }
 
 /// What `sketch.dimension_tolerance` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DimensionToleranceResult {
     /// The dimension's constraint id.
     pub dimension: String,

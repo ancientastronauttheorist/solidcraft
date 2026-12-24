@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 use egui::Modifiers;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// Runtime platform for labels and primary-key normalisation.
 /// Prefer [`Platform::of`] over `cfg!(target_os)` so wasm on a Mac still says Cmd.
@@ -83,7 +83,7 @@ pub enum Match {
 ///
 /// `ctrl` is the persisted field name for **primary** (Ctrl on Windows/Linux, Cmd on macOS).
 /// Matching uses [`Held::primary`] (`Modifiers::command`), not physical Ctrl on macOS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct ModifierCombo {
     pub shift: bool,
     /// Primary: Ctrl (Windows/Linux) or Cmd (macOS). Serde key stays `ctrl` for prefs stability.
@@ -174,7 +174,7 @@ pub fn alt_name_for(platform: Platform) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewModifier {
     Control,

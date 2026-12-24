@@ -203,7 +203,7 @@ pub const ALLOWS: &[(&str, &str)] =
     &[("AllowCrashReports", "crash_reports"), ("AllowEasyPrint", "easyprint"), ("AllowProblemReports", "problem_reports")];
 
 /// A preference's value, as a policy sets it.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(untagged)]
 pub enum Setting {
     Switch(bool),

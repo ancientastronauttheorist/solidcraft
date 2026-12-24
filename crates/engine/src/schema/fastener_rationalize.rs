@@ -2,8 +2,6 @@
 //! (#24115).
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 /// `inspect.fastener_rationalize`: the library fasteners of the assembly by SKU, and the rare
 /// ones that a longer screw of the common SKU can replace.
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
@@ -21,7 +19,7 @@ pub struct FastenerRationalizeParams {
 }
 
 /// `inspect.fastener_rationalize`'s reply.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FastenerRationalize {
     /// How many library fasteners with a length (screws, bolts, set screws, pins) are placed.
     pub total_fasteners: usize,
@@ -36,7 +34,7 @@ pub struct FastenerRationalize {
 }
 
 /// One SKU: a family, size, length and thread.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Sku {
     /// The part family, as `parts.library` names it.
     pub family: String,
@@ -53,7 +51,7 @@ pub struct Sku {
 }
 
 /// A rare SKU folded into a common one of the same family, size and thread, longer by a little.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Candidate {
     /// The rare SKU, as `family size x length`.
     pub from_sku: String,

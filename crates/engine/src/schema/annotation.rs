@@ -4,7 +4,7 @@
 //! `plane` in place of `view` and a model face or edge in place of a view pick.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::drawing_dimension::{EdgeParam, FaceParam};
@@ -77,7 +77,7 @@ pub struct PlaneListParams {
 }
 
 /// One annotation plane, as the list and the add command give it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlaneResult {
     pub plane: u64,
     pub component: u64,
@@ -95,7 +95,7 @@ pub struct PlaneResult {
 }
 
 /// What `annotation.plane.list` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlaneListResult {
     pub planes: Vec<PlaneResult>,
 }
@@ -235,7 +235,7 @@ pub struct StandardParams {
 }
 
 /// What `annotation.standard` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct StandardResult {
     pub component: u64,
     pub standard: String,
@@ -257,7 +257,7 @@ pub struct ChoicesParams {
 }
 
 /// What `annotation.choices` returns: `drawing.gdt.choices`' reply for a component.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ChoicesResult {
     pub standard: String,
     pub characteristics: Vec<ChoiceResult>,
@@ -269,7 +269,7 @@ pub struct ChoicesResult {
 }
 
 /// A frame or a datum, as add, inspect and the list give it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ItemResult {
     /// `frame`, `datum` or `dimension`.
     pub kind: String,
@@ -298,7 +298,7 @@ pub struct ItemResult {
 }
 
 /// One face or edge an annotation references.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ReferenceResult {
     /// `face` or `edge`.
     pub kind: String,
@@ -309,7 +309,7 @@ pub struct ReferenceResult {
 }
 
 /// What edit and delete return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ChangeResult {
     pub id: u64,
     pub changed: Vec<String>,
@@ -345,7 +345,7 @@ pub enum KindParam {
 }
 
 /// What `annotation.list` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ListResult {
     pub items: Vec<ItemResult>,
 }
@@ -361,7 +361,7 @@ pub struct BeginParams {
 }
 
 /// What `annotation.begin`, `annotation.finish` and `annotation.cancel` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ModeResult {
     /// Whether Annotate mode is open now.
     pub annotating: bool,
@@ -382,7 +382,7 @@ pub struct CheckParams {
 }
 
 /// What a finding of `annotation.check` is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckKind {
     /// What it references is gone from the model.
@@ -424,7 +424,7 @@ impl CheckKind {
 }
 
 /// The record a finding names.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CheckedRecord {
     /// `plane`, `frame`, `datum`, `dimension` or `bend_note`.
     pub kind: String,
@@ -433,7 +433,7 @@ pub struct CheckedRecord {
 }
 
 /// One thing `annotation.check` found.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CheckFinding {
     pub kind: CheckKind,
     pub object: CheckedRecord,
@@ -448,14 +448,14 @@ pub struct CheckFinding {
 }
 
 /// How many findings of one kind.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CheckCount {
     pub kind: CheckKind,
     pub count: usize,
 }
 
 /// What `annotation.check` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CheckResult {
     pub findings: Vec<CheckFinding>,
     pub counts: Vec<CheckCount>,

@@ -82,7 +82,7 @@ pub struct Build {
 }
 
 /// One report, as listed (and as `diagnostics.crash_reports` describes it, #10909).
-#[derive(Clone, Debug, PartialEq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, schemars::JsonSchema)]
 pub struct Summary {
     /// The report's id, which `diagnostics.crash_report` reads.
     pub id: String,
@@ -1022,7 +1022,7 @@ pub(crate) fn rebased(s: &Session, file: Option<&Path>, autosave: bool) {
     j.rebase(&base, std::sync::Arc::as_ptr(&s.doc) as usize, Some(s.ids.seed()));
 }
 
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, solidcraft_derive::SerializeJson, serde::Deserialize)]
 enum ComputeBase {
     Fresh { ids: u64 },
     Journal { generation: u64, bytes: u64 },
@@ -1514,7 +1514,7 @@ fn journal_for_run(dir: &Path, run: &crate::recovery::Run) -> Option<PathBuf> {
 
 /// How the operating system reports a process ending. A Unix signal is distinct from a
 /// process exiting with the shell's corresponding 128 + signal code.
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, solidcraft_derive::SerializeJson, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProcessExit {
     Code(i32),

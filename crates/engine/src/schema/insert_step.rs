@@ -28,7 +28,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::check::{located, whole};
@@ -373,7 +373,7 @@ fn insert_step_schema(schema: &mut Schema) {
 }
 
 /// Built-in files return the STEP reply; importer files return Insert Design's reply.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum InsertPartResult {
     Step(Box<StepInserted>),
@@ -381,7 +381,7 @@ pub enum InsertPartResult {
 }
 
 /// What `file.insert_step` returns for built-in files.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct StepInserted {
     /// The file, as given.
     pub path: String,
@@ -471,7 +471,7 @@ pub struct StepInserted {
 }
 
 /// What `file.insert_step` with `pmi: true` brought in of the file's semantic PMI.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PmiRead {
     /// The annotation plane they were put on; none when nothing came in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -486,7 +486,7 @@ pub struct PmiRead {
 }
 
 /// The STEP header fields a split writes into the top-level `.sc` as `step.import`.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct StepImportHeader {
     pub file_name: String,
     pub time_stamp: String,
@@ -500,7 +500,7 @@ pub struct StepImportHeader {
 }
 
 /// A body of a STEP file that came in as open surfaces instead of a closed solid.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SurfaceBody {
     /// The body's name, as the import names it (one of `bodies`, before the design numbers repeats).
     pub name: String,

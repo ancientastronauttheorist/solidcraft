@@ -1,14 +1,12 @@
 //! Editable pipe settings and generated segment records.
 use super::*;
-use serde::Serialize;
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct SegmentOverride {
     pub diameter: Option<f64>,
     pub samples: Option<usize>,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct PipeSettings {
     pub diameter: f64,
@@ -41,7 +39,7 @@ impl PipeSettings {
         Ok(())
     }
 }
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::DeserializePath, Serialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct SegmentGeometry {
     pub key: String,

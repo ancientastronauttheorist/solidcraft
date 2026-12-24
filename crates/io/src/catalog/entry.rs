@@ -1,7 +1,7 @@
 //! A library entry and its rules: what it holds, its identity and its revision. The single-file
 //! catalog and the library folder (`crate::library`) both read and write entries through these.
 use crate::{IoError, Result};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use solidcraft_doc::{UserMaterial, appearance::Look, valid_density};
 
@@ -16,7 +16,7 @@ pub(crate) fn identifier(value: &str) -> bool {
     solidcraft_doc::library_origin::identifier(value)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
     pub license: String,
@@ -43,7 +43,7 @@ impl Provenance {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryLook {
     pub name: String,
@@ -74,7 +74,7 @@ impl LibraryLook {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryMaterial {
     pub name: String,
@@ -122,7 +122,7 @@ impl LibraryMaterial {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Definition {
     Appearance(LibraryLook),
@@ -181,7 +181,7 @@ impl Definition {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     pub id: String,

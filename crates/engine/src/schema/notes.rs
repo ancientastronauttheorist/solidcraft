@@ -1,7 +1,6 @@
 //! Typed contracts for the note commands (#1631).
 
 use schemars::JsonSchema;
-use serde::Serialize;
 use solidcraft_doc::ids::ObjectId;
 
 use super::types::{Point3, present};
@@ -61,21 +60,21 @@ pub struct NoteDeleteParams {
 pub struct NoteListParams {}
 
 /// The result of `note.add` and `note.update`: the note's id.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NoteId {
     #[schemars(with = "u64")]
     pub note: ObjectId,
 }
 
 /// The result of `note.delete`: the id that was removed.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NoteDeleted {
     #[schemars(with = "u64")]
     pub deleted: ObjectId,
 }
 
 /// One note as `note.list` returns it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NoteItem {
     #[schemars(with = "u64")]
     pub id: ObjectId,
@@ -91,7 +90,7 @@ pub struct NoteItem {
 }
 
 /// The result of `note.list`.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NotesList {
     pub notes: Vec<NoteItem>,
 }

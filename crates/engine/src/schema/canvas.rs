@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use solidcraft_doc::ids::ObjectId;
 
@@ -657,7 +657,7 @@ fn calibrate_required(schema: &mut Schema) {
 }
 
 /// What `canvas.insert` and `canvas.decal` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasPlaced {
     /// The new canvas's id.
     #[schemars(with = "u64")]
@@ -675,7 +675,7 @@ pub struct CanvasPlaced {
 }
 
 /// The construction rectangle a framed image follows.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasFrame {
     /// The sketch holding it, by feature id.
     pub sketch: u64,
@@ -689,7 +689,7 @@ pub struct CanvasFrame {
 }
 
 /// What `canvas.edit` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasEdited {
     /// The canvas's id.
     #[schemars(with = "u64")]
@@ -700,7 +700,7 @@ pub struct CanvasEdited {
 }
 
 /// What `canvas.calibrate` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasCalibrated {
     /// The canvas's id.
     #[schemars(with = "u64")]
@@ -713,7 +713,7 @@ pub struct CanvasCalibrated {
 }
 
 /// What `canvas.straighten` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasStraightened {
     /// The canvas's id.
     #[schemars(with = "u64")]
@@ -728,7 +728,7 @@ pub struct CanvasStraightened {
 }
 
 /// What `canvas.delete` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasDeleted {
     /// The id the canvas had.
     #[schemars(with = "u64")]
@@ -739,7 +739,7 @@ pub struct CanvasDeleted {
 }
 
 /// What `canvas.frame_sketch` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasFramed {
     /// The canvas, by id.
     #[schemars(with = "u64")]
@@ -759,7 +759,7 @@ pub struct CanvasFramed {
 }
 
 /// What `canvas.to_sketch` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CanvasTraced {
     /// The new sketch's feature id.
     pub sketch: u64,

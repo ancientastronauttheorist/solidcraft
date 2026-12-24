@@ -26,8 +26,6 @@ use cad_geom::det::DetMath;
 use std::collections::BTreeMap;
 
 use egui::{Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2};
-use serde::Serialize;
-
 use crate::SolveApp;
 use crate::context_menu::{act, cmd};
 use crate::ui_kit::Item;
@@ -220,7 +218,7 @@ pub(crate) fn catalog() -> Vec<(String, String)> {
 // ---------------------------------------------------------------------------------------------
 
 /// The gesture settings, kept with the preferences.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub struct Config {
     /// Gestures are on (they also need the SolidWorks mouse mode, see [`active`]).

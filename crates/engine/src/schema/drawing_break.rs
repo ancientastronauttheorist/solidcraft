@@ -1,8 +1,6 @@
 //! Inputs and replies for previewing and saving drawing view breaks.
 use schemars::JsonSchema;
-use serde::Serialize;
-
-#[derive(Clone, Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BreakBand {
     pub start: f64,
@@ -24,7 +22,7 @@ pub struct ViewBreakParams {
     pub breaks: Vec<BreakBand>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewBreakResult {
     pub view: String,
     pub count: usize,
@@ -32,7 +30,7 @@ pub struct ViewBreakResult {
 }
 
 /// The breaks a saved view owns, in the same coordinates as the editing command.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SavedBreaks {
     pub angle_rad: f64,
     pub shortening_axis: [f64; 2],
@@ -49,7 +47,7 @@ impl From<&solidcraft_doc::drawing::view::ViewBreaks> for SavedBreaks {
     }
 }
 
-#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewParams {
     /// Angle of all break lines, anticlockwise in radians.
@@ -70,7 +68,7 @@ pub struct PreviewParams {
     pub paper_points: Vec<[f64; 2]>,
 }
 
-#[derive(Debug, solidcraft_derive::DeserializePath, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PreviewResult {
     pub normal: [f64; 2],
     pub shortening_axis: [f64; 2],

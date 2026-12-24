@@ -11,7 +11,7 @@
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::check::whole;
@@ -188,7 +188,7 @@ pub struct SaveAsParams {
 }
 
 /// What a signed save put in the file.
-#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct SignedSave {
     /// The signature scheme: `gpg` for an OpenPGP record made by GnuPG.
     pub method: String,
@@ -200,7 +200,7 @@ pub struct SignedSave {
 }
 
 /// What `file.save` and `file.save_as` return.
-#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct SaveResult {
     /// The file written.
     pub path: String,
@@ -242,7 +242,7 @@ pub struct SaveResult {
 }
 
 /// A file a save's `also_export` wrote beside the design, or failed to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct AlsoExported {
     /// The format: `stl`, `3mf` or `step`.
     pub format: String,
@@ -300,7 +300,7 @@ pub struct PackageParams {
 }
 
 /// What `file.package` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PackageResult {
     /// The file written.
     pub path: String,
@@ -336,7 +336,7 @@ pub struct PackageResult {
 pub struct SaveAllParams {}
 
 /// A dirty open design skipped by `file.save_all`.
-#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct SaveAllSkipped {
     /// The design's id (`document_id`).
     pub document_id: String,
@@ -354,7 +354,7 @@ pub struct SaveAllSkipped {
 }
 
 /// What `file.save_all` returns.
-#[derive(Debug, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct SaveAllResult {
     /// Files written, in tab order.
     pub saved: Vec<SaveResult>,

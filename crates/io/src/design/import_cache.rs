@@ -56,7 +56,7 @@ impl Drop for Finished {
 
 /// Cached exact mass properties and tight bounds stored in [`BINDING`] alongside an import cache
 /// entry's bodies, as raw IEEE-754 bit patterns.
-#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::SerializeJson, serde::Deserialize)]
 struct CachedMeasure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mass_bits: Option<[u64; 5]>,

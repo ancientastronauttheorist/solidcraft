@@ -21,7 +21,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 use super::check::whole;
@@ -49,7 +49,7 @@ pub(crate) const CAMERA_FIELDS: [&str; 7] = ["target", "yaw", "pitch", "roll", "
 const BAD_CAMERA: &str = "the camera must be finite, with a distance up to 1e15 mm, a pitch within ±π/2 and a fov of 0 (orthographic) to 3 radians";
 
 /// Easing applied across one keyframe interval `[k0, k1]`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson)]
 #[serde(rename_all = "snake_case")]
 pub enum CameraEasing {
     #[default]
@@ -637,7 +637,7 @@ impl JsonSchema for ExportAnimationParams {
 }
 
 /// What `motion.export_animation` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct AnimationExported {
     /// The file or the folder written, as given.
     pub path: String,

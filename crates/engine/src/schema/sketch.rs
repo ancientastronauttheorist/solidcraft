@@ -15,7 +15,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 
 use super::check::whole;
@@ -89,7 +89,7 @@ pub struct ExitParams {
     pub restore_marker: Option<bool>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EditResult {
     pub sketching_view: u64,
     pub sketch: u64,
@@ -98,7 +98,7 @@ pub struct EditResult {
     pub param_warnings: Vec<String>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FinishResult {
     pub sketch: Option<u64>,
     pub profiles: usize,
@@ -109,7 +109,7 @@ pub struct FinishResult {
     pub param_warnings: Vec<String>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CancelResult {
     pub sketch: u64,
     pub removed: bool,
@@ -517,7 +517,7 @@ fn a_and_b_required(schema: &mut Schema) {
 
 /// What a command that adds one constraint returns: the constraint, the sketch's solve and, when
 /// the sketch already determined the constraint, what determines it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Constrained {
     /// The new constraint's id.
     pub constraint: String,
@@ -534,7 +534,7 @@ pub struct Constrained {
 
 /// What `sketch.constraint.horizontal_vertical`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `collinear`,
 /// `concentric` and `midpoint` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConstraintResult {
     #[serde(flatten)]
     pub made: Constrained,
@@ -544,7 +544,7 @@ pub struct ConstraintResult {
 }
 
 /// What `sketch.constraint.tangent` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct TangentResult {
     #[serde(flatten)]
     pub made: TangentMade,
@@ -554,7 +554,7 @@ pub struct TangentResult {
 }
 
 /// What a Tangent call added.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum TangentMade {
     /// Two curves: one Tangent constraint.
@@ -581,7 +581,7 @@ pub enum TangentMade {
 }
 
 /// What `sketch.constraint.coincident` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CoincidentResult {
     #[serde(flatten)]
     pub made: CoincidentMade,
@@ -591,7 +591,7 @@ pub struct CoincidentResult {
 }
 
 /// What a Coincident call did.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum CoincidentMade {
     /// A coincident (or point-on-curve) constraint was added.
@@ -628,7 +628,7 @@ pub enum CoincidentMade {
 }
 
 /// What `sketch.constraint.equal` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct EqualResult {
     #[serde(flatten)]
     pub made: EqualMade,
@@ -638,7 +638,7 @@ pub struct EqualResult {
 }
 
 /// What an Equal call added.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum EqualMade {
     /// `a` and `b`: one Equal constraint.
@@ -654,7 +654,7 @@ pub enum EqualMade {
 }
 
 /// What `sketch.constraint.symmetry` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SymmetryResult {
     /// The constraints added: one Symmetric for two points, two for two lines in endpoints mode,
     /// one SymmetricLines in lines mode (and when the mode was left out and the ends could not
@@ -673,7 +673,7 @@ pub struct SymmetryResult {
 }
 
 /// What a Fix call did to the entities.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FixOutcome {
     /// Whether they are fixed now (`false`: released).
     pub fixed: bool,
@@ -687,7 +687,7 @@ pub struct FixOutcome {
 }
 
 /// What `sketch.constraint.fix` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FixResult {
     /// What the call did.
     pub result: FixOutcome,
@@ -1053,7 +1053,7 @@ impl<'de> Deserialize<'de> for MidpointParams {
 }
 
 /// The geometry to mirror when the operands are lines.
-#[derive(Clone, Copy, Debug, Default, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SymmetryMode {
     /// Mirror both endpoint pairs.

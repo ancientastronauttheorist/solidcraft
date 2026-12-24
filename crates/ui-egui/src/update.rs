@@ -22,7 +22,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{FontId, RichText, text::LayoutJob};
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::SolveApp;
@@ -617,7 +616,7 @@ impl Release {
 // ---- what is remembered -----------------------------------------------------------------------
 
 /// Update bookkeeping, kept with the preferences (not design data). Times are Unix seconds.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub struct Memo {
     /// When the last check finished (successfully or not).

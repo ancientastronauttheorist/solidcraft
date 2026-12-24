@@ -11,7 +11,7 @@
 //! that can't be used stays listed as unavailable with its reason, and an entry that can't be used
 //! stays in its library's list as refused with its reason.
 use crate::catalog::{Definition, Entry, LibraryLook, LibraryMaterial, Provenance, identifier, text};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -52,7 +52,7 @@ pub const LIMITS: Limits = Limits {
 };
 
 /// Where libraries are read from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(tag = "kind", content = "path", rename_all = "snake_case")]
 pub enum Place {
     /// The libraries that come with SolidCraft (read-only).
@@ -124,7 +124,7 @@ impl Place {
 }
 
 /// One of the user's places: where, and whether SolidCraft may change the libraries there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct PlaceRow {
     pub place: Place,
     pub read_only: bool,
@@ -180,7 +180,7 @@ fn place_key(path: &str) -> String {
 }
 
 /// A library folder's manifest.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
     pub format: String,

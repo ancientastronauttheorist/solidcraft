@@ -5,8 +5,6 @@
 //! changes nothing.
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 use super::motion::PartRef;
 
 /// List the top-level occurrences that are not grounded and have degrees of freedom left (or no
@@ -22,7 +20,7 @@ pub struct FreeOccurrencesParams {
 }
 
 /// The nearest other occurrence, by the distance between the exact bodies.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct NearestNeighbor {
     /// The top-level occurrence it belongs to (0: a body of the design itself).
     pub occurrence: u64,
@@ -34,7 +32,7 @@ pub struct NearestNeighbor {
 }
 
 /// One free occurrence.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FreeOccurrence {
     pub occurrence: u64,
     pub name: String,
@@ -53,7 +51,7 @@ pub struct FreeOccurrence {
 }
 
 /// An occurrence the joints leave free but that another one places, so it moves only with it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DrivenOccurrence {
     pub occurrence: u64,
     pub name: String,
@@ -66,7 +64,7 @@ pub struct DrivenOccurrence {
 }
 
 /// The count of each finding.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FreeOccurrencesSummary {
     /// Occurrences listed.
     pub free: usize,
@@ -75,7 +73,7 @@ pub struct FreeOccurrencesSummary {
 }
 
 /// What `inspect.free_occurrences` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FreeOccurrencesResult {
     pub occurrences: Vec<FreeOccurrence>,
     pub summary: FreeOccurrencesSummary,

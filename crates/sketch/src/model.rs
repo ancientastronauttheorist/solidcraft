@@ -201,7 +201,7 @@ fn first_of_each_key(sk: &Sketch) -> HashMap<SameKey, String> {
 }
 
 /// A sketch point. `fixed` points are constants for the solver.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct SPoint {
     pub id: String,
     pub pos: Vec2,
@@ -223,7 +223,7 @@ pub struct SPoint {
 
 /// The expressions of a point placed by parameters, over the design's parameters; a coordinate
 /// without one keeps the number stored in the point (mm).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct PointExprs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<String>,
@@ -248,7 +248,7 @@ impl PointExprs {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CurveKind {
     /// Segment between two points (indices into `Sketch::points`).
@@ -351,7 +351,7 @@ impl CurveKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Curve {
     pub id: String,
     #[serde(flatten)]
@@ -443,7 +443,7 @@ fn arc_extension(p: Vec2, center: Vec2, radius: f64, start: f64, sweep: f64) -> 
 
 /// How two circles lie, for a [`ConstraintKind::CircleCircleDistance`]: which gap between their
 /// edges it measures, along the line through their centres.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TwoCircles {
     /// Each outside the other: the gap between them, `distance − ra − rb`.
@@ -535,7 +535,7 @@ impl TwoCircles {
 
 /// Geometric constraints and dimensions. Indices refer to `Sketch::points` (`p`, `q`) or
 /// `Sketch::curves` (`l`, `c`, `a`, `b`). Dimension values are millimetres or radians.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConstraintKind {
     /// A pattern instance point is a rigid transform of its seed. Angles are radians;
@@ -1015,7 +1015,7 @@ impl ConstraintKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Constraint {
     pub id: String,
     #[serde(flatten)]
@@ -1048,7 +1048,7 @@ pub struct Constraint {
 
 /// How a sketch is shown and drawn in (the Sketch Palette options kept with the sketch). Every
 /// flag is off by default, so a sketch shows everything, with grid and snap.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 pub struct SketchView {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1178,7 +1178,7 @@ impl<'a, T: Clone> IntoIterator for &'a mut SharedVec<T> {
 }
 
 /// A 2D sketch. Point 0 is always the fixed sketch origin (id `origin`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Sketch {
     pub points: SharedVec<SPoint>,
     #[serde(deserialize_with = "deserialize_sketch_curves")]

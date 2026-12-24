@@ -4,8 +4,6 @@
 //! units are kg, mm and kg·mm² throughout.
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 /// Mass, centre of mass and inertia tensor of every occurrence of the design and of every rigid
 /// group (occurrences joined by rigid joints, which move as one body), from each body's material
 /// density. Read-only.
@@ -21,7 +19,7 @@ pub struct AssemblyMassParams {
 }
 
 /// A placed coordinate frame in world coordinates (mm): its origin and its unit axes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct MassFrame {
     pub origin: [f64; 3],
     pub x: [f64; 3],
@@ -30,7 +28,7 @@ pub struct MassFrame {
 }
 
 /// Mass, centre of mass and inertia tensor of one rigid body (or of several taken as one).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct RigidMass {
     /// Mass in kg.
     pub mass_kg: f64,
@@ -64,7 +62,7 @@ pub struct RigidMass {
 }
 
 /// One body of an occurrence.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct BodyMassEntry {
     /// The body's world name (matching `inspect.measure`: qualified with its occurrence path for
     /// further placements).
@@ -80,7 +78,7 @@ pub struct BodyMassEntry {
 }
 
 /// One occurrence (0: the design's own bodies, which never move).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct OccurrenceMass {
     pub occurrence: u64,
     pub name: String,
@@ -109,7 +107,7 @@ pub struct OccurrenceMass {
 }
 
 /// Occurrences that move as one body.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct RigidGroupMass {
     /// Its index in `groups`.
     pub group: usize,
@@ -131,7 +129,7 @@ pub struct RigidGroupMass {
 }
 
 /// What `assembly.mass_properties` returns.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 pub struct AssemblyMassResult {
     /// Every occurrence, the design's own bodies (0) first, then by occurrence id. With
     /// `every_placement`, the further placements of the occurrences inside a component that is

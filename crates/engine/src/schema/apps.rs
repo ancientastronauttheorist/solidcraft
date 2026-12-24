@@ -4,8 +4,6 @@
 //! an agent can start only a program the user chose.
 
 use schemars::JsonSchema;
-use serde::Serialize;
-
 use super::types::StringList;
 
 /// Send the open design, or some of its bodies, to an app the user added under Send to App.
@@ -47,7 +45,7 @@ pub struct SendToAppParams {
 
 /// What `file.send_to_app` returns: the file that was written, and what happened when the app was
 /// started with it. The file is saved whether or not the app started.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SendToAppResult {
     /// The file written.
     pub path: String,
@@ -103,7 +101,7 @@ pub struct SendToAppResult {
 pub struct AppsParams {}
 
 /// One app the user added.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct AppInfo {
     /// What `file.send_to_app` takes as `target`.
     pub id: String,
@@ -125,7 +123,7 @@ pub struct AppInfo {
 
 /// What `file.apps` returns: the apps the user added, in the order they are listed (empty in the
 /// browser).
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct AppsResult {
     /// The apps.
     pub apps: Vec<AppInfo>,

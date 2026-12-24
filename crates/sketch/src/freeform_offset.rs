@@ -8,7 +8,6 @@ use cad_geom::sort::CollectBTree as _;
 use crate::{CurveKind, Sketch, SketchError, fit_beziers_mode};
 use cad_geom::det::DetMath;
 use cad_values::{Seg2, Vec2};
-use serde::Serialize;
 use solidcraft_geom::prelude::*;
 
 mod trim;
@@ -47,7 +46,7 @@ fn too_many_pieces(pieces: usize, curves: usize) -> SketchError {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct FreeformOffset {
     pub source: String,
     pub output: String,
@@ -64,7 +63,7 @@ pub struct FreeformOffset {
 /// A trimmed offset of a chain that includes a free-form curve: ordinary curves, kept with
 /// the sources they were made from, so the distance that drives them rebuilds them when it
 /// changes (#12294). The curves keep their ids across the rebuild.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct FreeformChainOffset {
     /// The chain's sources, in the order they are walked, each with the way it runs.
     pub sources: Vec<(String, bool)>,

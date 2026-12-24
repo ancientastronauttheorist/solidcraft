@@ -5,7 +5,6 @@
 //! change one in place and return a [`TsplineEdited`].
 
 use schemars::JsonSchema;
-use serde::Serialize;
 use solidcraft_doc::tspline_surface::{MAX_PICKS, MAX_POINTS};
 
 use super::types::{FeatureCommon, IdOrName, Move3, PlaneParam, Point3, feature_common};
@@ -73,7 +72,7 @@ pub struct NetParams {
 }
 
 /// A grid square of the cage.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct TsplineSquare {
     /// The parameter point at its middle, `[s, t]`: what `surface.tspline.split` and `merge` take.
     pub at: [f64; 2],
@@ -84,7 +83,7 @@ pub struct TsplineSquare {
 }
 
 /// A T-spline Surface's control net, in world coordinates.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct TsplineNet {
     /// The feature's id.
     pub feature: u64,
@@ -102,7 +101,7 @@ pub struct TsplineNet {
 }
 
 /// What a T-spline edit did.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct TsplineEdited {
     /// The edited feature's id.
     pub feature: u64,

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use solidcraft_doc::BrowserEntry;
@@ -39,7 +39,7 @@ pub struct RepairParams {
 }
 
 /// A face rebuilt on its own surface, or one SMLib still refuses.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RepairFace {
     /// The face's index in the part's face order before the repair (from 0).
     pub face: usize,
@@ -50,7 +50,7 @@ pub struct RepairFace {
 }
 
 /// Two free edges sewn into one.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RepairSewn {
     /// The faces on either side, by index before the repair.
     pub faces: [usize; 2],
@@ -61,7 +61,7 @@ pub struct RepairSewn {
 }
 
 /// A loop of free edges no pair explains: a missing face.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RepairHole {
     /// The faces around it, by index before the repair.
     pub faces: Vec<usize>,
@@ -77,7 +77,7 @@ pub struct RepairHole {
 }
 
 /// What the repair did, face by face.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RepairDone {
     pub rebuilt: Vec<RepairFace>,
     /// Faces SMLib refuses that could not be rebuilt (the part may still be taken as a whole).
@@ -120,7 +120,7 @@ pub struct RepairDone {
 }
 
 /// What `body.repair` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RepairResult {
     /// The new feature's id.
     pub feature: u64,
@@ -155,7 +155,7 @@ pub struct RemoveHistoryParams {
 }
 
 /// A feature that worked before Remove History and fails after it, with why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RemoveHistoryBroken {
     /// The feature's name.
     pub feature: String,
@@ -164,7 +164,7 @@ pub struct RemoveHistoryBroken {
 }
 
 /// What `body.remove_history` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RemoveHistoryResult {
     /// The base feature's id.
     pub feature: u64,
@@ -235,7 +235,7 @@ pub struct DocumentUnitsParams {
 }
 
 /// What `document.units` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DocumentUnitsResult {
     /// The design's units now.
     pub units: String,
@@ -263,7 +263,7 @@ pub struct DocumentCertifyGeometryParams {
 }
 
 /// What `document.certify_geometry` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DocumentCertifyGeometryResult {
     /// The design's setting now.
     pub on: bool,
@@ -649,7 +649,7 @@ impl JsonSchema for BeforeEntry {
 }
 
 /// An item key or a group id in a reply.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum EntryKey {
     /// A group, by id.
@@ -683,7 +683,7 @@ pub struct BrowserGroupParams {
 }
 
 /// What `browser.group` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserGroupMade {
     /// The new group's id.
     #[schemars(with = "u64")]
@@ -710,7 +710,7 @@ pub struct BrowserUngroupParams {
 }
 
 /// What `browser.ungroup` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserUngrouped {
     /// The group that is gone.
     #[schemars(with = "u64")]
@@ -734,7 +734,7 @@ pub struct BrowserRenameGroupParams {
 }
 
 /// What `browser.rename_group` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserGroupRenamed {
     #[schemars(with = "u64")]
     pub group: ObjectId,
@@ -769,7 +769,7 @@ pub struct BrowserMoveParams {
 }
 
 /// What `browser.move` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserMoved {
     /// What was moved, as given.
     #[schemars(with = "Vec<EntryKey>")]
@@ -802,7 +802,7 @@ pub struct BrowserOrderParams {
 }
 
 /// What `browser.order` returns: nothing but the warnings.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserOrdered {
     /// In the warn parameter-check mode: what the call's parameters got wrong.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1168,7 +1168,7 @@ pub struct BrowserVisibilityParams {
 }
 
 /// What the browser hides and shows, as the design saves it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct VisibilityState {
     /// Bodies hidden, by name.
     pub hidden_bodies: Vec<String>,
@@ -1217,7 +1217,7 @@ pub struct VisibilityState {
 }
 
 /// How opaque bodies and placements are drawn in the modelling view, where below 100%.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct OpacityState {
     /// Bodies by name: percent, 0 to 99. Present when there are any.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -1228,7 +1228,7 @@ pub struct OpacityState {
 }
 
 /// One placement drawn below 100% opacity.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlacementOpacityState {
     /// Its occurrence path.
     pub path: Vec<u64>,
@@ -1357,7 +1357,7 @@ pub struct BrowserOpacityParams {
 }
 
 /// What `browser.opacity` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserOpacityResult {
     /// What was asked for.
     pub percent: u8,
@@ -1371,7 +1371,7 @@ pub struct BrowserOpacityResult {
 }
 
 /// What an isolate kept.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum Isolated {
     /// The bodies kept, by name (`items`).
@@ -1392,7 +1392,7 @@ pub struct ShowHiddenAtParams {
 }
 
 /// What `browser.show_hidden_at` returns: the hidden body it showed.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ShownHiddenBody {
     /// The body shown again.
     pub body: String,
@@ -1401,7 +1401,7 @@ pub struct ShownHiddenBody {
 }
 
 /// A body a hidden Browser folder or group keeps out of the view.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct HiddenByFolder {
     /// The body, by name.
     pub body: String,
@@ -1410,7 +1410,7 @@ pub struct HiddenByFolder {
 }
 
 /// What `browser.visibility` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserVisibilityResult {
     /// What was asked for.
     pub visible: bool,
@@ -1448,7 +1448,7 @@ pub struct OccurrenceEnableParams {
 }
 
 /// What `occurrence.enable` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct OccurrenceEnableResult {
     /// What was asked for.
     pub enabled: bool,
@@ -1556,7 +1556,7 @@ pub struct BrowserFoldParams {
 
 /// What `browser.expand_all`, `browser.expand_visible`, and `browser.collapse_all` return: which
 /// Browser rows start open and which closed.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BrowserFoldResult {
     /// True after `browser.expand_all` or `browser.expand_visible`, false after `browser.collapse_all`.
     pub open: bool,
@@ -1595,7 +1595,7 @@ pub struct BodyRenameParams {
 }
 
 /// What `body.rename` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct BodyRenamed {
     /// The body's name before (the body a placed copy's name shows); with `bodies`, the first one's.
     pub body: String,
@@ -1747,7 +1747,7 @@ pub struct ViewSaveParams {
 }
 
 /// What `view.save` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewSaved {
     /// The name the view was kept under.
     pub view: String,
@@ -1781,7 +1781,7 @@ pub struct ViewSetHomeParams {
 pub struct ViewResetHomeParams {}
 
 /// What `view.set_home` and `view.reset_home` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewHome {
     /// The camera Home goes to now; none: the iso view framing the model.
     #[schemars(with = "Option<ViewEntry>")]
@@ -1808,7 +1808,7 @@ pub struct ViewRenameParams {
 }
 
 /// What `view.rename` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewRenamed {
     /// The view's name now, without surrounding spaces.
     pub view: String,
@@ -1834,7 +1834,7 @@ pub struct ViewDeleteParams {
 }
 
 /// What `view.delete` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewDeleted {
     /// The name of the view that is gone.
     pub deleted: String,
@@ -1856,7 +1856,7 @@ pub struct PlaneSizeParams {
 }
 
 /// What `view.plane_size` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlaneSized {
     /// The plane, by name.
     pub plane: String,
@@ -1874,7 +1874,7 @@ pub struct ViewListParams {}
 
 /// A named view, as `view.list` gives it. Only its schema is described here: the reply carries
 /// the design's own [`solidcraft_doc::NamedView`] values.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewEntry {
     /// The view's name.
     pub name: String,
@@ -1900,7 +1900,7 @@ pub struct ViewEntry {
 }
 
 /// The design frame a named view's angles are in: two world axes at right angles.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewEntryFrame {
     /// Out of the FRONT face, a world axis: [x, y, z].
     pub front: [f64; 3],
@@ -1909,7 +1909,7 @@ pub struct ViewEntryFrame {
 }
 
 /// What `view.list` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ViewListResult {
     /// The design's named views, in the order they were made.
     #[schemars(with = "Vec<ViewEntry>")]
@@ -2068,7 +2068,7 @@ pub struct ViewFrameParams {
 }
 
 /// What `view.frame` returns: the design's frame now, and the camera the viewport turned to.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum ViewFrameResult {
     /// After `set`: the design's own frame.
@@ -2129,7 +2129,7 @@ fn some_sketch<'de, D: Deserializer<'de>>(d: D) -> Result<Option<SketchKey>, D::
 /// The coordinates an explicit plane `{origin, x_dir, y_dir}` is given in: `world` or
 /// `component`, the component's own. (No doc on the variants: they would make the schema a
 /// `oneOf` of constants instead of a plain `enum`.)
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PlaneFrame {
     World,
@@ -2227,7 +2227,7 @@ pub struct RedefineSketchParams {
 }
 
 /// A sketch plane's half turn: `true` or either in-plane axis.
-#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum SketchFlip {
     Flag(bool),
@@ -2235,7 +2235,7 @@ pub enum SketchFlip {
 }
 
 /// The in-plane axis a half turn is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FlipAxis {
     X,
@@ -2244,7 +2244,7 @@ pub enum FlipAxis {
 
 /// How a redefined sketch is attached to its plane: `exact_face` (to a face of a body, which it
 /// follows) or `fixed` (where it is: an origin, construction or explicit plane).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RedefineAttachment {
     ExactFace,
@@ -2252,7 +2252,7 @@ pub enum RedefineAttachment {
 }
 
 /// What `sketch.redefine` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RedefineSketchResult {
     /// The sketch's feature id.
     pub sketch: u64,
@@ -2278,7 +2278,7 @@ pub struct RedefineSketchResult {
 }
 
 /// One body `body.rename` renamed with `bodies`.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RenamedBody {
     /// Its name before.
     pub body: String,
@@ -2347,7 +2347,7 @@ impl JsonSchema for FindKinds {
 }
 
 /// What `browser.find` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct FindResult {
     #[serde(flatten)]
     pub search: Search,

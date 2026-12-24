@@ -5,7 +5,6 @@ use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cad_values::Vec3;
-use serde::Serialize;
 use solidcraft_geom::Mesh;
 pub mod edit;
 pub mod fitting;
@@ -29,17 +28,17 @@ pub const MAX_LEVELS: usize = 4;
 const MAX_EVAL_FACES: usize = 500_000;
 const MAX_EVAL_POINTS: usize = 600_000;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct EdgeCrease {
     pub edge: [usize; 2],
     pub sharpness: f64,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct VertexCrease {
     pub vertex: usize,
     pub sharpness: f64,
 }
-#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Cage {
     pub points: Vec<Vec3>,
     pub faces: Vec<Vec<usize>>,

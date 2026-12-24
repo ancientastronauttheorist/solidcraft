@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::TAU;
 
 use cad_values::{Seg2, Vec2};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::{Curve, CurveKind, OffsetChain, Sketch, SketchError};
 type Result<T> = std::result::Result<T, SketchError>;
@@ -17,13 +17,13 @@ fn invalid(message: &str) -> SketchError {
     SketchError::Invalid(message.into())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OffsetRoleKind {
     Line,
     Arc,
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct OffsetRoleFlags {
     pub construction: bool,
     pub centerline: bool,
@@ -46,7 +46,7 @@ impl OffsetRoleFlags {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct OffsetRole {
     pub output: String,
     pub kind: OffsetRoleKind,
@@ -56,7 +56,7 @@ pub struct OffsetRole {
     #[serde(default, skip_serializing_if = "OffsetRoleFlags::is_default")]
     pub flags: OffsetRoleFlags,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct OffsetTopology {
     pub version: u8,
     pub id: String,

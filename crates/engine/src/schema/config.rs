@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use solidcraft_doc::config::{MAX_COLUMNS, MAX_RULES, RowKey};
 
@@ -804,7 +804,7 @@ fn rule_index<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> 
 
 /// The configuration table, as `config.table` and `config.rules` return it and an activation
 /// returns it after the switch.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigTable {
     /// Each column's key: `param:<name>`, `suppress:<feature>`, `suppress_joint:<joint>`, `suppress_occurrence:<id>`, or a
     /// material or appearance column's.
@@ -826,7 +826,7 @@ pub struct ConfigTable {
 }
 
 /// One column of the table.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigTarget {
     pub key: String,
     /// What to show for it, such as `Component: Bracket`.
@@ -836,7 +836,7 @@ pub struct ConfigTarget {
 }
 
 /// One row of the table.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigTableRow {
     /// Its fixed id: a rename keeps it.
     pub id: u64,
@@ -852,7 +852,7 @@ pub struct ConfigTableRow {
 /// the row was built in this session: switched to, previewed or rebuilt with
 /// `config.rebuild_all`, and for the active row while the design matches it. A list empties
 /// once the row builds without that kind of problem; never saved (#28994).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct RowProblems {
     /// Features and sketches that failed: nothing built.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -873,7 +873,7 @@ impl RowProblems {
 }
 
 /// What `config.row` returns: the whole table, or with `reply: short` an acknowledgment of the row.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum ConfigRowOutput {
     /// The whole table (the default).
@@ -883,7 +883,7 @@ pub enum ConfigRowOutput {
 }
 
 /// Compact acknowledgment of a configuration row edit (`reply: short`). Use config.table for cells.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigRowReply {
     pub id: u64,
     pub name: String,
@@ -905,7 +905,7 @@ pub struct ConfigRebuildAllParams {}
 
 /// What `config.rebuild_all` returns: the table with each row's `failures`, `warnings` and
 /// `sketches`, and how many rows have failures and how many other problems only.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigRebuildAll {
     #[serde(flatten)]
     pub table: ConfigTable,
@@ -919,7 +919,7 @@ pub struct ConfigRebuildAll {
 }
 
 /// What `config.table` and `config.rules` return.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigTableReply {
     #[serde(flatten)]
     pub table: ConfigTable,
@@ -929,7 +929,7 @@ pub struct ConfigTableReply {
 }
 
 /// What `config.table` returns: the full table by default, or its row and column names.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum ConfigTableOutput {
     Full(ConfigTableReply),
@@ -937,7 +937,7 @@ pub enum ConfigTableOutput {
 }
 
 /// A configuration table without cells, rules, rebuild problems or style records.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigTableSummary {
     pub columns: Vec<String>,
     pub rows: Vec<ConfigRowSummary>,
@@ -949,14 +949,14 @@ pub struct ConfigTableSummary {
 }
 
 /// A row's fixed id and name, in table order.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigRowSummary {
     pub id: u64,
     pub name: String,
 }
 
 /// What `config.activate` returns: the full activation by default, or its essential results.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(untagged)]
 pub enum ConfigActivationOutput {
     Full(ConfigActivation),
@@ -964,7 +964,7 @@ pub enum ConfigActivationOutput {
 }
 
 /// The activated row and its failures, without repeating the configuration table.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigActivationSummary {
     /// The active row's name, or null.
     pub active: Option<String>,
@@ -986,7 +986,7 @@ pub struct ConfigActivationSummary {
 }
 
 /// What `config.update_from_design` returns: the table after the update, and what it took.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigUpdate {
     #[serde(flatten)]
     pub table: ConfigTable,
@@ -1008,7 +1008,7 @@ pub struct ConfigUpdate {
 
 /// What `config.activate` and `config.preview` return: the table after the switch, and what the
 /// switch did.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ConfigActivation {
     #[serde(flatten)]
     pub table: ConfigTable,

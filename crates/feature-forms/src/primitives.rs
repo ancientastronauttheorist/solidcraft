@@ -1,13 +1,12 @@
 //! Parametric all-quad layouts for the Forms primitive families.
 use super::{Cage, Result, bad};
 use cad_values::Vec3;
-use serde::Serialize;
 #[cfg(test)]
 use solidcraft_geom::prelude::*;
 #[cfg(test)]
 use std::f64::consts::TAU;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Parameters {
     pub kind: String,

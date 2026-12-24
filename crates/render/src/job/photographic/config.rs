@@ -1,9 +1,7 @@
 //! Configuration and validation for bounded image-space photographic effects.
 use super::invalid;
 use crate::job::{GPU_PATH_LIMITS, Result};
-use serde::Serialize;
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Flare {
     pub strength: f64,
@@ -38,7 +36,7 @@ impl Flare {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct Photographic {
     pub flare: Flare,

@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::appearance::{ColorParam, LookReply, PbrParam};
@@ -233,7 +233,7 @@ pub struct MaterialDeleteParams {
 }
 
 /// What `material.create` and `material.edit` return: the material as the design now defines it.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MaterialReply {
     pub name: String,
     /// The assigned density (g/cm³), the one masses use.
@@ -261,7 +261,7 @@ pub struct MaterialReply {
 
 /// What `material.inspect` returns. Unlike [`MaterialReply`], `physical_card` is always there,
 /// `null` without a card.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MaterialInspected {
     pub name: String,
     /// The assigned density (g/cm³), the one masses use.
@@ -284,7 +284,7 @@ pub struct MaterialInspected {
 }
 
 /// A card's measured density against the material's assigned one.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DensityComparison {
     pub assigned_density_kg_m3: f64,
     pub card_density_kg_m3: f64,
@@ -297,7 +297,7 @@ pub struct DensityComparison {
 }
 
 /// What `material.delete` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MaterialDeleted {
     /// The deleted material's name.
     pub deleted: String,

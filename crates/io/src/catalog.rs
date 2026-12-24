@@ -1,7 +1,6 @@
 //! Portable material libraries; no network, external resources or design links.
 //! This file is the single-file envelope; the entry rules both envelopes share are in [`entry`].
 use crate::Result;
-use serde::Serialize;
 use solidcraft_doc::Document;
 use std::collections::BTreeMap;
 
@@ -15,7 +14,7 @@ pub const MAX_ENTRIES: usize = 1024;
 /// Bound source inspection even when many assignments reuse the same definition.
 pub const MAX_SOURCE_REFERENCES: usize = 100_000;
 
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
     pub format: String,

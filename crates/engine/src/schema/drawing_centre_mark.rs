@@ -4,7 +4,7 @@ use super::drawing_dimension::{CandidateResult, EdgeParam};
 use super::drawing_view::ViewIdParam;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use solidcraft_doc::drawing::centre_mark::ARMS;
 use std::borrow::Cow;
@@ -81,7 +81,7 @@ impl JsonSchema for MarkArm {
     }
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MarkResult {
     pub mark: String,
     pub view: String,
@@ -103,7 +103,7 @@ pub struct MarkResult {
     pub param_warnings: Vec<String>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct ChangeResult {
     pub mark: String,
     pub changed: Vec<String>,

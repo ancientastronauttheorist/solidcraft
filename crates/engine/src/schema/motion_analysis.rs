@@ -10,7 +10,7 @@
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 use solidcraft_geom::Vec3Geom;
 
@@ -276,7 +276,7 @@ fn budget_s_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// Where a study stopped short, and why: shared by both replies.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct StudyStop {
     /// The sample it stopped at, or `null` when it played to the end.
     pub stopped_at: Option<usize>,
@@ -285,7 +285,7 @@ pub struct StudyStop {
 }
 
 /// One joint value plotted.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlotSeries {
     /// The joint's id.
     pub joint: u64,
@@ -306,7 +306,7 @@ pub struct PlotSeries {
 }
 
 /// The path of the point a plot follows.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct PlottedPoint {
     /// The part's name (`root` for the design's own bodies).
     pub occurrence: String,
@@ -325,7 +325,7 @@ pub struct PlottedPoint {
 }
 
 /// What `motion.plot` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MotionPlot {
     /// The study's name.
     pub study: String,
@@ -352,7 +352,7 @@ pub struct MotionPlot {
 }
 
 /// One pair of parts that pass into each other along the study.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct CollidingPair {
     /// The two parts, the older occurrence first.
     pub a: String,
@@ -375,7 +375,7 @@ pub struct CollidingPair {
 }
 
 /// A Cable feature that could not be built at some of a study's samples.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct UnbuiltCable {
     /// The feature's name.
     pub cable: String,
@@ -388,7 +388,7 @@ pub struct UnbuiltCable {
 }
 
 /// A pair of bodies declared intended (#32248): left out of a check, with why.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct DeclaredPair {
     pub a: String,
     pub b: String,
@@ -397,7 +397,7 @@ pub struct DeclaredPair {
 }
 
 /// What `motion.interference` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct MotionInterference {
     /// The study's name.
     pub study: String,

@@ -19,7 +19,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::check::{located, whole};
@@ -334,7 +334,7 @@ impl JsonSchema for MeshObjects {
 }
 
 /// What happened when the saved file was handed to `slicer`. Only the one that applies is there.
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SlicerDelivery {
     /// The slicer's name: the file was opened there.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -353,7 +353,7 @@ pub struct SlicerDelivery {
 }
 
 /// What `file.save_mesh` returns.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SaveMeshResult {
     /// The file written, as given.
     pub path: String,

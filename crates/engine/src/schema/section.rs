@@ -1,7 +1,7 @@
 //! Section clipping contract. Explicit planes use numerical millimetre coordinates.
 use super::{AxisDir, LengthExpr, Point3, present};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -50,7 +50,7 @@ pub enum PlaneIds {
     One(u64),
     Many(Vec<u64>),
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct Section {
     pub id: u64,
     pub origin: [f64; 3],
@@ -64,7 +64,7 @@ pub struct Section {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slice: Option<f64>,
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionResult {
     pub section: Option<Section>,
     /// Every plane of the section, by id.
@@ -74,7 +74,7 @@ pub struct SectionResult {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub param_warnings: Vec<String>,
 }
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionPlaneState {
     pub id: u64,
     pub origin: [f64; 3],
@@ -133,7 +133,7 @@ pub struct SectionRenameParams {
 pub struct SectionListParams {}
 
 /// What `inspect.section.save` and `inspect.section.rename` return.
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionSaved {
     /// The name the section is kept under.
     pub section: String,
@@ -144,7 +144,7 @@ pub struct SectionSaved {
 }
 
 /// What `inspect.section.show` returns.
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionShown {
     /// The saved section now on show.
     pub section: String,
@@ -157,7 +157,7 @@ pub struct SectionShown {
 }
 
 /// What `inspect.section.delete` returns.
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionDeleted {
     /// The name of the saved section that is gone.
     pub deleted: String,
@@ -166,7 +166,7 @@ pub struct SectionDeleted {
 }
 
 /// One saved section, as `inspect.section.list` gives it.
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionEntry {
     pub name: String,
     pub planes: Vec<SectionPlaneState>,
@@ -174,7 +174,7 @@ pub struct SectionEntry {
 }
 
 /// What `inspect.section.list` returns.
-#[derive(Serialize, JsonSchema)]
+#[derive(solidcraft_derive::SerializeJson, JsonSchema)]
 pub struct SectionListResult {
     /// The design's saved sections, in the order they were made.
     pub sections: Vec<SectionEntry>,

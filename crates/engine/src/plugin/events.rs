@@ -3,7 +3,7 @@ use super::*;
 
 /// The latest observed state of one changed linked source. The digest is host-only: repeated
 /// checks of the same bytes do not enqueue another notification.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson)]
 pub struct LinkChange {
     pub component: u64,
     pub name: Option<String>,

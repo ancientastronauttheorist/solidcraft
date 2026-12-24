@@ -5,7 +5,7 @@ use solidcraft_engine::geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use solidcraft_engine::panels::*;
 
@@ -25,7 +25,7 @@ pub struct PanelLayoutPreferences {
 }
 
 /// Fields a newer build adds are ignored, never a reason to set every saved layout aside.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub(super) struct PreferenceRecord {
     pub version: u32,
     pub selected: WorkspaceId,
@@ -44,7 +44,7 @@ pub(super) struct PreferenceRecord {
 }
 
 /// One stored layout that could not be restored, byte for byte.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub(super) struct UnreadEntry {
     /// `builtin`, `user`, `remembered` or `native`.
@@ -223,7 +223,7 @@ pub(crate) fn panel_layout_matches(app: &crate::SolveApp, snapshot: &PanelLayout
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LegacyPanelRole {
     Browser,
@@ -234,7 +234,7 @@ pub enum LegacyPanelRole {
 
 /// Only placement inputs are retained. Tree, chat and tool content stay owned by
 /// their existing preferences. Explicit bindings avoid guessed product kind IDs.
-#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct LegacyPanelPlacements {
     browser_width: f32,

@@ -54,6 +54,7 @@
 //! - **Not ported here.** The `SM_DEBUG_CODE` drawing blocks and
 //!   `SM_VALIDATE_INTERSECTORS`.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::topology::TopologyFailure;
 use crate::error::{Failure, Result, SolidError};
@@ -799,7 +800,7 @@ fn distinct_pieces(k: &Kernel, pieces: Vec<Curve>, tol: f64) -> Result<Vec<Curve
     for (i, piece) in pieces.iter().enumerate() {
         longest_first.push((piece.length(k, &piece.natural_interval(), tol)?, i));
     }
-    longest_first.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    longest_first.sort_by_erased(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut kept: Vec<usize> = Vec::new();
     for (_, i) in longest_first {
         let Some(piece) = pieces.get(i) else {

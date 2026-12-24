@@ -60,6 +60,7 @@
 //! and trimmed surface caches, a raised edge tolerance) and a caller that only reads a part,
 //! as a weld between two parts does, must find it as it was.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::intersect::IntersectFailure;
 use crate::error::{ignored, Failure, Result, SolidError, SM_ERR};
@@ -330,7 +331,7 @@ fn crossings_with_kind(
         };
         found.push((sol.start.param(0)?, sol.start.param(1)?, end));
     }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     // a closed curve's seam is met at both its ends: one crossing, at the first. A place met
     // as a point and as a range's start (within the tolerance on both curves) is the range's,
     // whichever sorted first: an overlap's end is not a touch
@@ -918,7 +919,7 @@ pub fn curve_plane_section(
             _ => {}
         }
     }
-    in_plane.sort_by(|a, b| a.min().total_cmp(&b.min()));
+    in_plane.sort_by_erased(|a, b| a.min().total_cmp(&b.min()));
     if covers(&in_plane, interval) {
         return Ok(PlaneSection::InPlane);
     }
@@ -1306,7 +1307,7 @@ pub fn curve_face_contacts(
     for range in ranges {
         range_contacts(k, curve, b, f, range, tolerance, &mut out)?;
     }
-    out.sort_by(|x, y| x.t[0].total_cmp(&y.t[0]));
+    out.sort_by_erased(|x, y| x.t[0].total_cmp(&y.t[0]));
     Ok(out)
 }
 

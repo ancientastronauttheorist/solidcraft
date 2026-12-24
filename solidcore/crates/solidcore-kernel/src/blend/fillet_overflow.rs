@@ -48,6 +48,7 @@
 //!   count). There is no recursion.
 //! - **Refusals.** `rcWhy` is the returned [`ExtendOutcome::Refused`] comment.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::blend::{BlendFailure, CliffInput, OverflowDrop, OverflowInput};
 use crate::error::{EntityRef, Failure, Result, SolidError, SM_ERR_NULL_POINTER};
@@ -900,7 +901,7 @@ fn side_line_through(
     // share the foot are told apart by which holds the point (the other's distance from it
     // is the point's run past the vertex, seen across that line): the nearer by more than a
     // hundredth of `tol`. Two lines as near as that are still two.
-    found.sort_by(|x, y| x.0.total_cmp(&y.0));
+    found.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     match found.as_slice() {
         [] => Ok(None),
         [(_, e, foot)] => Ok(Some((*e, *foot))),

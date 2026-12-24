@@ -60,6 +60,7 @@
 //!
 //! Deviations: not upstream. No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{ignored, Result};
 use crate::geom::extent2d::Extent2d;
 use crate::geom::vector2d::{Point2, Vec2};
@@ -402,7 +403,7 @@ impl KnotLines {
                 }
             }
         }
-        out.sort_by(|(fa, _), (fb, _)| fa.total_cmp(fb));
+        out.sort_by_erased(|(fa, _), (fb, _)| fa.total_cmp(fb));
         out
     }
 

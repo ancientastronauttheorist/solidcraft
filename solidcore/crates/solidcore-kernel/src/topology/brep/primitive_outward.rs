@@ -47,6 +47,7 @@
 //! Deviations: none (not upstream). Work: O(faces + control points + edges), no subdivision,
 //! no recursion. Design: the swarm's primitive proof certificate note, reviewed.
 
+use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::NurbsCurve;
 use crate::blend::fillet_section::interval::Ivl;
 use crate::blend::fillet_section::station::{as_b_spline, Nurbs};
@@ -786,7 +787,7 @@ fn face_check(
         };
         order.push((score, i));
     }
-    order.sort_by(|a, c| a.0.total_cmp(&c.0).then(a.1.cmp(&c.1)));
+    order.sort_by_erased(|a, c| a.0.total_cmp(&c.0).then(a.1.cmp(&c.1)));
     for (_, i) in order {
         let Some(mf) = model.faces.get(i) else {
             continue;

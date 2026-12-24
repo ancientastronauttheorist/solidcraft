@@ -31,6 +31,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 #![allow(clippy::type_complexity)] // knots with weighted arc points
 
+use cad_geom::sort::SliceSort as _;
 use super::geometry::{Curve, Frame, Surface};
 use super::vec::VecExt;
 use super::{CurveEval, EvalError, SurfaceEval};
@@ -955,7 +956,7 @@ fn extent_of(
             })
             .collect();
         let mut order: Vec<usize> = (0..loops.len()).collect();
-        order.sort_by(|a, b| {
+        order.sort_by_erased(|a, b| {
             let (wa, wb) = (
                 widths.get(*a).copied().unwrap_or(0.0),
                 widths.get(*b).copied().unwrap_or(0.0),

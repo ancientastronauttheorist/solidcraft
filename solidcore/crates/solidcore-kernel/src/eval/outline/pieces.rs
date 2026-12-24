@@ -24,6 +24,7 @@
 // A comparison that is not true takes the refusing branch, so a NaN is refused too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use crate::math::Vec2;
 
@@ -543,7 +544,7 @@ pub fn drop_coincident(geom: Vec<Piece>, tol: f64) -> Vec<Piece> {
                 spans.push((s.min(t), s.max(t)));
             }
         }
-        spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+        spans.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         let mut merged: Vec<(f64, f64)> = Vec::new();
         for (s, t) in spans {
             match merged.last_mut() {

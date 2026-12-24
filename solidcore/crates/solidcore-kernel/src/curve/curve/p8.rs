@@ -134,6 +134,7 @@
 //!   A touch at the ellipse's seam, whose flank points lie at the two ends of the
 //!   parameter range, is left as upstream.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::p1::refine_cc_solutions;
 use crate::curve::curve::p2::{at, CciGlobalSolver, Curve, CurveKind};
 use crate::curve::curve::p3::local_curve_intersect;
@@ -477,7 +478,7 @@ fn sorted_without<T: Copy>(all: &[T], gone: &[usize], key: impl Fn(&T) -> f64) -
         .filter(|(i, _)| !gone.contains(i))
         .map(|(_, s)| *s)
         .collect();
-    order.sort_by(|a, b| key(a).total_cmp(&key(b)));
+    order.sort_by_erased(|a, b| key(a).total_cmp(&key(b)));
     order
 }
 

@@ -9,6 +9,7 @@
 //! adapt through exactly one recursive call with concrete operand stand-ins
 //! (recursion depth 1: the stand-in call has every handle and does not recurse).
 
+use cad_geom::sort::SliceSort as _;
 use super::projected_pair::{
     bounded_domain, dot, norm_squared, project, sub, Candidate, Definition, Piece, Query,
 };
@@ -339,7 +340,7 @@ pub(super) fn accumulate<O: SolutionObject>(
         .map(|candidate| candidate.lower)
         .fold(0.0_f64, f64::max);
     let exclusion_cutoff = (Ivl::from(best_lower) - Ivl::from(tolerance)).lo;
-    retained.sort_by(|a, b| b.reported.total_cmp(&a.reported));
+    retained.sort_by_erased(|a, b| b.reported.total_cmp(&a.reported));
     let mut accumulation = AllSolutions {
         base: GlobalSolver::new(),
         curves: query.curves,

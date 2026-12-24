@@ -21,6 +21,7 @@
 //! C1 there ([`c1_at`], #30754), the net's rows the same curves to rounding; the fork's
 //! `sm_HermiteKnots` holds every inner one three times, as the net and the seeds still do.
 
+use cad_geom::sort::SliceSort as _;
 use super::certificate::{
     arc_rows, gn_certify_span_reusing, law_series, CertifiedLevel, GnLaw, GnVarying, NurbsCurve,
     SpanReuse,
@@ -1688,7 +1689,7 @@ impl GnSectionFsg {
                 pts.push((t, [w0.x, w0.y, w1.x, w1.y, cp]));
             }
             // (std::sort by `<`)
-            pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(core::cmp::Ordering::Equal));
+            pts.sort_by_erased(|a, b| a.0.partial_cmp(&b.0).unwrap_or(core::cmp::Ordering::Equal));
             let (Some(&(t_front, _)), Some(&(t_back, _))) = (pts.first(), pts.last()) else {
                 // "the round's stations have no length"
                 return Err(SolidError::blend(
@@ -1737,7 +1738,7 @@ impl GnSectionFsg {
                     }
                 }
             }
-            at.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
+            at.sort_by_erased(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
             for &aj in &at {
                 if ss.last().is_some_and(|&b| aj - b <= 1.0e-9 * law_scale) {
                     continue;
@@ -2540,7 +2541,7 @@ impl GnSectionFsg {
                 if let Some(last) = stations.last() {
                     next.push(*last);
                 }
-                next.sort_by(|a, b| a.s.total_cmp(&b.s));
+                next.sort_by_erased(|a, b| a.s.total_cmp(&b.s));
                 stations = next;
             }
         }

@@ -122,6 +122,7 @@
 //!
 //! Deviations: none (no upstream counterpart).
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::{Result, SolidError};
 use crate::geom::extent2d::Extent2d;
@@ -528,7 +529,7 @@ fn refit_round_spans(
         return Err(refusal);
     };
     // the runs of kept spans, in order
-    spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+    spans.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     let mut runs: Vec<[f64; 2]> = Vec::new();
     for &(a, b, _) in &spans {
         match runs.last_mut() {

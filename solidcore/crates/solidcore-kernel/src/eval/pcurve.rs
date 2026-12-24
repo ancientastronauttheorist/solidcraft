@@ -30,6 +30,7 @@
 //!
 //! Deviations: the B-spline cut and the knot span search are kept here ([`segment`],
 //! [`find_span`]) as the routine had them.
+use cad_geom::sort::SliceSort as _;
 use super::boundary_reparam::reparametrised;
 use super::spline::{EvalSurface, Nurbs};
 use super::uv::{self, Domain};
@@ -292,7 +293,7 @@ pub fn radial_order(
             }
         }
     }
-    angles.sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
+    angles.sort_by_erased(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
     for pair in angles.windows(2) {
         if matches!(pair, [a, b] if a.1 == b.1 && same_bend(a.2, b.2)) {
             return Err(tangent_faces());

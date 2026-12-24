@@ -31,6 +31,7 @@
 //! the bilinear patch for every chamfer face. `sm_MxRoots` recurses at most 61 deep (its own
 //! `depth > 60` stop, as the fork; the Mixed corner, WR-697).
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::blend::{BlendFailure, MixedStep};
 use crate::error::{Result, SolidError};
 use crate::math::det;
@@ -354,7 +355,7 @@ pub fn breaks_coincide(x: f64, y: f64) -> bool {
 fn union(a: &[f64], b: &[f64]) -> Vec<f64> {
     let mut u = a.to_vec();
     u.extend_from_slice(b);
-    u.sort_by(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
+    u.sort_by_erased(|x, y| x.partial_cmp(y).unwrap_or(core::cmp::Ordering::Equal));
     let mut r: Vec<f64> = Vec::new();
     for t in u {
         match r.last() {

@@ -204,6 +204,7 @@
 //! copy formatted a message with its label. Input is hostile: sizes are capped, every
 //! evaluation is checked, and nothing here panics. No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::nurbs::NurbsFailure;
 use crate::error::{Result, SolidError};
 use crate::geom::certified::above;
@@ -1008,7 +1009,7 @@ impl<'a> Track<'a> {
             .map(|k| (k as f64 / TABLE as f64, false))
             .chain(joints.iter().map(|j| (*j, true)))
             .collect();
-        t.sort_by(|a, b| a.0.total_cmp(&b.0));
+        t.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         let (t, is_joint): (Vec<f64>, Vec<bool>) = t.into_iter().unzip();
         let point = curve.is_point();
         let mut at = |tk: f64| -> Step<Vec3> {
@@ -2079,7 +2080,7 @@ fn fit_direction(
             .filter(|m| mesh.spans.get(m.span).is_some_and(|sp| sp.level >= last))
             .copied()
             .collect();
-        late.sort_by(|a, b| b.ratio.total_cmp(&a.ratio));
+        late.sort_by_erased(|a, b| b.ratio.total_cmp(&a.ratio));
         // An end where some target gives two derivatives: its end span has a floor.
         let g2 = [0, 1].map(|e| givens.iter().any(|g| g.get(e).is_some_and(|n| *n >= 2)));
         let mut cut = vec![false; mesh.spans.len()];
@@ -2518,7 +2519,7 @@ fn build(
         let mut order: Vec<usize> = (0..nu).collect();
         let j0 = first_curve(&vs);
         let r_at = |i: usize| cross_at(&x, i, j0).map_or(0.0, |c| c.r);
-        order.sort_by(|a, b| r_at(*a).total_cmp(&r_at(*b)));
+        order.sort_by_erased(|a, b| r_at(*a).total_cmp(&r_at(*b)));
         us = reorder(us, &order);
         x = reorder(x, &order);
         for (j, vj) in vs.iter_mut().enumerate() {
@@ -2557,7 +2558,7 @@ fn build(
         let mut order: Vec<usize> = (0..nv).collect();
         let i0 = first_curve(&us);
         let s_at = |j: usize| cross_at(&x, i0, j).map_or(0.0, |c| c.s);
-        order.sort_by(|a, b| s_at(*a).total_cmp(&s_at(*b)));
+        order.sort_by_erased(|a, b| s_at(*a).total_cmp(&s_at(*b)));
         vs = reorder(vs, &order);
         for row in &mut x {
             *row = reorder(std::mem::take(row), &order);

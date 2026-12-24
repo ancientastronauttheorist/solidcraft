@@ -112,6 +112,7 @@
 //!   `SmShell` objects); `SetRegionIsVoidFlagsForNestedSolids` bounds its shell queue at
 //!   `4 * shells + 16` passes.
 
+use cad_geom::sort::SliceSort as _;
 use std::collections::BTreeMap;
 
 use crate::curve::crv_on_surf::CrvOnSurf;
@@ -2669,7 +2670,7 @@ fn first_nonseparating_seam(
         domain.u_interval()
     };
     let param_tol = (1e-8 * period.length()).abs();
-    intervals.sort_by(|x, y| x.min().total_cmp(&y.min()));
+    intervals.sort_by_erased(|x, y| x.min().total_cmp(&y.min()));
     let mut end = period.min();
     for i in &intervals {
         if (end - i.min()).abs() >= param_tol {

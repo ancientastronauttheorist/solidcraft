@@ -56,6 +56,7 @@
 //!
 //! Not upstream (solidcore's). No recursion.
 
+use cad_geom::sort::SliceSort as _;
 pub mod bead_end;
 pub mod foot_end;
 pub use bead_end::{
@@ -278,7 +279,7 @@ impl FacePart {
                 },
             ],
         };
-        parts.sort_by_key(|p| p.sagitta >= 0.0);
+        parts.sort_by_key_erased(|p| p.sagitta >= 0.0);
         parts
     }
 

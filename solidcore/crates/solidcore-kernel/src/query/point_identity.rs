@@ -4,6 +4,7 @@
 //! competing candidate. Sorting both axes bounds the candidate search for sparse data;
 //! dense or ambiguous data is refused when its work budget is exhausted.
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use crate::math::Vec2;
 use crate::{Result, SolidError};
@@ -37,8 +38,8 @@ pub fn ordered_nearby_points(
     }
     let mut xs: Vec<_> = new.iter().copied().enumerate().collect();
     let mut ys = xs.clone();
-    xs.sort_by(|a, b| a.1.x.total_cmp(&b.1.x).then(a.0.cmp(&b.0)));
-    ys.sort_by(|a, b| a.1.y.total_cmp(&b.1.y).then(a.0.cmp(&b.0)));
+    xs.sort_by_erased(|a, b| a.1.x.total_cmp(&b.1.x).then(a.0.cmp(&b.0)));
+    ys.sort_by_erased(|a, b| a.1.y.total_cmp(&b.1.y).then(a.0.cmp(&b.0)));
     for (i, (p, q)) in old.iter().zip(new).enumerate() {
         let distance = det::hypot(p.x - q.x, p.y - q.y);
         let scale = 1.0 + det::hypot(p.x, p.y).max(det::hypot(q.x, q.y));

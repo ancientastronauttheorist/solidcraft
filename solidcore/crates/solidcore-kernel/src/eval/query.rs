@@ -27,6 +27,7 @@
 // A comparison that is not true takes the refusing branch, so a NaN is refused too.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -415,7 +416,7 @@ impl Query {
                     .then_some((q.dist(p), f))
             })
             .collect();
-        out.sort_by(|x, y| x.0.total_cmp(&y.0));
+        out.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         out
     }
 
@@ -565,7 +566,7 @@ impl Query {
                 }
             }
         }
-        out.sort_by(|x, y| x.0.total_cmp(&y.0));
+        out.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
         (out, untested)
     }
 

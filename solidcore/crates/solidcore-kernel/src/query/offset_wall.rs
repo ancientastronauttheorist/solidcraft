@@ -41,6 +41,7 @@
 //!
 //! Not upstream: no counterpart in SMLib. Deviations: none. No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::geom::extent3d::Extent3d;
 use crate::geom::vector3d::Point3;
@@ -520,7 +521,7 @@ pub fn wall_candidates(
         let e = face_bounding_box(k, b, f, true)?;
         boxes.push((i, e));
     }
-    boxes.sort_by(|p, q| p.1.min.x.total_cmp(&q.1.min.x));
+    boxes.sort_by_erased(|p, q| p.1.min.x.total_cmp(&q.1.min.x));
     let mut out = Vec::new();
     for (n, (i, ei)) in boxes.iter().enumerate() {
         for (j, ej) in boxes.iter().skip(n + 1) {

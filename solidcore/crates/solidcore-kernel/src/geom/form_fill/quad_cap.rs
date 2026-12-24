@@ -1,6 +1,7 @@
 //! Exact directed side normalization and compatible tensor preparation for quad caps.
 //! Joins retain the preceding endpoint within the existing 1e-9 source tolerance;
 //! bottom/top own tolerated tensor corner joins. No side is sampled or refitted.
+use cad_geom::sort::SliceSort as _;
 use super::rechart::Tensor;
 use crate::error::nurbs::NurbsFailure;
 use crate::geom::spline_space::{embed, Space};
@@ -101,7 +102,7 @@ fn compatible(a: &Curve, b: &Curve) -> Result<(Space, [Vec<[f64; 4]>; 2])> {
     {
         return Err(SolidError::nurbs(OP, NurbsFailure::Storage));
     }
-    breaks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    breaks.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     let mut knots = Vec::new();
     knots.extend(std::iter::repeat_n(0.0, degree + 1));
     for (knot, count) in breaks {

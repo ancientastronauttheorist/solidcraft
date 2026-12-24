@@ -6,6 +6,7 @@
 //! certificate; ill-conditioned joins retain the defining Bézier spans. Extent subdivision has
 //! an explicit depth bound of 48 and a caller work budget; no input-dependent recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use crate::math::Vec2;
 use crate::prism::read::PlanarSpline;
@@ -1035,7 +1036,7 @@ pub fn bspline_closest(
     if candidates.is_empty() {
         return None;
     }
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    candidates.sort_by_erased(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
 
     let mut best = BestState {
         d: f64::INFINITY,

@@ -21,6 +21,7 @@
 //! value ([`CertifiedScale`]) or a [`Refusal`]; the solves of a refused search are not
 //! returned.
 
+use cad_geom::sort::SliceSort as _;
 use super::graph::faces_common_point;
 use super::{
     el, fill_hole_probe, smax, smin, with_attempt_stop, Edge, Face, FillStats, Probe, Refusal,
@@ -119,7 +120,7 @@ pub fn model_rounds(
     let mut ordered: Vec<_> = edges.iter().enumerate().collect();
     let unequal = unequal_radii(edges);
     if unequal {
-        ordered.sort_by(|(_, a), (_, b)| compare_direction(b.away, a.away));
+        ordered.sort_by_erased(|(_, a), (_, b)| compare_direction(b.away, a.away));
     }
     for (i, edge) in ordered {
         let [mut f, mut g] = edge.faces;

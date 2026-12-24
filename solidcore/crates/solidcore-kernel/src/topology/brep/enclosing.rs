@@ -14,6 +14,7 @@
 //! the others keeps its order. An error with no upstream counterpart (an unported call) refuses,
 //! as does a body needing more than [`MAX_CONTAINMENT_TESTS`] containment tests.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::kernel::Kernel;
 use crate::query::face::p1::calculate_shell_bounding_box;
@@ -82,7 +83,7 @@ fn put_enclosing_shells_first_with_bbox(
             }
         }
         // stable: equal boxes keep the data's order
-        candidates.sort_by(|a, c| c.0.partial_cmp(&a.0).unwrap_or(core::cmp::Ordering::Equal));
+        candidates.sort_by_erased(|a, c| c.0.partial_cmp(&a.0).unwrap_or(core::cmp::Ordering::Equal));
         for &(_, candidate) in &candidates {
             let mut encloses = true;
             for &s in &shells {

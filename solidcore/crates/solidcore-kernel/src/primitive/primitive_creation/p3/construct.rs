@@ -61,6 +61,7 @@
 //! **Statuses pass on** (WR-662; SolidCraft change, tangency-labs/smlib c8f6a31): the
 //! statuses upstream drops here are returned (`SER`).
 
+use cad_geom::sort::SliceSort as _;
 use super::{
     geometry::{prepare_curve_sweep, GeometryHandle, PreparedCurveSweep},
     PrimitiveAccess,
@@ -501,7 +502,7 @@ fn dropped_piece_longer_than(
                 }
             })
             .collect();
-        spans.sort_by(|p, q| p.0.total_cmp(&q.0));
+        spans.sort_by_erased(|p, q| p.0.total_cmp(&q.0));
         // the gaps between the faces' spans, and before the first and after the last
         let slack = 1e-9 * (end - start).abs();
         let mut gaps = Vec::new();

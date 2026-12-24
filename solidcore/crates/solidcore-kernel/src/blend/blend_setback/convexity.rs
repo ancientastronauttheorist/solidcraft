@@ -13,6 +13,7 @@
 //! by its data: a G2 patch's rows along a round or a face, where `K = 0`) are left to the
 //! certificate ([`super::certify::certified_convex`]).
 
+use cad_geom::sort::SliceSort as _;
 use super::certify::{affine_fundamentals, t_make, t_nonneg, t_pieces, t_scale, AffinePatch};
 use super::qp::QpRows;
 use super::{el, el_mut, el_ref, past_table, smax, tensor_elevate, Tensor};
@@ -669,7 +670,7 @@ pub(super) fn sector_pieces(
     if kp >= 0.0 {
         theta.push(kp);
     }
-    theta.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
+    theta.sort_by_erased(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
     theta.push(el(&theta, 0)? + PI);
     let (mut big_p, mut big_q) = (0, 0);
     for t in q0p {

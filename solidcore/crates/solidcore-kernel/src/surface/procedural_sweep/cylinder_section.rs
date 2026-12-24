@@ -24,6 +24,7 @@
 //! the seam's samples and bisections per crossing; a miss reads each control point of the net
 //! once (rows times spans), with a cancellation check per span.
 
+use cad_geom::sort::SliceSort as _;
 use super::section_order::{Affine, Flank};
 use super::{Motion, ProceduralSweep};
 use crate::blend::fillet_section::interval::Ivl;
@@ -1192,7 +1193,7 @@ fn curve_crossings(
         // profile's end is the crossing (its iso curve, the wall's own edge, lies within the
         // tolerance of the cylinder); a band inside the profile is a touch, and the whole goes
         // the general way
-        bands.sort_by(|a, b| a.0.total_cmp(&b.0));
+        bands.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         let mut joined: Vec<(f64, f64)> = Vec::new();
         for (s0, s1) in bands {
             match joined.last_mut() {

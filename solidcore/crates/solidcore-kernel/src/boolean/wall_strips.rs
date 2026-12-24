@@ -107,6 +107,7 @@
 //! sphere centred on its axis, and only bands all round (not one a plane cuts through); two
 //! planes only where every edge of the strip is a line.
 
+use cad_geom::sort::SliceSort as _;
 use crate::boolean::merge::p4::points_in_face;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::Result;
@@ -562,7 +563,7 @@ fn rings(k: &Kernel, b: &Brep, f: FaceId, centre: Point3, axis: Vec3) -> Result<
             )),
         }
     }
-    found.sort_by(|a, b| a.0.height.total_cmp(&b.0.height));
+    found.sort_by_erased(|a, b| a.0.height.total_cmp(&b.0.height));
     let [(low, low_ends), (high, high_ends)] = found.as_slice() else {
         return Ok(None);
     };

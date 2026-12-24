@@ -35,6 +35,7 @@
 //!
 //! Deviations: not upstream.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::Result;
 use crate::geom::extent3d::Extent3d;
 use crate::geom::tol::{brep_xsect_tol_3d, SmallTopoType};
@@ -132,7 +133,7 @@ fn all_apart(k: &Kernel, ours: &[Extent3d], theirs: &[Extent3d], margin: f64) ->
         .map(|x| (false, x))
         .chain(theirs.iter().map(|x| (true, x)))
         .collect();
-    order.sort_by(|p, q| p.1.min().x.total_cmp(&q.1.min().x));
+    order.sort_by_erased(|p, q| p.1.min().x.total_cmp(&q.1.min().x));
     for (n, &(side, a)) in order.iter().enumerate() {
         k.check_cancelled(OP)?;
         for &(other, b) in order.iter().skip(n + 1) {

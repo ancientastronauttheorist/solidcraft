@@ -21,6 +21,7 @@
 //!
 //! Deviations: none (not a port). No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::CurveKind;
 use crate::error::{EntityRef, Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
@@ -956,7 +957,7 @@ pub fn covering_arc(angles: &mut [f64]) -> Option<(f64, f64)> {
 /// The widest gap the arcs `windows` (start, width) leave round the turn, as its start and
 /// width; `None` where they cover the turn or there are none.
 pub fn widest_gap(windows: &mut [(f64, f64)]) -> Option<(f64, f64)> {
-    windows.sort_by(|a, z| a.0.total_cmp(&z.0));
+    windows.sort_by_erased(|a, z| a.0.total_cmp(&z.0));
     let first = windows.first()?.0;
     // walk the arcs from the first start, a turn round: each gap is from the farthest
     // end reached so far to the next start, an arc that runs on past the turn reaching

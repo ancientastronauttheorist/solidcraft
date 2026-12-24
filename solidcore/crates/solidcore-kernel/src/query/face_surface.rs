@@ -13,6 +13,7 @@
 //! Deviations: this convenience entry point binds the arena face and its trimmed
 //! cache before delegating to the existing surface solver. No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::query::QueryFailure;
 use crate::geom::extent2d::Extent2d;
 use crate::geom::global_solver::{SolutionRequested, SolverOperation};
@@ -133,7 +134,7 @@ pub fn face_line_hits(
             point: o + d * parameter,
         });
     }
-    hits.sort_by(|x, y| x.parameter.total_cmp(&y.parameter));
+    hits.sort_by_erased(|x, y| x.parameter.total_cmp(&y.parameter));
     hits.dedup_by(|later, kept| later.point.distance(kept.point) <= tolerance);
     Ok(hits)
 }

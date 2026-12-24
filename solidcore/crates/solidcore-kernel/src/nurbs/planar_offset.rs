@@ -46,6 +46,7 @@
 //! [`MIN_SPEED_RATIO`] everywhere: there the offset folds (the distance passes a radius of
 //! curvature on the concave side) and is not one curve.
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::Point2;
 
 /// The least `|O'| / |B'|` a fitted offset may have anywhere (see the module notes).
@@ -476,7 +477,7 @@ fn hermite_offset(pieces: &[ProfilePiece], d: f64, tol: f64) -> Option<OffsetFit
             out.push((a, b, fz));
         }
     }
-    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    out.sort_by_erased(|x, y| x.0.total_cmp(&y.0));
     // the B-spline: each inner breakpoint a knot FIT_DEGREE - 1 times (the joint point
     // dropped: the pieces meet with one derivative there, both Hermite pieces taking O' at
     // the joint)

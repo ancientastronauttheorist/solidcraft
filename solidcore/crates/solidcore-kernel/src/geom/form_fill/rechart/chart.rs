@@ -1,6 +1,7 @@
 //! Exact tensor restrictions and geometric qualification of a subdivision atlas.
 //! Boehm insertion, local bases, differentials and closest-point searches reuse
 //! the kernel evaluator. The atlas distance remains explicitly sampled.
+use cad_geom::sort::SliceSort as _;
 use super::Tensor;
 use crate::error::nurbs::NurbsFailure;
 use crate::eval::pcurve;
@@ -521,7 +522,7 @@ impl Source {
                 }
             }
         }
-        misses.sort_by(|a, b| b.0.total_cmp(&a.0));
+        misses.sort_by_erased(|a, b| b.0.total_cmp(&a.0));
         Ok((worst, misses))
     }
 }

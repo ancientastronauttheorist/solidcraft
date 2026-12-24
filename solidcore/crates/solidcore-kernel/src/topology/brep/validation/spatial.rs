@@ -1,5 +1,6 @@
 //! Call-local spatial candidates. Iterative balanced construction and traversal;
 //! no recursion. Native predicates still decide acceptance, in original order.
+use cad_geom::sort::SliceSort as _;
 use crate::geom::extent3d::Extent3d;
 use crate::math::Point3;
 
@@ -66,7 +67,7 @@ impl SpatialIndex {
                 continue;
             }
             if let Some(slice) = out.entries.get_mut(begin..end) {
-                slice.sort_by(|a, b| {
+                slice.sort_by_erased(|a, b| {
                     a.bbox
                         .min_at(axis)
                         .total_cmp(&b.bbox.min_at(axis))

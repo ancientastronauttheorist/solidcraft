@@ -76,6 +76,7 @@
 //! - Debug-only drawing and `SM_ASSERT`s are compiled out of the release build and
 //!   omitted. `Dump` has no counterpart.
 
+use cad_geom::sort::SliceSort as _;
 use super::cell_index::{self, CellHit, CellIndex, Net};
 use crate::curve::curve::Curve;
 use crate::error::surface::SurfaceFailure;
@@ -951,7 +952,7 @@ impl<'s> SurfPtGlobalSolver<'s> {
         };
         let alive = cells_within(bspl, net, b.test_pt, within)?;
         let mut hits = local_minimum_cells(net, b.test_pt, alive.as_deref())?;
-        hits.sort_by(|x, y| x.distance.total_cmp(&y.distance));
+        hits.sort_by_erased(|x, y| x.distance.total_cmp(&y.distance));
         hits.into_iter()
             .map(|hit| {
                 Ok(b.domain

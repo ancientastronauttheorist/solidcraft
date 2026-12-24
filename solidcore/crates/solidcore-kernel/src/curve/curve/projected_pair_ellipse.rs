@@ -7,6 +7,7 @@
 //! 4096 cells, depth 48 and 64 interval-Newton contractions. Endpoint/multiple-root ambiguity
 //! refuses. Closed seams and distinct ellipse pairs remain outside this class.
 
+use cad_geom::sort::SliceSort as _;
 use super::projected_pair::{
     bounded_domain, dot, norm_squared, project, square, sub, Candidate, Cell, Definition, Piece,
     Query,
@@ -211,7 +212,7 @@ fn edge_value_over(
         square(projected_delta.y),
         square(projected_delta.z),
     ];
-    components.sort_by(|a, b| a.mag().total_cmp(&b.mag()));
+    components.sort_by_erased(|a, b| a.mag().total_cmp(&b.mag()));
     let [small, middle, large] = components;
     let grouped = (((small + linear) + quadratic) + middle) + large;
     let squared = Ivl::new(original.lo.max(grouped.lo), original.hi.min(grouped.hi));

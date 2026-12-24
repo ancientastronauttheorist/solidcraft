@@ -114,6 +114,7 @@
 //!   not ported; the `SM_DEBUG_CODE`/`GWC` blocks and `ERR` on an unknown sort key
 //!   (impossible with the [`SortKey`] enum) have no counterpart.
 
+use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::interval::{round_down, round_up};
 use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
@@ -260,7 +261,7 @@ impl SideRecord {
         if spans.is_empty() {
             return Self::Undecided(vec![[f64::NEG_INFINITY, f64::INFINITY]]);
         }
-        spans.sort_by(|[a, _], [b, _]| a.total_cmp(b));
+        spans.sort_by_erased(|[a, _], [b, _]| a.total_cmp(b));
         let mut merged: Vec<[f64; 2]> = Vec::new();
         for [lo, hi] in spans {
             match merged.last_mut() {

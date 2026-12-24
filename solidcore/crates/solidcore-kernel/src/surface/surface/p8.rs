@@ -82,6 +82,7 @@
 //! Unported callees return [`SolidError::Unported`], also where upstream ignores the
 //! status. Recursion: none.
 
+use cad_geom::sort::SliceSort as _;
 use super::p1::{
     get_surface_cache, is_node_valid, is_point_valid_with as is_point_valid, LentSurfaceCache,
     OperandDomain, SolveOperands, SurfaceSolveContext,
@@ -3339,7 +3340,7 @@ impl Surface {
                 .enumerate()
                 .map(|(i, s)| (s.start.parameters[0], i))
                 .collect();
-            order.sort_by(|a, b| a.0.total_cmp(&b.0));
+            order.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
             for (_, i) in order {
                 if let Some(sol) = found.get(i) {
                     sols.add(sol);

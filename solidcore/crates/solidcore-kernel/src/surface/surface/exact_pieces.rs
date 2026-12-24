@@ -26,6 +26,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::{
     curve_derivs_over, nurbs_partials_over_piece, partials_hull, NurbsCurve,
 };
@@ -360,7 +361,7 @@ impl Pair<'_> {
             context,
         )?;
         let mut pieces = on.uv_curves;
-        pieces.sort_by(|a, b| {
+        pieces.sort_by_erased(|a, b| {
             a.natural_interval()
                 .min()
                 .total_cmp(&b.natural_interval().min())

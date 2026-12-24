@@ -1930,7 +1930,7 @@ fn map_aux<O: Copy, P>(
 /// of its tree can read, and those it can write.
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)] // upstream's SmBoolean members
-struct BaseTreeScalars {
+pub(super) struct BaseTreeScalars {
     uv_domain: Extent2d,
     opts: SurfaceCacheOptions,
     iso_curve_tolerance: f64,
@@ -2172,14 +2172,140 @@ fn bound_face<O>(
     }
 }
 
+struct CommonCacheClone {
+    surface: Surface,
+    alt_caches: Vec<AltSrfCache>,
+    u_continuities: Vec<ContinuityType>,
+    v_continuities: Vec<ContinuityType>,
+    iso_boundary_curves: Option<[Curve; 4]>,
+    bounding_planes: PatchBoundaryBoundingPlanes,
+}
+
+#[inline(never)]
+fn clone_common_keeping_owner(
+    surface: &Surface,
+    alt_caches: &[AltSrfCache],
+    u_continuities: &[ContinuityType],
+    v_continuities: &[ContinuityType],
+    iso_boundary_curves: &Option<[Curve; 4]>,
+    bounding_planes: &PatchBoundaryBoundingPlanes,
+) -> CommonCacheClone {
+    CommonCacheClone {
+        surface: surface.clone_keeping_owner(),
+        alt_caches: alt_caches.to_vec(),
+        u_continuities: u_continuities.to_vec(),
+        v_continuities: v_continuities.to_vec(),
+        iso_boundary_curves: iso_boundary_curves.clone(),
+        bounding_planes: bounding_planes.clone(),
+    }
+}
+
+#[inline(never)]
+fn clone_common_for_map(
+    surface: &Surface,
+    alt_caches: &[AltSrfCache],
+    u_continuities: &[ContinuityType],
+    v_continuities: &[ContinuityType],
+    iso_boundary_curves: &Option<[Curve; 4]>,
+    bounding_planes: &PatchBoundaryBoundingPlanes,
+) -> Result<CommonCacheClone> {
+    Ok(CommonCacheClone {
+        surface: surface.clone_for_evaluation()?,
+        alt_caches: alt_caches.to_vec(),
+        u_continuities: u_continuities.to_vec(),
+        v_continuities: v_continuities.to_vec(),
+        iso_boundary_curves: iso_boundary_curves.clone(),
+        bounding_planes: bounding_planes.clone(),
+    })
+}
+
+#[inline(never)]
+fn clone_iso_curves_for_eval(curves: &Option<[Curve; 4]>) -> Result<Option<[Curve; 4]>> {
+    match curves {
+        Some([a, b, cc, d]) => Ok(Some([
+            a.clone_for_evaluation()?,
+            b.clone_for_evaluation()?,
+            cc.clone_for_evaluation()?,
+            d.clone_for_evaluation()?,
+        ])),
+        None => Ok(None),
+    }
+}
+
+#[inline(never)]
+fn clone_bezier_opt(b: &Option<NurbSurface>) -> Option<NurbSurface> {
+    b.clone()
+}
+
+pub(super) struct UnitBuildOut {
+    pub(super) tree: Option<Tree<()>>,
+    pub(super) patches: Vec<BezierPatch<()>>,
+    pub(super) auxs: Vec<BezierAux2d<()>>,
+    pub(super) u_continuities: Vec<ContinuityType>,
+    pub(super) v_continuities: Vec<ContinuityType>,
+    pub(super) scalars: BaseTreeScalars,
+}
+
+#[inline(never)]
+pub(super) fn build_tree_on_unit(
+    surface: &mut Surface,
+    scalars: BaseTreeScalars,
+    has_handle: bool,
+    k: &Kernel,
+    for_derived_cache: bool,
+) -> Result<UnitBuildOut> {
+    struct SwapBack<'a> {
+        dst: &'a mut Surface,
+        unit: SurfaceCache<()>,
+    }
+    impl Drop for SwapBack<'_> {
+        fn drop(&mut self) {
+            core::mem::swap(self.dst, &mut self.unit.surface);
+        }
+    }
+    let placeholder = Surface::from(crate::surface::plane::Plane::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec2::new(1.0, 1.0),
+        &Extent2d::from_bounds(0.0, 0.0, 1.0, 1.0),
+    ));
+    let real_surface = core::mem::replace(surface, placeholder);
+    let mut unit = SurfaceCache::<()>::new(real_surface, scalars.uv_domain, scalars.opts);
+    unit.apply_base_tree_scalars(scalars);
+    unit.set_surface_handle(has_handle.then_some(()));
+    let mut guard = SwapBack { dst: surface, unit };
+    guard.unit.build_tree_with(k, for_derived_cache, &mut |c, k, n| {
+        c.test_against_tolerances(k, n)
+    })?;
+    let out = UnitBuildOut {
+        tree: guard.unit.tree.take(),
+        patches: core::mem::take(&mut guard.unit.patches),
+        auxs: core::mem::take(&mut guard.unit.auxs),
+        u_continuities: core::mem::take(&mut guard.unit.u_continuities),
+        v_continuities: core::mem::take(&mut guard.unit.v_continuities),
+        scalars: guard.unit.base_tree_scalars(),
+    };
+    drop(guard);
+    Ok(out)
+}
+
 impl<O: Clone> Clone for SurfaceCache<O> {
+    #[inline(never)]
     fn clone(&self) -> Self {
         // Keep the prior infallible copy semantics; exact evaluation copies can
         // fail their nesting guard and belong in `map_handles` instead.
-        let surface = self.surface.clone_keeping_owner();
+        let common = clone_common_keeping_owner(
+            &self.surface,
+            &self.alt_caches,
+            &self.u_continuities,
+            &self.v_continuities,
+            &self.iso_boundary_curves,
+            &self.bounding_planes,
+        );
         let binding_current = self
             .trimmed_face_key
-            .is_some_and(|key| surface.reached_face() == Some(key));
+            .is_some_and(|key| common.surface.reached_face() == Some(key));
         Self {
             trimmed_dispatch: self.trimmed_dispatch,
             trimmed_face: if binding_current {
@@ -2188,13 +2314,13 @@ impl<O: Clone> Clone for SurfaceCache<O> {
                 None
             },
             trimmed_face_key: self.trimmed_face_key.filter(|_| binding_current),
-            alt_caches: self.alt_caches.clone(),
+            alt_caches: common.alt_caches,
             tree: self.tree.clone(),
-            surface,
+            surface: common.surface,
             surface_handle: self.surface_handle.clone(),
             uv_domain: self.uv_domain,
-            u_continuities: self.u_continuities.clone(),
-            v_continuities: self.v_continuities.clone(),
+            u_continuities: common.u_continuities,
+            v_continuities: common.v_continuities,
             patches: self.patches.clone(),
             auxs: self.auxs.clone(),
             opts: self.opts,
@@ -2203,11 +2329,11 @@ impl<O: Clone> Clone for SurfaceCache<O> {
             start_fast_subdivision_angle_deg: self.start_fast_subdivision_angle_deg,
             switch_to_fast_subdivision: self.switch_to_fast_subdivision,
             trim_subdivision_factor: self.trim_subdivision_factor,
-            iso_boundary_curves: self.iso_boundary_curves.clone(),
+            iso_boundary_curves: common.iso_boundary_curves,
             subdivision_surfaces: self.subdivision_surfaces.clone(),
             subdivision_handles: self.subdivision_handles,
             subdivision_handle_count: self.subdivision_handle_count,
-            bounding_planes: self.bounding_planes.clone(),
+            bounding_planes: common.bounding_planes,
             have_t_surface_cache: self.have_t_surface_cache,
             face_was_modified: self.face_was_modified,
             process_boundary_curves: self.process_boundary_curves,
@@ -2229,6 +2355,7 @@ impl<O: Clone> SurfaceCache<O> {
     /// # Errors
     ///
     /// An owned geometry chain deeper than the evaluation-copy bound.
+    #[inline(never)]
     pub(crate) fn clone_for_evaluation(&self) -> Result<Self> {
         let mut c = self.clone();
         c.surface = self.surface.clone_for_evaluation()?;
@@ -2237,15 +2364,7 @@ impl<O: Clone> SurfaceCache<O> {
             subdivision_surfaces.push((o.clone(), s.clone_for_evaluation()?));
         }
         c.subdivision_surfaces = subdivision_surfaces;
-        c.iso_boundary_curves = match &self.iso_boundary_curves {
-            Some([a, b, cc, d]) => Some([
-                a.clone_for_evaluation()?,
-                b.clone_for_evaluation()?,
-                cc.clone_for_evaluation()?,
-                d.clone_for_evaluation()?,
-            ]),
-            None => None,
-        };
+        c.iso_boundary_curves = clone_iso_curves_for_eval(&self.iso_boundary_curves)?;
         Ok(c)
     }
 }
@@ -2388,28 +2507,35 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         map_surface: &dyn Fn(O) -> Result<Option<P>>,
     ) -> Result<SurfaceCache<P>> {
         let map_aux_item = |a: &BezierAux2d<O>| map_aux(a, map);
-        let mut patches = Vec::new();
+        let mut patches = Vec::with_capacity(self.patches.len());
         for p in &self.patches {
             patches.push(BezierPatch {
                 aux: map_aux_item(&p.aux)?,
-                bezier: p.bezier.clone(),
+                bezier: clone_bezier_opt(&p.bezier),
                 u_curve_conts: p.u_curve_conts,
                 v_curve_conts: p.v_curve_conts,
                 pseudo_box: p.pseudo_box,
             });
         }
-        let mut auxs = Vec::new();
+        let mut auxs = Vec::with_capacity(self.auxs.len());
         for a in &self.auxs {
             auxs.push(map_aux_item(a)?);
         }
-        let mut subdivision_surfaces = Vec::new();
+        let mut subdivision_surfaces = Vec::with_capacity(self.subdivision_surfaces.len());
         for (o, s) in &self.subdivision_surfaces {
             if let Some(handle) = map_surface(*o)? {
                 subdivision_surfaces.push((handle, s.clone_for_evaluation()?));
             }
         }
-        let surface = self.surface.clone_for_evaluation()?;
-        let binding_current = self.trimmed_face_key == surface.face()?;
+        let common = clone_common_for_map(
+            &self.surface,
+            &self.alt_caches,
+            &self.u_continuities,
+            &self.v_continuities,
+            &self.iso_boundary_curves,
+            &self.bounding_planes,
+        )?;
+        let binding_current = self.trimmed_face_key == common.surface.face()?;
         Ok(SurfaceCache {
             trimmed_dispatch: self.trimmed_dispatch,
             trimmed_face: self
@@ -2418,17 +2544,17 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
                 .map(map)
                 .transpose()?,
             trimmed_face_key: self.trimmed_face_key.filter(|_| binding_current),
-            alt_caches: self.alt_caches.clone(),
+            alt_caches: common.alt_caches,
             tree: self
                 .tree
                 .as_ref()
                 .map(|t| t.map_objects_with_surface(map, map_surface))
                 .transpose()?,
-            surface,
+            surface: common.surface,
             surface_handle: self.surface_handle.map(map_surface).transpose()?.flatten(),
             uv_domain: self.uv_domain,
-            u_continuities: self.u_continuities.clone(),
-            v_continuities: self.v_continuities.clone(),
+            u_continuities: common.u_continuities,
+            v_continuities: common.v_continuities,
             patches,
             auxs,
             opts: self.opts,
@@ -2437,11 +2563,11 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             start_fast_subdivision_angle_deg: self.start_fast_subdivision_angle_deg,
             switch_to_fast_subdivision: self.switch_to_fast_subdivision,
             trim_subdivision_factor: self.trim_subdivision_factor,
-            iso_boundary_curves: self.iso_boundary_curves.clone(),
+            iso_boundary_curves: common.iso_boundary_curves,
             subdivision_surfaces,
             subdivision_handles: None,
             subdivision_handle_count: self.subdivision_handle_count,
-            bounding_planes: self.bounding_planes.clone(),
+            bounding_planes: common.bounding_planes,
             have_t_surface_cache: self.have_t_surface_cache,
             face_was_modified: self.face_was_modified,
             process_boundary_curves: self.process_boundary_curves,
@@ -2532,7 +2658,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         ))
     }
 
-    fn base_tree_scalars(&self) -> BaseTreeScalars {
+    pub(super) fn base_tree_scalars(&self) -> BaseTreeScalars {
         BaseTreeScalars {
             uv_domain: self.uv_domain,
             opts: self.opts,
@@ -2549,6 +2675,61 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             face_containment_done: self.face_containment_done,
             subdivision_handle_count: self.subdivision_handle_count,
         }
+    }
+
+    pub(super) fn apply_base_tree_scalars(&mut self, s: BaseTreeScalars) {
+        self.uv_domain = s.uv_domain;
+        self.opts = s.opts;
+        self.iso_curve_tolerance = s.iso_curve_tolerance;
+        self.tessellation_algorithm = s.tessellation_algorithm;
+        self.start_fast_subdivision_angle_deg = s.start_fast_subdivision_angle_deg;
+        self.switch_to_fast_subdivision = s.switch_to_fast_subdivision;
+        self.trim_subdivision_factor = s.trim_subdivision_factor;
+        self.trimmed_dispatch = s.trimmed_dispatch;
+        self.have_t_surface_cache = s.have_t_surface_cache;
+        self.face_was_modified = s.face_was_modified;
+        self.process_boundary_curves = s.process_boundary_curves;
+        self.point_test_enabled = s.point_test_enabled;
+        self.face_containment_done = s.face_containment_done;
+        self.subdivision_handle_count = s.subdivision_handle_count;
+    }
+
+    pub(super) fn surface_mut_for_unit_build(&mut self) -> &mut Surface {
+        &mut self.surface
+    }
+
+    pub(super) fn install_unit_build(
+        &mut self,
+        out: UnitBuildOut,
+        clear_subdivisions: bool,
+    ) -> Result<()> {
+        let handle = self.surface_handle;
+        let map = |()| handle.ok_or_else(|| invalid(OP_BASE_TREE, "missing surface handle"));
+        self.lazy_polar.clear();
+        self.tree = out.tree.map(|t| t.map_objects(map)).transpose()?;
+        let mut patches = Vec::with_capacity(out.patches.len());
+        for p in out.patches {
+            patches.push(BezierPatch {
+                aux: map_aux(&p.aux, &map)?,
+                bezier: p.bezier,
+                u_curve_conts: p.u_curve_conts,
+                v_curve_conts: p.v_curve_conts,
+                pseudo_box: p.pseudo_box,
+            });
+        }
+        self.patches = patches;
+        let mut auxs = Vec::with_capacity(out.auxs.len());
+        for a in out.auxs {
+            auxs.push(map_aux(&a, &map)?);
+        }
+        self.auxs = auxs;
+        self.u_continuities = out.u_continuities;
+        self.v_continuities = out.v_continuities;
+        if clear_subdivisions {
+            self.subdivision_surfaces.clear();
+        }
+        self.apply_base_tree_scalars(out.scalars);
+        Ok(())
     }
 
     /// What the base tree build just made of this cache, to keep; `None` when it made

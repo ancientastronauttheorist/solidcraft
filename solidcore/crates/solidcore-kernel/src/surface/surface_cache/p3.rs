@@ -206,6 +206,79 @@ fn patch_boxes(
     Ok((bbox, pseudo))
 }
 
+struct StarterPatchBlock {
+    patches_exact: bool,
+    u_count: usize,
+    v_count: usize,
+    beziers: Vec<NurbSurface>,
+    u_conts: Vec<ContinuityType>,
+    v_conts: Vec<ContinuityType>,
+}
+
+#[inline(never)]
+fn build_starter_patch_block(k: &Kernel, surface: &Surface) -> Result<StarterPatchBlock> {
+    // first, decompose the surface into starter Bezier patches
+    // (an SmPlane or SmSurfOfRevolution is an SmBSplineSurface; its NURB is made
+    // when it has none, as GetOrCreateGwNurbPointer)
+    let bspline: Option<std::borrow::Cow<'_, BSplineSurface>> = match surface.kind() {
+        SurfaceKind::BSpline(b) => Some(std::borrow::Cow::Borrowed(b)),
+        SurfaceKind::ProceduralBlend(pb) => Some(std::borrow::Cow::Borrowed(pb.net())),
+        SurfaceKind::BallPatch(bp) => Some(std::borrow::Cow::Borrowed(bp.net())),
+        SurfaceKind::Plane(p) => Some(p.base_with_nurb()?),
+        // GetOrCreateGwNurbPointer: SmSurfOfRevolution::MakeNurb when it has none,
+        // kept on the surface (`Surface::kind_with_nurb`, status ignored)
+        SurfaceKind::Cone(_)
+        | SurfaceKind::Sphere(_)
+        | SurfaceKind::Torus(_)
+        | SurfaceKind::SurfOfRevolution(_) => surface
+            .revolution_base_with_nurb(k)?
+            .map(std::borrow::Cow::Borrowed),
+        SurfaceKind::SurfOfExtrusion(s) => {
+            if s.base().gw_nurb().is_some() {
+                Some(std::borrow::Cow::Borrowed(s.base()))
+            } else {
+                let mut tmp = (**s).clone();
+                tmp.make_nurb(k)?;
+                Some(std::borrow::Cow::Owned(tmp.base().clone()))
+            }
+        }
+        SurfaceKind::CurveBounded(_)
+        | SurfaceKind::Step(_)
+        | SurfaceKind::OffsetSurface(_)
+        | SurfaceKind::SrfInVolume(_) => None,
+    };
+    // (not upstream, #27545) the boxes of patches cut from the surface's own NURB hold the
+    // surface, unless the NURB is the net of a definition a local solve may evaluate off
+    // it (a procedural blend or ball patch, a kept definition, a fitted net); those of the
+    // bicubic fits of the other kinds hold the fit
+    let patches_exact = bspline.is_some()
+        && !matches!(
+            surface.kind(),
+            SurfaceKind::ProceduralBlend(_) | SurfaceKind::BallPatch(_)
+        )
+        && surface.procedural_definition().is_none()
+        && !surface.net_is_fitted();
+    let (u_count, v_count, beziers) = if let Some(b) = bspline {
+        let nurb = b
+            .gw_nurb()
+            .ok_or_else(|| invalid(OP_BASE, "B-spline surface without NURB"))?;
+        let block = create_bezier_patch_block(nurb)?;
+        (block.num_u_spans, block.num_v_spans, block.beziers)
+    } else {
+        let block = create_approximate_bezier_patch_block(k, surface)?;
+        (block.num_u_spans, block.num_v_spans, block.beziers)
+    };
+    let conts = surface.continuities(k)?;
+    Ok(StarterPatchBlock {
+        patches_exact,
+        u_count,
+        v_count,
+        beziers,
+        u_conts: conts.u.clone(),
+        v_conts: conts.v.clone(),
+    })
+}
+
 impl<O: Copy + PartialEq> SurfaceCache<O> {
     fn tree_or(&self, op: &'static str) -> Result<&Tree<O>> {
         self.tree().ok_or_else(|| invalid(op, "cache has no tree"))
@@ -932,69 +1005,13 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         self.set_tree(Some(tree));
 
         // first, decompose the surface into starter Bezier patches
-        // (an SmPlane or SmSurfOfRevolution is an SmBSplineSurface; its NURB is made
-        // when it has none, as GetOrCreateGwNurbPointer)
-        let bspline: Option<std::borrow::Cow<'_, BSplineSurface>> = match self.surface().kind() {
-            SurfaceKind::BSpline(b) => Some(std::borrow::Cow::Borrowed(b)),
-            SurfaceKind::ProceduralBlend(pb) => {
-                let b = pb.net();
-                Some(std::borrow::Cow::Borrowed(b))
-            }
-            SurfaceKind::BallPatch(bp) => {
-                let b = bp.net();
-                Some(std::borrow::Cow::Borrowed(b))
-            }
-            SurfaceKind::Plane(p) => Some(p.base_with_nurb()?),
-            // GetOrCreateGwNurbPointer: SmSurfOfRevolution::MakeNurb when it has none,
-            // kept on the surface (`Surface::kind_with_nurb`, status ignored)
-            SurfaceKind::Cone(_)
-            | SurfaceKind::Sphere(_)
-            | SurfaceKind::Torus(_)
-            | SurfaceKind::SurfOfRevolution(_) => self
-                .surface()
-                .revolution_base_with_nurb(k)?
-                .map(std::borrow::Cow::Borrowed),
-            SurfaceKind::SurfOfExtrusion(s) => {
-                if s.base().gw_nurb().is_some() {
-                    Some(std::borrow::Cow::Borrowed(s.base()))
-                } else {
-                    let mut tmp = (**s).clone();
-                    tmp.make_nurb(k)?;
-                    Some(std::borrow::Cow::Owned(tmp.base().clone()))
-                }
-            }
-            SurfaceKind::CurveBounded(_)
-            | SurfaceKind::Step(_)
-            | SurfaceKind::OffsetSurface(_)
-            | SurfaceKind::SrfInVolume(_) => None,
-        };
-        // (not upstream, #27545) the boxes of patches cut from the surface's own NURB hold the
-        // surface, unless the NURB is the net of a definition a local solve may evaluate off
-        // it (a procedural blend or ball patch, a kept definition, a fitted net); those of the
-        // bicubic fits of the other kinds hold the fit
-        let surface = self.surface();
-        let patches_exact = bspline.is_some()
-            && !matches!(
-                surface.kind(),
-                SurfaceKind::ProceduralBlend(_) | SurfaceKind::BallPatch(_)
-            )
-            && surface.procedural_definition().is_none()
-            && !surface.net_is_fitted();
-        let (u_count, v_count, beziers) = if let Some(b) = bspline {
-            let nurb = b
-                .gw_nurb()
-                .ok_or_else(|| invalid(OP_BASE, "B-spline surface without NURB"))?;
-            let block = create_bezier_patch_block(nurb)?;
-            (block.num_u_spans, block.num_v_spans, block.beziers)
-        } else {
-            let block = create_approximate_bezier_patch_block(k, self.surface())?;
-            (block.num_u_spans, block.num_v_spans, block.beziers)
-        };
+        let block = build_starter_patch_block(k, self.surface())?;
         if let Some(tree) = self.tree_mut() {
-            tree.set_boxes_hold_pieces(patches_exact);
+            tree.set_boxes_hold_pieces(block.patches_exact);
         }
         // the patch memory manager is initialised with the block
-        *self.patches_mut() = beziers
+        *self.patches_mut() = block
+            .beziers
             .into_iter()
             .map(|b| BezierPatch {
                 bezier: Some(b),
@@ -1004,9 +1021,8 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         self.auxs_mut().clear();
 
         // set the continuities (continuity is in the opposite direction to the query)
-        let conts = self.surface().continuities(k)?;
-        self.set_continuities(conts.u.clone(), conts.v.clone());
-        self.build_tree_base_nodes(k, u_count, v_count, tester)
+        self.set_continuities(block.u_conts, block.v_conts);
+        self.build_tree_base_nodes(k, block.u_count, block.v_count, tester)
     }
 
     /// The rest of [`SurfaceCache::build_tree_base`] once the continuities are set.
@@ -1112,9 +1128,16 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// The errors of [`SurfaceCache::build_tree_base`] and
     /// [`SurfaceCache::build_tree_top`].
     pub fn build_tree(&mut self, k: &Kernel, for_derived_cache: bool) -> Result<()> {
-        self.build_tree_with(k, for_derived_cache, &mut |c, k, n| {
-            c.test_against_tolerances(k, n)
-        })
+        let scalars = self.base_tree_scalars();
+        let has_handle = self.surface_handle().is_some();
+        let out = super::p1::build_tree_on_unit(
+            self.surface_mut_for_unit_build(),
+            scalars,
+            has_handle,
+            k,
+            for_derived_cache,
+        )?;
+        self.install_unit_build(out, !for_derived_cache)
     }
 
     /// [`SurfaceCache::build_tree`] with `tester` as the virtual

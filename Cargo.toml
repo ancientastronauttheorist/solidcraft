@@ -398,19 +398,20 @@ opt-level = 3
 [profile.web-release.package.solidcraft-render]
 opt-level = 3
 
-# `solidcore-kernel` at opt-level = 2 keeps full vectorization/GVN/LICM while cutting -O3 loop
-# unrolling and over-inlining: on the 361-case `solidcraft_bench` oracle (with outer `solidcore-*`
-# at `"z"`), opt-level = 2 cut ELF `.text` by 10.86 MB (53.95 -> 43.09 MB, -20.1%) while running
-# faster than opt-level = 3 (+2.97% total / +3.08% median vs all-O3, 0/361 bit-exact mismatches;
-# dropping to `"s"` regressed median by +33.9%).
+# `solidcore-kernel` and `solidcore-blend` at opt-level = 2 keep full vectorization/GVN/LICM while
+# cutting -O3 loop unrolling and over-inlining: on the honest 361-case `solidcraft_bench` oracle
+# (with all other outer `solidcore-*` crates at `"z"`), keeping `solidcore-blend` at `"z"` regressed
+# blend cases by +13.6% (+11.5% overall median, 2.0x on fillet refusals), while `opt-level = 2`
+# brings the full 361-case suite to +8.08% total / +9.14% median vs all-O3 with 0/361 bit-exact
+# mismatches.
 [profile.web-release.package.solidcore-kernel]
+opt-level = 2
+[profile.web-release.package.solidcore-blend]
 opt-level = 2
 
 # Medium-hot geometry helpers and core data structures kept at `"s"`.
-# Outer solidcore modelling crates (`solidcore-blend`, `solidcore-offset`, `solidcore-sweep`,
-# `solidcore-tess`) and UI crates (`egui`, `epaint`, `emath`) inherit `package."*": "z"`
-# (361-case `solidcraft_bench` with `solidcore-kernel = 3` and all outer `solidcore-* = "z"`
-# measured +4.94% median / +6.48% total vs all-O3 with 0/361 bit-exact mismatches).
+# Remaining outer solidcore modelling crates (`solidcore-offset`, `solidcore-sweep`,
+# `solidcore-tess`, etc.) and UI crates (`egui`, `epaint`, `emath`) inherit `package."*": "z"`.
 [profile.web-release.package.solidcore-nurbs]
 opt-level = "s"
 [profile.web-release.package.solidcore-numerics]

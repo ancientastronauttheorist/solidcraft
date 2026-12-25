@@ -1,5 +1,4 @@
 //! Display-only sampling. CAD curves, profiles and constraints are never changed here.
-use solidcraft_engine::geom::SliceSort as _;
 use solidcraft_engine::geom::prelude::*;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};

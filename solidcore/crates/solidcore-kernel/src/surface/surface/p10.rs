@@ -438,8 +438,8 @@ fn lsi_prepare_leaf(
     mut uv_domain: Extent2d,
     mut u_conts: [ContinuityType; 2],
     mut v_conts: [ContinuityType; 2],
-    mut pseudo_box: crate::geom::pseudo_box::PseudoBox,
-    mut bbox: crate::geom::extent3d::Extent3d,
+    patch_pseudo_box: &crate::geom::pseudo_box::PseudoBox,
+    node_bbox: &crate::geom::extent3d::Extent3d,
     distance_tolerance: f64,
     tolerance_3d: f64,
     line_point: Point3,
@@ -483,9 +483,11 @@ fn lsi_prepare_leaf(
     }
 
     // cull obviously nonIntersecting cases with BBox and pseudo box line intersections
+    let mut pseudo_box = *patch_pseudo_box;
     pseudo_box.expand_absolute(distance_tolerance);
 
     // BBox/line intersect
+    let mut bbox = *node_bbox;
     bbox.expand_absolute(tolerance_3d);
     let Some((bbox_enter, bbox_exit)) = box_hit(&Ok(bbox.intersect_line(line_point, line_vector)?))
     else {
@@ -867,8 +869,8 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                 patch.aux.uv_domain,
                 patch.u_curve_conts,
                 patch.v_curve_conts,
-                patch.pseudo_box,
-                surface_node.bbox,
+                &patch.pseudo_box,
+                &surface_node.bbox,
                 self.distance_tolerance,
                 self.base.tolerance_3d,
                 self.line_point,

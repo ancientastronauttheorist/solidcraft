@@ -1,6 +1,5 @@
 //! Change a placed standard part through the existing, undoable `parts.resize` command.
 
-use solidcraft_engine::geom::SliceSort as _;
 use crate::dialogs::tool_body::ToolBody;
 use crate::tool_form::Field;
 use std::sync::Arc;

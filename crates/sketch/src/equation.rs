@@ -11,7 +11,6 @@
 
 use cad_geom::sort::SliceSort as _;
 use cad_values::{Vec2, Vec3};
-use serde::Deserialize;
 
 use crate::model::{CurveKind, Result, Sketch, SketchError};
 

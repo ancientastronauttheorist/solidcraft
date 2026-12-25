@@ -140,7 +140,7 @@ mod imp {
                 }
             }
         }
-        out.sort_by_erased(|a, b| a.0.cmp(&b.0));
+        out.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(out)
     }
     /// The paths of the regular files directly in a folder, sorted; at most `max` of them.

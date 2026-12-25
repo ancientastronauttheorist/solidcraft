@@ -11,6 +11,7 @@
 //! The route is read once at start and kept for the run: switching kernels takes a restart (§11).
 //! A design records the route it was built on in this spelling ([`Route::spelling`], §5).
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::BTreeMap;
 
 use crate::OpKind;
@@ -114,7 +115,7 @@ impl Route {
             return BTreeMap::new();
         }
         let mut out: BTreeMap<String, String> =
-            self.ops.iter().filter(|(_, k)| self.first.is_some() || *k != SOLIDCORE).map(|(o, k)| (o.clone(), k.clone())).collect();
+            self.ops.iter().filter(|(_, k)| self.first.is_some() || *k != SOLIDCORE).map(|(o, k)| (o.clone(), k.clone())).collect_btree_map();
         if let Some(first) = &self.first {
             out.insert("*".to_owned(), first.clone());
         }

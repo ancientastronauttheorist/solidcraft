@@ -4,6 +4,7 @@
 //! features that build faces themselves share; profile segment numbers are solidcraft-math's
 //! `numbered`.
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::BTreeSet;
 
 use solidcore_record::brep::Brep;
@@ -15,7 +16,7 @@ use crate::face_sources::FaceSource;
 
 /// A face made from all of profile segments `numbers` (in any order, repeats allowed).
 pub fn profile<'a>(numbers: impl IntoIterator<Item = &'a usize>) -> FaceProv {
-    let numbers: BTreeSet<usize> = numbers.into_iter().copied().collect();
+    let numbers: BTreeSet<usize> = numbers.into_iter().copied().collect_btree_set();
     generated(numbers.into_iter().map(|segment| FaceOrigin::Profile { segment }).collect())
 }
 

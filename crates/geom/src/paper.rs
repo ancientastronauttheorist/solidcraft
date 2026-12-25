@@ -56,6 +56,7 @@
 //! number finite and at most 1e5 mm in size. A fill is kept or dropped whole: one crossing its
 //! clip's edge isn't supported yet.
 
+use solidcraft_math::CollectBTree as _;
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -478,7 +479,7 @@ impl Scene {
         if self.clips.is_empty() {
             return Ok(Prepared { scene: Cow::Borrowed(self), clips: BTreeMap::new() });
         }
-        let clips: BTreeMap<u64, Clip> = self.clips.iter().copied().collect();
+        let clips: BTreeMap<u64, Clip> = self.clips.iter().copied().collect_btree_map();
         let mut budget = Budget(0);
         for font in &self.fonts {
             budget.add(font.records())?;

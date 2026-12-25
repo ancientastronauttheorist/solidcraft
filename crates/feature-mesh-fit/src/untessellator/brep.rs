@@ -5,6 +5,7 @@
 //! wrong) stay one planar face each, and so does a face whose corners or edges its neighbours' surfaces do not meet
 //! near the mesh: the shell is closed whenever the mesh is. Math only: untessellator-export writes it as STEP.
 
+use solidcraft_math::sort::SliceSort as _;
 use super::deviation::Verdict;
 use super::geom::*;
 use super::mesh::Mesh;
@@ -243,7 +244,7 @@ pub fn build_watched(mesh: &Mesh, painted: &Painted, watch: &Watch) -> Result<Br
                     if out.iter().any(|&c| !keep[c]) {
                         continue;
                     }
-                    out.sort_by_key(|&c| (!cands[c].doubtful, cands[c].tris.len()));
+                    out.sort_by_key_erased(|&c| (!cands[c].doubtful, cands[c].tris.len()));
                     if let Some(&c) = out.first() {
                         keep[c] = false;
                         gone += 1;

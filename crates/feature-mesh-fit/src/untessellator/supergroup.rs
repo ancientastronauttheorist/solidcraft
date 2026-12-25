@@ -8,6 +8,8 @@
 //! (a gear's teeth): such copies often lie on one surface of revolution about that axis. Each candidate collects the
 //! groups whose vertices it holds; the candidate holding the most area wins and its groups are taken, then the next.
 
+use solidcraft_math::sort::CollectBTree as _;
+use solidcraft_math::sort::SliceSort as _;
 use super::fit::{Fit, fit_region_as};
 use super::geom::*;
 use super::grow::tolerances;
@@ -200,7 +202,7 @@ fn copy_axes(groups: &[Group], mesh: &Mesh, len: f64, angle: f64) -> Vec<(V3, V3
         }
     }
     let mut order: Vec<usize> = (0..lines.len()).collect();
-    order.sort_by(|&i, &j| cmp_f64(lines[j].2, lines[i].2).then(i.cmp(&j)));
+    order.sort_by_erased(|&i, &j| cmp_f64(lines[j].2, lines[i].2).then(i.cmp(&j)));
     order.into_iter().take(COPY_AXES).map(|i| (lines[i].0, lines[i].1)).collect()
 }
 
@@ -294,7 +296,7 @@ fn sliver_candidates<'a>(
         let (a, b) = pairs[i];
         // the sliver and the neighbour's facets nearest it
         let mut near: Vec<usize> = groups[a].tris.clone();
-        let mut seen: BTreeSet<usize> = near.iter().copied().collect();
+        let mut seen: BTreeSet<usize> = near.iter().copied().collect_btree_set();
         let mut k = 0;
         while k < near.len() && near.len() < groups[a].tris.len() + SLIVER_REACH {
             for e in &mesh.adjacency[near[k]] {
@@ -408,7 +410,7 @@ pub fn find_supergroups(mesh: &Mesh, groups: &[Group], watch: &Watch) -> Vec<Sup
         }
         out.push(SuperGroup { id: 0, surface, max_deviation, members });
     }
-    out.sort_by_key(|s| s.members[0]);
+    out.sort_by_key_erased(|s| s.members[0]);
     for (id, s) in out.iter_mut().enumerate() {
         s.id = id;
     }
@@ -592,7 +594,7 @@ pub fn join_touching_members(
         }
     }
     // the groups that took others: on the supergroup's surface
-    let took: BTreeSet<usize> = (0..roots.len()).filter(|&g| roots[g] != g).map(|g| roots[g]).collect();
+    let took: BTreeSet<usize> = (0..roots.len()).filter(|&g| roots[g] != g).map(|g| roots[g]).collect_btree_set();
     for &r in &took {
         let Some(g) = groups[r].as_mut() else { continue };
         let Some(surface) = g.supergroup.and_then(|s| supergroups.get(s)).map(|s| s.surface) else { continue };

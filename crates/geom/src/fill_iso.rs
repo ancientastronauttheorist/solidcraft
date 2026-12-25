@@ -110,6 +110,7 @@
 //! The fill's boundary is exact, whatever its inside: a station's gap is nought by construction.
 //! Input is hostile: sizes are capped and every evaluation checked; nothing here panics.
 
+use solidcraft_math::SliceSort as _;
 use crate::bspline::{HPoint, MAX_SPLINE_DEGREE, NurbsSurface, SplineError, SplineResult, check_knots, invalid, segment};
 use crate::fill_general::Across;
 use crate::fill_solve::Normal;
@@ -362,7 +363,7 @@ fn compatible(curves: &[&Curve], extra: &[f64], q: usize) -> SplineResult<(Space
             }
         }
     }
-    need.sort_by(|a, b| a.0.total_cmp(&b.0));
+    need.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     let mut knots = vec![0.0; q + 1];
     for &(x, k) in &need {
         knots.extend(std::iter::repeat_n(x, k));
@@ -1516,7 +1517,7 @@ fn finished(quilt: Quilt, achieved: Achieved) -> SplineResult<IsoFill> {
             }
         }
         // The loop's order round the patch.
-        sides.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
+        sides.sort_by_erased(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
         patches.push(IsoPatch { surface: patch.surface()?, sides: sides.into_iter().map(|(_, s)| s).collect() });
     }
     let spokes = quilt.spokes.iter().map(|seam| boundary_row(&quilt, seam.a)).collect::<SplineResult<_>>()?;

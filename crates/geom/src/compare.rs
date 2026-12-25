@@ -12,6 +12,7 @@
 //! intersects the two surfaces, so bodies that share almost every face (two versions of one
 //! part) compare as well as any others.
 
+use solidcraft_math::SliceSort as _;
 use crate::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -702,7 +703,7 @@ fn clusters(pts: &[Pt], cell: f64, stop: Option<Stop>) -> Option<Vec<Vec<usize>>
             boxes.entry(*g).or_insert((pt.side, Aabb3::EMPTY)).1.add(pt.off.p);
         }
         let mut list: Vec<(usize, Side, Aabb3)> = boxes.into_iter().map(|(g, (s, b))| (g, s, b.inflated(cell))).collect();
-        list.sort_by(|a, b| a.2.min.x.total_cmp(&b.2.min.x).then(a.0.cmp(&b.0)));
+        list.sort_by_erased(|a, b| a.2.min.x.total_cmp(&b.2.min.x).then(a.0.cmp(&b.0)));
         let mut joined = false;
         for (k, (ga, sa, ba)) in list.iter().enumerate() {
             for (gb, sb, bb) in list.iter().skip(k + 1) {
@@ -723,7 +724,7 @@ fn clusters(pts: &[Pt], cell: f64, stop: Option<Stop>) -> Option<Vec<Vec<usize>>
         by.entry(g).or_default().push(i);
     }
     let mut out: Vec<Vec<usize>> = by.into_values().collect();
-    out.sort_by_key(|g| g.first().copied().unwrap_or(0));
+    out.sort_by_key_erased(|g| g.first().copied().unwrap_or(0));
     Some(out)
 }
 
@@ -955,7 +956,7 @@ fn compare_inner(a: &Mesh, b: &Mesh, o: &CompareOptions, each: Each, stop: Optio
         })
         .collect();
     // Which to measure: largest first by the volume the surfaces suggest (area × distance).
-    found.sort_by(|x, y| y.weight.total_cmp(&x.weight).then(y.max.total_cmp(&x.max)));
+    found.sort_by_erased(|x, y| y.weight.total_cmp(&x.weight).then(y.max.total_cmp(&x.max)));
     let unlisted = found.len().saturating_sub(o.max_regions);
     found.truncate(o.max_regions);
     let measured = gather(found.len(), each, stop, |i| {
@@ -995,7 +996,7 @@ fn compare_inner(a: &Mesh, b: &Mesh, o: &CompareOptions, each: Each, stop: Optio
         })
         .collect();
     let key = |r: &Region| if r.volume.is_finite() { r.volume } else { -1.0 };
-    regions.sort_by(|x, y| key(y).total_cmp(&key(x)).then(y.max_deviation.total_cmp(&x.max_deviation)));
+    regions.sort_by_erased(|x, y| key(y).total_cmp(&key(x)).then(y.max_deviation.total_cmp(&x.max_deviation)));
     Some(Comparison { a_to_b, b_to_a, regions, unlisted, spacing: h, face_area })
 }
 

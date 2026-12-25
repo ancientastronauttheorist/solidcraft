@@ -10,6 +10,7 @@
 //! normal: the drag's move then goes on along that normal by the gap. Whether two faces face and
 //! overlap, and the gap, are `cad_geom::plane_geom::flush_gap`'s; this picks the pair on screen.
 
+use cad_geom::sort::SliceSort as _;
 use cad_geom::plane_geom::{FlatOutline, FlushTarget, flush_gap};
 use cad_geom::vector::{distance_along, dot, length, unit, unit_ortho_vectors};
 use cad_values::Vec3;
@@ -55,7 +56,7 @@ pub fn snap_points(
     // The fixed points on screen, by x, so each moving point looks only at those in reach.
     let mut shown: Vec<((f32, f32), usize)> =
         fixed.iter().enumerate().filter(|(_, f)| f.point).filter_map(|(i, f)| Some((to_screen(f.at)?, i))).collect();
-    shown.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+    shown.sort_by_erased(|a, b| a.0.0.total_cmp(&b.0.0));
     let mut best: Option<(f32, SnapFound)> = None;
     let mut keep = |score: f32, found: SnapFound| {
         if best.as_ref().is_none_or(|(b, _)| score < *b) {

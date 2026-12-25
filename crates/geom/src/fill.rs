@@ -10,6 +10,7 @@
 //! B-spline curve, eq. 3.4: control values at the knot averages reproduce a linear function),
 //! A2.1 (span search).
 
+use solidcraft_math::SliceSort as _;
 use crate::bspline::{Dir, HPoint, NurbsSurface, Side, SplineError, SplineResult, find_span, invalid, local_basis_array};
 use crate::fill_solve::Band;
 use crate::prelude::*;
@@ -561,7 +562,7 @@ pub(crate) fn check_projectable(points: &[Vec3], uv: &[[f64; 2]]) -> SplineResul
             (a[0].min(b[0]), a[0].max(b[0]), k)
         })
         .collect();
-    segs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    segs.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     for (i, &(_, hi, k)) in segs.iter().enumerate() {
         for &(lo2, _, l) in segs.get(i + 1..).into_iter().flatten() {
             if lo2 > hi {

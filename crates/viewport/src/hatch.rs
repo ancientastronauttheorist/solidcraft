@@ -5,6 +5,7 @@
 //! the same from frame to frame and as the plane moves. Spacing and line width are the same for
 //! every hatch; only the angle and the colour change.
 
+use cad_geom::sort::SliceSort as _;
 use crate::vec::{Vec2Ops, Vec3Ops};
 use std::collections::{HashMap, HashSet};
 
@@ -64,7 +65,7 @@ pub fn hatches(parts: &[CutPart], normal: Vec3) -> Vec<Hatch> {
 /// The hatches once the touching parts are known.
 fn assign(parts: &[CutPart], neighbours: &HashMap<usize, Vec<usize>>) -> Vec<Hatch> {
     let mut order: Vec<usize> = (0..parts.len()).collect();
-    order.sort_by_key(|&i| (parts.get(i).map_or(0, |p| p.seed), i));
+    order.sort_by_key_erased(|&i| (parts.get(i).map_or(0, |p| p.seed), i));
     let mut out: Vec<Option<Hatch>> = vec![None; parts.len()];
     for i in order {
         let Some(part) = parts.get(i) else { continue };

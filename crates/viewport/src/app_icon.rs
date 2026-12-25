@@ -1,5 +1,6 @@
 //! Application mark: five faces with transparent gaps, shared by desktop, packaging and CLI.
 //! Geometry and colours are supplied here without reading application environment variables.
+use cad_geom::sort::SliceSort as _;
 type P = (f32, f32);
 
 /// One face in that SVG's units: its outline, and its linear gradient from one point and
@@ -77,7 +78,7 @@ pub fn rgba(size: usize) -> Result<Vec<u8>, String> {
                     xs.push(a.0 + (cy - a.1) / (b.1 - a.1) * (b.0 - a.0));
                 }
             }
-            xs.sort_by(f32::total_cmp);
+            xs.sort_by_erased(f32::total_cmp);
             for &[from, to] in xs.as_chunks::<2>().0 {
                 for x in ((from - 0.5).ceil() as i32).max(0)..=((to - 0.5).floor() as i32).min(n as i32 - 1) {
                     // The sample's place along the gradient, in SVG units.

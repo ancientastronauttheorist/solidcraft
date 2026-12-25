@@ -1,3 +1,4 @@
+use cad_geom::sort::SliceSort as _;
 use crate::vec::{Bounds, Vec3Ops};
 use cad_values::Vec3;
 use serde::{Deserialize, Serialize};
@@ -541,7 +542,7 @@ impl ViewFrame {
         let (_, screen_up, back) = cam.basis();
         // Midway between two faces the nearest one is rounding, not the view: refused.
         let mut sizes = [back.x.abs(), back.y.abs(), back.z.abs()];
-        sizes.sort_by(|a, b| b.total_cmp(a));
+        sizes.sort_by_erased(|a, b| b.total_cmp(a));
         if sizes[0] - sizes[1] < 5f64.to_radians().sin() {
             return None;
         }

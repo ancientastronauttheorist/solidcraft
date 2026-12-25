@@ -1,6 +1,7 @@
 //! CPU rasterizer for headless snapshots: z-buffered, smooth-shaded triangles and depth-tested
 //! lines, rendered at 2× and downsampled for anti-aliasing.
 
+use cad_geom::sort::SliceSort as _;
 use std::ops::Range;
 
 use crate::vec::Vec3Ops;
@@ -235,7 +236,7 @@ fn render_over<const DRAW: bool>(
             .filter(|(_, m)| (DRAW || m.shown > 0.0) && (m.glass() == pass.glass() || (!pass.glass() && cut_glass(m))))
             .collect();
         if !pass.glass() && !scene.clip.is_empty() {
-            meshes.sort_by_key(|(_, m)| !m.closed);
+            meshes.sort_by_key_erased(|(_, m)| !m.closed);
         }
         for (mesh_index, sm) in meshes {
             let alpha = sm.alpha();

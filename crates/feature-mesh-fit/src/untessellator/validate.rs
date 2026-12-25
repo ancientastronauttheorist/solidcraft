@@ -16,6 +16,7 @@
 //! - `likely-wrong`: a group further than DOUBT_DEV x the diagonal from its surface, or twice the tolerance when
 //!   that is more (deviation::doubt_rel).
 
+use solidcraft_math::sort::SliceSort as _;
 use super::deviation::{Deviation, Verdict};
 use super::mesh::Mesh;
 use super::paint::Painted;
@@ -131,7 +132,7 @@ pub fn validate(mesh: &Mesh, p: &Painted, dev: &Deviation) -> Vec<Issue> {
             );
         }
     }
-    out.sort_by(|x, y| (x.severity, x.check, &x.groups).cmp(&(y.severity, y.check, &y.groups)));
+    out.sort_by_erased(|x, y| (x.severity, x.check, &x.groups).cmp(&(y.severity, y.check, &y.groups)));
     out
 }
 

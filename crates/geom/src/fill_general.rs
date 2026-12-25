@@ -52,6 +52,7 @@
 //! - **A crown** fills the middle out along the surface's own normals, on control points clear of
 //!   the loop, so it moves neither the loop nor the conditions across it.
 
+use solidcraft_math::SliceSort as _;
 use crate::bspline::{HPoint, NurbsSurface, SplineError, SplineResult, invalid};
 use crate::fill::{Grid, MAX_LOOP_POINTS, SMOOTHNESS, inside_loop, segments_meet};
 use crate::fill_solve::Band;
@@ -468,7 +469,7 @@ fn check_simple(d: &[[f64; 2]]) -> SplineResult<()> {
             (a[0].min(b[0]), a[0].max(b[0]), k)
         })
         .collect();
-    segs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    segs.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
     for (i, &(_, hi, k)) in segs.iter().enumerate() {
         for &(lo2, _, l) in segs.get(i + 1..).into_iter().flatten() {
             if lo2 > hi {
@@ -1132,7 +1133,7 @@ fn check_folds(net: &Net, d: &[[f64; 2]], lo: [f64; 2], hi: [f64; 2]) -> SplineR
     if sizes.is_empty() {
         return Ok(());
     }
-    sizes.sort_by(f64::total_cmp);
+    sizes.sort_by_erased(f64::total_cmp);
     let median = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
     let smallest = sizes.first().copied().unwrap_or(0.0);
     if !(smallest > 1e-3 * median) {

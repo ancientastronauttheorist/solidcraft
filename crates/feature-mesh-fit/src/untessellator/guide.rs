@@ -7,6 +7,7 @@
 //! its centre circle it covers (a torus). Spines that meet end to end with one radius are chained into one run: a
 //! fillet along an edge and round its corners is one line.
 
+use solidcraft_math::sort::SliceSort as _;
 use super::geom::*;
 use super::mesh::Mesh;
 use super::paint::Group;
@@ -157,7 +158,7 @@ fn spine_of(mesh: &Mesh, tris: &[usize], s: &Surface) -> Option<(Vec<V3>, bool, 
                     (norm(r) > 0.0).then(|| dot(r, w).det_atan2(dot(r, u)))
                 })
                 .collect();
-            angles.sort_by(|a, b| a.total_cmp(b));
+            angles.sort_by_erased(|a, b| a.total_cmp(b));
             angles.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
             let (&first, &last) = (angles.first()?, angles.last()?);
             // the widest gap between the angles round the circle: the arc is the rest

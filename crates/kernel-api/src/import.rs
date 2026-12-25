@@ -6,6 +6,7 @@
 //! over the kernel's body. Moved unchanged from solidcore's adapter (`step_in`),
 //! which re-exports them; reading a file and checking its parts stay the kernel's.
 
+use cad_geom::sort::SliceSort as _;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -348,7 +349,7 @@ impl<B> ImportHeals<B> {
     /// faces.
     pub fn new(mut bodies: Vec<HealedBody<B>>, face_count: impl Fn(&B) -> usize) -> ImportHeals<B> {
         use std::hash::{Hash, Hasher};
-        bodies.sort_by_key(|b| b.index);
+        bodies.sort_by_key_erased(|b| b.index);
         let mut h = std::collections::hash_map::DefaultHasher::new();
         "import heals".hash(&mut h);
         for b in &bodies {

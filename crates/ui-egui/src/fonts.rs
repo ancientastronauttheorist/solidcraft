@@ -169,7 +169,7 @@ fn heavier_faces(name: &str) -> [Option<Arc<egui::FontData>>; 3] {
     let dir = chosen.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let Ok(entries) = std::fs::read_dir(dir) else { return faces };
     let mut paths: Vec<std::path::PathBuf> = entries.flatten().take(MAX_SIBLING_ENTRIES).map(|entry| entry.path()).collect();
-    paths.sort();
+    paths.sort_erased();
     let mut siblings = std::collections::BTreeMap::new();
     for path in paths {
         if let Some((other, w)) = family_and_weight(&path)

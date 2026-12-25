@@ -3,6 +3,7 @@
 //! here so every build, the stub build included, names them. Each moved unchanged from solidcore's
 //! adapter, which re-exports it where it was.
 
+use cad_geom::sort::SliceSort as _;
 use crate::record::Vec3;
 use crate::record::brep;
 
@@ -457,7 +458,7 @@ impl RadiusSpline {
             return Err(crate::KernelError::Invalid("radius positions run from 0 to 1 along the edge".into()));
         }
         let mut pts = points.to_vec();
-        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        pts.sort_by_erased(|a, b| a.0.total_cmp(&b.0));
         pts.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9);
         if pts.first().map(|p| p.0) != Some(0.0) || pts.last().map(|p| p.0) != Some(1.0) || pts.len() < 2 {
             return Err(crate::KernelError::Invalid("give the radius at both ends of the edge".into()));

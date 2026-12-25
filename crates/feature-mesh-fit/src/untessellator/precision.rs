@@ -10,6 +10,7 @@
 //! only when its outline is better: fewer groups, no more distinct surfaces (a supergroup's members counted once: a
 //! supergroup whose members join into one group is no loss), a boundary no longer and turning no more. Otherwise the first paint and the tolerance stand.
 
+use solidcraft_math::sort::SliceSort as _;
 use super::mesh::Mesh;
 use super::paint::{Group, Painted};
 use super::supergroup::{faces_along_coarse, worst_distance};
@@ -48,7 +49,7 @@ pub fn evidence(mesh: &Mesh, groups: &[Group], owner: &[i64]) -> Option<f64> {
             }
         }
     }
-    found.sort_by(f64::total_cmp);
+    found.sort_by_erased(f64::total_cmp);
     found.iter().rev().copied().find(|&d| d <= NEAR_REACH * tol || found.iter().filter(|&&e| e <= d && e * AGREE_SPREAD >= d).count() >= AGREE)
 }
 

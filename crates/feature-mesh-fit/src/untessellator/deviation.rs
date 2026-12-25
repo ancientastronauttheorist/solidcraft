@@ -6,6 +6,7 @@
 //! its surface (or the part's tolerance, Mesh::on_rel); up to DOUBT_DEV (1e-3), or twice the tolerance when that is
 //! more, doubtful; past that likely wrong. A group with no surface (freeform) has none.
 
+use solidcraft_math::sort::SliceSort as _;
 use super::geom::{V3, cmp_f64};
 use super::mesh::{Mesh, exact_key};
 use super::paint::Painted;
@@ -130,7 +131,7 @@ pub fn measure(mesh: &Mesh, painted: &Painted) -> Deviation {
             sq_area += mesh.areas[t];
             triangle[t] = tw;
         }
-        d.sort_by(|a, b| cmp_f64(*a, *b));
+        d.sort_by_erased(|a, b| cmp_f64(*a, *b));
         let n = d.len().max(1) as f64;
         let max = d.last().copied().unwrap_or(0.0);
         let gd = GroupDeviation {

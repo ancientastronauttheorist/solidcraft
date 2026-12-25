@@ -1,5 +1,6 @@
 //! Read-only access to the skill documents shipped with SolidCraft.
 
+use cad_geom::sort::SliceSort as _;
 use serde_json::{Map, Value};
 
 struct Skill {
@@ -74,7 +75,7 @@ pub(crate) fn skill_files(skill: &str) -> Vec<String> {
 
 pub(crate) fn all_skill_files() -> Vec<String> {
     let mut files: Vec<String> = SKILLS.iter().flat_map(|s| s.files.iter().map(|(name, _)| (*name).to_owned())).collect();
-    files.sort();
+    files.sort_erased();
     files.dedup();
     files
 }

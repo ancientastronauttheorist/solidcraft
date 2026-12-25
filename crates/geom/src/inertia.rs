@@ -1,6 +1,7 @@
 //! Inertia tensors (#8095): built from how a body's volume spreads about its centre of mass,
 //! taken about another point (parallel axes), and their principal moments and axes.
 
+use solidcraft_math::SliceSort as _;
 use crate::MassProperties;
 use crate::mesh_distance::apply_point;
 use crate::prelude::*;
@@ -152,7 +153,7 @@ pub fn principal(inertia: &Tensor3, equal: f64) -> Option<([f64; 3], [Vec3; 3])>
         }
     }
     let mut order = [0usize, 1, 2];
-    order.sort_by(|&x, &y| a[x][x].total_cmp(&a[y][y]));
+    order.sort_by_erased(|&x, &y| a[x][x].total_cmp(&a[y][y]));
     let moments = order.map(|k| a[k][k]);
     let [e0, e1, _] = order.map(|k| Vec3::new(v[0][k], v[1][k], v[2][k]));
     let largest = moments.iter().fold(0.0f64, |m, x| m.max(x.abs()));

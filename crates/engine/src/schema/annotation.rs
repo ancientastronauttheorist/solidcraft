@@ -4,7 +4,6 @@
 //! `plane` in place of `view` and a model face or edge in place of a view pick.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 use serde_json::Value;
 
 use super::drawing_dimension::{EdgeParam, FaceParam};
@@ -14,7 +13,7 @@ use super::drawing_gdt::{CharacteristicParam, ChoiceResult, DatumRefParam, Mater
 /// construction plane by name), `{view: "front"}` (a fixed plane square to a standard view:
 /// front, back, top, bottom, right or left, through the origin), or `{face}` (a planar face by
 /// persistent name, which the plane follows), each moved `offset_mm` along its normal.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlaneOnParam {
     Plane(String),
@@ -104,7 +103,7 @@ pub struct PlaneListResult {
 /// ends where it is picked), `{edge, along?}` an edge (the leader ends `along` it, 0 to 1 from its
 /// start; default its middle), or `{dimension}` a size dimension on the same plane (its constraint
 /// id).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModelControlsParam {
     Face(FaceParam),

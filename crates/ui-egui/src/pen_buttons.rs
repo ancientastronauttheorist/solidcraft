@@ -94,7 +94,7 @@ pub(crate) fn only_side_button(caps: PenCaps) -> Option<PenButton> {
 }
 
 /// What a pen button does.
-#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PenJob {
     /// A right-click where the pen is.

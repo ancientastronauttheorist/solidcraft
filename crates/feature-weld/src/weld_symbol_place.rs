@@ -87,7 +87,7 @@ const FONT_NAME: usize = 200;
 
 /// The lettering of a weld symbol in the 3D view: the view's proportional font, its monospace one,
 /// or an installed font by its family name (the proportional one where that is not installed).
-#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Font {
     Proportional,

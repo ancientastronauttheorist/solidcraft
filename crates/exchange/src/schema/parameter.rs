@@ -33,7 +33,7 @@ impl Parameter {
 }
 
 /// A parameter's value.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ParameterValue {

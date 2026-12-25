@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Serialize, de::DeserializeOwned};
 use solidcraft_doc::{Document, drawing};
 use solidcraft_io::design_lock::FileStamp;
 
@@ -102,7 +102,7 @@ pub struct Entry {
 
 /// How the design may be saved over its file, kept beside the entry in `<id>.json`: the file as
 /// the app last read or wrote it, and whether it opened it read-only.
-#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub(crate) struct Saving {
     #[serde(default)]
     pub(crate) disk: Option<FileStamp>,
@@ -137,7 +137,7 @@ fn read_entry(path: &Path) -> Option<Entry> {
 
 /// An entry's [`Saving`] (the default for a copy an earlier release wrote).
 pub(crate) fn saving(dir: &Path, id: &str) -> Saving {
-    #[derive(Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct Read {
         #[serde(default)]
         saving: Saving,

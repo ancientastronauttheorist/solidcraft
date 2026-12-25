@@ -2,7 +2,6 @@
 //! existing effect fields; only activation order is recorded separately, never in a design.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{Session, SurfaceAnalysis};
 
@@ -95,14 +94,14 @@ pub enum StatusSetting {
 }
 
 /// An executable request that ends this effect, through the same command as other clients.
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct StatusClear {
     pub command: String,
     pub params: StatusClearParams,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct StatusClearParams {
     pub clear: bool,
@@ -120,7 +119,7 @@ pub struct StatusItem {
     pub clear: StatusClear,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct StatusItems {
     /// Oldest active slot first; replacing an analysis retains its position.

@@ -1,6 +1,5 @@
 //! Semantic dimension annotations and text formatting, independent of layout, UI language and saved data.
 
-use serde::Deserialize;
 
 use crate::display_units::{MAX_DECIMALS, NumberFormat, Shown, format_number, format_value, grouped_digits};
 use crate::{DocError, Result, expr};
@@ -368,7 +367,7 @@ fn signed_deviation(shown: Shown) -> String {
 /// A drawing's general tolerance (#4896): the ± a dimension with no tolerance of its own takes,
 /// stated once on the drawing. Deviations are in internal units (mm, rad), as [`Tolerance`]'s
 /// are; `unit` is the length unit the block is stated in.
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum GeneralTolerance {
     #[default]

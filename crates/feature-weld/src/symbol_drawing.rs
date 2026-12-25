@@ -435,7 +435,7 @@ pub enum IdentificationLine {
 /// lettering heights: close beside it.
 const IDENTIFICATION_GAP: f64 = 0.6;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub enum Convention {
     #[serde(rename = "iso2553_2019_a")]

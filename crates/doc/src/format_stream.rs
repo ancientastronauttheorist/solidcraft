@@ -3868,7 +3868,7 @@ pub(crate) fn deserialize_features<'de, D: Deserializer<'de>>(deserializer: D) -
         return serde::Deserialize::deserialize(deserializer);
     }
 
-    #[derive(serde::Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct SketchWire {
         id: u64,
         name: String,

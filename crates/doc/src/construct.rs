@@ -153,7 +153,7 @@ pub enum PointDef {
 }
 
 /// Resolved construction geometry, kept in the model state by feature.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum ConstructGeom {
     Plane(Plane),
     Axis { origin: Vec3, dir: Vec3 },

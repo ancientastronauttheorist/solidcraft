@@ -219,7 +219,7 @@ pub enum Snap {
 
 /// The z of an edge origin that isn't its face's normal (component coordinates); its x follows
 /// from z alone, as a point origin's does.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeAxis {
     /// Along a straight edge, the way this points: a hinge on the edge turns about it as it moves.

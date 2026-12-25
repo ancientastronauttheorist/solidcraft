@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 
 use cad_values::{Seg2, Vec2, Vec3};
-use serde::Deserialize;
 use solidcraft_geom::Aabb2;
 use solidcraft_geom::prelude::*;
 
@@ -61,7 +60,7 @@ pub enum HelixInput {
 
 /// Where a [`LinkSource::Helix`] starts or ends: at an angle about the face's axis (degrees), or
 /// at a point (in the frame of the link's `at`).
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HelixEnd {
     Angle(f64),

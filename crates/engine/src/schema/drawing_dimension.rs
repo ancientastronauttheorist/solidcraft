@@ -436,7 +436,7 @@ fn deserialize_path<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u64>, D::Erro
 
 /// What a dimension measures, as `drawing.dimension.add` takes it: the saved record's kinds, with
 /// picks for its names.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum KindParam {
     /// The distance between two corners.
@@ -607,7 +607,7 @@ pub enum KindParam {
 
 /// A place on a flat pattern view's flat, by a point in the flat's own millimetres (as
 /// `sheet.flat_pattern` reports them, before the view's turn): the nearest of its kind.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum FlatPlaceParam {
     /// A straight edge of the outline or of a cut-out that isn't round: a point on it.

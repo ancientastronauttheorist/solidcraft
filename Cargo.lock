@@ -7309,6 +7309,7 @@ dependencies = [
  "solidcore-record",
  "solidcore-step",
  "solidcore-tess",
+ "solidcraft-derive",
  "solidcraft-feature-forms",
  "solidcraft-geom",
  "solidcraft-kernel-api",

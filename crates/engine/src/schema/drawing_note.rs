@@ -85,7 +85,7 @@ fn align_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// What a note belongs to.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum AnchorParam {
     /// A sheet, by id or name.
@@ -104,7 +104,7 @@ pub enum AnchorParam {
 }
 
 /// Another leader of a note on a view, picked as its anchor's edge or corner is.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum BranchParam {
     /// Its leader ends on the edge's middle.

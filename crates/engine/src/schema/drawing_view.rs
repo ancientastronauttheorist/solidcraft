@@ -89,7 +89,7 @@ pub struct SnapshotParams {
 }
 
 /// A value to read on a view, from model points in the design's frame.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum MeasureParam {
     /// How far apart two points are along the view's x or y.
@@ -1475,7 +1475,7 @@ pub struct DetailParams {
 }
 
 /// A detail's region: a circle or a rectangle with its sides along x and y.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum DetailBoundaryParam {
     Circle { centre: Point2, radius: f64 },

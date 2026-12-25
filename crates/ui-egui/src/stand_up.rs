@@ -35,7 +35,7 @@ pub enum Answer {
     YToZ,
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 struct Remembered {
     digest: String,
     answer: Answer,

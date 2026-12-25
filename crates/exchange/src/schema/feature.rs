@@ -27,7 +27,7 @@ pub struct Feature {
 }
 
 /// A numeric input of a feature.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct Input {
     pub label: String,

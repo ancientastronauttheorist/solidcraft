@@ -57,7 +57,7 @@ impl ParamCheck {
 /// Precomputed JSON Schemas keyed by `std::any::type_name::<T>()` so `wasm32` builds serve the
 /// exact same schemas without compiling ~1,600 `schemars::JsonSchema` generators into the binary.
 #[doc(hidden)]
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct PrecomputedSchemas {
     pub input: BTreeMap<String, Value>,
     pub output: BTreeMap<String, Value>,

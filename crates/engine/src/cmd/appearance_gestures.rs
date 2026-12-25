@@ -66,7 +66,7 @@ pub(in crate::cmd) fn copy(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 pub(in crate::cmd) fn favorite(_s: &mut Session, p: &Value) -> Result<Value> {
-    #[derive(serde::Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     #[serde(deny_unknown_fields)]
     struct Request {
         look: Value,

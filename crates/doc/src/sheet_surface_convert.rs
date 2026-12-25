@@ -4350,7 +4350,7 @@ pub struct SurfaceSheet {
 /// name (#6748, #7990). The model names the face from it, by what made it (see
 /// `lineage::sheet_lineage`). A panel is its key (`Panel::name`), fixed when the panel is made,
 /// never its place among the sheet's panels.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum SheetPart {
     /// A panel's face on the sheet's surface (`surface`), or the one a thickness into the material.
     Cap { panel: String, surface: bool },
@@ -4376,7 +4376,7 @@ pub enum SheetPart {
 }
 
 /// What made an edge of a panel's outline.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum RimEdge {
     /// A line of the sketch that made the panel (its id).
     Sketch { curve: String },
@@ -4422,7 +4422,7 @@ type BuiltSheetFace = (Option<(SheetPart, Option<f64>)>, Option<Plane>);
 
 /// What made a panel of a sheet made from surfaces: the feature, and what it made the panel from
 /// or on. Its faces are named by it (see `lineage::sheet_lineage`).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum PanelMade {
     /// A base flange's panel, from a profile of its sketch.
     Sketch { feature: u64 },

@@ -286,7 +286,7 @@ impl ViewLetters {
 }
 
 /// What a view draws, and from where.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ViewKind {
     /// The design of `source`, seen from `view`.
@@ -551,7 +551,7 @@ pub fn check_flat_body(body: &str) -> Result<()> {
 }
 
 /// Where a view's centre sits on its sheet, in paper millimetres.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ViewPlace {
     /// At this point of the sheet.
@@ -672,7 +672,7 @@ pub fn kept_turn(degrees: f64) -> f64 {
 
 /// A detail view's region of its parent, in the parent's plane coordinates (model millimetres
 /// along the view's x and y), as saved.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum DetailBoundary {
     /// The disc of `radius` round `centre`.

@@ -32,7 +32,7 @@ pub enum PipeSource {
 }
 /// What a Form's source curves make when they are not the path of a round pipe. The source is
 /// then one closed profile.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Generator {
     /// The profile extruded along the normal of its plane (Form Extrude).

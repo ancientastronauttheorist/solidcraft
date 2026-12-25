@@ -9,7 +9,6 @@
 //! answer it or refuse it; this module holds the saved form, its limits, its frame, and which edit a
 //! command asks for.
 
-use serde::Deserialize;
 use solidcraft_kernel::api::Vec3;
 use solidcraft_kernel::tspline::{self as kt, TRun, TSplineDef, TSplineError};
 
@@ -36,7 +35,7 @@ pub const DEGREES: [usize; 2] = [1, 3];
 
 /// A run of grid edges on one grid line, by line indices: along the column `line` (constant s)
 /// from row `from` to row `to`, or along the row `line` (constant t) from column `from` to `to`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Run {
     /// `[line, from, to]` on a column.

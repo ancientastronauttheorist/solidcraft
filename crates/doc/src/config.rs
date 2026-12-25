@@ -4,7 +4,6 @@
 
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
-use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ids::ObjectId;
@@ -25,7 +24,7 @@ pub use certificates::*;
 mod clone;
 pub use clone::*;
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
     /// A parameter's expression.

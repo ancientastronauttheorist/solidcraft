@@ -7,7 +7,6 @@
 //! view's scale and place on the sheet never change a measurement.
 
 use cad_geom::det::DetMath;
-use serde::Deserialize;
 
 use super::dimension::SetKind;
 use super::line_maths::LineCoords;
@@ -24,7 +23,7 @@ fn require(condition: bool, message: &'static str) -> Result<()> {
 }
 
 /// Which way a linear dimension measures on its view.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum LinearDirection {
     /// Along the view's horizontal (paper x).

@@ -61,7 +61,7 @@ pub struct Annotations {
 }
 
 /// What an annotation plane lies on.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlaneSource {
     /// A plane the design has: an origin plane (XY, XZ, YZ), a construction plane, a plane offset
@@ -103,7 +103,7 @@ pub struct AnnotationPlane {
 }
 
 /// What a frame controls, or what a datum feature is, on the model.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModelControls {
     /// A surface: the leader ends on the face at `at`, a point of it in the design's frame when it

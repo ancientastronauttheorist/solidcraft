@@ -925,7 +925,7 @@ impl From<&str> for PathEntry {
 }
 
 /// How a swept profile turns as it follows its path.
-#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum SweepOrientation {
     /// Square to the path, turning with it (a rotation-minimising frame).
@@ -4876,7 +4876,7 @@ impl ExtendMode {
 }
 
 /// Where a thread runs up to instead of a length.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadLimit {
     /// Where this point lies along the thread's axis (a point on a face, such as a shoulder).
@@ -4887,7 +4887,7 @@ pub enum ThreadLimit {
 
 /// A thread's runout length at one end: a length, or ISO 3508's standard (2.5 P) or short
 /// (1.25 P) runout.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadRunout {
     Standard,
@@ -4899,7 +4899,7 @@ pub enum ThreadRunout {
 }
 
 /// What Extend extends up to instead of a distance.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtendTo {
     /// A plane.

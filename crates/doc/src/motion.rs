@@ -3,7 +3,6 @@
 //! shown without changing the design).
 
 use cad_values::Vec3;
-use serde::Deserialize;
 
 /// The motion retained by an associative trace. Joint bounds keep their expressions, in
 /// command units (degrees or millimetres); studies are referenced by their stable identity.
@@ -51,7 +50,7 @@ pub struct IntendedContact {
 
 /// One side of an [`IntendedContact`]: a body by its name in the design, or an occurrence by
 /// id, which means every body under it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ContactSide {
     Body(String),

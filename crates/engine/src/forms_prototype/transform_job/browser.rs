@@ -2,7 +2,7 @@
 //! The page retains the command stamp and history; only the worker evaluates geometry.
 use super::*;
 use crate::geom::{Mesh, MeshBufferLimits, MeshIndex, MeshIndexWire};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use solidcraft_feature_forms::{Cage, SurfacePreview, hierarchy::MAX_DEPTH};
 use solidcraft_kernel::api::Vec3;
@@ -63,7 +63,7 @@ struct Output {
     outcome: std::result::Result<Answer, String>,
 }
 
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 struct Answer {
     materialized: Option<Materialized>,

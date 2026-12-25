@@ -329,7 +329,7 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> std::result::Result<T, String> {
 
 /// What a newer format says before this build tries to read its shape. Unknown fields are ignored
 /// here on purpose: a version bump may change the envelope, and that is `Unsupported`, not invalid.
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct VersionProbe {
     v: u64,
 }

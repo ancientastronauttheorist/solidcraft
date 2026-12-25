@@ -141,7 +141,7 @@ pub enum Shows {
 /// Which state of its assembly a view draws (#13048): as the design places its parts (the default),
 /// or one of the design's exploded views, by its id. The design is never changed: the view draws a
 /// copy. An id the design no longer has draws a placeholder, never refuses the file.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Exploded {
     #[default]
@@ -153,7 +153,7 @@ pub enum Exploded {
 /// is now (the default), or a row of its configuration table by the row's id
 /// ([`crate::config::ConfigRow`]), which a rename keeps. The design is never changed: the view draws a
 /// copy. A row the design no longer has draws a placeholder, never refuses the file.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewConfiguration {
     #[default]
@@ -201,7 +201,7 @@ impl StudyStep {
 /// default), with some of its joints at values of its own, or at a step of one of its motion
 /// studies. The design is never changed: the view draws a copy. A joint or study the design no
 /// longer has is skipped, never refuses the file.
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Pose {
     #[default]

@@ -606,7 +606,7 @@ fn render_frame(_s: &mut Session, p: &Value) -> Result<Value> {
 const RENDER_STAGE_CONTRACT: TypedContract<RenderStageParams> = TypedContract::new();
 
 fn render_stage(_s: &mut Session, p: &Value) -> Result<Value> {
-    #[derive(serde::Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     #[serde(deny_unknown_fields)]
     struct Request {
         stage: String,

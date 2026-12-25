@@ -69,7 +69,7 @@ fn end_of_first<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<O
 
 /// A line of a body, by its persistent name: a straight edge (or a round edge seen edge-on), or
 /// the axis of a cylinder or cone face.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModelLine {
     /// A straight edge (or a round edge seen edge-on).

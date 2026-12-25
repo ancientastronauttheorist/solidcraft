@@ -819,7 +819,7 @@ pub struct SplinePlan {
 }
 
 /// A tooth of the shaft with a space of its own after it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct SpacedTooth {
     /// Its number, counted counter-clockwise from tooth 0.
     pub tooth: u32,
@@ -829,7 +829,7 @@ pub struct SpacedTooth {
 
 /// A chamfer as the numbers make it: how far it runs along the round face, and how far across
 /// the end (mm).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct ChamferSize {
     /// How far it runs along the round face.
     pub axial: f64,
@@ -880,7 +880,7 @@ pub enum SeatRefusal {
 }
 
 /// How one line or axis lies to another.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct AxisGap {
     /// The length of the cross product of the two directions (0 when parallel).
     pub lean: f64,
@@ -889,7 +889,7 @@ pub struct AxisGap {
 }
 
 /// A chord against an axis.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct ChordGap {
     /// The chord's length.
     pub length: f64,
@@ -968,7 +968,7 @@ pub struct EndChamfer {
 
 /// The section of a chamfer's tool in a plane through the axis, counter-clockwise, and which of
 /// its sides is the slope.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 pub struct ChamferSection {
     /// The corners of the section.
     pub points: Vec<Vec2>,

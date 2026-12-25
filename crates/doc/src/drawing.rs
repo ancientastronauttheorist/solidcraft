@@ -360,7 +360,7 @@ pub fn check_source_path(path: &str) -> Result<()> {
 }
 
 /// The length unit a drawing gives its measurements in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Units {
     /// Each view's design's own units.

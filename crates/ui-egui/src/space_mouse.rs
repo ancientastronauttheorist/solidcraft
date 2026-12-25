@@ -171,7 +171,7 @@ pub enum ButtonKey {
 }
 
 /// What a 3D mouse button does.
-#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ButtonJob {
     /// Opens Preferences at Navigation, where the 3D mouse's settings are.

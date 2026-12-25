@@ -136,7 +136,7 @@ impl MaterialParam {
 /// What a frame controls, or what a datum feature is: `{edge}` a model edge of the view (a face seen
 /// edge-on shows as one), `{face, end}` a curved face by its outline with the leader's end on paper
 /// from the view's centre, or `{dimension}` a size dimension of the same view.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ControlsParam {
     Edge(EdgeParam),

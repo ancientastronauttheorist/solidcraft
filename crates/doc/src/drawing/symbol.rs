@@ -29,7 +29,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use cad_values::Seg2;
-use serde::Deserialize;
 use solidcraft_geom::Aabb2;
 use solidcraft_geom::cell::{Content, HAlign, Part, Source, check_label};
 use solidcraft_geom::drawing_view::is_paper_coordinate;
@@ -66,7 +65,7 @@ pub struct Symbol {
 }
 
 /// One piece of a symbol, in paper millimetres from its insertion point.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Piece {
     /// A line along `path`, each piece starting where the one before ends.

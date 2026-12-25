@@ -24,7 +24,6 @@
 //! [`MAX_FEATURE_FRAMES`] frames and [`MAX_DATUM_FEATURES`] datum features, each listed by id.
 
 use solidcraft_geom::CollectBTree as _;
-use serde::Deserialize;
 use solidcraft_geom::drawing_sheet::{PaperSize, SheetSize};
 use solidcraft_geom::drawing_view::is_paper_coordinate;
 use solidcraft_geom::gdt::{self, Characteristic, DatumReference, Feature, Standard, Zone};
@@ -46,7 +45,7 @@ pub const MAX_DATUM_FEATURES: usize = 1_000;
 const LETTERS: &str = "ABCDEFGHJKLMNPRSTUVWXYZ";
 
 /// What a frame controls, or what a datum feature is.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Controls {
     /// An edge of the view's model: the surface a face seen edge-on shows as. Its leader ends `along`

@@ -101,7 +101,7 @@ pub struct Edge {
 }
 
 /// The faces an edge bounds. JSON: `{"between": [2, 5]}` or `{"seam": 3}`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Bounds {
     /// Where two faces meet.
@@ -188,7 +188,7 @@ pub enum Surface {
 
 /// A NURBS patch's knot vector in one direction: as many knots as control points there plus
 /// the degree plus one, non-decreasing.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct Knots {
     pub degree: u32,
@@ -196,7 +196,7 @@ pub struct Knots {
 }
 
 /// A NURBS control point and its weight (1 for a B-spline).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct ControlPoint {
     pub point: Point,

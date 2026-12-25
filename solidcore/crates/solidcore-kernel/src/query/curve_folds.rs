@@ -11,6 +11,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 
+use cad_geom::sort::SliceSort as _;
 use super::tangent_edge::{bernstein_roots, MAX_DEPTH, MAX_SUBDIVISIONS};
 use crate::eval::spline::EvalCurve;
 use crate::eval::vec::VecExt;
@@ -103,7 +104,7 @@ pub fn folds_along(curve: &CurveEval, [a, b]: [f64; 2], direction: Vec3) -> Opti
         .filter(|t| *t > a && *t < b)
         .filter(|t| across(*t).is_some_and(|(side, speed)| side.len() <= FOLD_TOL * speed))
         .collect();
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     // A turn both parts change sign at, or that ends one piece and starts the next, once.
     out.dedup_by(|x, y| (*x - *y).abs() <= 1e-9 * (b - a));
     Some(out)

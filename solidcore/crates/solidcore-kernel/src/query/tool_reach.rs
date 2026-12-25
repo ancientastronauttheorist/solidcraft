@@ -21,6 +21,7 @@
 //!
 //! Not upstream: no counterpart in SMLib. Deviations: none. No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::Result;
 use crate::geom::extent1d::Extent1d;
@@ -227,7 +228,7 @@ fn side_meets(
     let ivl = curve.natural_interval();
     at.push(ivl.min());
     at.push(ivl.max());
-    at.sort_by(f64::total_cmp);
+    at.sort_by_erased(f64::total_cmp);
     at.dedup();
     let zone = brep_zone_tol_3d(k, target.brep, SmallTopoType::NormalSize);
     let points = at

@@ -181,8 +181,8 @@ fn join_at(k: &mut Kernel, b: &mut Brep, env: &mut NotifyEnv<'_>, ends: &[Vertex
             continue;
         }
         let (mut fa, mut fz) = (edge::faces(b, *a, None)?, edge::faces(b, *z, None)?);
-        fa.sort();
-        fz.sort();
+        fa.sort_erased();
+        fz.sort_erased();
         if fa != fz {
             continue;
         }
@@ -937,7 +937,7 @@ pub fn angle_about(position: &Axis2Placement, p: Point3) -> Option<f64> {
 /// The shortest arc holding every angle of `angles` (sorted in place), as its start and
 /// width; `None` for no angles.
 pub fn covering_arc(angles: &mut [f64]) -> Option<(f64, f64)> {
-    angles.sort_by(f64::total_cmp);
+    angles.sort_by_erased(f64::total_cmp);
     let (first, last) = (*angles.first()?, *angles.last()?);
     // the widest gap between neighbours, the one round past the last angle included
     let (mut gap, mut after) = (first + TURN - last, last);

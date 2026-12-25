@@ -98,6 +98,7 @@
 //!   Test #82 shows the ball reaching no topology the vertex does not bound.
 //! - No recursion; no allocation from caller counts beyond the target lists given.
 
+use cad_geom::sort::CollectBTree as _;
 use crate::error::heal::HealFailure;
 use crate::error::{Result, SolidError};
 use crate::geom::extent1d::Extent1d;
@@ -3547,7 +3548,7 @@ impl<O: LoopObject> HealData<O> {
     /// tests and goldens). A raise is taken only then ([`HealData::gap_holding_body_tolerance`]).
     fn targets_whole_body(&self, b: &Brep) -> bool {
         fn covers<T: Ord>(body: &[T], targets: &[T]) -> bool {
-            let targets: std::collections::BTreeSet<&T> = targets.iter().collect();
+            let targets: std::collections::BTreeSet<&T> = targets.iter().collect_btree_set();
             body.iter().all(|x| targets.contains(x))
         }
         covers(b.vertex_list(), &self.tgt_vertices)

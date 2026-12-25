@@ -35,6 +35,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::error::query::QueryFailure;
 use crate::error::{Result, SolidError};
@@ -872,7 +873,7 @@ pub fn seam_normal_angle_within(
 /// a curve, a face without a surface or a face use; those of [`seam_normal_angle`].
 pub fn edge_seam_normal_angle(k: &Kernel, b: &Brep, e: EdgeId) -> Result<Option<f64>> {
     let mut fs = crate::topology::edge::faces(b, e, None)?;
-    fs.sort();
+    fs.sort_erased();
     fs.dedup();
     let &[fa, fb] = fs.as_slice() else {
         return Err(SolidError::invalid_input(

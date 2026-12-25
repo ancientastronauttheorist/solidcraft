@@ -450,7 +450,7 @@ pub(crate) fn intersect(
                 return Ok(None);
             };
             cuts.extend(end_cuts);
-            cuts.sort_by(f64::total_cmp);
+            cuts.sort_by_erased(f64::total_cmp);
         }
         // A cut at an end, or within rounding of one, is the end itself (a helix that starts or
         // stops on the seam).
@@ -965,7 +965,7 @@ fn line_crossings(
     if roots.len() > MAX_ROOTS {
         return Ok(None);
     }
-    roots.sort_by(f64::total_cmp);
+    roots.sort_by_erased(f64::total_cmp);
     roots.dedup();
     Ok(Some(roots))
 }
@@ -1259,7 +1259,7 @@ fn curve_crossings(
     if roots.len() > MAX_ROOTS {
         return Ok(None);
     }
-    roots.sort_by(f64::total_cmp);
+    roots.sort_by_erased(f64::total_cmp);
     roots.dedup();
     Ok(Some(roots))
 }

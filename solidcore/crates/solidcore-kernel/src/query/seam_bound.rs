@@ -96,6 +96,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion.
 
+use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::{curve_derivs_over, NurbsCurve};
 use crate::blend::fillet_section::interval::{round_down, round_up, Ivl};
 use crate::blend::fillet_section::series::V3;
@@ -837,7 +838,7 @@ fn apex_cones(
         .filter(|x| *x > along.lo && *x < along.hi)
         .collect();
     lines.extend(ls);
-    lines.sort_by(f64::total_cmp);
+    lines.sort_by_erased(f64::total_cmp);
     lines.dedup();
     let parts = cut(along, &lines);
     let mut eta = round_up(2.0 * w_off).max(round_up(width * 1.0e-6));
@@ -1191,7 +1192,7 @@ fn stations(interval: Extent1d) -> Vec<f64> {
             ts.push(interval.evaluate(s));
         }
     }
-    ts.sort_by(f64::total_cmp);
+    ts.sort_by_erased(f64::total_cmp);
     ts.dedup();
     ts
 }
@@ -1428,7 +1429,7 @@ pub fn edge_seam_angle_enclosure(
     below: f64,
 ) -> Result<Option<SeamAngleEnclosure>> {
     let mut fs = crate::topology::edge::faces(b, e, None)?;
-    fs.sort();
+    fs.sort_erased();
     fs.dedup();
     let &[fa, fb] = fs.as_slice() else {
         return Err(SolidError::invalid_input(

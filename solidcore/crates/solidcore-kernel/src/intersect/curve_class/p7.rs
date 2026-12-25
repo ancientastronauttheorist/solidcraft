@@ -3935,7 +3935,7 @@ fn native_edge_on_iso(
             .copied()
             .filter(|t| *t > domain.min() && *t < domain.max()),
     );
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup();
     if cuts.len() > 4096 {
         return Ok(false);

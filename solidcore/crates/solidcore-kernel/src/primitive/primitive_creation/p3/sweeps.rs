@@ -42,6 +42,7 @@
 //! **Statuses pass on** (WR-662; SolidCraft change, tangency-labs/smlib c8f6a31): the
 //! statuses upstream drops here are returned (`SER`).
 
+use cad_geom::sort::SliceSort as _;
 use super::{construct::target, geometry::bspline_with_nurb, PrimitiveAccess};
 use crate::curve::curve::Curve;
 use crate::curve::curve::CurveKind;
@@ -315,7 +316,7 @@ pub fn split_curves_on_axis(
                 at.push(param);
             }
         }
-        at.sort_by(f64::total_cmp);
+        at.sort_by_erased(f64::total_cmp);
         let Some((&first, rest)) = at.split_first() else {
             out.push(Some(curve));
             continue;
@@ -414,7 +415,7 @@ fn axis_joints(
             (distance <= zero && parameter.is_finite()).then_some(parameter)
         }));
     }
-    joints.sort_by(f64::total_cmp);
+    joints.sort_by_erased(f64::total_cmp);
     Ok(joints)
 }
 

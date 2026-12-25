@@ -71,6 +71,7 @@
 //! [`certified_rational_distance`], rational with positive weights), of degrees 1 to
 //! [`MAX_DEGREE`], their knot vectors clamped on one domain.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::query::QueryFailure;
 use crate::error::{Result, SolidError};
 use crate::kernel::Kernel;
@@ -132,7 +133,7 @@ pub fn patch_points(u: [&[f64]; 2], v: [&[f64]; 2], (qu, qv): (usize, usize)) ->
             .copied()
             .filter(|&x| x > lo && x < hi)
             .collect();
-        inner.sort_by(f64::total_cmp);
+        inner.sort_by_erased(f64::total_cmp);
         inner.dedup();
         inner.len().checked_add(1)
     };

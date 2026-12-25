@@ -48,6 +48,7 @@
 //! - **Statuses.** Calls whose status upstream ignores keep upstream's values, except
 //!   that [`SolidError::Unported`] always propagates.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::p8::CurveIntersectOptions;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::line::Line;
@@ -170,7 +171,7 @@ fn generatrix_side_between_crossings<O>(
     if cuts.is_empty() {
         return Ok(None);
     }
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup();
     let mut bounds = vec![domain.min()];
     bounds.extend(cuts);

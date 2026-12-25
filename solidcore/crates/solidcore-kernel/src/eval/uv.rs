@@ -11,6 +11,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 
+use cad_geom::sort::SliceSort as _;
 use super::collapse::collapsed;
 use super::spline::{EvalCurve, EvalSurface};
 use super::vec::VecExt;
@@ -337,7 +338,7 @@ pub fn project_with(
         near.select_nth_unstable_by(NEWTON_STARTS, by_distance);
         near.truncate(NEWTON_STARTS);
     }
-    near.sort_by(by_distance);
+    near.sort_by_erased(by_distance);
     for start in near
         .iter()
         .filter_map(|(_, i)| grid.get(*i).map(|(_, uv)| uv))
@@ -398,7 +399,7 @@ fn starts_along(s: &EvalSurface, d: usize, (a, b): (f64, f64)) -> Vec<f64> {
         }
     }
     out.retain(|x| x.is_finite());
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out.dedup();
     out
 }

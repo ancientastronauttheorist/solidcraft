@@ -104,6 +104,7 @@
 //! [`MAX_PIECES`] bounds the normals computed per call (each piece's own, and those of
 //! its mirrors and its knot strips), and the cancel flag is polled before each.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::Result;
 use crate::geom::certified::above;
@@ -946,7 +947,7 @@ fn cuts(a: f64, b: f64, breaks: &[f64]) -> Vec<[f64; 2]> {
         .copied()
         .filter(|&x| above(x, a) && above(b, x))
         .collect();
-    inner.sort_by(f64::total_cmp);
+    inner.sort_by_erased(f64::total_cmp);
     inner.dedup();
     points.extend(inner);
     points.push(b);

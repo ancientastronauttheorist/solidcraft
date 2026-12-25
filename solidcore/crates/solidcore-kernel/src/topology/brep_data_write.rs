@@ -60,6 +60,7 @@
 //!   that cannot be written (no ported writer, no NURB) is an error instead of a
 //!   silently short file.
 
+use cad_geom::sort::CollectBTree as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::topology::TopologyFailure;
 use crate::error::{ignore_status, EntityRef, Failure, Result, SolidError, SM_ERR_NULL_POINTER};
@@ -1320,7 +1321,7 @@ fn written_tolerances(
             .iter()
             .filter(|(v, &t)| floor.get(v).is_none_or(|&f| t >= f))
             .map(|(&v, &t)| (v, t))
-            .collect();
+            .collect_btree_map();
         let vertex_tolerance = |v: VertexId| -> Result<f64> {
             Ok(match unraised.get(&v) {
                 Some(&t) => t,

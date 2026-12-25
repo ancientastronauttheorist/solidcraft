@@ -3,6 +3,7 @@
 //! profile's points must run to reach the To face it ends on, even where that surface lies
 //! farther along than the face's own body does.
 
+use cad_geom::sort::SliceSort as _;
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::math::det;
 
@@ -99,7 +100,7 @@ fn real_roots(c: &[f64]) -> Vec<f64> {
             } else {
                 vec![q / c2, c0 / q]
             };
-            out.sort_by(f64::total_cmp);
+            out.sort_by_erased(f64::total_cmp);
             out.dedup_by(|p, q| (*p - *q).abs() <= 1e-12 * (1.0 + p.abs()));
             return out;
         }
@@ -145,7 +146,7 @@ fn real_roots(c: &[f64]) -> Vec<f64> {
         }
         out.push(0.5 * (lo + hi));
     }
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out.dedup_by(|p, q| (*p - *q).abs() <= 1e-9 * (1.0 + p.abs()));
     out
 }

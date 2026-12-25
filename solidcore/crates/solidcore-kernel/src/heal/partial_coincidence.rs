@@ -7,6 +7,7 @@
 //! grows, or a planar loop crossing or missing-seam regression is introduced, the candidate edit
 //! is rolled back cleanly.
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::{BTreeSet, HashSet};
 
 use crate::curve::curve::{Curve, CurveKind};
@@ -141,7 +142,7 @@ impl TolSnapshot {
     }
 
     fn verify_no_growth(&self, b: &Brep) -> Result<bool> {
-        let seen_edges: BTreeSet<EdgeId> = self.edges.iter().map(|&(e, _)| e).collect();
+        let seen_edges: BTreeSet<EdgeId> = self.edges.iter().map(|&(e, _)| e).collect_btree_set();
         for &(e, before) in &self.edges {
             if let Ok(rec) = b.edge(e) {
                 if rec.tolerance > before || rec.tolerance.is_nan() {
@@ -157,7 +158,7 @@ impl TolSnapshot {
                 }
             }
         }
-        let seen_verts: BTreeSet<VertexId> = self.vertices.iter().map(|&(v, _)| v).collect();
+        let seen_verts: BTreeSet<VertexId> = self.vertices.iter().map(|&(v, _)| v).collect_btree_set();
         for &(v, before) in &self.vertices {
             if let Ok(rec) = b.vertex(v) {
                 if rec.tolerance > before || rec.tolerance.is_nan() {

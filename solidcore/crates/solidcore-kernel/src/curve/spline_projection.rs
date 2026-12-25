@@ -5,6 +5,7 @@
 //! References: Piegl and Tiller, The NURBS Book, A5.1 and §5.3.
 //! Deviations: no upstream counterpart. No recursion; degree and net sizes are bounded.
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::eval::{Curve, Frame};
 use crate::math::Vec3;
@@ -566,7 +567,7 @@ pub fn split_planar_at(
                 })
         })
         .collect();
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup();
     if cuts.is_empty() {
         return Ok(None);

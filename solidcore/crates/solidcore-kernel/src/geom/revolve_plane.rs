@@ -7,6 +7,7 @@
 //! reaches the plane, are exact on each segment: a line at its ends, an arc as a sinusoid,
 //! and a cubic, conic or Bézier where the derivative of the same scalar is zero.
 
+use cad_geom::sort::SliceSort as _;
 use crate::geom::vector3d::Vec3;
 use crate::math::det;
 use crate::math::{PI, TWO_PI};
@@ -564,7 +565,7 @@ fn critical_times(seg: &ProfileSeg, aff: Aff) -> Vec<f64> {
         }
     }
     ts.retain(|t| t.is_finite() && (0.0..=1.0).contains(t));
-    ts.sort_by(f64::total_cmp);
+    ts.sort_by_erased(f64::total_cmp);
     ts.dedup();
     if ts.is_empty() {
         ts.extend([0.0, 1.0]);
@@ -737,7 +738,7 @@ fn bernstein_roots(b: &[f64]) -> Vec<f64> {
         todo.push((right, mid, hi, depth + 1));
         todo.push((left, lo, mid, depth + 1));
     }
-    out.sort_by(f64::total_cmp);
+    out.sort_by_erased(f64::total_cmp);
     out.dedup();
     out
 }

@@ -19,6 +19,7 @@
 //! either end and at least `(1+tau²)^(-3/2)` throughout. For short subarcs,
 //! bounding the corrected numerator directly also captures cancellation.
 
+use cad_geom::sort::SliceSort as _;
 use super::{atan, bad, Ivl, Result};
 use crate::blend::fillet_section::interval::{sin_cos_certified, tan_certified};
 
@@ -187,7 +188,7 @@ pub(super) fn subdivisions(
         .try_reserve_exact(taus.len())
         .map_err(|_| bad("cannot allocate screw subdivision inputs"))?;
     distinct.extend_from_slice(taus);
-    distinct.sort_by(f64::total_cmp);
+    distinct.sort_by_erased(f64::total_cmp);
     distinct.dedup();
     // Larger parent arcs usually provide the limiting bound, so test them first.
     for n in 1..=max_pieces {

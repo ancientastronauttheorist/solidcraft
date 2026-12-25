@@ -112,6 +112,7 @@
 //!   `SmShell` objects); `SetRegionIsVoidFlagsForNestedSolids` bounds its shell queue at
 //!   `4 * shells + 16` passes.
 
+use cad_geom::sort::CollectBTree as _;
 use cad_geom::sort::SliceSort as _;
 use std::collections::BTreeMap;
 
@@ -389,7 +390,7 @@ fn check_order<I: crate::topology::ArenaId>(
     order: &[I],
     live: impl Iterator<Item = I>,
 ) -> Result<()> {
-    let mut seen: BTreeMap<u32, bool> = live.map(|id| (id.index(), false)).collect();
+    let mut seen: BTreeMap<u32, bool> = live.map(|id| (id.index(), false)).collect_btree_map();
     for id in order {
         match seen.get_mut(&id.index()) {
             Some(s) if !*s => *s = true,

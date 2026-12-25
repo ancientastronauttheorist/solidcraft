@@ -51,6 +51,7 @@
 //! [`face_internal_point`] works on its B-rep in place. No new recursion or allocation from
 //! serialized counts.
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::p1::GlobalPointSolveOptions;
 use crate::curve::curve::p2::BSPLINE_CURVE_TYPE;
 use crate::curve::curve::Curve;
@@ -534,7 +535,7 @@ fn edge_piece_points<O: SolutionObject>(
             params.extend(crossings);
         }
         params.push(interval.max());
-        params.sort_by(f64::total_cmp);
+        params.sort_by_erased(f64::total_cmp);
         for pair in params.windows(2) {
             let &[a, b] = pair else {
                 continue;

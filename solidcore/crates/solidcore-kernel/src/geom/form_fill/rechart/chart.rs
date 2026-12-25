@@ -444,7 +444,7 @@ impl Source {
                     axis.push(middle);
                 }
             }
-            axis.sort_by(f64::total_cmp);
+            axis.sort_by_erased(f64::total_cmp);
             axis.dedup();
             if axis.len() > MAX_CHECK_STATIONS {
                 return Err(error(NurbsFailure::Storage));

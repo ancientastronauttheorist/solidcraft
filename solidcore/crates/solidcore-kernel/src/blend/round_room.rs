@@ -6,6 +6,7 @@
 //! The room a variable round's band has along a straight edge between planes is
 //! [`crate::blend::band_room`]'s.
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::BTreeSet;
 
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -130,7 +131,7 @@ pub fn boundary_crossings(k: &Kernel, b: &Brep, f: FaceId) -> Result<Vec<Point3>
                 .into_iter()
                 .flatten()
                 .filter(|v| [s2, t2].contains(&Some(*v)))
-                .collect();
+                .collect_btree_set();
             for s in found.as_slice() {
                 let Some(&t) = s.start.parameters.first() else {
                     continue;

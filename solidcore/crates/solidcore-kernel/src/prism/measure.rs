@@ -30,6 +30,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests, kept as written
 
+use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
@@ -1154,8 +1155,8 @@ pub fn straight_candidates(runs: &[FaceRun]) -> StraightCandidates {
             .then(p.z.total_cmp(&q.z))
             .then(a.1.cmp(&b.1))
     };
-    planes.sort_by(by_value);
-    axes.sort_by(by_value);
+    planes.sort_by_erased(by_value);
+    axes.sort_by_erased(by_value);
     let mut out = Vec::new();
     // the best pair, and how far off its direction a direction inside both bands may lie (the
     // sine of that angle)

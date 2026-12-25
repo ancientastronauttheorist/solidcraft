@@ -1,5 +1,6 @@
 //! The circles and rulings of a cylinder that a gap in its face closes over.
 
+use cad_geom::sort::SliceSort as _;
 use std::f64::consts::TAU;
 
 use crate::geom::geom_utility::p1::line_coplanar_circle_intersect;
@@ -122,7 +123,7 @@ impl Cylinder {
         let mut ts =
             line_coplanar_circle_intersect(p0, u, self.origin, self.axis, self.radius, tol)
                 .unwrap_or_default();
-        ts.sort_by(f64::total_cmp);
+        ts.sort_by_erased(f64::total_cmp);
         ts.into_iter().map(|t| p0 + u * t).collect()
     }
 

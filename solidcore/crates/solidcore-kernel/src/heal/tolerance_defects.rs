@@ -55,6 +55,7 @@
 //! edge count, each at most [`MAX_EDGES`] edges; cancellation is polled per edge (in the
 //! squeeze's clusters too) and per cut.
 
+use cad_geom::sort::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
@@ -378,7 +379,7 @@ fn root(parent: &mut [usize], i: usize) -> usize {
 pub fn squeeze_targets(k: &Kernel, b: &Brep) -> Result<Vec<(VertexId, Point3)>> {
     let vertices = p1::vertices(b, None)?;
     let positions: BTreeMap<VertexId, usize> =
-        vertices.iter().enumerate().map(|(i, &v)| (v, i)).collect();
+        vertices.iter().enumerate().map(|(i, &v)| (v, i)).collect_btree_map();
     let index = |v: VertexId| positions.get(&v).copied();
     let mut parent: Vec<usize> = (0..vertices.len()).collect();
     let mut joined = vec![false; vertices.len()];
@@ -1520,7 +1521,7 @@ fn snapshot_tolerances(
     extra_vertices: &[VertexId],
 ) -> Result<ToleranceSnapshot> {
     let mut e_tols = Vec::new();
-    let mut v_ids: BTreeSet<VertexId> = extra_vertices.iter().copied().collect();
+    let mut v_ids: BTreeSet<VertexId> = extra_vertices.iter().copied().collect_btree_set();
     for &e in edges {
         e_tols.push((e, edge::tolerance(b, e)?));
         for v in edge::vertices(b, e, None)?.into_iter().flatten() {
@@ -1591,7 +1592,7 @@ pub(super) fn local_check(
         .iter()
         .copied()
         .filter(|&e| b.edge(e).is_ok())
-        .collect();
+        .collect_btree_set();
     let mut edgeuses = BTreeSet::<EdgeuseId>::new();
     for &f in &live_faces {
         for l in face2::loops(b, f, false, None)? {

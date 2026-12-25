@@ -29,6 +29,7 @@
 //! [`Tolerances::ang_tol_rad`]: crate::kernel::Tolerances::ang_tol_rad
 //! [`Tolerances::zone_tol_3d`]: crate::kernel::Tolerances::zone_tol_3d
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::geom::vector3d::{Point3, Vec3};
 use crate::kernel::Kernel;
@@ -1308,7 +1309,7 @@ fn read_sheet(
             reason: "a sheet's outline crosses the line an odd number of times",
         });
     }
-    crossings.sort_by(f64::total_cmp);
+    crossings.sort_by_erased(f64::total_cmp);
     let inside = crossings
         .chunks_exact(2)
         .filter_map(|c| match c {
@@ -1651,7 +1652,7 @@ pub fn joint_lines(
                     .chain(r.inside.iter().flat_map(|(a, b)| [*a, *b]))
             })
             .collect();
-        cuts.sort_by(f64::total_cmp);
+        cuts.sort_by_erased(f64::total_cmp);
         cuts.dedup_by(|later, kept| *later - *kept <= zone);
         // Every edge and stretch inside a sheet then starts and ends at the place it was merged
         // into: the last cut kept at or before it, no more than the zone tolerance back. Read

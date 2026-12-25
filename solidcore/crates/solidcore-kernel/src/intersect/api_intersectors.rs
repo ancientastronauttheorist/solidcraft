@@ -844,7 +844,7 @@ pub fn curve_plane_parameters(
             _ => {}
         }
     }
-    parameters.sort_by(f64::total_cmp);
+    parameters.sort_by_erased(f64::total_cmp);
     parameters.dedup_by(|a, b| (*a - *b).abs() <= EFF_ZERO);
     Ok(parameters)
 }
@@ -923,7 +923,7 @@ pub fn curve_plane_section(
     if covers(&in_plane, interval) {
         return Ok(PlaneSection::InPlane);
     }
-    parameters.sort_by(f64::total_cmp);
+    parameters.sort_by_erased(f64::total_cmp);
     let mut kept: Vec<Point3> = Vec::new();
     let mut points = Vec::new();
     for parameter in parameters {
@@ -1347,7 +1347,7 @@ fn range_contacts(
             }
         }
         cuts.retain(|t| (t0..=t1).contains(t));
-        cuts.sort_by(f64::total_cmp);
+        cuts.sort_by_erased(f64::total_cmp);
         cuts.dedup();
     }
     // a range of no length is one point, asked as itself

@@ -50,6 +50,7 @@
 //!
 //! Deviations: none (no upstream counterpart). No recursion (an explicit stack of cells).
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::geom::axis2_placement::Axis2Placement;
 use crate::geom::vector3d::Vec3;
@@ -822,7 +823,7 @@ impl PathMotion {
         cuts.retain(|&v| v >= v0 && v <= v1);
         cuts.push(v0);
         cuts.push(v1);
-        cuts.sort_by(f64::total_cmp);
+        cuts.sort_by_erased(f64::total_cmp);
         cuts.dedup_by(|a, b| (*a - *b).abs() <= 1e-14 * (1.0 + b.abs()));
         // the sizes the floor and the goal are relative to
         let reach = cols.profile.iter().fold(0.0_f64, |m, c| m.max(c.length()));

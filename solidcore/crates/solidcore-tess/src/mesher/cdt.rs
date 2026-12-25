@@ -5,6 +5,7 @@
 //! the facet angle, then Ruppert refinement for shape. Constraint edges are never split, so the
 //! boundary stays exactly the shared edge nodes.
 
+use cad_geom::sort::SliceSort as _;
 use crate::vec::VecExt as _;
 use std::collections::HashMap;
 
@@ -1414,7 +1415,7 @@ fn refine_sag(
         if todo.is_empty() {
             return (added, true);
         }
-        todo.sort_by(|a, b| {
+        todo.sort_by_erased(|a, b| {
             a.0.x
                 .total_cmp(&b.0.x)
                 .then(a.0.y.total_cmp(&b.0.y))
@@ -1639,7 +1640,7 @@ fn scan(
                 }
             }
         }
-        xs.sort_by(f64::total_cmp);
+        xs.sort_by_erased(f64::total_cmp);
         let shift = if j % 2 == 1 { 0.5 * step[0] } else { 0.0 };
         for i in 0..=cols as usize {
             let u = bbox[0].0 + shift + step[0] * i as f64;

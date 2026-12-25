@@ -4,6 +4,7 @@
 //! Not upstream. Applications must not compute this themselves (solidcore/docs/layers.md
 //! §4); they call [`flush_contact_points`].
 
+use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{p8::CurveIntersectOptions, Curve};
 use crate::geom::extent1d::Extent1d;
 use crate::geom::extent3d::Extent3d;
@@ -237,7 +238,7 @@ fn edges_enter_face(
                 }
             }
         }
-        params.sort_by(f64::total_cmp);
+        params.sort_by_erased(f64::total_cmp);
         let span = (t_max - t_min).abs();
         let eps = 1e-9 * span;
         for (&a, &b) in params.iter().zip(params.iter().skip(1)) {

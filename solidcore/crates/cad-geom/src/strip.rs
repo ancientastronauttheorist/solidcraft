@@ -256,7 +256,7 @@ fn patch(mesh: &Mesh) -> Option<Strips> {
         .tri_face
         .iter()
         .copied()
-        .collect::<BTreeSet<u32>>()
+        .collect_btree_set()
         .into_iter()
         .filter(|f| normal(mesh, *f).is_some_and(|(_, flat)| !flat))
         .collect_btree_set();

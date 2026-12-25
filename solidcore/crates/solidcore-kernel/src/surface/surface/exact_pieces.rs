@@ -2154,7 +2154,7 @@ pub fn certified_lift(
     let mut cuts = vec![lo, hi];
     uv_c.push_cuts(lo, hi, &mut cuts);
     c3_c.push_cuts(lo, hi, &mut cuts);
-    cuts.sort_by(f64::total_cmp);
+    cuts.sort_by_erased(f64::total_cmp);
     cuts.dedup();
     let mut todo: Vec<(f64, f64, usize)> = cuts
         .windows(2)

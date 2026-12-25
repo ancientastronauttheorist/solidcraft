@@ -40,6 +40,7 @@
 //! `split_sharp_ends` would cut elsewhere or find no piece: made only where the edge or a trim
 //! fails its test, and kept under the same certificate.
 
+use cad_geom::sort::SliceSort as _;
 use std::collections::BTreeSet;
 
 use crate::blend::fillet_section::interval::Ivl;
@@ -1052,7 +1053,7 @@ fn try_split_3d_cusp_edge(
     if split_params.is_empty() {
         return Ok(None);
     }
-    split_params.sort_by(f64::total_cmp);
+    split_params.sort_by_erased(f64::total_cmp);
     split_3d_edge_at(k, b, e, &split_params, env)
 }
 

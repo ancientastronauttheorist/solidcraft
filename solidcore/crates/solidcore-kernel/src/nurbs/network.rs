@@ -993,7 +993,7 @@ impl<'a> Track<'a> {
             return refuse(NetworkSurfaceRefusal::TooManyPieces { curve: id });
         }
         joints.retain(|j| j.is_finite() && *j > 0.0 && *j < 1.0);
-        joints.sort_by(f64::total_cmp);
+        joints.sort_by_erased(f64::total_cmp);
         joints.dedup();
         // The evenly spaced samples and the joints. An inner sample within half a cell of a joint
         // is left out, so no cell between a joint and an even sample is shorter than half an even
@@ -3843,7 +3843,7 @@ fn add_breaks(breaks: &mut Vec<f64>, new: impl IntoIterator<Item = f64>) -> usiz
             added += 1;
         }
     }
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     added
 }
 
@@ -4949,7 +4949,7 @@ fn joint_breaks(tracks: &[Track], places: &[Placement]) -> Vec<Vec<f64>> {
 
 fn sorted_breaks(mut b: Vec<f64>) -> Vec<f64> {
     b.retain(|x| x.is_finite() && (0.0..=1.0).contains(x));
-    b.sort_by(f64::total_cmp);
+    b.sort_by_erased(f64::total_cmp);
     b.dedup_by(|a, b| (*a - *b).abs() < BREAK_GAP);
     b
 }

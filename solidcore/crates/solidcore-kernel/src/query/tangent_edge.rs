@@ -239,6 +239,7 @@
 //! off an end a knot line runs through) and `MAX_SPLITS` (12) times to bound it, on an explicit stack; each piece
 //! between the pcurves' knots evaluates at most `MAX_POINTS` (one million) points of a cross product of degree at most `MAX_DEGREE` (4096).
 
+use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::{curve_derivs_over, NurbsCurve};
 use crate::blend::fillet_section::definition_box::{
     definition_enclosable, definition_partials_over_box, definition_partials_over_box_centred,
@@ -2043,7 +2044,7 @@ impl Pair {
         for u in [&a, &c] {
             breaks.extend(u.nurb.knots().iter().copied().filter(|&t| t > t0 && t < t1));
         }
-        breaks.sort_by(f64::total_cmp);
+        breaks.sort_by_erased(f64::total_cmp);
         breaks.dedup();
         let nodes = degree + 1;
         let mut pair = Self {
@@ -3753,7 +3754,7 @@ pub fn tube_regularity(
             .copied()
             .filter(|&t| t > ivl.min() && t < ivl.max()),
     );
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     breaks.dedup();
     let sigma = Ivl::from(if outward { side } else { -side });
     // a circle between two surfaces turned about its axis: `max u . k` is one value all along
@@ -4147,7 +4148,7 @@ pub fn side_along(
     let mut breaks = vec![t0, t1];
     breaks.extend(u.nurb.knots().iter().copied().filter(|&t| t > t0 && t < t1));
     breaks.extend(cn.u.iter().copied().filter(|&t| t > t0 && t < t1));
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     breaks.dedup();
     // `F` and `H = W^2 C'` over `s` (`None` where either is not enclosed)
     let factors = |u: &Use, s: Ivl| -> Result<Option<(I3, I3)>> {
@@ -4383,7 +4384,7 @@ fn crease_turns_with(
     let (t0, t1) = (ivl.min(), ivl.max());
     let mut breaks = pair.breaks.clone();
     breaks.extend(cn.u.iter().copied().filter(|&t| t > t0 && t < t1));
-    breaks.sort_by(f64::total_cmp);
+    breaks.sort_by_erased(f64::total_cmp);
     breaks.dedup();
     if breaks.len().saturating_mul(TURN_SAMPLES) > MAX_POINTS {
         return Err(unsupported(

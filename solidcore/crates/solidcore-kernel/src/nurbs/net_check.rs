@@ -234,7 +234,7 @@ fn index(d: Direction, line: usize, k: usize) -> Index {
 
 /// The median of `v` (0 for none).
 fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(f64::total_cmp);
+    v.sort_by_erased(f64::total_cmp);
     let n = v.len();
     if n == 0 {
         return 0.0;

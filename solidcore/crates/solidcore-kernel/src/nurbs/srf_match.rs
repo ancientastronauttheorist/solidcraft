@@ -66,6 +66,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests
 
+use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::math::det;
 use crate::math::{Vec3, EFF_ZERO};
@@ -687,7 +688,7 @@ fn refine(
         }
     }
     if !add.is_empty() {
-        add.sort_by(f64::total_cmp);
+        add.sort_by_erased(f64::total_cmp);
         s = insert_knots(&s, &add, Direction::V)?;
     }
     halve_across(s, rows)

@@ -13,6 +13,7 @@
 //! walks nested supports at most [`RECORD_MAX_DEPTH`] deep and refuses deeper records
 //! before descending.
 
+use cad_geom::sort::SliceSort as _;
 use serde::{Deserialize, Serialize};
 
 /// The most definitions a record nests, the kernel's `SM_BLEND_MAX_DEPTH` (a round on a
@@ -1388,7 +1389,7 @@ impl CornerRecord {
                         }
                     }
                 }
-                breaks.sort_by(f64::total_cmp);
+                breaks.sort_by_erased(f64::total_cmp);
                 if mixed_breaks_split(&breaks) {
                     return Err(refuse(
                         "sides",

@@ -409,6 +409,282 @@ enum CullStrip {
     Unplaced,
 }
 
+/// Non-generic outcome of preparing one leaf for [`LsiGlobalSolver::local_solve_branch_keeping`].
+enum LsiLeafPrep {
+    Skip,
+    CullStrip(Extent2d),
+    Solve {
+        uv_domain: Extent2d,
+        u_conts: [ContinuityType; 2],
+        v_conts: [ContinuityType; 2],
+        t_conts: [ContinuityType; 2],
+        ivl: Extent1d,
+        line_ends: [bool; 2],
+        clipped: bool,
+        pseudo_box: crate::geom::pseudo_box::PseudoBox,
+        uv_guesses: Vec<Point2>,
+        t_guesses: Vec<f64>,
+    },
+}
+
+/// Non-generic leaf preparation, box/pseudo-box culling, ray-start clipping, and
+/// tangent-plane drop guess generation shared across all `LsiGlobalSolver<O>` types.
+#[inline(never)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn lsi_prepare_leaf(
+    k: &Kernel,
+    srf_eval: &Surface,
+    solve_uv_domain: &Extent2d,
+    mut uv_domain: Extent2d,
+    mut u_conts: [ContinuityType; 2],
+    mut v_conts: [ContinuityType; 2],
+    mut pseudo_box: crate::geom::pseudo_box::PseudoBox,
+    mut bbox: crate::geom::extent3d::Extent3d,
+    distance_tolerance: f64,
+    tolerance_3d: f64,
+    line_point: Point3,
+    line_vector: crate::geom::vector3d::Vec3,
+    line_interval: Option<&Extent1d>,
+    ray_fire: bool,
+    operand_interval: Option<Extent1d>,
+) -> Result<LsiLeafPrep> {
+    // no work - surfaceLeafDomain disjoint from intersectionDomain
+    if uv_domain.are_disjoint(solve_uv_domain, 0.0) {
+        return Ok(LsiLeafPrep::Skip);
+    }
+
+    // mark intersection boundary limits as discontinuous
+    if solve_uv_domain.min().x >= uv_domain.min().x {
+        u_conts[0] = ContinuityType::Discontinuous;
+    }
+    if solve_uv_domain.max().x <= uv_domain.max().x {
+        u_conts[1] = ContinuityType::Discontinuous;
+    }
+    if solve_uv_domain.min().y >= uv_domain.min().y {
+        v_conts[0] = ContinuityType::Discontinuous;
+    }
+    if solve_uv_domain.max().y <= uv_domain.max().y {
+        v_conts[1] = ContinuityType::Discontinuous;
+    }
+
+    // when SurfaceLeafDomain is partially intersected by the IntersectionDomain
+    if !uv_domain.is_contained_by(solve_uv_domain, EFF_ZERO) {
+        uv_domain = match uv_domain.intersect(solve_uv_domain) {
+            Ok(d) => d,
+            Err(e) if !e.is_unported_or_cancelled() => return Ok(LsiLeafPrep::Skip),
+            Err(e) => return Err(e),
+        };
+        if are_same(uv_domain.max().x, uv_domain.min().x) {
+            return Ok(LsiLeafPrep::Skip);
+        }
+        if are_same(uv_domain.max().y, uv_domain.min().y) {
+            return Ok(LsiLeafPrep::Skip);
+        }
+    }
+
+    // cull obviously nonIntersecting cases with BBox and pseudo box line intersections
+    pseudo_box.expand_absolute(distance_tolerance);
+
+    // BBox/line intersect
+    bbox.expand_absolute(tolerance_3d);
+    let Some((bbox_enter, bbox_exit)) = box_hit(&Ok(bbox.intersect_line(line_point, line_vector)?))
+    else {
+        return Ok(LsiLeafPrep::CullStrip(uv_domain));
+    };
+
+    // PseudoBox/line intersect
+    let Some((_, pseudo_enter, pseudo_exit)) =
+        pseudo_hit(&Ok(pseudo_box.intersect_line(line_point, line_vector)?))
+    else {
+        return Ok(LsiLeafPrep::CullStrip(uv_domain));
+    };
+
+    // no work - BBox/Pseudo intersection segments don't overlap
+    if max2(bbox_enter, pseudo_enter) > min2(bbox_exit, pseudo_exit) {
+        return Ok(LsiLeafPrep::CullStrip(uv_domain));
+    }
+
+    // target line interval that must contain any intersection
+    let mut bound_ivl =
+        Extent1d::from_min_max(max2(bbox_enter, pseudo_enter), min2(bbox_exit, pseudo_exit));
+
+    // expand by more than tolerance [B242]
+    bound_ivl.expand_absolute(2.0 * tolerance_3d);
+
+    // trim sBoundIvl to m_cpLineInterval (the interval of interest)
+    if let Some(line_ivl) = line_interval {
+        bound_ivl = match bound_ivl.intersect(line_ivl) {
+            Ok(i) => i,
+            Err(e) if !e.is_unported_or_cancelled() => {
+                return Ok(LsiLeafPrep::CullStrip(uv_domain));
+            }
+            Err(_) => Extent1d::new(),
+        };
+    }
+
+    // when firing rays only look at positive line parameters
+    if ray_fire && bound_ivl.max() <= 0.0 {
+        return Ok(LsiLeafPrep::CullStrip(uv_domain));
+    }
+
+    let mut clipped = false;
+    if ray_fire {
+        let behind = EFF_ZERO * (1.0 + line_point.max_dimension()) + 2.0 * tolerance_3d;
+        let on_surface = bound_ivl.min() < -behind && {
+            let natural = srf_eval.natural_uv_domain_with_nurb(k)?;
+            ignored(surface_local_point_solve::<p4::NoObject>(
+                k,
+                srf_eval,
+                &natural,
+                SolverOperation::Minimize,
+                line_point,
+                uv_domain.evaluate(0.5, 0.5),
+            ))?
+            .is_some_and(|(found, near)| found && near.start.solution_value < tolerance_3d)
+        };
+        if bound_ivl.min() < -behind && !on_surface {
+            bound_ivl = Extent1d::from_min_max(-behind, bound_ivl.max());
+            clipped = true;
+        }
+    }
+
+    // no work - if given, m_cpLineInterval doesn't overlap sBoxIvl
+    if let Some(line_ivl) = line_interval {
+        if line_ivl.are_disjoint(&bound_ivl, 0.0) {
+            return Ok(LsiLeafPrep::CullStrip(uv_domain));
+        }
+    }
+
+    let ivl = match line_interval {
+        Some(line_ivl) => line_ivl.intersect(&bound_ivl)?,
+        None => bound_ivl,
+    };
+    let line_ends = operand_interval.map_or([true; 2], |operand| {
+        [ivl.min() == operand.min(), ivl.max() == operand.max()]
+    });
+    let t_conts = line_ends.map(|at_end| {
+        if at_end {
+            ContinuityType::Discontinuous
+        } else {
+            ContinuityType::CInfinity
+        }
+    });
+
+    let mut first_t = ivl.evaluate(0.5);
+    let first_uv_guess = uv_domain.evaluate(0.5, 0.5);
+    let mut uv_guesses = Vec::new();
+    let mut t_guesses = Vec::new();
+
+    let drop = |uv: Point2, t: f64| -> Result<Point2> {
+        let point = line_point + t * line_vector;
+        super::p7::drop_points_to_tangent_plane(k, srf_eval, uv, Side::Left, Side::Left, &[point])?
+            .first()
+            .copied()
+            .ok_or_else(|| {
+                SolidError::surface(
+                    OP_LSI,
+                    SurfaceFailure::Defect {
+                        why: "the tangent-plane drop returned no point, though it maps each \
+                              point it is given and was given one",
+                    },
+                )
+            })
+    };
+    let mut first_uv = drop(first_uv_guess, first_t)?;
+
+    let uv_eps = EFF_ZERO * (1.0 + uv_domain.size().max_dimension());
+    if !uv_domain.contains_point(first_uv, uv_eps) {
+        first_t = ivl.evaluate(0.1);
+        first_uv = drop(uv_domain.evaluate(0.5, 0.5), first_t)?;
+
+        if !uv_domain.contains_point(first_uv, 0.0) {
+            first_t = ivl.evaluate(0.9);
+            first_uv = drop(uv_domain.evaluate(0.5, 0.5), first_t)?;
+
+            if !uv_domain.contains_point(first_uv, 0.0) {
+                first_uv = uv_domain.clamp_point(first_uv);
+
+                for fraction in [0.5, 0.1, 0.9] {
+                    uv_guesses.push(uv_domain.evaluate(0.5, 0.5));
+                    t_guesses.push(ivl.evaluate(fraction));
+                }
+            }
+        }
+    }
+    uv_guesses.insert(0, first_uv);
+    t_guesses.insert(0, first_t);
+
+    Ok(LsiLeafPrep::Solve {
+        uv_domain,
+        u_conts,
+        v_conts,
+        t_conts,
+        ivl,
+        line_ends,
+        clipped,
+        pseudo_box,
+        uv_guesses,
+        t_guesses,
+    })
+}
+
+/// Non-generic grid Newton search for [`LsiGlobalSolver::add_sampled_roots`].
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn lsi_sample_leaf_roots(
+    k: &Kernel,
+    eval: &Surface,
+    domain: &Extent2d,
+    interval: &Extent1d,
+    line: &Curve,
+    line_point: Point3,
+    line_vector: crate::geom::vector3d::Vec3,
+    direction: crate::geom::vector3d::Vec3,
+    speed2: f64,
+    tol: f64,
+    reach: f64,
+) -> Result<Vec<certified_line::CertifiedRoot>> {
+    let mut roots = Vec::new();
+    let mut found: Vec<f64> = Vec::new();
+    for i in 0..SAMPLED_SEEDS {
+        for j in 0..SAMPLED_SEEDS {
+            let at = |n: usize| (2 * n + 1) as f64 / (2 * SAMPLED_SEEDS) as f64;
+            let uv = domain.evaluate(at(i), at(j));
+            let Some(point) = ignored(eval.evaluate_point(k, uv))? else {
+                continue;
+            };
+            let t = interval.clamp_value((point - line_point).dot(line_vector) / speed2);
+            let Some(Some(hit)) = ignored(surface_local_curve_intersect(
+                k, eval, domain, line, interval, tol, uv, t,
+            ))?
+            else {
+                continue;
+            };
+            if !hit.t.is_finite() || found.iter().any(|&f| (f - hit.t).abs() <= reach) {
+                continue;
+            }
+            found.push(hit.t);
+            let Some(normal) = ignored(eval.evaluate_normal(k, hit.uv, Side::Left, Side::Left))?
+            else {
+                continue;
+            };
+            let Ok(normal) = normal.unitize() else {
+                continue;
+            };
+            if normal.dot(direction).abs() < SAMPLED_MIN_SINE {
+                continue;
+            }
+            let (u, v) = (hit.uv.x, hit.uv.y);
+            roots.push(certified_line::CertifiedRoot {
+                point: [u, v, hit.t],
+                enclosure: [Ivl::from(u), Ivl::from(v), Ivl::from(hit.t)],
+                unique: [Ivl::from(u), Ivl::from(v)],
+            });
+        }
+    }
+    Ok(roots)
+}
+
 /// Read-only state of one leaf solve.
 struct LsiLeaf<'s, O> {
     cache: &'s SurfaceCache<O>,
@@ -554,7 +830,6 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                 "surface cache does not own the tree's surface",
             ));
         }
-        let mut uv_domain = patch.aux.uv_domain;
 
         // Use the original surface (sm_GetSurfaceToEvaluate)
         let eval_handle = surface_to_evaluate(tree, &surface_node)?;
@@ -584,228 +859,45 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                 &surface_node,
             )?;
 
-        // no work - surfaceLeafDomain disjoint from intersectionDomain
-        if uv_domain.are_disjoint(&self.uv_domain, 0.0) {
-            return Ok(false);
-        }
-
-        // Mark leaf boundaries discontinuous for the surface.
-        let mut u_conts = patch.u_curve_conts;
-        let mut v_conts = patch.v_curve_conts;
-
-        // mark intersection boundary limits as discontinuous
-        if self.uv_domain.min().x >= uv_domain.min().x {
-            u_conts[0] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.max().x <= uv_domain.max().x {
-            u_conts[1] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.min().y >= uv_domain.min().y {
-            v_conts[0] = ContinuityType::Discontinuous;
-        }
-        if self.uv_domain.max().y <= uv_domain.max().y {
-            v_conts[1] = ContinuityType::Discontinuous;
-        }
-
-        // as the fork, a branch outside the domain or interval of interest has no
-        // answers and the box intersections pass on their statuses (WR-663,
-        // tangency-labs/smlib 21dcf69)
-
-        // when SurfaceLeafDomain is partially intersected by the IntersectionDomain
-        if !uv_domain.is_contained_by(&self.uv_domain, EFF_ZERO) {
-            // trim leafNode domain down to intersection domain
-            uv_domain = match uv_domain.intersect(&self.uv_domain) {
-                Ok(d) => d,
-                Err(e) if !e.is_unported_or_cancelled() => return Ok(false),
-                Err(e) => return Err(e),
-            };
-
-            // no work - remaining domain has a zero length dimension
-            if are_same(uv_domain.max().x, uv_domain.min().x) {
-                return Ok(false);
-            }
-            if are_same(uv_domain.max().y, uv_domain.min().y) {
-                return Ok(false);
-            }
-        }
-
-        // cull obviously nonIntersecting cases with BBox and pseudo box line intersections
-        let mut pseudo_box = patch.pseudo_box;
-        pseudo_box.expand_absolute(self.distance_tolerance);
-
-        // BBox/line intersect
-        let mut bbox = surface_node.bbox;
-        bbox.expand_absolute(self.base.tolerance_3d);
-        let Some((bbox_enter, bbox_exit)) =
-            box_hit(&Ok(bbox.intersect_line(self.line_point, self.line_vector)?))
-        else {
-            // no work - no BBox intersection
-            keep_strip(&mut keep, uv_domain);
-            return Ok(false);
-        };
-
-        // PseudoBox/line intersect
-        let Some((_, pseudo_enter, pseudo_exit)) = pseudo_hit(&Ok(
-            pseudo_box.intersect_line(self.line_point, self.line_vector)?
-        )) else {
-            // no work - no Pseudo intersection
-            keep_strip(&mut keep, uv_domain);
-            return Ok(false);
-        };
-
-        // no work - BBox/Pseudo intersection segments don't overlap
-        if max2(bbox_enter, pseudo_enter) > min2(bbox_exit, pseudo_exit) {
-            keep_strip(&mut keep, uv_domain);
-            return Ok(false);
-        }
-
-        // target line interval that must contain any intersection
-        let mut bound_ivl =
-            Extent1d::from_min_max(max2(bbox_enter, pseudo_enter), min2(bbox_exit, pseudo_exit));
-
-        // expand by more than tolerance [B242]
-        bound_ivl.expand_absolute(2.0 * self.base.tolerance_3d);
-
-        // trim sBoundIvl to m_cpLineInterval (the interval of interest)
-        if let Some(line_ivl) = &self.line_interval {
-            bound_ivl = match bound_ivl.intersect(line_ivl) {
-                Ok(i) => i,
-                Err(e) if !e.is_unported_or_cancelled() => {
-                    keep_strip(&mut keep, uv_domain);
-                    return Ok(false);
-                }
-                Err(_) => Extent1d::new(),
-            };
-        }
-
-        // when firing rays only look at positive line parameters
-        if self.ray_fire && bound_ivl.max() <= 0.0 {
-            // no work - ray casting and no positive intersection segment
-            keep_strip(&mut keep, uv_domain);
-            return Ok(false);
-        }
-
-        // Not upstream. A ray has no roots behind its start: only the forward part of the
-        // interval is a candidate. Left whole, a leaf that a ray grazes (it crosses the
-        // convex patch twice) seeded its solve from the middle of the interval, which can
-        // settle on the root behind the start; that root is dropped below and the root
-        // ahead was never looked for, so the ray missed a wall it leaves by.
-        let mut clipped = false;
-        if self.ray_fire {
-            // (a band behind the start as wide as the one the interval is expanded by, so a
-            // root on the surface the ray starts on is found where it was, and dropped below
-            // where it was, rather than clamped to the end of the interval)
-            let behind =
-                EFF_ZERO * (1.0 + self.line_point.max_dimension()) + 2.0 * self.base.tolerance_3d;
-            // A ray that starts on the surface has its root at the start, which the
-            // classification of a point on a face leaves to the leaf solve as it was: the
-            // interval is kept whole there.
-            let on_surface = bound_ivl.min() < -behind && {
-                let natural = srf_eval.natural_uv_domain_with_nurb(k)?;
-                ignored(surface_local_point_solve::<O>(
-                    k,
-                    srf_eval,
-                    &natural,
-                    SolverOperation::Minimize,
-                    self.line_point,
-                    uv_domain.evaluate(0.5, 0.5),
-                ))?
-                .is_some_and(|(found, near)| {
-                    found && near.start.solution_value < self.base.tolerance_3d
-                })
-            };
-            if bound_ivl.min() < -behind && !on_surface {
-                bound_ivl = Extent1d::from_min_max(-behind, bound_ivl.max());
-                clipped = true;
-            }
-        }
-
-        // no work - if given, m_cpLineInterval doesn't overlap sBoxIvl
-        if let Some(line_ivl) = &self.line_interval {
-            if line_ivl.are_disjoint(&bound_ivl, 0.0) {
-                keep_strip(&mut keep, uv_domain);
-                return Ok(false);
-            }
-        }
-
-        // init a line interval - for a ray or for a given line interval
-        let ivl = match &self.line_interval {
-            Some(line_ivl) => line_ivl.intersect(&bound_ivl)?,
-            None => bound_ivl,
-        };
-        // Intersect selects each bound exactly. For a bounded line operand, a patch's
-        // search window may cut the line where it is smooth. Only the operand ends
-        // constrain the line closely enough to make an endpoint projection a contact.
-        let line_ends = operand_interval.map_or([true; 2], |operand| {
-            [ivl.min() == operand.min(), ivl.max() == operand.max()]
-        });
-        let t_conts = line_ends.map(|at_end| {
-            if at_end {
-                ContinuityType::Discontinuous
-            } else {
-                ContinuityType::CInfinity
-            }
-        });
-
-        // let guess = LineInterval/SurfaceDomain CenterPoints
-        let mut first_t = ivl.evaluate(0.5);
-        let first_uv_guess = uv_domain.evaluate(0.5, 0.5);
-        let mut uv_guesses = Vec::new();
-        let mut t_guesses = Vec::new();
-
-        // Let SurfaceGuessPoint = Drop LinePoint down to SurfacePoint Tangent Plane
-        let drop = |uv: Point2, t: f64| -> Result<Point2> {
-            let point = self.line_point + t * self.line_vector;
-            super::p7::drop_points_to_tangent_plane(
+        let (uv_domain, u_conts, v_conts, t_conts, ivl, line_ends, clipped, pseudo_box, mut uv_guesses, mut t_guesses) =
+            match lsi_prepare_leaf(
                 k,
                 srf_eval,
-                uv,
-                Side::Left,
-                Side::Left,
-                &[point],
-            )?
-            .first()
-            .copied()
-            .ok_or_else(|| {
-                SolidError::surface(
-                    OP_LSI,
-                    SurfaceFailure::Defect {
-                        why: "the tangent-plane drop returned no point, though it maps each \
-                              point it is given and was given one",
-                    },
-                )
-            })
-        };
-        let mut first_uv = drop(first_uv_guess, first_t)?;
-
-        // When the updated SurfaceGuessPoint is outside the leafNodeIntersectionDomain
-        let uv_eps = EFF_ZERO * (1.0 + uv_domain.size().max_dimension());
-        if !uv_domain.contains_point(first_uv, uv_eps) {
-            // move guess to SurfaceMidPoint and near LineInterval beginPoint.
-            first_t = ivl.evaluate(0.1);
-            first_uv = drop(uv_domain.evaluate(0.5, 0.5), first_t)?;
-
-            // When SurfaceMid/LineStart Drop is also outside the leafNodeIntersectionDomain
-            if !uv_domain.contains_point(first_uv, 0.0) {
-                // move guess to SurfaceMidPoint and near LineInterval endPoint.
-                first_t = ivl.evaluate(0.9);
-                first_uv = drop(uv_domain.evaluate(0.5, 0.5), first_t)?;
-
-                // when this 3rd point is also outside the leafNodeIntersectionDomain
-                if !uv_domain.contains_point(first_uv, 0.0) {
-                    // clamp the guess to the leafNodeIntersectionDomain
-                    first_uv = uv_domain.clamp_point(first_uv);
-
-                    // add in 3 more guesses: SurfLeafCenterPoint/(Interval Start, Mid, End)
-                    for fraction in [0.5, 0.1, 0.9] {
-                        uv_guesses.push(uv_domain.evaluate(0.5, 0.5));
-                        t_guesses.push(ivl.evaluate(fraction));
-                    }
+                &self.uv_domain,
+                patch.aux.uv_domain,
+                patch.u_curve_conts,
+                patch.v_curve_conts,
+                patch.pseudo_box,
+                surface_node.bbox,
+                self.distance_tolerance,
+                self.base.tolerance_3d,
+                self.line_point,
+                self.line_vector,
+                self.line_interval.as_ref(),
+                self.ray_fire,
+                operand_interval,
+            )? {
+                LsiLeafPrep::Skip => return Ok(false),
+                LsiLeafPrep::CullStrip(dom) => {
+                    keep_strip(&mut keep, dom);
+                    return Ok(false);
                 }
-            }
-        }
-        uv_guesses.insert(0, first_uv);
-        t_guesses.insert(0, first_t);
+                LsiLeafPrep::Solve {
+                    uv_domain,
+                    u_conts,
+                    v_conts,
+                    t_conts,
+                    ivl,
+                    line_ends,
+                    clipped,
+                    pseudo_box,
+                    uv_guesses,
+                    t_guesses,
+                } => (
+                    uv_domain, u_conts, v_conts, t_conts, ivl, line_ends, clipped, pseudo_box,
+                    uv_guesses, t_guesses,
+                ),
+            };
 
         // Make the line object (sTmpIvl = the bounded interval of interest).
         let line = Curve::from(Line::infinite(self.line_point, self.line_vector, 3, false));
@@ -946,7 +1038,7 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                 if pseudo_box.distance_to_point(pnt) < EFF_ZERO {
                     // Get the big surface from the tree and cache
                     let surface = cache.surface();
-                    let (found, mut solution) = surface_local_point_solve::<O>(
+                    let (found, raw_solution) = surface_local_point_solve::<p4::NoObject>(
                         self.kernel,
                         surface,
                         &natural,
@@ -954,8 +1046,9 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                         pnt,
                         leaf.domain.evaluate(0.5, 0.5),
                     )?;
-                    if found && solution.start.solution_value < self.base.tolerance_3d {
+                    if found && raw_solution.start.solution_value < self.base.tolerance_3d {
                         // turn Surf/Point solution into a line:[pt,vec]/Surf solution
+                        let mut solution: Solution<O> = raw_solution.map_objects(|_| None);
                         leaf.adopt(&mut solution);
                         solution.num_variables = 3;
                         let (u, v) = (p(&solution.start, 0)?, p(&solution.start, 1)?);
@@ -1197,56 +1290,23 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
                 conts: job.conts,
                 nodes: job.nodes,
             };
-            let mut found: Vec<f64> = Vec::new();
-            for i in 0..SAMPLED_SEEDS {
-                for j in 0..SAMPLED_SEEDS {
-                    let at = |n: usize| (2 * n + 1) as f64 / (2 * SAMPLED_SEEDS) as f64;
-                    let uv = job.domain.evaluate(at(i), at(j));
-                    let Some(point) = ignored(leaf.eval.evaluate_point(k, uv))? else {
-                        continue;
-                    };
-                    let t = job
-                        .interval
-                        .clamp_value((point - self.line_point).dot(self.line_vector) / speed2);
-                    let Some(Some(hit)) = ignored(surface_local_curve_intersect(
-                        k,
-                        leaf.eval,
-                        &leaf.domain,
-                        &leaf.line,
-                        &leaf.interval,
-                        tol,
-                        uv,
-                        t,
-                    ))?
-                    else {
-                        continue;
-                    };
-                    if !hit.t.is_finite() || found.iter().any(|&f| (f - hit.t).abs() <= reach) {
-                        continue;
-                    }
-                    found.push(hit.t);
-                    // a crossing, not a contact: the line leaves the tangent plane
-                    let Some(normal) =
-                        ignored(leaf.eval.evaluate_normal(k, hit.uv, Side::Left, Side::Left))?
-                    else {
-                        continue;
-                    };
-                    let Ok(normal) = normal.unitize() else {
-                        continue;
-                    };
-                    if normal.dot(direction).abs() < SAMPLED_MIN_SINE {
-                        continue;
-                    }
-                    let (u, v) = (hit.uv.x, hit.uv.y);
-                    let root = certified_line::CertifiedRoot {
-                        point: [u, v, hit.t],
-                        enclosure: [Ivl::from(u), Ivl::from(v), Ivl::from(hit.t)],
-                        unique: [Ivl::from(u), Ivl::from(v)],
-                    };
-                    // (as a certified root: one whose evaluation, filter or point test
-                    // fails is not added)
-                    ignored(self.add_certified_root(k, &leaf, &root, reach, false))?;
-                }
+            let roots = lsi_sample_leaf_roots(
+                k,
+                leaf.eval,
+                &leaf.domain,
+                &leaf.interval,
+                &leaf.line,
+                self.line_point,
+                self.line_vector,
+                direction,
+                speed2,
+                tol,
+                reach,
+            )?;
+            for root in &roots {
+                // (as a certified root: one whose evaluation, filter or point test
+                // fails is not added)
+                ignored(self.add_certified_root(k, &leaf, root, reach, false))?;
             }
         }
         Ok(SideRecord::NotRun)
@@ -1391,7 +1451,7 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
 
         // Check for coincidence with curves of low continuity or boundary curves
         let k = self.kernel;
-        let found = leaf.line.simple_coincidence_checker::<O>(
+        let found = leaf.line.simple_coincidence_checker::<p4::NoObject>(
             k,
             &leaf.interval,
             &iso,
@@ -1403,8 +1463,9 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
         )?;
         let num_found = found.len();
         let mut found_coin = false;
-        for mut solution in found {
+        for raw_solution in found {
             // turn TmpLine/isoCurve solution into a line:[pt,tan]/Surface solution
+            let mut solution: Solution<O> = raw_solution.map_objects(|_| None);
             solution.num_variables = 3;
             leaf.adopt(&mut solution);
             if is_u {

@@ -1889,6 +1889,181 @@ impl PolarMemo {
     }
 }
 
+/// Replaces each object handle in `a` with its sequential index pushed into `out`.
+#[inline(never)]
+fn extract_aux_handles<O: Copy>(a: &BezierAux2d<O>, out: &mut Vec<O>) -> BezierAux2d<usize> {
+    let mut vertex_list = Vec::with_capacity(a.vertex_list.len());
+    for v in &a.vertex_list {
+        let vertexuse = v.vertexuse.map(|o| {
+            let idx = out.len();
+            out.push(o);
+            idx
+        });
+        vertex_list.push(VertexListItem {
+            vertexuse,
+            uv_point: v.uv_point,
+            uv_tol: v.uv_tol,
+        });
+    }
+    let mut edgeuse_list = Vec::with_capacity(a.edgeuse_list.len());
+    for &o in &a.edgeuse_list {
+        let idx = out.len();
+        out.push(o);
+        edgeuse_list.push(idx);
+    }
+    let mut poly_edge_list = Vec::with_capacity(a.poly_edge_list.len());
+    for &o in &a.poly_edge_list {
+        let idx = out.len();
+        out.push(o);
+        poly_edge_list.push(idx);
+    }
+    BezierAux2d {
+        polar_box: a.polar_box,
+        is_tess_only: a.is_tess_only,
+        uv_domain: a.uv_domain,
+        has_inside_part: a.has_inside_part,
+        corner_nodes: a.corner_nodes,
+        vertex_list,
+        edgeuse_list,
+        poly_edge_list,
+        chord_height_satisfied: a.chord_height_satisfied,
+        angle_tol_satisfied: a.angle_tol_satisfied,
+        owning_tree_node: a.owning_tree_node,
+    }
+}
+
+/// Applies translated object handles `mapped` to an index-addressed [`BezierAux2d`].
+#[inline(never)]
+fn apply_aux_handles<P: Copy>(a: BezierAux2d<usize>, mapped: &[P]) -> Result<BezierAux2d<P>> {
+    let lookup = |idx: usize| -> Result<P> {
+        mapped
+            .get(idx)
+            .copied()
+            .ok_or_else(|| invalid(OP_AUX, "mapped handle index out of range"))
+    };
+    let mut vertex_list = Vec::with_capacity(a.vertex_list.len());
+    for v in a.vertex_list {
+        vertex_list.push(VertexListItem {
+            vertexuse: v.vertexuse.map(lookup).transpose()?,
+            uv_point: v.uv_point,
+            uv_tol: v.uv_tol,
+        });
+    }
+    let mut edgeuse_list = Vec::with_capacity(a.edgeuse_list.len());
+    for idx in a.edgeuse_list {
+        edgeuse_list.push(lookup(idx)?);
+    }
+    let mut poly_edge_list = Vec::with_capacity(a.poly_edge_list.len());
+    for idx in a.poly_edge_list {
+        poly_edge_list.push(lookup(idx)?);
+    }
+    Ok(BezierAux2d {
+        polar_box: a.polar_box,
+        is_tess_only: a.is_tess_only,
+        uv_domain: a.uv_domain,
+        has_inside_part: a.has_inside_part,
+        corner_nodes: a.corner_nodes,
+        vertex_list,
+        edgeuse_list,
+        poly_edge_list,
+        chord_height_satisfied: a.chord_height_satisfied,
+        angle_tol_satisfied: a.angle_tol_satisfied,
+        owning_tree_node: a.owning_tree_node,
+    })
+}
+
+/// Handle-erased intermediate representation for [`SurfaceCache::map_handles_with_surface_dyn`].
+/// Linearizes the `O x P` monomorphization matrix into `O -> usize` + `usize -> P`.
+struct ExtractedCache<'a> {
+    patches: Vec<BezierPatch<usize>>,
+    auxs: Vec<BezierAux2d<usize>>,
+    subdivision_surfaces: Vec<(usize, &'a Surface)>,
+    common: CommonCacheClone,
+    trimmed_face: Option<usize>,
+    trimmed_face_key: Option<object::ObjectRef>,
+    tree: Option<Tree<usize>>,
+    surface_handle: Option<usize>,
+    scalars: BaseTreeScalars,
+}
+
+/// Rebuilds a [`SurfaceCache<P>`] from an index-addressed [`ExtractedCache`].
+#[inline(never)]
+fn apply_mapped_cache<P: Copy + PartialEq>(
+    inner: ExtractedCache<'_>,
+    mapped_objs: &[P],
+    mapped_surfs: &[Option<P>],
+) -> Result<SurfaceCache<P>> {
+    let lookup_obj = |idx: usize| -> Result<P> {
+        mapped_objs
+            .get(idx)
+            .copied()
+            .ok_or_else(|| invalid(OP_AUX, "mapped handle index out of range"))
+    };
+    let lookup_surf = |idx: usize| -> Result<Option<P>> {
+        mapped_surfs
+            .get(idx)
+            .copied()
+            .ok_or_else(|| invalid(OP_AUX, "mapped surface handle index out of range"))
+    };
+    let mut patches = Vec::with_capacity(inner.patches.len());
+    for p in inner.patches {
+        patches.push(BezierPatch {
+            aux: apply_aux_handles(p.aux, mapped_objs)?,
+            bezier: p.bezier,
+            u_curve_conts: p.u_curve_conts,
+            v_curve_conts: p.v_curve_conts,
+            pseudo_box: p.pseudo_box,
+        });
+    }
+    let mut auxs = Vec::with_capacity(inner.auxs.len());
+    for a in inner.auxs {
+        auxs.push(apply_aux_handles(a, mapped_objs)?);
+    }
+    let mut subdivision_surfaces = Vec::with_capacity(inner.subdivision_surfaces.len());
+    for (surf_idx, s) in inner.subdivision_surfaces {
+        if let Some(handle) = lookup_surf(surf_idx)? {
+            subdivision_surfaces.push((handle, s.clone_for_evaluation()?));
+        }
+    }
+    let s = inner.scalars;
+    Ok(SurfaceCache {
+        trimmed_dispatch: s.trimmed_dispatch,
+        trimmed_face: inner.trimmed_face.map(lookup_obj).transpose()?,
+        trimmed_face_key: inner.trimmed_face_key,
+        alt_caches: inner.common.alt_caches,
+        tree: inner
+            .tree
+            .as_ref()
+            .map(|t| t.map_objects_with_surface(lookup_obj, lookup_surf))
+            .transpose()?,
+        surface: inner.common.surface,
+        surface_handle: inner.surface_handle.map(lookup_surf).transpose()?.flatten(),
+        uv_domain: s.uv_domain,
+        u_continuities: inner.common.u_continuities,
+        v_continuities: inner.common.v_continuities,
+        patches,
+        auxs,
+        opts: s.opts,
+        iso_curve_tolerance: s.iso_curve_tolerance,
+        tessellation_algorithm: s.tessellation_algorithm,
+        start_fast_subdivision_angle_deg: s.start_fast_subdivision_angle_deg,
+        switch_to_fast_subdivision: s.switch_to_fast_subdivision,
+        trim_subdivision_factor: s.trim_subdivision_factor,
+        iso_boundary_curves: inner.common.iso_boundary_curves,
+        subdivision_surfaces,
+        subdivision_handles: None,
+        subdivision_handle_count: s.subdivision_handle_count,
+        bounding_planes: inner.common.bounding_planes,
+        have_t_surface_cache: s.have_t_surface_cache,
+        face_was_modified: s.face_was_modified,
+        process_boundary_curves: s.process_boundary_curves,
+        point_test_enabled: s.point_test_enabled,
+        face_containment_done: s.face_containment_done,
+        pole_memo: None,
+        lazy_polar: LazyPolarBoxes::default(),
+    })
+}
+
 /// A node's data with its object handles translated by `map`.
 #[inline(never)]
 fn map_aux<O: Copy, P>(
@@ -2501,16 +2676,13 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     }
 
     #[inline(never)]
-    fn map_handles_with_surface_dyn<P: Copy + PartialEq>(
-        &self,
-        map: &dyn Fn(O) -> Result<P>,
-        map_surface: &dyn Fn(O) -> Result<Option<P>>,
-    ) -> Result<SurfaceCache<P>> {
-        let map_aux_item = |a: &BezierAux2d<O>| map_aux(a, map);
+    fn extract_for_map(&self) -> Result<(ExtractedCache<'_>, Vec<O>, Vec<O>)> {
+        let mut obj_handles = Vec::new();
+        let mut surf_handles = Vec::new();
         let mut patches = Vec::with_capacity(self.patches.len());
         for p in &self.patches {
             patches.push(BezierPatch {
-                aux: map_aux_item(&p.aux)?,
+                aux: extract_aux_handles(&p.aux, &mut obj_handles),
                 bezier: clone_bezier_opt(&p.bezier),
                 u_curve_conts: p.u_curve_conts,
                 v_curve_conts: p.v_curve_conts,
@@ -2519,13 +2691,13 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         }
         let mut auxs = Vec::with_capacity(self.auxs.len());
         for a in &self.auxs {
-            auxs.push(map_aux_item(a)?);
+            auxs.push(extract_aux_handles(a, &mut obj_handles));
         }
         let mut subdivision_surfaces = Vec::with_capacity(self.subdivision_surfaces.len());
         for (o, s) in &self.subdivision_surfaces {
-            if let Some(handle) = map_surface(*o)? {
-                subdivision_surfaces.push((handle, s.clone_for_evaluation()?));
-            }
+            let idx = surf_handles.len();
+            surf_handles.push(*o);
+            subdivision_surfaces.push((idx, s));
         }
         let common = clone_common_for_map(
             &self.surface,
@@ -2536,46 +2708,70 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
             &self.bounding_planes,
         )?;
         let binding_current = self.trimmed_face_key == common.surface.face()?;
-        Ok(SurfaceCache {
-            trimmed_dispatch: self.trimmed_dispatch,
-            trimmed_face: self
-                .trimmed_face
-                .filter(|_| binding_current)
-                .map(map)
-                .transpose()?,
-            trimmed_face_key: self.trimmed_face_key.filter(|_| binding_current),
-            alt_caches: common.alt_caches,
-            tree: self
-                .tree
-                .as_ref()
-                .map(|t| t.map_objects_with_surface(map, map_surface))
-                .transpose()?,
-            surface: common.surface,
-            surface_handle: self.surface_handle.map(map_surface).transpose()?.flatten(),
-            uv_domain: self.uv_domain,
-            u_continuities: common.u_continuities,
-            v_continuities: common.v_continuities,
+        let trimmed_face = self.trimmed_face.filter(|_| binding_current).map(|o| {
+            let idx = obj_handles.len();
+            obj_handles.push(o);
+            idx
+        });
+        let trimmed_face_key = self.trimmed_face_key.filter(|_| binding_current);
+        let tree = if let Some(t) = &self.tree {
+            let obj_cell = core::cell::RefCell::new(obj_handles);
+            let surf_cell = core::cell::RefCell::new(surf_handles);
+            let mapped = t.map_objects_with_surface(
+                |o| {
+                    let mut v = obj_cell.borrow_mut();
+                    let idx = v.len();
+                    v.push(o);
+                    Ok(idx)
+                },
+                |o| {
+                    let mut v = surf_cell.borrow_mut();
+                    let idx = v.len();
+                    v.push(o);
+                    Ok(Some(idx))
+                },
+            )?;
+            obj_handles = obj_cell.into_inner();
+            surf_handles = surf_cell.into_inner();
+            Some(mapped)
+        } else {
+            None
+        };
+        let surface_handle = self.surface_handle.map(|o| {
+            let idx = surf_handles.len();
+            surf_handles.push(o);
+            idx
+        });
+        let inner = ExtractedCache {
             patches,
             auxs,
-            opts: self.opts,
-            iso_curve_tolerance: self.iso_curve_tolerance,
-            tessellation_algorithm: self.tessellation_algorithm,
-            start_fast_subdivision_angle_deg: self.start_fast_subdivision_angle_deg,
-            switch_to_fast_subdivision: self.switch_to_fast_subdivision,
-            trim_subdivision_factor: self.trim_subdivision_factor,
-            iso_boundary_curves: common.iso_boundary_curves,
             subdivision_surfaces,
-            subdivision_handles: None,
-            subdivision_handle_count: self.subdivision_handle_count,
-            bounding_planes: common.bounding_planes,
-            have_t_surface_cache: self.have_t_surface_cache,
-            face_was_modified: self.face_was_modified,
-            process_boundary_curves: self.process_boundary_curves,
-            point_test_enabled: self.point_test_enabled,
-            face_containment_done: self.face_containment_done,
-            pole_memo: None,
-            lazy_polar: LazyPolarBoxes::default(),
-        })
+            common,
+            trimmed_face,
+            trimmed_face_key,
+            tree,
+            surface_handle,
+            scalars: self.base_tree_scalars(),
+        };
+        Ok((inner, obj_handles, surf_handles))
+    }
+
+    #[inline(never)]
+    fn map_handles_with_surface_dyn<P: Copy + PartialEq>(
+        &self,
+        map: &dyn Fn(O) -> Result<P>,
+        map_surface: &dyn Fn(O) -> Result<Option<P>>,
+    ) -> Result<SurfaceCache<P>> {
+        let (inner, obj_handles, surf_handles) = self.extract_for_map()?;
+        let mut mapped_objs = Vec::with_capacity(obj_handles.len());
+        for o in obj_handles {
+            mapped_objs.push(map(o)?);
+        }
+        let mut mapped_surfs = Vec::with_capacity(surf_handles.len());
+        for o in surf_handles {
+            mapped_surfs.push(map_surface(o)?);
+        }
+        apply_mapped_cache(inner, &mapped_objs, &mapped_surfs)
     }
 
     /// [`SurfaceCache::build_tree`] for a derived cache (`BuildTree(&sBezierBlock)`), the

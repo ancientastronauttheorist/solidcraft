@@ -482,7 +482,7 @@ pub fn do_intersection(
 ) -> Result<SurfaceIntersection> {
     crate::profile::profile_scope!(k, "intersect::ssi::do_intersection");
     let surfaces = [surface1, surface2];
-    let run = || -> Result<SurfaceIntersection> {
+    let mut run = || -> Result<SurfaceIntersection> {
         let mut caches: Vec<SurfaceCache<crate::geom::solution_array::OperandObject>>;
         let mut ssi: AdvSurfaceIntersector<'_, '_, crate::geom::solution_array::OperandObject> =
             AdvSurfaceIntersector::new(k, surface1, uv_domain1, surface2, uv_domain2, false)?;
@@ -502,7 +502,7 @@ pub fn do_intersection(
         return run();
     }
     let tol = intersection_tolerance(k, surfaces, [uv_domain1, uv_domain2], opt_approx_tol_3d)?;
-    on_nets_within_tolerance(k, surfaces, tol, run)
+    on_nets_within_tolerance(k, surfaces, tol, &mut run)
 }
 
 /// [`do_intersection`] through the caller's face-aware cache context. `handles` name
@@ -608,11 +608,12 @@ fn blend_bound(surface: &Surface) -> Option<f64> {
 /// # Errors
 ///
 /// Those of `run`; [`SolidError::Unported`] and cancellation from the check.
+#[inline(never)]
 fn on_nets_within_tolerance(
     k: &Kernel,
     surfaces: [&Surface; 2],
     tol: f64,
-    mut run: impl FnMut() -> Result<SurfaceIntersection>,
+    run: &mut dyn FnMut() -> Result<SurfaceIntersection>,
 ) -> Result<SurfaceIntersection> {
     let answers = |s: &Surface| {
         blend_bound(s)

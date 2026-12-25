@@ -865,7 +865,6 @@ impl SurfaceIntersector<'_> {
     /// # Errors
     ///
     /// As [`SurfaceIntersector::find_boundary_start_points_with_queries`].
-    #[allow(clippy::too_many_lines)]
     pub(crate) fn find_boundary_start_points_under<O: Copy + PartialEq>(
         &mut self,
         k: &Kernel,
@@ -881,6 +880,24 @@ impl SurfaceIntersector<'_> {
                 IntersectFailure::NoSurfaceCaches,
             ));
         }
+        let mut adapter = BoundaryCachesAdapter {
+            caches,
+            modes,
+            queries,
+            lent: None,
+        };
+        self.find_boundary_start_points_dyn(k, &mut adapter, intersection_box, out)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    #[inline(never)]
+    fn find_boundary_start_points_dyn(
+        &mut self,
+        k: &Kernel,
+        caches: &mut dyn BoundaryCaches,
+        intersection_box: &Extent3d,
+        out: &mut TsectCurves,
+    ) -> Result<()> {
         let mut work = BoundaryWork::default();
         self.deferred_touching.clear();
         // sIntervals keeps its values from surface to surface (SetMinMax failures)
@@ -902,8 +919,7 @@ impl SurfaceIntersector<'_> {
 
             // Get thisSurface->3DBoundaryCurves: [0] min u, [1] min v, [2] max u,
             // [3] max v
-            let cache = cache_mut(caches, l_srf)?;
-            let iso = cache.iso_boundary_curves(k, &domain, self.this_approx_tol_3d / 3.0)?;
+            let iso = caches.iso_boundary_curves(k, l_srf, &domain, self.this_approx_tol_3d / 3.0)?;
 
             // add the intervals of the iso curves (statuses ignored upstream, passed on
             // as the fork does, bcc6f01)
@@ -915,10 +931,8 @@ impl SurfaceIntersector<'_> {
                 }
             }
 
-            // (not upstream, #26359) the one copy of OtherSurface's cache that the solves
-            // of this surface's boundary curves read: nothing changes that cache while
-            // they run (the caches are only read below)
-            let mut lent = None;
+            // (not upstream, #26359) reset the one copy of OtherSurface's cache per surface
+            caches.reset_lent();
 
             // for every TargetCurve - intersect ThisSurface->BoundaryCurves with
             // OtherSurface
@@ -963,27 +977,14 @@ impl SurfaceIntersector<'_> {
                 let solutions = if bbox.are_disjoint(intersection_box, 0.0) {
                     Vec::new()
                 } else {
-                    // on OtherSurface's cache: upstream's GlobalCurveIntersect fetches
-                    // that same cache (smsurf_GetSurfaceCache) and solves on its tree
-                    let other_index = (1 - l_srf).min(caches.len() - 1);
-                    let other_cache = cache_ref(caches, other_index)?;
-                    let [first_modes, second_modes] = modes;
-                    let other_modes = if other_index == 0 {
-                        first_modes
-                    } else {
-                        second_modes
-                    };
-                    surface_global_curve_intersect(
+                    caches.intersect_other(
                         k,
                         self.surface(other),
-                        other_cache,
-                        other_modes,
+                        1 - l_srf,
                         &other_domain,
                         &tgt_curve,
                         &bsc_ivl,
                         self.this_approx_tol_3d,
-                        queries,
-                        &mut lent,
                     )?
                 };
 
@@ -1459,10 +1460,10 @@ impl SurfaceIntersector<'_> {
     /// A long range solution of a boundary curve: the curve trimmed to it, dropped
     /// onto both surfaces, becomes an output curve when close to both.
     #[allow(clippy::too_many_arguments)]
-    fn add_boundary_curve<O: Copy + PartialEq>(
+    fn add_boundary_curve(
         &mut self,
         k: &Kernel,
-        caches: &[SurfaceCache<O>],
+        caches: &dyn BoundaryCaches,
         tgt: &Curve,
         sol: &Solution<()>,
         l_side: usize,
@@ -1482,15 +1483,7 @@ impl SurfaceIntersector<'_> {
         let drop1 = {
             let c = last_curve(out)?;
             let ivl = c.natural_interval();
-            surface_drop_and_trim_curve(
-                k,
-                self.surface(SrfIndex::First),
-                caches.first(),
-                &self.uv_domains[0],
-                c,
-                &ivl,
-                tol,
-            )?
+            caches.drop_and_trim(k, self.surface(SrfIndex::First), 0, &self.uv_domains[0], c, &ivl, tol)?
         };
         match drop1.uv_curves.len() {
             2 => out.uv_curves[0].extend(drop1.uv_curves.get(l_side).cloned()),
@@ -1515,10 +1508,10 @@ impl SurfaceIntersector<'_> {
         let drop2 = {
             let c = last_curve(out)?;
             let ivl = c.natural_interval();
-            surface_drop_and_trim_curve(
+            caches.drop_and_trim(
                 k,
                 self.surface(SrfIndex::Second),
-                caches.get(1.min(caches.len().saturating_sub(1))),
+                1,
                 &self.uv_domains[1],
                 c,
                 &ivl,
@@ -4442,6 +4435,115 @@ fn surface_global_curve_intersect<O: Copy + PartialEq>(
             out
         })
         .collect())
+}
+
+trait BoundaryCaches {
+    fn iso_boundary_curves(
+        &mut self,
+        k: &Kernel,
+        idx: usize,
+        domain: &Extent2d,
+        tol: f64,
+    ) -> Result<crate::surface::surface_cache::p1::IsoBoundaryCurves>;
+
+    fn reset_lent(&mut self);
+
+    #[allow(clippy::too_many_arguments)]
+    fn intersect_other(
+        &mut self,
+        k: &Kernel,
+        other_surface: &Surface,
+        other_srf_idx: usize,
+        other_domain: &Extent2d,
+        tgt_curve: &Curve,
+        bsc_ivl: &Extent1d,
+        tol: f64,
+    ) -> Result<Vec<Solution<()>>>;
+
+    #[allow(clippy::too_many_arguments)]
+    fn drop_and_trim(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        srf_idx: usize,
+        domain: &Extent2d,
+        curve: &Curve,
+        ivl: &Extent1d,
+        tol: f64,
+    ) -> Result<DropAndTrim>;
+}
+
+struct BoundaryCachesAdapter<'a, O: Copy + PartialEq> {
+    caches: &'a mut [SurfaceCache<O>],
+    modes: [SolveModes; 2],
+    queries: Option<&'a dyn FaceQueries<O>>,
+    lent: Option<Arc<SurfaceCache<SolveObject>>>,
+}
+
+impl<O: Copy + PartialEq> BoundaryCaches for BoundaryCachesAdapter<'_, O> {
+    fn iso_boundary_curves(
+        &mut self,
+        k: &Kernel,
+        idx: usize,
+        domain: &Extent2d,
+        tol: f64,
+    ) -> Result<crate::surface::surface_cache::p1::IsoBoundaryCurves> {
+        cache_mut(self.caches, idx)?.iso_boundary_curves(k, domain, tol)
+    }
+
+    fn reset_lent(&mut self) {
+        self.lent = None;
+    }
+
+    fn intersect_other(
+        &mut self,
+        k: &Kernel,
+        other_surface: &Surface,
+        other_srf_idx: usize,
+        other_domain: &Extent2d,
+        tgt_curve: &Curve,
+        bsc_ivl: &Extent1d,
+        tol: f64,
+    ) -> Result<Vec<Solution<()>>> {
+        let other_index = other_srf_idx.min(self.caches.len() - 1);
+        let other_cache = cache_ref(self.caches, other_index)?;
+        let [first_modes, second_modes] = self.modes;
+        let other_modes = if other_index == 0 {
+            first_modes
+        } else {
+            second_modes
+        };
+        surface_global_curve_intersect(
+            k,
+            other_surface,
+            other_cache,
+            other_modes,
+            other_domain,
+            tgt_curve,
+            bsc_ivl,
+            tol,
+            self.queries,
+            &mut self.lent,
+        )
+    }
+
+    fn drop_and_trim(
+        &self,
+        k: &Kernel,
+        surface: &Surface,
+        srf_idx: usize,
+        domain: &Extent2d,
+        curve: &Curve,
+        ivl: &Extent1d,
+        tol: f64,
+    ) -> Result<DropAndTrim> {
+        let cache = if srf_idx == 0 {
+            self.caches.first()
+        } else {
+            self.caches.get(1.min(self.caches.len().saturating_sub(1)))
+        };
+        surface_drop_and_trim_curve(k, surface, cache, domain, curve, ivl, tol)
+    }
 }
 
 /// The outputs of `SmSurface::DropAndTrimCurve` used here.

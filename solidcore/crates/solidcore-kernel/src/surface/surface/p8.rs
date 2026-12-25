@@ -355,6 +355,118 @@ fn sp_prepare_branch(
     }))
 }
 
+#[inline(never)]
+fn line_solutions_might_be_coincident(
+    k: &Kernel,
+    surface: &Surface,
+    line_vector: Vec3,
+    tree_box_max_dim: f64,
+    uv_ends: &[(f64, f64)],
+) -> Result<bool> {
+    let mut might_be_coincident = !uv_ends.is_empty();
+    let mut sr_eval = SurfaceEval::with_uv_and_sect_dir(k, Some(surface), 0.0, 0.0, line_vector);
+    for &(u, v) in uv_ends {
+        sr_eval.set_uv_coords(u, v);
+        sr_eval.eval_normal(k)?;
+        let normal = sr_eval.values()[2][2];
+        if line_vector.is_perpendicular_to(normal, EFF_ZERO_RAD) {
+            ignore_status(sr_eval.eval_normal_section(k))?;
+            let curvature = sr_eval.stored_section().1;
+            let surf_size = 2.0 * tree_box_max_dim;
+            if curvature.abs() > (1.0 / surf_size) {
+                might_be_coincident = false;
+            }
+        } else {
+            might_be_coincident = false;
+        }
+    }
+    Ok(might_be_coincident)
+}
+
+#[inline(never)]
+fn line_segment_for_coincidence(
+    line_point: Point3,
+    line_vector: Vec3,
+    line_interval: Option<&Extent1d>,
+) -> Result<Option<(Curve, Extent1d)>> {
+    let mut line_start = line_point;
+    let mut line_end = line_point + line_vector;
+    let mut line_interval_used = Extent1d::from_min_max(0.0, 1.0);
+    if let Some(i) = line_interval {
+        line_start = line_point + i.min() * line_vector;
+        line_end = line_point + i.max() * line_vector;
+        line_interval_used = *i;
+    }
+    let Ok(mut line) = BSplineCurve::create_line_segment(3, line_start, line_end) else {
+        return Ok(None);
+    };
+    line.edit_parameterization(&line_interval_used)?;
+    Ok(Some((Curve::from(line), line_interval_used)))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn line_between_interval_coincident(
+    k: &Kernel,
+    surface: &Surface,
+    uv_domain: &Extent2d,
+    line_point: Point3,
+    line_vector: Vec3,
+    distance_tolerance: f64,
+    last_p0: f64,
+    last_uv: Point2,
+    curr_p0: f64,
+    curr_uv: Point2,
+) -> Result<bool> {
+    let mut between_ivl = Extent1d::from_value(last_p0);
+    between_ivl.add_value(curr_p0);
+    let mut between_uv_domain = Extent2d::new();
+    between_uv_domain.add_point(last_uv);
+    between_uv_domain.add_point(curr_uv);
+
+    if last_p0 > curr_p0 + EFF_ZERO_SQRT {
+        return Ok(false);
+    }
+
+    if between_ivl.length() < EFF_ZERO_SQRT
+        && ((last_uv.x - curr_uv.x).abs() > 0.99 * uv_domain.x_length()
+            || (last_uv.y - curr_uv.y).abs() > 0.99 * uv_domain.y_length())
+    {
+        return Ok(false);
+    }
+
+    match between_uv_domain.intersect(uv_domain) {
+        Ok(d) => between_uv_domain = d,
+        Err(_) => return Ok(false),
+    }
+
+    let expand_dist = 1.1
+        * EFF_ZERO
+        * (1.0
+            + max2(
+                max2(last_uv.x.abs(), curr_uv.x.abs()),
+                max2(last_uv.y.abs(), curr_uv.y.abs()),
+            ));
+    between_uv_domain.expand_absolute(expand_dist);
+
+    match between_uv_domain.intersect(uv_domain) {
+        Ok(d) => between_uv_domain = d,
+        Err(_) => return Ok(false),
+    }
+
+    let curve_ivl_mid_pt = line_point + between_ivl.evaluate(0.5) * line_vector;
+    let uv_guess = between_uv_domain.evaluate(0.5, 0.5);
+    let (success, solution) = surface_local_point_solve::<NoObject>(
+        k,
+        surface,
+        &between_uv_domain,
+        SolverOperation::Minimize,
+        curve_ivl_mid_pt,
+        uv_guess,
+    )?;
+    Ok(success && solution.start.solution_value <= distance_tolerance)
+}
+
 /// `SmSurface::DropCurve(ctx, domain, curve, interval, tol, .., keepAll, NULL, FALSE)`
 /// (virtual): the UV curves of the drop, the largest drop distance and the deviation.
 fn surface_drop_curve<O: SolutionObject>(
@@ -2555,61 +2667,30 @@ impl Surface {
         //  Points are not coincident when
         //   1. line tangent is not perp to surface normal,
         //   2. Surface's NormalSection curvature in direction of line is far from linear.
-        let num_sols = sols.len();
-        let mut might_be_coincident = num_sols > 0;
-        let mut sr_eval = SurfaceEval::with_uv_and_sect_dir(k, Some(self), 0.0, 0.0, line_vector);
-
-        // for every solution - classify solution points as Coincident/NotCoincident
-        for ii in 0..num_sols {
+        let mut uv_ends = Vec::with_capacity(sols.len() * 2);
+        for ii in 0..sols.len() {
             let sol = sols.get_at(ii)?;
-            for (end, check) in [
-                (&sol.start, true),
-                (&sol.end, sol.solution_type == SolutionType::RangeOfValues),
-            ] {
-                if !check {
-                    continue;
-                }
-                sr_eval.set_uv_coords(end.param(1)?, end.param(2)?);
-
-                // When line tangent not perp to surfNormal - can't be coincident (the
-                // fork's `SER(SetUV)` passes the evaluation's status on, WR-663,
-                // tangency-labs/smlib 21dcf69)
-                sr_eval.eval_normal(k)?;
-                let normal = sr_eval.values()[2][2];
-                if line_vector.is_perpendicular_to(normal, EFF_ZERO_RAD) {
-                    // if SurfaceNormalSection curvature is far from linear - can't be
-                    // coincident
-                    ignore_status(sr_eval.eval_normal_section(k))?;
-                    let curvature = sr_eval.stored_section().1;
-                    let surf_size = 2.0 * tree_box.max_dimension();
-                    if curvature.abs() > (1.0 / surf_size) {
-                        might_be_coincident = false;
-                    }
-                } else {
-                    might_be_coincident = false;
-                }
+            uv_ends.push((sol.start.param(1)?, sol.start.param(2)?));
+            if sol.solution_type == SolutionType::RangeOfValues {
+                uv_ends.push((sol.end.param(1)?, sol.end.param(2)?));
             }
         }
+        let might_be_coincident = line_solutions_might_be_coincident(
+            k,
+            self,
+            line_vector,
+            tree_box.max_dimension(),
+            &uv_ends,
+        )?;
 
         // when all solution points might be coincident, check for total coincidence
         if might_be_coincident {
             // Do a really fast although not extremely robust check for coincidence
-
-            // create a SmBSplineLine segment with current line interval parameterization
-            let mut line_start = line_point;
-            let mut line_end = line_point + line_vector;
-            let mut line_interval_used = Extent1d::from_min_max(0.0, 1.0);
-            if let Some(i) = line_interval {
-                line_start = line_point + i.min() * line_vector;
-                line_end = line_point + i.max() * line_vector;
-                line_interval_used = *i;
-            }
-            let Ok(mut line) = BSplineCurve::create_line_segment(3, line_start, line_end) else {
+            let Some((line, line_interval_used)) =
+                line_segment_for_coincidence(line_point, line_vector, line_interval)?
+            else {
                 return Ok(sols);
             };
-            // (status ignored upstream; passed on as the fork does)
-            line.edit_parameterization(&line_interval_used)?;
-            let line = Curve::from(line);
 
             // Check Surface/LineSegment Coincidence (its point solve reaches the
             // surface's face through the caller's context, when there is one, else
@@ -2755,9 +2836,6 @@ impl Surface {
         // coincident line interval
         let mut ii = 1;
         while ii < sols.len() {
-            // part 1. Set bDoCombine for LastSolution to CurrentSolution BetweenIvl
-            let mut do_combine = false;
-
             // LastSol locals
             let last_sol = sols.get_at(processed_end)?;
             let last_is_range = last_sol.solution_type == SolutionType::RangeOfValues;
@@ -2800,81 +2878,18 @@ impl Surface {
             let curr_start = curr_sol.start;
             let curr_uv = Point2::new(curr_start.param(1)?, curr_start.param(2)?);
 
-            // Between Last/Current Solution Locals
-            let mut between_ivl = Extent1d::from_value(last_end.param(0)?);
-            between_ivl.add_value(curr_start.param(0)?);
-            let mut between_uv_domain = Extent2d::new();
-            between_uv_domain.add_point(last_uv);
-            between_uv_domain.add_point(curr_uv);
-
-            'decide: {
-                // NoCoincidentIvlTest: lastEnd LineParamValue > CurrentStart
-                // LineParamValue + tol
-                if last_end.param(0)? > curr_start.param(0)? + EFF_ZERO_SQRT {
-                    // Have a case of range including the next solution (probably a
-                    // point solution). That's ok to have a range with a closest point
-                    // solution so save both. Or have a case of curve falling along seam
-                    // or something nasty like that - don't combine
-                    break 'decide;
-                }
-
-                // NoCoincidentIvlTest: Solutions across seams, same LineParams, very
-                // different SurfParams.
-                if between_ivl.length() < EFF_ZERO_SQRT
-                    && ((last_uv.x - curr_uv.x).abs() > 0.99 * uv_domain.x_length()
-                        || (last_uv.y - curr_uv.y).abs() > 0.99 * uv_domain.y_length())
-                {
-                    break 'decide;
-                }
-
-                // NoCoincidentIvlTest: BetweenUVDomain adjoint to intersection's
-                // surfaceTargetUVDomain (disjoint extents return an error)
-                match between_uv_domain.intersect(uv_domain) {
-                    Ok(d) => between_uv_domain = d,
-                    Err(_) => break 'decide,
-                }
-
-                // NoCoincidentIvlTest: Line's BetweenIvl MidPoint too far from surface
-                {
-                    // expand BetweenUVDomain for upcoming LocalPointSolve call.
-                    let expand_dist = 1.1
-                        * EFF_ZERO
-                        * (1.0
-                            + max2(
-                                max2(last_end.param(1)?.abs(), curr_start.param(1)?.abs()),
-                                max2(last_end.param(2)?.abs(), curr_start.param(2)?.abs()),
-                            ));
-                    between_uv_domain.expand_absolute(expand_dist);
-
-                    // However, the domain must not spill out of the given domain.
-                    match between_uv_domain.intersect(uv_domain) {
-                        Ok(d) => between_uv_domain = d,
-                        Err(_) => break 'decide,
-                    }
-
-                    let curve_ivl_mid_pt = line_point + between_ivl.evaluate(0.5) * line_vector;
-                    let uv_guess = between_uv_domain.evaluate(0.5, 0.5);
-
-                    // when Line's BetweenIvl MidPoint distance to surface is bigger
-                    // than tolerance
-                    let (success, solution) = surface_local_point_solve::<O>(
-                        k,
-                        self,
-                        &between_uv_domain,
-                        SolverOperation::Minimize,
-                        curve_ivl_mid_pt,
-                        uv_guess,
-                    )?;
-                    if !success || solution.start.solution_value > distance_tolerance {
-                        break 'decide;
-                    }
-                }
-
-                // If make it to here we assume the Line's BetweenIvl is coincident to
-                // the surface because the Line's BetweenIvl mid point is within
-                // tolerance of the surface.
-                do_combine = true;
-            }
+            let do_combine = line_between_interval_coincident(
+                k,
+                self,
+                uv_domain,
+                line_point,
+                line_vector,
+                distance_tolerance,
+                last_end.param(0)?,
+                last_uv,
+                curr_start.param(0)?,
+                curr_uv,
+            )?;
 
             // Part 2: Arrive here when Line BetweenIvl is classified as
             // Coincident/NotCoincident

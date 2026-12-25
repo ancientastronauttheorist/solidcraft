@@ -1169,6 +1169,28 @@ impl Surface {
         guess: Point2,
         surface_object: Option<O>,
     ) -> Result<LocalPointSolve<O>> {
+        let r = self.local_point_solve_1_core(k, domain, op, point, guess)?;
+        let mut solution = r.solution.map_objects(|_| None);
+        if let Some(slot) = solution.objects.first_mut() {
+            *slot = surface_object;
+        }
+        Ok(LocalPointSolve {
+            found: r.found,
+            solution,
+            reason: r.reason,
+            iterations: r.iterations,
+        })
+    }
+
+    #[inline(never)]
+    fn local_point_solve_1_core(
+        &self,
+        k: &Kernel,
+        domain: &Extent2d,
+        op: SolverOperation,
+        point: Point3,
+        guess: Point2,
+    ) -> Result<LocalPointSolve<()>> {
         use TerminationReason::{
             FoundAnswerConverged as Converged, OutOfBounds, StillIterating, UnableToConverge,
         };
@@ -1185,9 +1207,6 @@ impl Surface {
         let mut solution = Solution::new();
         solution.solution_type = SolutionType::SingleValue;
         solution.num_objects = 1;
-        if let Some(slot) = solution.objects.first_mut() {
-            *slot = surface_object;
-        }
         *solution.start.param_mut(0)? = guess.x;
         *solution.start.param_mut(1)? = guess.y;
         solution.start.solution_value = curr.gap_length()?;

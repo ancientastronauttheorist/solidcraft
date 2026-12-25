@@ -98,7 +98,7 @@ use crate::geom::global_solver::{SolutionRequested, SolverOperation};
 use crate::geom::local_solve_nd::{compute_jacobian, EvalNFunctions};
 use crate::geom::matrix::Matrix;
 use crate::geom::solution_array::{
-    ObjectKind, OperandObject, Solution, SolutionArray, SolutionEnd, SolutionObject, MAX_TREES,
+    ObjectKind, OperandObject, SolutionArray, SolutionEnd, SolutionObject,
 };
 use crate::geom::tol::contact_tol_3d;
 use crate::geom::vector3d::{asin, sqrt as sm_sqrt};
@@ -1840,31 +1840,25 @@ impl Surface {
     }
 
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-    fn global_point_solve_in<O: SolutionObject>(
+    #[inline(never)]
+    fn global_point_solve_fast_and_new(
         &self,
         k: &Kernel,
-        surface: Option<O>,
-        cache: Option<&crate::surface::surface_cache::SurfaceCache<O>>,
-        mut context: Option<&mut dyn super::p1::SurfaceSolveContext<O>>,
         uv_domain: &Extent2d,
         op: SolverOperation,
         test_point: Point3,
         src_zone_tol_3d: f64,
         opt_target_distance: Option<f64>,
         requested: SolutionRequested,
-        solutions: &mut SolutionArray<O>,
-        face_test: Option<FaceTest<'_>>,
         point_test_off: bool,
         output: PointSolveOutput,
-    ) -> Result<(EmptyAnswer, Option<f64>)> {
-        // init output
-        *solutions = SolutionArray::new();
-
+        fast_drop_filter: &mut dyn FnMut(&mut SolutionArray<NoObject>) -> Result<()>,
+    ) -> Result<Option<(SolutionArray<NoObject>, EmptyAnswer, Option<f64>)>> {
         // Try for cheap drop fast solutions for SmPlane, SmSurfOfExtrusion, and
         // SmSurfOfRevolution cases when appropriate
         if op == SolverOperation::Intersect || op == SolverOperation::Minimize {
             // upstream ignores a failing status and tries the solvers
-            let fast = ignored(self.drop_point_fast::<O>(
+            let fast = ignored(self.drop_point_fast::<NoObject>(
                 k,
                 uv_domain,
                 op,
@@ -1876,14 +1870,12 @@ impl Surface {
             ))?;
 
             // when dropPointFast works
-            if let Some(fast) = fast.filter(|s| !s.is_empty()) {
-                *solutions = fast;
-
+            if let Some(mut fast) = fast.filter(|s| !s.is_empty()) {
                 // Reject results that are not within the given domain.  DropPointFast
                 // might not do that.
                 let mut i = 0;
-                while i < solutions.len() {
-                    let uv = solutions.get(i).map_or(Point2::UNDEF, |s| {
+                while i < fast.len() {
+                    let uv = fast.get(i).map_or(Point2::UNDEF, |s| {
                         Point2::new(
                             s.start.parameters.first().copied().unwrap_or(0.0),
                             s.start.parameters.get(1).copied().unwrap_or(0.0),
@@ -1892,7 +1884,7 @@ impl Surface {
                     if self.is_in_domain(k, uv_domain, uv, Some(src_zone_tol_3d))? {
                         i += 1;
                     } else {
-                        solutions.remove_at(i, 1);
+                        fast.remove_at(i, 1);
                     }
                 }
 
@@ -1900,97 +1892,11 @@ impl Surface {
                 // values are within the trim boundaries of the face, unless flags in its
                 // surface cache indicate otherwise.
                 if !point_test_off && self.owner().is_some_and(|o| o.type_code == FACE_TYPE) {
-                    if let Some(test) = face_test {
-                        // the caller holds the face and its surface's cache: it tests
-                        // only when that cache is trimmed, point testing is on and its
-                        // face was not modified (`None`: no test)
-                        if let Some(classify) = test {
-                            let mut i = 0;
-                            while i < solutions.len() {
-                                let point = solutions.get_at(i)?;
-                                let uv = Point2::new(point.start.param(0)?, point.start.param(1)?);
-                                if classify(k, uv, src_zone_tol_3d)? {
-                                    i += 1;
-                                } else {
-                                    solutions.remove_at(i, 1);
-                                }
-                            }
-                        }
-                    } else if let Some(context) = context.as_deref_mut() {
-                        let state = if let Some(cache) = cache {
-                            cache.state()?
-                        } else {
-                            context.surface_cache_without_get_tree(k, self, surface)?
-                        };
-                        if state.is_trimmed()
-                            && state.point_test_enabled
-                            && !state.face_was_modified
-                        {
-                            let face = state.face()?.ok_or_else(|| {
-                                SolidError::surface(
-                                    "surface::surface::p4::global_point_solve",
-                                    SurfaceFailure::TrimmedCacheHasNoFace,
-                                )
-                            })?;
-                            let queries = context.face_queries().ok_or_else(|| {
-                                SolidError::unported(
-                                    "prepared face classifier for fast drop",
-                                    "query.face_p2",
-                                )
-                            })?;
-                            // a face without loop uses has no trim boundaries: every
-                            // solution is kept
-                            if queries.face_has_loopuses(face)? {
-                                let mut i = 0;
-                                while i < solutions.len() {
-                                    let point = solutions.get_at(i)?;
-                                    let uv =
-                                        Point2::new(point.start.param(0)?, point.start.param(1)?);
-                                    // Here upstream removes a candidate on classification
-                                    // failure (unlike sm_IsPointValid's keep-on-error).
-                                    let good = super::p1::ignore_native_classification(
-                                        queries.face_point_classify_fast_drop(
-                                            k,
-                                            face,
-                                            uv,
-                                            src_zone_tol_3d,
-                                        ),
-                                    )?
-                                    .is_some_and(|(class, _)| matches!(class, 102..=104));
-                                    if good {
-                                        i += 1;
-                                    } else {
-                                        solutions.remove_at(i, 1);
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Without a context the surface's own cache is made here. For a
-                        // face-owned surface its trimmed cache needs the face's
-                        // topology, so `get_surface_cache` already returns `Unported`
-                        // when it would build one; a plain cache it falls back to is not
-                        // an SmTrimSrfCache (SM_CAST_PTR gives NULL): no test, as
-                        // upstream.
-                        let cache = get_surface_cache(k, self, None::<NoObject>)?;
-                        // a cache with no face keeps every solution
-                        if cache.is_trimmed()
-                            && cache.point_test_enabled
-                            && !cache.face_was_modified
-                            && cache.face()?.is_some()
-                        {
-                            // SmFace::PointClassify of a bare face-owned surface: the
-                            // classifier is the context's FaceQueries
-                            return Err(SolidError::unported(
-                                "SmFace::PointClassify",
-                                "query.face_p2",
-                            ));
-                        }
-                    }
+                    fast_drop_filter(&mut fast)?;
                 }
 
-                if !solutions.is_empty() {
-                    return Ok((EmptyAnswer::Unproved, None)); // all done
+                if !fast.is_empty() {
+                    return Ok(Some((fast, EmptyAnswer::Unproved, None))); // all done
                 }
             }
         }
@@ -1998,14 +1904,11 @@ impl Surface {
         // Not upstream: an intersection with a cone or cylinder whose whole unbounded surface
         // the point lies farther from than the tolerance, by a closed-form lower bound on that
         // distance ([`super::super::cone::Cone::misses_by`]), has no solution, and is answered
-        // at once. The solvers below accept only a surface point within the tolerance
-        // (`SurfPtGlobalSolver::solve`'s `loose_tol`), and every point they evaluate is on
-        // that surface, so they could only find none; on a classification near a cone face
-        // (a chamfer's section, a boolean's point) they searched the face's grid for it.
+        // at once.
         if op == SolverOperation::Intersect && opt_target_distance.is_none() {
             if let SurfaceKind::Cone(cone) = self.kind() {
                 if cone.misses_by(test_point, src_zone_tol_3d) {
-                    return Ok((EmptyAnswer::Unproved, None));
+                    return Ok(Some((SolutionArray::new(), EmptyAnswer::Unproved, None)));
                 }
             }
         }
@@ -2015,12 +1918,8 @@ impl Surface {
         // MAXIMIZE, but always for DIRECTED.
         let use_new =
             (op != SolverOperation::Maximize) || op == SolverOperation::Signed3dDirectedMaximize;
-        let mut answer = EmptyAnswer::Unproved;
-        let mut dropped_lower_bound = None;
-        *solutions = if use_new {
-            // upstream's seam solutions name this surface, whose natural UV domain
-            // IsEqual (AddSortedSolution) reads: solve naming a stand-in for it, and
-            // return the solutions without objects, as before
+        if use_new {
+            let mut dropped_lower_bound = None;
             let (found, why) = if output == PointSolveOutput::CertifiedOmissions {
                 let (bounded, why) = self.global_point_solve_1_bounded(
                     k,
@@ -2046,9 +1945,122 @@ impl Surface {
                     Some(OperandObject::Surface(0, self.stand_in_key_domain(k)?)),
                 )?
             };
-            answer = why;
-            found.without_objects()
-        } else if let Some(surface) = surface {
+            return Ok(Some((found.without_objects(), why, dropped_lower_bound)));
+        }
+
+        Ok(None)
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    fn global_point_solve_in<O: SolutionObject>(
+        &self,
+        k: &Kernel,
+        surface: Option<O>,
+        cache: Option<&crate::surface::surface_cache::SurfaceCache<O>>,
+        mut context: Option<&mut dyn super::p1::SurfaceSolveContext<O>>,
+        uv_domain: &Extent2d,
+        op: SolverOperation,
+        test_point: Point3,
+        src_zone_tol_3d: f64,
+        opt_target_distance: Option<f64>,
+        requested: SolutionRequested,
+        solutions: &mut SolutionArray<O>,
+        mut face_test: Option<FaceTest<'_>>,
+        point_test_off: bool,
+        output: PointSolveOutput,
+    ) -> Result<(EmptyAnswer, Option<f64>)> {
+        // init output
+        *solutions = SolutionArray::new();
+
+        let fast_or_new = self.global_point_solve_fast_and_new(
+            k,
+            uv_domain,
+            op,
+            test_point,
+            src_zone_tol_3d,
+            opt_target_distance,
+            requested,
+            point_test_off,
+            output,
+            &mut |fast| {
+                if let Some(test) = face_test.as_mut() {
+                    if let Some(classify) = test.as_deref_mut() {
+                        let mut i = 0;
+                        while i < fast.len() {
+                            let point = fast.get_at(i)?;
+                            let uv = Point2::new(point.start.param(0)?, point.start.param(1)?);
+                            if classify(k, uv, src_zone_tol_3d)? {
+                                i += 1;
+                            } else {
+                                fast.remove_at(i, 1);
+                            }
+                        }
+                    }
+                } else if let Some(context) = context.as_deref_mut() {
+                    let state = if let Some(cache) = cache {
+                        cache.state()?
+                    } else {
+                        context.surface_cache_without_get_tree(k, self, surface)?
+                    };
+                    if state.is_trimmed() && state.point_test_enabled && !state.face_was_modified {
+                        let face = state.face()?.ok_or_else(|| {
+                            SolidError::surface(
+                                "surface::surface::p4::global_point_solve",
+                                SurfaceFailure::TrimmedCacheHasNoFace,
+                            )
+                        })?;
+                        let queries = context.face_queries().ok_or_else(|| {
+                            SolidError::unported(
+                                "prepared face classifier for fast drop",
+                                "query.face_p2",
+                            )
+                        })?;
+                        if queries.face_has_loopuses(face)? {
+                            let mut i = 0;
+                            while i < fast.len() {
+                                let point = fast.get_at(i)?;
+                                let uv = Point2::new(point.start.param(0)?, point.start.param(1)?);
+                                let good = super::p1::ignore_native_classification(
+                                    queries.face_point_classify_fast_drop(
+                                        k,
+                                        face,
+                                        uv,
+                                        src_zone_tol_3d,
+                                    ),
+                                )?
+                                .is_some_and(|(class, _)| matches!(class, 102..=104));
+                                if good {
+                                    i += 1;
+                                } else {
+                                    fast.remove_at(i, 1);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let cache = get_surface_cache(k, self, None::<NoObject>)?;
+                    if cache.is_trimmed()
+                        && cache.point_test_enabled
+                        && !cache.face_was_modified
+                        && cache.face()?.is_some()
+                    {
+                        return Err(SolidError::unported(
+                            "SmFace::PointClassify",
+                            "query.face_p2",
+                        ));
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        if let Some((found, answer, dropped_lower_bound)) = fast_or_new {
+            *solutions = found.without_objects();
+            return Ok((answer, dropped_lower_bound));
+        }
+
+        let answer = EmptyAnswer::Unproved;
+        let dropped_lower_bound = None;
+        *solutions = if let Some(surface) = surface {
             self.global_point_solve_0_in(
                 k,
                 surface,
@@ -2063,8 +2075,6 @@ impl Surface {
                 requested,
             )?
         } else {
-            // no handle for the solutions' objects (upstream passes `this`): solve with
-            // a stand-in and leave the objects null
             let found = self.global_point_solve_0_in(
                 k,
                 NoObject,
@@ -2078,23 +2088,7 @@ impl Surface {
                 opt_target_distance,
                 requested,
             )?;
-            let mut out = SolutionArray::new();
-            for s in found.as_slice() {
-                out.add(&Solution {
-                    solution_type: s.solution_type,
-                    num_variables: s.num_variables,
-                    start: s.start,
-                    end: s.end,
-                    num_objects: s.num_objects,
-                    objects: [None; MAX_TREES],
-                    nodes: s.nodes,
-                    contact: s.contact,
-                    unique: s.unique,
-                    shared_contact: s.shared_contact,
-                    limit_root: s.limit_root,
-                });
-            }
-            out
+            found.without_objects()
         };
         Ok((answer, dropped_lower_bound))
     }

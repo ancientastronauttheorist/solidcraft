@@ -963,6 +963,18 @@ pub(crate) fn run_taking<T: Answer>(
     run_with(call, inputs, true, f)
 }
 
+#[cold]
+#[inline(never)]
+fn session_invoked_twice(op: &'static str) -> SolidError {
+    SolidError::invalid_input(op, "session closure invoked more than once")
+}
+
+#[cold]
+#[inline(never)]
+fn session_missing_value(call: &'static str) -> Error {
+    Error::Internal(format!("{call}: session returned without a value"))
+}
+
 fn run_with<T: Answer>(
     call: &'static str,
     inputs: Inputs<'_>,
@@ -973,17 +985,14 @@ fn run_with<T: Answer>(
     let mut out = None;
     run_with_erased(call, inputs, before, &mut |k| {
         let Some(f) = f.take() else {
-            return Err(SolidError::invalid_input(
-                "solidcore_ops::session::run_with",
-                "session closure invoked more than once",
-            ));
+            return Err(session_invoked_twice("solidcore_ops::session::run_with"));
         };
         let v = f(k)?;
         let refusal = v.refusal();
         out = Some(v);
         Ok(refusal)
     })?;
-    out.ok_or_else(|| Error::Internal(format!("{call}: session returned without a value")))
+    out.ok_or_else(|| session_missing_value(call))
 }
 
 fn run_with_erased(
@@ -1249,17 +1258,14 @@ pub fn with_body<T: Answer>(
     let mut out = None;
     with_body_erased(call, body, &mut |k, br| {
         let Some(f) = f.take() else {
-            return Err(SolidError::invalid_input(
-                "solidcore_ops::session::with_body",
-                "session closure invoked more than once",
-            ));
+            return Err(session_invoked_twice("solidcore_ops::session::with_body"));
         };
         let v = f(k, br)?;
         let refusal = v.refusal();
         out = Some(v);
         Ok(refusal)
     })?;
-    out.ok_or_else(|| Error::Internal(format!("{call}: session returned without a value")))
+    out.ok_or_else(|| session_missing_value(call))
 }
 
 fn with_body_erased(

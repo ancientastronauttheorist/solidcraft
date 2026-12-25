@@ -3526,6 +3526,42 @@ pub struct SpGlobalSolver<'t, 's, O> {
     pub leaves_solved: usize,
 }
 
+#[inline(never)]
+fn sp_normalize_polar_disjoint(
+    pseudo_box: &PseudoBox,
+    test_pnt: Point3,
+    get_polar: &mut dyn FnMut() -> Result<PolarBox>,
+) -> Result<bool> {
+    if pseudo_box.contains_point(test_pnt, EFF_ZERO) {
+        return Ok(false);
+    }
+    let mut tmp_polar = PolarBox::default();
+    for corner in pseudo_box.corners() {
+        let vec = corner - test_pnt;
+        if vec.length_squared() > EFF_ZERO {
+            tmp_polar.add_vector(vec, None);
+        }
+    }
+    Ok(tmp_polar.are_disjoint(&get_polar()?))
+}
+
+#[inline(never)]
+fn ss_normalize_polar_disjoint(
+    bbox1: &crate::geom::extent3d::Extent3d,
+    bbox2: &crate::geom::extent3d::Extent3d,
+    get_polars: &mut dyn FnMut() -> Result<(PolarBox, PolarBox)>,
+) -> Result<Option<bool>> {
+    let Some((cone_vec, cone_angle)) = ignored(bbox1.cone_bound_to(bbox2))? else {
+        return Ok(None);
+    };
+    let (polar1, polar2) = get_polars()?;
+    Ok(Some(
+        polar1.is_disjoint_with_cone(cone_vec, cone_angle)
+            || polar2.is_disjoint_with_cone(cone_vec, cone_angle)
+            || polar1.are_disjoint(&polar2),
+    ))
+}
+
 impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
     /// `BranchMayContainAnswers`: false for a surface node outside its face, and when
     /// normalizing, for a patch whose normal cone misses every direction to the point;
@@ -3574,21 +3610,10 @@ impl<O: SolutionObject> SpGlobalSolver<'_, '_, O> {
 
                 // when the point is in the surfaceNode's pseudoBox
                 let test_pnt = self.base.branch_node(branch, 0)?.bbox.min();
-                if !patch.pseudo_box.contains_point(test_pnt, EFF_ZERO) {
-                    // get pseudoBox's 8 corner points and build a polarBox of
-                    // corner-point vectors
-                    let mut tmp_polar = PolarBox::default();
-                    for corner in patch.pseudo_box.corners() {
-                        let vec = corner - test_pnt;
-                        if vec.length_squared() > EFF_ZERO {
-                            tmp_polar.add_vector(vec, None);
-                        }
-                    }
-
-                    // when the polar boxes are disjoint
-                    if tmp_polar.are_disjoint(&cache.polar_box_unstored(k, surface_id)?) {
-                        return Ok(false); // No answer
-                    }
+                if sp_normalize_polar_disjoint(&patch.pseudo_box, test_pnt, &mut || {
+                    cache.polar_box_unstored(k, surface_id)
+                })? {
+                    return Ok(false); // No answer
                 }
             }
         }
@@ -3703,20 +3728,16 @@ impl<O: SolutionObject> SsGlobalSolver<'_, '_, O> {
                     }
                     // (SER inside a SmBoolean function: a failure returns its non-zero
                     // status, TRUE)
-                    let Some((cone_vec, cone_angle)) =
-                        ignored(node1.bbox.cone_bound_to(&node2.bbox))?
-                    else {
-                        return Ok(true);
-                    };
-                    let polar1 = cache1.polar_box_unstored(k, id1)?;
-                    let polar2 = cache2.polar_box_unstored(k, id2)?;
-                    if polar1.is_disjoint_with_cone(cone_vec, cone_angle)
-                        || polar2.is_disjoint_with_cone(cone_vec, cone_angle)
-                        || polar1.are_disjoint(&polar2)
-                    {
-                        return Ok(false);
+                    match ss_normalize_polar_disjoint(&node1.bbox, &node2.bbox, &mut || {
+                        Ok((
+                            cache1.polar_box_unstored(k, id1)?,
+                            cache2.polar_box_unstored(k, id2)?,
+                        ))
+                    })? {
+                        None => return Ok(true),
+                        Some(true) => return Ok(false),
+                        Some(false) => return self.base.branch_may_contain_answers(branch),
                     }
-                    return self.base.branch_may_contain_answers(branch);
                 }
                 // The patches (the nodes' m_pData) are SurfaceCache::patch(node) of the
                 // two surface caches, which the branch above reads. Without them (a

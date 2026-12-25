@@ -2,7 +2,7 @@
 //! moves them so that the cage is mirrored about a plane or repeats around an axis. Plain maths on
 //! the controls and their faces (moved from solidcore-forms' `form_symmetry`, which re-exports it),
 //! so an application takes it here with no kernel.
-use crate::sort::{SliceSort as _, CollectBTree as _, btree_set_from};
+use crate::sort::{CollectBTree as _, btree_set_from};
 use std::collections::BTreeSet;
 use std::f64::consts::{PI, TAU};
 
@@ -261,7 +261,7 @@ fn surrounded(cage: Cage<'_>, axis: CircularAxis) -> bool {
         .filter(|&&p| map.distance(p) > ON_FIXED)
         .map(|&p| axis.angle(p))
         .collect();
-    angles.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut angles);
     let Some(&first) = angles.first() else {
         return false;
     };

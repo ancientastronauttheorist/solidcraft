@@ -1185,7 +1185,7 @@ fn clipped_distance(a: &Region2, b: &Region2, q: Vec2) -> f64 {
             for h in y.loops().flat_map(|l| l.segs.iter()) {
                 ts.extend(seg_crossings(g, h).into_iter().filter_map(|c| param_on(g, c)).filter(|t| (0.0..=1.0).contains(t)));
             }
-            ts.sort_by_erased(f64::total_cmp);
+            solidcraft_math::sort_f64(&mut ts);
             for (&t0, &t1) in ts.iter().zip(ts.iter().skip(1)) {
                 if t1 > t0 && closed_holds(y, g.point_at(0.5 * (t0 + t1))) {
                     best = best.min(seg_distance(&sub_seg(g, t0, t1), q));

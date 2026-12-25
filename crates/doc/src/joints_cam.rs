@@ -13,7 +13,6 @@
 //! touches the profile: the follower stays in contact, as a spring would hold it.
 
 use solidcraft_geom::CollectBTree as _;
-use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::f64::consts::TAU;
@@ -210,7 +209,7 @@ fn touches_turning(poly: &Ring<Vec2>, pivot: Vec2, arm: f64, r: f64, start: f64,
             }
         }
     }
-    out.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut out);
     out
 }
 

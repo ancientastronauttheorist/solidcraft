@@ -65,7 +65,6 @@
 //! [`unweighted`]); their knot vectors clamped, on one domain for [`certified_distance`],
 //! [`certified_distance_by_span`] and [`certified_rational_distance_by_span`].
 
-use cad_geom::sort::SliceSort as _;
 use crate::error::query::QueryFailure;
 use crate::error::{Result, SolidError};
 use crate::math::Vec3;
@@ -1036,7 +1035,7 @@ fn pieces(
         .copied()
         .filter(|&u| u > lo && u < hi && !holds(u))
         .collect();
-    missing.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut missing);
     missing.dedup();
     let refined = if missing.is_empty() {
         c.clone()

@@ -1789,7 +1789,7 @@ impl GnSectionFsg {
             ss.extend(c.knots(None)?.0);
         }
         if law_round.is_none() {
-            ss.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut ss);
             let mut unique: Vec<f64> = Vec::new();
             for &s in &ss {
                 if unique.last().is_none_or(|&b| s - b > 1.0e-9 * scale) {

@@ -9,6 +9,59 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+const SMALL_LEN: usize = 24;
+
+/// Compute destination ranks into a stack buffer for small slices (`len <= SMALL_LEN`),
+/// avoiding heap allocation on hot small sorts while staying 100% stable.
+#[inline(never)]
+fn sort_small_ranks(
+    len: usize,
+    cmp: &mut dyn FnMut(usize, usize) -> Ordering,
+    rank: &mut [usize; SMALL_LEN],
+) -> bool {
+    let mut sorted = true;
+    for i in 1..len {
+        if cmp(i - 1, i) == Ordering::Greater {
+            sorted = false;
+            break;
+        }
+    }
+    if sorted {
+        return false;
+    }
+    let mut order = [0usize; SMALL_LEN];
+    for (i, slot) in order.iter_mut().take(len).enumerate() {
+        *slot = i;
+    }
+    for i in 1..len {
+        let Some(&key) = order.get(i) else {
+            break;
+        };
+        let mut j = i;
+        while j > 0 {
+            let Some(&prev) = order.get(j - 1) else {
+                break;
+            };
+            if cmp(prev, key) != Ordering::Greater {
+                break;
+            }
+            if let Some(dst) = order.get_mut(j) {
+                *dst = prev;
+            }
+            j -= 1;
+        }
+        if let Some(dst) = order.get_mut(j) {
+            *dst = key;
+        }
+    }
+    for (new_pos, &old_pos) in order.iter().take(len).enumerate() {
+        if let Some(slot) = rank.get_mut(old_pos) {
+            *slot = new_pos;
+        }
+    }
+    true
+}
+
 /// Compute destination ranks `rank[old_pos] = new_pos` for stably sorting `len` elements.
 ///
 /// Returns an empty vector (zero heap allocations) when `len <= 1` or the input is already
@@ -57,30 +110,67 @@ fn apply_ranks<T>(slice: &mut [T], rank: &mut [usize]) {
     }
 }
 
+enum RankBuf {
+    None,
+    Small([usize; SMALL_LEN]),
+    Large(Vec<usize>),
+}
+
+#[inline(never)]
+fn compute_ranks(len: usize, cmp: &mut dyn FnMut(usize, usize) -> Ordering) -> RankBuf {
+    if len <= 1 {
+        return RankBuf::None;
+    }
+    if len <= SMALL_LEN {
+        let mut rank = [0usize; SMALL_LEN];
+        if sort_small_ranks(len, cmp, &mut rank) {
+            return RankBuf::Small(rank);
+        }
+        return RankBuf::None;
+    }
+    let rank = sort_ranks(len, cmp);
+    if rank.is_empty() {
+        RankBuf::None
+    } else {
+        RankBuf::Large(rank)
+    }
+}
+
+fn apply_rank_buf<T>(slice: &mut [T], rank: RankBuf) {
+    match rank {
+        RankBuf::None => {}
+        RankBuf::Small(mut buf) => {
+            if let Some(sub) = buf.get_mut(..slice.len()) {
+                apply_ranks(slice, sub);
+            }
+        }
+        RankBuf::Large(mut buf) => apply_ranks(slice, &mut buf),
+    }
+}
+
+/// Shared non-generic `f64::total_cmp` slice sort (one `driftsort<f64>` symbol across the crate graph,
+/// zero heap allocation, zero indirect comparator overhead).
+#[inline(never)]
+pub fn f64_total(slice: &mut [f64]) {
+    slice.sort_by(f64::total_cmp);
+}
+
 /// Stably sort `slice` with comparator `cmp` without monomorphizing drift-sort per `(T, F)`.
 pub fn by<T, F: FnMut(&T, &T) -> Ordering>(slice: &mut [T], mut cmp: F) {
-    let mut rank = sort_ranks(slice.len(), &mut |a, b| {
-        match (slice.get(a), slice.get(b)) {
-            (Some(x), Some(y)) => cmp(x, y),
-            _ => Ordering::Equal,
-        }
+    let rank = compute_ranks(slice.len(), &mut |a, b| match (slice.get(a), slice.get(b)) {
+        (Some(x), Some(y)) => cmp(x, y),
+        _ => Ordering::Equal,
     });
-    if !rank.is_empty() {
-        apply_ranks(slice, &mut rank);
-    }
+    apply_rank_buf(slice, rank);
 }
 
 /// Stably sort `slice` by key `key` without monomorphizing drift-sort per `(T, F, K)`.
 pub fn by_key<T, K: Ord, F: FnMut(&T) -> K>(slice: &mut [T], mut key: F) {
-    let mut rank = sort_ranks(slice.len(), &mut |a, b| {
-        match (slice.get(a), slice.get(b)) {
-            (Some(x), Some(y)) => key(x).cmp(&key(y)),
-            _ => Ordering::Equal,
-        }
+    let rank = compute_ranks(slice.len(), &mut |a, b| match (slice.get(a), slice.get(b)) {
+        (Some(x), Some(y)) => key(x).cmp(&key(y)),
+        _ => Ordering::Equal,
     });
-    if !rank.is_empty() {
-        apply_ranks(slice, &mut rank);
-    }
+    apply_rank_buf(slice, rank);
 }
 
 /// Stably sort `slice` by cached key `key` without monomorphizing drift-sort per `(T, F, K)`.
@@ -89,15 +179,11 @@ pub fn by_cached_key<T, K: Ord, F: FnMut(&T) -> K>(slice: &mut [T], mut key: F) 
         return;
     }
     let keys: Vec<K> = slice.iter().map(&mut key).collect();
-    let mut rank = sort_ranks(slice.len(), &mut |a, b| {
-        match (keys.get(a), keys.get(b)) {
-            (Some(x), Some(y)) => x.cmp(y),
-            _ => Ordering::Equal,
-        }
+    let rank = compute_ranks(slice.len(), &mut |a, b| match (keys.get(a), keys.get(b)) {
+        (Some(x), Some(y)) => x.cmp(y),
+        _ => Ordering::Equal,
     });
-    if !rank.is_empty() {
-        apply_ranks(slice, &mut rank);
-    }
+    apply_rank_buf(slice, rank);
 }
 
 /// Extension methods for type-erased stable sorting of slices and vectors.

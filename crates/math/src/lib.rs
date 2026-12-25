@@ -11,7 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod sort;
-pub use sort::{CollectBTree, SliceSort, btree_map_from, btree_set_from};
+pub use sort::{CollectBTree, SliceSort, btree_map_from, btree_set_from, f64_total as sort_f64};
 
 /// The unit vector is the neutral placement maths' (`cad-geom`), so a kernel's interface names
 /// the same type.

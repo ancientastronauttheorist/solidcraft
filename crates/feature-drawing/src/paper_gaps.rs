@@ -283,7 +283,7 @@ pub fn cut_arc(
                 breaks.extend(fractions(angle).into_iter().filter(|t| (0.0..=1.0).contains(t)));
             }
         }
-        breaks.sort_by_erased(f64::total_cmp);
+        solidcraft_math::sort_f64(&mut breaks);
         for pair in breaks.windows(2) {
             let [lo, hi] = [pair[0], pair[1]];
             if hi - lo <= 0.0 {

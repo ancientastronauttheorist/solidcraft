@@ -40,7 +40,6 @@
 //! nearest-edge search of `sm_InsideMaterial` keeps the first of equally near edges, in
 //! the face's edge order, as the fork's strict `<` does. There is no recursion.
 
-use solidcore_kernel::sort::SliceSort as _;
 use super::{RailClassificationContext, LENT_CLASSIFICATION, OP};
 use crate::blend::fillet_classification::FilletClassObject;
 use crate::blend::fillet_geom::p1::{CornerLookup, FilletBrep, FilletGeomType};
@@ -927,7 +926,7 @@ fn in_span_stretches(
                     .filter(|&t| t > piece.min() && t < piece.max()),
             );
         }
-        cuts.sort_by_erased(f64::total_cmp);
+        solidcore_kernel::sort::f64_total(&mut cuts);
         if index == 0 {
             points.push(piece.min());
         }

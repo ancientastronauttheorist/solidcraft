@@ -39,7 +39,7 @@ pub fn hatch_origin(normal: [f64; 2], starts: impl IntoIterator<Item = [f64; 2]>
     let [nx, ny] = normal;
     let mut heights: Vec<f64> =
         starts.into_iter().map(|[x, y]| ((nx * x) + (ny * y)).rem_euclid(spacing)).filter(|height| height.is_finite()).collect();
-    heights.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut heights);
     let first = heights.first().copied().unwrap_or_default();
     let next = heights.iter().copied().skip(1).chain(std::iter::once(first + spacing));
     let phase = heights

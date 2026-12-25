@@ -333,7 +333,7 @@ impl BreakMap {
                 }
             }
         }
-        cuts.sort_by_erased(f64::total_cmp);
+        crate::sort::f64_total(&mut cuts);
         cuts.dedup();
         let mut pieces = Vec::new();
         for pair in cuts.windows(2) {

@@ -72,7 +72,7 @@
 //!
 //! Cancellation: the solid, extended and shell paths poll the kernel's cancel token (#2136, #2372) per face, edge use, vertex and stitch pass; the static offset's status collapse passes `Cancelled` through, and the shell and offset APIs return `Cancelled`, not `Ok`, under a fired token.
 
-use solidcore_kernel::sort::{SliceSort as _, CollectBTree as _};
+use solidcore_kernel::sort::CollectBTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::attributes;
@@ -1093,7 +1093,7 @@ fn boundary_samples(
         for ((curve, ivl), mut at) in edges.iter().zip(cuts) {
             at.push(ivl.min());
             at.push(ivl.max());
-            at.sort_by_erased(f64::total_cmp);
+            solidcore_kernel::sort::f64_total(&mut at);
             let mut ts = vec![ivl.min()];
             ts.extend(at.windows(2).filter_map(|w| match w {
                 [lo, hi] if lo < hi => Some(0.5 * (lo + hi)),

@@ -94,7 +94,6 @@
 //!   `CreateSimpleOffset`'s frame are passed on where upstream ignores them, and
 //!   `IsDegenerate` is `false` without a NURB, as the fork (tangency-labs/smlib 8843967).
 
-use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::curve::ellipse::{Ellipse, EllipseOptions};
 use crate::curve::line::{BoundedLineOptions, Line};
@@ -751,7 +750,7 @@ impl BSplineCurve {
                 .filter(|&t| t > interval.min() && t < interval.max()),
         );
         breaks.push(interval.max());
-        breaks.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut breaks);
         breaks.dedup();
 
         let z = frame.z_axis();

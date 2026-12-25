@@ -294,7 +294,7 @@ pub(crate) fn ranked(made: Vec<Option<(SheetPart, Option<f64>)>>) -> Vec<Option<
         }
     }
     for v in starts.values_mut() {
-        v.sort_by_erased(f64::total_cmp);
+        solidcraft_geom::sort_f64(&mut *v);
         v.dedup();
     }
     made.into_iter()

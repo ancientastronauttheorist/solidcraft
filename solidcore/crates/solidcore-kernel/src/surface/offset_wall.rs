@@ -42,7 +42,6 @@
 //!
 //! Not upstream: no counterpart in SMLib. Deviations: none. No recursion.
 
-use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::station::as_b_spline;
 use crate::error::{Result, SolidError};
 use crate::geom::extent2d::Extent2d;
@@ -561,7 +560,7 @@ fn knots_to_add(knots: &[f64], to: &[f64]) -> Vec<f64> {
             out.push(x);
         }
     }
-    out.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut out);
     out
 }
 

@@ -238,7 +238,7 @@ impl<'a> FaceTrims<'a> {
                 intervals.push((a.min(b), a.max(b)));
             }
         }
-        cuts.sort_by_erased(f64::total_cmp);
+        solidcraft_math::sort_f64(&mut cuts);
         let (pairs, leftover) = cuts.as_chunks::<2>();
         if !leftover.is_empty() {
             return Err(KernelError::Invalid("iso curve: trim loop has an unpaired crossing".into()));

@@ -383,7 +383,7 @@ fn turned_or_mirrored(a: &Body, b: &Body, scale: f64) -> bool {
         (Some(u), Some(v), Some(boxa), Some(boxb)) => {
             let sorted = |v: [f64; 3]| {
                 let mut v = v;
-                v.sort_by_erased(f64::total_cmp);
+                solidcraft_geom::sort_f64(&mut v);
                 v
             };
             let (sa, sb) = (sorted([0, 1, 2].map(|i| boxa.1[i] - boxa.0[i])), sorted([0, 1, 2].map(|i| boxb.1[i] - boxb.0[i])));

@@ -1485,7 +1485,7 @@ impl FootBlend {
             ts.extend(self.proof_stations(a, b)?);
         }
         ts.extend(at);
-        ts.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut ts);
         ts.dedup();
         let found = |leg: f64| -> Result<bool> {
             let mut near: Option<FootStation> = None;
@@ -1911,7 +1911,7 @@ impl FootBlend {
         if !within.is_empty() {
             ts.extend(within.iter().flatten().copied());
             ts.retain(|t| within.iter().any(|&[a, b]| (a..=b).contains(t)));
-            ts.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut ts);
             ts.dedup();
         }
         Ok(ts)

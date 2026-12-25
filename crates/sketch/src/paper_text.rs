@@ -1077,7 +1077,7 @@ fn stem(face: &ttf_parser::Face, metrics: &TextMetrics) -> Option<u16> {
             }
         }
     }
-    xs.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut xs);
     let width = xs.get(1)? - xs.first()?;
     u16::try_from(width.round() as i64).ok().filter(|w| *w > 0)
 }

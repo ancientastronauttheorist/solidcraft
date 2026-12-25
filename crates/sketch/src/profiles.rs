@@ -4086,7 +4086,7 @@ fn split_partial_overlaps(segs: &mut Vec<Seg2>, loop_ids: &mut Vec<usize>, alive
             new_alive.push(true);
             continue;
         };
-        ts.sort_by_erased(f64::total_cmp);
+        solidcraft_geom::sort_f64(&mut ts);
         let mut cuts: Vec<f64> = Vec::with_capacity(ts.len() + 2);
         cuts.push(0.0);
         for t in ts {

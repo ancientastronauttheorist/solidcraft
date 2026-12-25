@@ -1575,7 +1575,7 @@ fn without_unusable_fit(why: &str, limit: f64) -> String {
 /// The warning of a fillet whose radius `asked` was reduced to `used` (per edge).
 fn reduced_note(used: &[f64], asked: f64) -> String {
     let mut values: Vec<f64> = used.iter().copied().filter(|r| *r < asked).collect();
-    values.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut values);
     values.dedup();
     let shown = values.iter().map(|v| show_mm(*v)).collect::<Vec<_>>().join(", ");
     let n = used.iter().filter(|r| **r < asked).count();

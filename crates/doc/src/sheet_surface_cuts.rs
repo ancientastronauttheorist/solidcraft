@@ -1585,7 +1585,7 @@ fn roots01(c: &[f64]) -> Vec<f64> {
             let mut stops = vec![0.0];
             stops.extend(roots01(&derivative(c)));
             stops.push(1.0);
-            stops.sort_by_erased(f64::total_cmp);
+            solidcraft_geom::sort_f64(&mut stops);
             let mut out = Vec::new();
             for w in stops.windows(2) {
                 let &[mut lo, mut hi] = w else { continue };
@@ -1698,7 +1698,7 @@ fn ray_crossings(s: &Seg2, end: Vec2, p: Vec2) -> usize {
                 t => center.y + radius * (start + sweep * t).det_sin(),
             };
             let count_stops = |stops: &mut [f64]| {
-                stops.sort_by_erased(f64::total_cmp);
+                solidcraft_geom::sort_f64(stops);
                 stops
                     .windows(2)
                     .filter(|w| {
@@ -1756,7 +1756,7 @@ fn ray_crossings(s: &Seg2, end: Vec2, p: Vec2) -> usize {
             let mut stops = vec![0.0];
             stops.extend(roots01(&plus(&times(&derivative(y), w), &times(y, &derivative(w)), -1.0)));
             stops.push(1.0);
-            stops.sort_by_erased(f64::total_cmp);
+            solidcraft_geom::sort_f64(&mut stops);
             let level = plus(y, w, -p.y);
             let at = |t: f64| if t >= 1.0 { end } else { curve_at(s, &curve, t) };
             stops

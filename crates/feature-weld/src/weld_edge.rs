@@ -1314,7 +1314,7 @@ fn stack_at(plates: &[EdgePlate], at: [f64; 3], s: [f64; 3], n: [f64; 3], far: f
         let mut missing = None;
         for (i, p) in plates.iter().enumerate() {
             let mut hits: Vec<f64> = p.body.face_hits_by_ray(from, s)?.iter().map(|h| h.distance - far).collect();
-            hits.sort_by_erased(f64::total_cmp);
+            solidcraft_math::sort_f64(&mut hits);
             // (a ray along the seam of two faces, where a bend meets its leg or at a hem's fold,
             // hits the sheet's face twice at one place: one crossing, the ray inside on one side of
             // it only. A ray grazing an edge, in and out at one place, keeps both hits: dropping one

@@ -2553,7 +2553,7 @@ impl Wrap {
             cuts.extend(crossings(seg, (k * quarter - on.delta) * self.r / on.sigma));
             k += 1.0;
         }
-        cuts.sort_by_erased(f64::total_cmp);
+        solidcraft_math::sort_f64(&mut cuts);
         cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-10);
         let mut breaks = vec![0.0];
         for w in cuts.windows(2) {

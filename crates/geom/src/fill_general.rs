@@ -1133,7 +1133,7 @@ fn check_folds(net: &Net, d: &[[f64; 2]], lo: [f64; 2], hi: [f64; 2]) -> SplineR
     if sizes.is_empty() {
         return Ok(());
     }
-    sizes.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut sizes);
     let median = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
     let smallest = sizes.first().copied().unwrap_or(0.0);
     if !(smallest > 1e-3 * median) {

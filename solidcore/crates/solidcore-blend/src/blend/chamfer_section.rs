@@ -21,7 +21,6 @@
 //!
 //! Not upstream (solidcore's). Deviations: none. No recursion.
 
-use solidcore_kernel::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::math::det;
 use crate::surface::procedural_blend::chamfer::ChamferSize;
@@ -248,7 +247,7 @@ fn ray_meets(b: &Support, from: V, dir: V) -> Option<f64> {
         .into_iter()
         .filter(|l| *l > 1e-14)
         .collect();
-    hits.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut hits);
     hits.into_iter()
         .find_map(|l| b.arc_of(add(from, scale(dir, l))))
 }

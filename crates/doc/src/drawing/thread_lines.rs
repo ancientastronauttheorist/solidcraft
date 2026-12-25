@@ -307,7 +307,7 @@ fn runs(lo: f64, hi: f64, spans: &[Span], join: f64) -> Vec<(f64, f64, Visibilit
         }
     }
     let mut cuts: Vec<f64> = merged.iter().flat_map(|s| [s.lo, s.hi]).filter(|t| *t > lo && *t < hi).chain([lo, hi]).collect();
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     cuts.dedup();
     let mut out: Vec<(f64, f64, Visibility)> = Vec::new();
     for (&a, &b) in cuts.iter().zip(cuts.iter().skip(1)) {

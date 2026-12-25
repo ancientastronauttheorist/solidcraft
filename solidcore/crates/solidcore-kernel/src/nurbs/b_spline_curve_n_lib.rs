@@ -129,7 +129,6 @@
 //!   evaluations of `SetIntersectionCurveThroughPoint` (a failed one leaves upstream's
 //!   default-constructed vectors, [`Vec3::UNDEF`]).
 
-use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::interval::Ivl;
 use crate::error::nurbs::BSplineFailure;
 use crate::error::{nurbs::NurbsFailure, Result, SolidError};
@@ -536,7 +535,7 @@ fn refine_ivl(u: &mut Vec<f64>, q: &mut Vec<[Ivl; 3]>, p: usize, target: &[f64])
 /// often.
 pub fn knot_union(a: &[f64], b: &[f64]) -> Vec<f64> {
     let mut all: Vec<f64> = a.iter().chain(b).copied().collect();
-    all.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut all);
     all.dedup();
     let mut out = Vec::new();
     for t in all {

@@ -282,7 +282,7 @@ pub(crate) fn line_crossings(seg: &Seg2, origin: Vec2, normal: Vec2) -> Vec<f64>
     };
     let len = seg_length(seg);
     ts.retain(|&t| t * len > EPS && (1.0 - t) * len > EPS);
-    ts.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut ts);
     ts
 }
 
@@ -290,7 +290,7 @@ pub(crate) fn line_crossings(seg: &Seg2, origin: Vec2, normal: Vec2) -> Vec<f64>
 /// shorter (by [`seg_length`]).
 #[must_use]
 pub(crate) fn seg_cuts(seg: &Seg2, mut ts: Vec<f64>) -> Vec<(f64, f64)> {
-    ts.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut ts);
     let len = seg_length(seg);
     let starts = std::iter::once(0.0).chain(ts.iter().copied());
     let ends = ts.iter().copied().chain(std::iter::once(1.0));

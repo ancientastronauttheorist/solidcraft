@@ -21,7 +21,6 @@
 //! Deviations: none (no upstream counterpart). No recursion.
 
 use cad_geom::sort::CollectBTree as _;
-use cad_geom::sort::SliceSort as _;
 use std::collections::BTreeSet;
 
 use crate::curve::curve::CurveKind;
@@ -843,7 +842,7 @@ pub fn one_surface(k: &Kernel, b: &Brep) -> Result<Option<Pieces>> {
     // the grid: every face's box one cell of it, each cell one face's
     let breaks = |of: &dyn Fn(&Extent2d) -> [f64; 2]| -> Vec<f64> {
         let mut x: Vec<f64> = cells.iter().flat_map(|(_, bx, _)| of(bx)).collect();
-        x.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut x);
         x.dedup();
         x
     };

@@ -24,7 +24,6 @@
 //! Deviations: none (not ported). The loops are over the session's rails, pairwise; there
 //! is no recursion.
 
-use solidcore_kernel::sort::SliceSort as _;
 use std::collections::BTreeMap;
 
 use super::{invalid, FilletObject, SessionObjects};
@@ -220,7 +219,7 @@ impl SessionObjects<'_> {
             let Some(r) = rails.get(i) else {
                 continue;
             };
-            at.sort_by_erased(f64::total_cmp);
+            solidcore_kernel::sort::f64_total(&mut at);
             let ivl = r.curve.natural_interval();
             let mut pieces = Vec::new();
             let mut from = ivl.min();

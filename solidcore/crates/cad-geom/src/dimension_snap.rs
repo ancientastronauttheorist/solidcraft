@@ -273,7 +273,7 @@ pub fn across_snaps(
             }
         }
     }
-    near.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut near);
     near.dedup_by(|x, y| (*x - *y).abs() <= SAME_MM);
     for pair in near.windows(2) {
         let &[low, high] = pair else { continue };
@@ -287,7 +287,7 @@ pub fn across_snaps(
     // One per place, the first kind kept, and none where a line beside it already stands: any line
     // beside it, not only the nearest ones the snaps came from.
     let mut taken: Vec<f64> = beside.iter().copied().filter(|x| x.is_finite()).collect();
-    taken.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut taken);
     let stands_at = |at: f64| {
         taken
             .get(taken.partition_point(|&line| line < at - SAME_MM))

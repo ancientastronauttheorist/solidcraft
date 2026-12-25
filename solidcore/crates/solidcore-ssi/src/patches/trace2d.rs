@@ -1311,7 +1311,7 @@ fn sweep_sides(
                 .chain(meets.iter().copied())
                 .filter(|&x| x > valley.x0 && x < valley.x1),
         );
-        breaks.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut breaks);
         for w in breaks.windows(2) {
             let &[x0, x1] = w else {
                 continue;
@@ -1354,7 +1354,7 @@ fn sweep_lines(cell: &Cell, dir: usize, a: f64, b: f64, clear: f64, out: &mut Ve
     };
     let mut breaks = vec![a, b];
     breaks.extend(low.into_iter().chain(high).filter(|&x| x > a && x < b));
-    breaks.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut breaks);
     let value = |x: f64, y: f64| {
         if dir == 0 {
             cell.g.at(x, y)
@@ -1791,7 +1791,7 @@ fn zero_edges(piece: &Piece, cell: &Cell, exact: f64) -> Option<Divided> {
         out.meets.extend(reached.iter().map(|&x| on_edge(x)));
         let mut breaks = vec![0.0, 1.0];
         breaks.extend(reached);
-        breaks.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut breaks);
         breaks.dedup_by(|x, y| (*x - *y).abs() <= 1e-12);
         if !owns(e) {
             continue;
@@ -1917,7 +1917,7 @@ fn sweep_cell(piece: &Piece, cell: &Cell, dir: usize, clear: f64, out: &mut Vec<
     let mut breaks = vec![0.0, 1.0];
     breaks.extend(low_roots.into_iter().flatten());
     breaks.extend(high_roots.into_iter().flatten());
-    breaks.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut breaks);
     breaks.dedup_by(|x, y| (*x - *y).abs() <= 1e-15);
     let value = |x: f64, y: f64| {
         if dir == 0 {

@@ -747,7 +747,7 @@ fn on_material(s: Vec2, e: Vec2, regions: &[Region2]) -> Vec<(Vec2, Vec2)> {
             cuts.extend(solidcraft_feature_sheet_metal::crossings(&line, &l.segs).iter().map(|c| c.1));
         }
     }
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     cuts.dedup_by(|x, y| (*x - *y).abs() <= 1e-12);
     let Some(d) = (e - s).normalized() else { return Vec::new() };
     let hair = s.dist(e) * 1e-6;
@@ -808,7 +808,7 @@ pub(crate) fn crossings_across(r: &Region2, (p, u): (Vec2, Vec2)) -> Vec<f64> {
                         turn += PI;
                     }
                     stops.push(1.0);
-                    stops.sort_by_erased(f64::total_cmp);
+                    solidcraft_geom::sort_f64(&mut stops);
                     let at = |t: f64| match t {
                         t if t <= 0.0 => s.start(),
                         t if t >= 1.0 => end,
@@ -841,7 +841,7 @@ pub(crate) fn crossings_across(r: &Region2, (p, u): (Vec2, Vec2)) -> Vec<f64> {
             }
         }
     }
-    out.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut out);
     out
 }
 
@@ -1954,7 +1954,7 @@ fn read_surfaces(
             side.iter().filter_map(|g| behind(*g)).filter(|(e, _, back)| *back && (e - d).abs() > tol * 10.0).map(|(e, ..)| e).collect();
         if !found.is_empty() {
             found.push(d);
-            found.sort_by_erased(f64::total_cmp);
+            solidcraft_geom::sort_f64(&mut found);
             found.dedup_by(|x, y| (*x - *y).abs() <= tol * 10.0);
             let list: Vec<String> = found.iter().map(|e| format!("{e:.3}")).collect();
             return err(format!("walls {} mm thick: not one sheet; Convert takes its surfaces", list.join(" and ")));
@@ -3613,7 +3613,7 @@ pub(crate) fn in_material(regions: &[Region2], [a, b]: [Vec2; 2]) -> Vec<[Vec2; 
     for l in regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)) {
         at.extend(solidcraft_feature_sheet_metal::crossings(&line, &l.segs).iter().map(|c| c.1));
     }
-    at.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut at);
     at.dedup();
     let holds = crate::sheet_surface_cuts::holds;
     let inside = |p: Vec2| regions.iter().any(|r| holds(&r.outer, p) && !r.holes.iter().any(|h| holds(h, p)));
@@ -5910,7 +5910,7 @@ impl SurfaceSheet {
                     cuts.extend(solidcraft_feature_sheet_metal::crossings(&line, &l.segs).iter().map(|c| c.1));
                 }
             }
-            cuts.sort_by_erased(f64::total_cmp);
+            solidcraft_geom::sort_f64(&mut cuts);
             cuts.dedup_by(|x, y| (*x - *y).abs() <= 1e-12);
             for w in cuts.windows(2) {
                 let (u0, u1) = (w[0], w[1]);

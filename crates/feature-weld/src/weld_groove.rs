@@ -932,7 +932,7 @@ fn cut(picks: [&GroovePick<'_>; 2], parts: [JointPart; 2], through: bool, zone: 
 
     // the cuts: every span's ends, those within the zone tolerance of each other as one
     let mut cuts: Vec<f64> = reads.iter().flatten().flat_map(|r| r.span).collect();
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut cuts);
     cuts.dedup_by(|later, earlier| *later - *earlier <= zone);
     let (Some(&start), Some(&end)) = (cuts.first(), cuts.last()) else {
         return Err(GrooveRefusal::Invalid("no groove face picked"));

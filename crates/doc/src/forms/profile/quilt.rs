@@ -1,5 +1,6 @@
 //! Derived guide routing on the native quilt, preserving original rim provenance.
 use super::*;
+use solidcraft_geom::SliceSort as _;
 use kernel::history::{BodyHistory, EdgeOrigin, History};
 use solidcraft_geom::tess::uv;
 use solidcraft_kernel::api::record::brep;

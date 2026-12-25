@@ -1278,7 +1278,7 @@ impl Rev {
             }
             out.push(wrap(0.5 * (lo + hi)));
         }
-        out.sort_by_erased(f64::total_cmp);
+        solidcore_kernel::sort::f64_total(&mut out);
         let span = self.dom[1] - self.dom[0];
         out.dedup_by(|x, y| (*x - *y).abs() <= 1e-9 * span);
         // A closed profile's start and end are one point: one root there, not two.
@@ -1307,7 +1307,7 @@ impl Rev {
             // intervals shrink around the zeros of dr, which are sampled so none is stepped over.
             let extra = self.roots(&ss, 0);
             ss.extend(extra);
-            ss.sort_by_erased(f64::total_cmp);
+            solidcore_kernel::sort::f64_total(&mut ss);
             ss.dedup_by(|x, y| (*x - *y).abs() <= 1e-15 * (self.dom[1] - self.dom[0]));
         }
         if rho <= 1e-12 {
@@ -1969,7 +1969,7 @@ impl Nurbs {
                 .collect();
             cuts.push(dom[0]);
             cuts.push(dom[1]);
-            cuts.sort_by_erased(f64::total_cmp);
+            solidcore_kernel::sort::f64_total(&mut cuts);
             cuts.dedup();
             cuts.windows(2)
                 .filter_map(|w| Some([*w.first()?, *w.get(1)?]))

@@ -280,7 +280,7 @@ fn cut_position(loops: &[Loop], per: f64) -> Option<f64> {
     if xs.is_empty() {
         return None;
     }
-    xs.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut xs);
     let mut best = (0.0, f64::NEG_INFINITY);
     for (i, x) in xs.iter().enumerate() {
         let Some(next) = xs.get(i + 1).copied().or_else(|| xs.first().map(|f| f + per)) else { continue };

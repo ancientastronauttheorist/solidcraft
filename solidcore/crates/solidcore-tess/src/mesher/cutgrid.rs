@@ -362,7 +362,7 @@ fn clear_cells(gx: &[f64], gy: &[f64], segs: &[([f64; 2], [f64; 2])], rects: &Re
         let ym = 0.5 * (y0 + y1);
         let mut cross: Vec<f64> =
             segs.iter().filter(|(a, b)| (a[1] > ym) != (b[1] > ym)).map(|(a, b)| a[0] + (ym - a[1]) / (b[1] - a[1]) * (b[0] - a[0])).collect();
-        cross.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut cross);
         for i in 0..cu {
             let k = j * cu + i;
             let (Some(x0), Some(x1)) = (gx.get(i), gx.get(i + 1)) else { return None };

@@ -75,7 +75,6 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // the fork's NaN-safe tests
 
-use cad_geom::sort::SliceSort as _;
 use super::PrimitiveCreationAccess;
 use crate::curve::composite_curve::{CompositeCurve, OffsetDirection};
 use crate::curve::curve::p2::{CIRCLE_TYPE, LINE_TYPE};
@@ -667,7 +666,7 @@ fn seam_pcurve(
                 }
             }
         }
-        roots.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut roots);
         cuts.extend(roots);
     }
     cuts.push(1.0);

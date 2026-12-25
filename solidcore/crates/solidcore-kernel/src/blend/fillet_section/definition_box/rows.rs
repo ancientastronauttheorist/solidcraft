@@ -46,7 +46,6 @@
 //! is. A box much narrower than its leaf halves the leaf first (`RowFace::sharpen`): the
 //! order-`MAX_S` term a box takes from its leaf scales with the leaf's width, not the box's.
 
-use cad_geom::sort::SliceSort as _;
 use core::array::from_fn;
 
 use super::super::certificate::{
@@ -548,7 +547,7 @@ pub fn leader_cuts(d: &GnDefFace<'_>) -> (bool, Vec<f64>) {
             cuts.push(hi);
         }
     }
-    cuts.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut cuts);
     cuts.dedup();
     (d.swapped, cuts)
 }

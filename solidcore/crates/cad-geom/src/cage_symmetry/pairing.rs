@@ -694,7 +694,7 @@ fn by_distance(
 
 /// The upper one of two in the middle.
 fn median(mut values: Vec<f64>) -> Option<f64> {
-    values.sort_by_erased(f64::total_cmp);
+    crate::sort::f64_total(&mut values);
     values.get(values.len() / 2).copied()
 }
 

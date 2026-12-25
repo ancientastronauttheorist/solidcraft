@@ -1,6 +1,5 @@
 //! The tests of `primitive::primitive_creation::p3::sweeps` that build sweeps: they run above it, in `solidcore-sweep`.
 
-use solidcore_kernel::sort::SliceSort as _;
 use crate::curve::curve::Curve;
 use crate::kernel::Kernel;
 use crate::math::det;
@@ -658,7 +657,7 @@ fn issue_1113_open_chain_revolves_into_a_joined_sheet() {
         .abs();
         areas.push(a);
     }
-    areas.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut areas);
     for (got, want) in areas.iter().zip([14.0 * pi, 16.0 * pi]) {
         assert!(
             (got - want).abs() <= 1e-8 * want,
@@ -736,7 +735,7 @@ fn issue_1463_drilled_hole_profile_revolves_part_way_into_a_joined_sheet() {
             .abs();
             areas.push(a);
         }
-        areas.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut areas);
         for (got, want) in areas.iter().zip(want) {
             assert!(
                 (got - want).abs() <= 1e-8 * want,

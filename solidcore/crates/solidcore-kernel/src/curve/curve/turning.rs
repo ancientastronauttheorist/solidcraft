@@ -23,7 +23,6 @@
 //! ignoring underflow. Not counted: the rounding of the map from a sub-interval's `s` to
 //! the curve's `t`, which moves a kept range's ends by an ulp or two of `t`.
 
-use cad_geom::sort::SliceSort as _;
 use crate::blend::fillet_section::interval::Ivl;
 use crate::curve::curve::p2::{Curve, CurveKind};
 use crate::error::{Result, SolidError};
@@ -955,7 +954,7 @@ impl crate::eval::Curve2 {
             }
             breaks.extend(ranges.into_iter().flat_map(|(a, b)| [a, b]));
         }
-        breaks.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut breaks);
         breaks.dedup();
         Ok(breaks)
     }

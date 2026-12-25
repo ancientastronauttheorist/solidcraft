@@ -370,7 +370,7 @@ pub(crate) fn inside_ranges(c: &C3, s: &S3, trim: &Trim, slack: f64) -> Vec<[f64
             .filter_map(|q| closest.param(*q).filter(|t| c.at(*t).dist(*q) <= near)),
     );
     ts.retain(|t| *t >= t0 && *t <= t1);
-    ts.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut ts);
     ts.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * (t1 - t0));
     let mut hints = Vec::new();
     let states: Vec<bool> = ts

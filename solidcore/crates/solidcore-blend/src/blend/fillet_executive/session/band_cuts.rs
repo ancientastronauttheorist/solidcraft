@@ -1410,7 +1410,7 @@ impl Band {
         if out.iter().any(|s| !s.is_finite()) {
             return Ok(None);
         }
-        out.sort_by_erased(f64::total_cmp);
+        solidcore_kernel::sort::f64_total(&mut out);
         out.dedup_by(|b, a| *b - *a <= tol);
         Ok(Some(out))
     }

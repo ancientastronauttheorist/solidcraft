@@ -115,7 +115,7 @@ fn near_arc(center: (f64, f64), radius: f64, start: f64, sweep: f64, v: f64, q: 
         for (l, h) in bands {
             let mut points = vec![l, h];
             points.extend(cuts.iter().copied().filter(|&x| l < x && x < h));
-            points.sort_by_erased(f64::total_cmp);
+            solidcraft_math::sort_f64(&mut points);
             for w in points.windows(2) {
                 let &[x0, x1] = w else { continue };
                 if x1 <= x0 {

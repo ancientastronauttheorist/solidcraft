@@ -4457,7 +4457,7 @@ fn loop_contains(edges: &[solidcraft_kernel::api::body_values::UsePcurve], u: f6
         }
     }
     let mut inside = false;
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     let mut previous = None;
     for cut in cuts {
         if previous.is_none_or(|last| cut > last) && cut > u {
@@ -4478,7 +4478,7 @@ fn pcurve_levels(curve: &solidcraft_kernel::api::record::brep::Curve2, lo: f64, 
     };
     let mut out: Vec<_> = (0..=LEVELS).map(|i| lo + (hi - lo) * i as f64 / LEVELS as f64).collect();
     out.extend(knots.iter().copied().filter(|t| *t > lo && *t < hi));
-    out.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut out);
     out.dedup_by(|a, b| (*a - *b).abs() <= (lo.abs() + hi.abs() + 1.0) * f64::EPSILON * 8.0);
     out
 }

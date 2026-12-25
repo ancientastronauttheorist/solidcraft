@@ -276,7 +276,7 @@ impl RailSpans {
 
     fn knots(&self) -> Vec<f64> {
         let mut out: Vec<f64> = self.spans.iter().flat_map(|(ab, _)| *ab).collect();
-        out.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut out);
         out.dedup();
         out
     }
@@ -556,7 +556,7 @@ fn knot_lines(rects: &[[f64; 4]]) -> [Vec<f64>; 2] {
         vs.extend([v0, v1]);
     }
     for line in &mut lines {
-        line.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut *line);
         line.dedup();
     }
     lines

@@ -74,7 +74,6 @@
 //!   trim curves of a face during a Boolean operation.
 //! - Debug-only work (`SM_ASSERT`, `SM_DEBUG_CODE` drawing) is not ported.
 
-use cad_geom::sort::SliceSort as _;
 use crate::curve::composite_curve::CompositeCurve;
 use crate::curve::crv_on_surf::{CrvOnSurf, CONTINUITY_ANGLE};
 use crate::curve::curve::p8::CurveIntersectOptions;
@@ -1847,7 +1846,7 @@ impl Surface {
 
             // Classify each segment as in or out of the this surface.
             // (ShellSort with smgu_DoubleLessThan: ascending)
-            params.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut params);
 
             for pair in params.windows(2) {
                 let [p0, p1] = pair else {
@@ -2206,7 +2205,7 @@ impl Surface {
                     break_params.push(b);
                 }
             }
-            break_params.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut break_params);
         }
 
         let surface = self.clone_for_evaluation()?;

@@ -575,7 +575,7 @@ fn wall_heights(
         }
     }
     let mut heights: Vec<f64> = rims.iter().map(|&(h, _)| h).collect();
-    heights.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut heights);
     heights.dedup();
     let [low, high] = heights.as_slice() else {
         return Ok(None);

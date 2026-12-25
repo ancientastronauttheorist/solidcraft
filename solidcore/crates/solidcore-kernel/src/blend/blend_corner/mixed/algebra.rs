@@ -842,7 +842,7 @@ pub fn compose(srf: &Srf, pc: &Crv) -> Result<Crv> {
     // [`refine`] walks the breaks in order, but the crossings come in one break line at a
     // time: sort them first, or a crossing before a later-found one is skipped and its piece
     // is expanded in one patch past that patch's edge.
-    cuts.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut cuts);
     cuts.dedup();
     let pc = refine(pc, &cuts)?;
     let mut out = Crv {

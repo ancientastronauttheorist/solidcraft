@@ -368,7 +368,7 @@ pub(crate) fn clears_floor(to: f64, floor: f64, tapped: bool, pitch: f64) -> boo
 /// The standard lengths of a family with one, shortest first.
 pub(crate) fn lengths_of(family: &str) -> Option<Vec<f64>> {
     let mut l = super::family_lengths(family)?;
-    l.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut l);
     Some(l)
 }
 

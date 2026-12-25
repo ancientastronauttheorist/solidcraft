@@ -3853,7 +3853,7 @@ impl SurfaceSheet {
             }
         }
         breaks.retain(|s| (0.0..=len).contains(s));
-        breaks.sort_by_erased(f64::total_cmp);
+        solidcraft_geom::sort_f64(&mut breaks);
         let mut left: Vec<(f64, f64)> = Vec::new();
         for w in breaks.windows(2) {
             let (lo, hi) = (w[0], w[1]);
@@ -5219,7 +5219,7 @@ pub(crate) fn reaches(region: &Region2, band: &LapBand) -> Vec<(f64, f64)> {
         }
     }
     breaks.retain(|s| (0.0..=band.length).contains(s));
-    breaks.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut breaks);
     let mut out: Vec<(f64, f64)> = Vec::new();
     for w in breaks.windows(2) {
         let (lo, hi) = (w[0], w[1]);

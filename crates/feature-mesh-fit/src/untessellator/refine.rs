@@ -465,7 +465,7 @@ fn around_axis(mesh: &Mesh, piece: &[usize], s: &Surface) -> Option<usize> {
             dot(d, v).det_atan2(dot(d, u))
         })
         .collect();
-    ang.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut ang);
     let step = ANGLE_STEP.to_radians();
     let mut n = 0;
     let mut last = f64::NEG_INFINITY;

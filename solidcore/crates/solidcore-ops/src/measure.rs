@@ -2548,7 +2548,7 @@ impl Body {
                     }
                 }
             }
-            cuts.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut cuts);
             Ok(Ok(cuts))
         })?
     }

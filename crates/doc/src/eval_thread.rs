@@ -1308,7 +1308,7 @@ fn with_taper(law: &[(f64, f64)], turns: f64, rate: f64) -> Vec<(f64, f64)> {
         }
     };
     let mut ts: Vec<f64> = law.iter().map(|(t, _)| *t).chain([0.0, turns]).collect();
-    ts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut ts);
     ts.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
     ts.into_iter().map(|t| (t, at(t) + rate * t)).collect()
 }

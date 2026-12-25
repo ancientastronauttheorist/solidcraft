@@ -50,7 +50,6 @@
 //! drop traces as upstream. No recursion: the pieces wait on an explicit list, bounded
 //! by the halvings.
 
-use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::{ignored, Result, SolidError};
 use crate::geom::extent1d::Extent1d;
@@ -602,7 +601,7 @@ fn pieces(section: &Section, nurb: &NurbCurve, interval: &Extent1d) -> Option<Ve
             })
             .collect();
         let mut crossings = section.crossings(&xyw, a, b)?;
-        crossings.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut crossings);
         let mut kept = vec![a];
         for c in crossings {
             if !is_pole(&pw, knots, p, span, *kept.last()?, c)? {

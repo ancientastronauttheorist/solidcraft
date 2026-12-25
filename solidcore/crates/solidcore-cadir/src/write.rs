@@ -1004,7 +1004,7 @@ fn sweep_along(
     if cuts.len() > BUDGET {
         return None;
     }
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcore::sort::f64_total(&mut cuts);
     cuts.dedup();
     let last = cuts.len().checked_sub(1)?;
     let at = |t: f64| {

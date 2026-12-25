@@ -1230,7 +1230,7 @@ impl Region2Geom for Region2 {
                     }
                 }
             }
-            xs.sort_by_erased(f64::total_cmp);
+            crate::sort::f64_total(&mut xs);
             for w in xs.chunks(2) {
                 if let [a, b] = w {
                     let p = Vec2::new((a + b) * 0.5, y);
@@ -1273,7 +1273,7 @@ impl Region2Geom for Region2 {
             return Vec::new();
         }
         let mut ys: Vec<f64> = edges.iter().flat_map(|(a, b)| [a.y, b.y]).collect();
-        ys.sort_by_erased(f64::total_cmp);
+        crate::sort::f64_total(&mut ys);
         ys.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
         let x_at =
             |e: &(Vec2, Vec2), y: f64| e.0.x + (y - e.0.y) / (e.1.y - e.0.y) * (e.1.x - e.0.x);

@@ -3,7 +3,6 @@
 //! edge becomes uses of its pieces with the use's pcurve cut at the same parameters
 //! ([`crate::bspline::segment`]: the same points at the same parameters). What a sheet needs so
 //! that another sheet's vertex on one of its edges is a vertex of both (no T-junction).
-use solidcraft_math::SliceSort as _;
 use crate::bspline::{HPoint, segment};
 use solidcraft_kernel_api::eval::{CurveEval, RecordEval};
 use solidcraft_kernel_api::record::brep::part::Part;
@@ -30,7 +29,7 @@ pub fn split_edges(brep: &Brep, at: &[(u32, f64)], eval: &impl RecordEval) -> Re
     let mut source: Vec<u32> = Vec::with_capacity(brep.edges.len() + at.len());
     let mut pieces: Vec<Vec<(u32, [f64; 2])>> = Vec::with_capacity(brep.edges.len());
     for (e, (edge, ts)) in brep.edges.iter().zip(cuts.iter_mut()).enumerate() {
-        ts.sort_by_erased(f64::total_cmp);
+        solidcraft_math::sort_f64(&mut *ts);
         ts.dedup();
         let curve = if ts.is_empty() { None } else { Some(eval.curve(edge.parameters()).map_err(|_| Invalid("a split edge's curve"))?) };
         let [a, b] = edge.interval;

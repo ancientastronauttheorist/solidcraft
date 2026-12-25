@@ -323,7 +323,7 @@ fn outline_along(body: &Body, surfaces: &[FaceSurface], n: Vec3) -> Option<Outli
     // a boss lost between them could be deeper than a touch.
     let same = 1e-9 * body.size().max(1.0);
     let near = same.min(READ);
-    levels.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut levels);
     levels.dedup_by(|x, y| (*x - *y).abs() <= near);
     if levels.len() > MAX_LEVELS || levels.windows(2).any(|w| matches!(w, [lo, hi] if hi - lo <= same)) {
         return None;
@@ -542,7 +542,7 @@ fn cut_levels(layer: &Layer, bands: &[&Band], same: f64) -> Option<Vec<f64>> {
     let near = same.min(READ);
     let inside = bands.iter().flat_map(|b| [b.lo, b.hi]).filter(|l| *l > layer.lo + near && *l < layer.hi - near);
     let mut levels: Vec<f64> = [layer.lo, layer.hi].into_iter().chain(inside).collect();
-    levels.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut levels);
     levels.dedup_by(|x, y| (*x - *y).abs() <= near);
     (!levels.windows(2).any(|w| matches!(w, [lo, hi] if hi - lo <= same))).then_some(levels)
 }

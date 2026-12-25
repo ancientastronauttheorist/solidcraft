@@ -150,7 +150,7 @@ impl Turns {
 /// (the smallest radius that angle is measured at); `None` otherwise.
 fn widest_free(samples: &[[f64; 2]], k: usize, radius: f64, tol: f64) -> Option<f64> {
     let mut angles: Vec<f64> = samples.iter().filter_map(|q| q.get(k)).map(|a| a.rem_euclid(TAU)).collect();
-    angles.sort_by_erased(f64::total_cmp);
+    solidcore::sort::f64_total(&mut angles);
     let (first, last) = (*angles.first()?, *angles.last()?);
     let mut best = (first + TAU - last, last);
     for pair in angles.windows(2) {
@@ -3403,7 +3403,7 @@ impl Assembly<'_> {
         let arcs = loops.iter().flat_map(|(_, uses)| uses.iter().flat_map(|w| w.pieces.iter().map(Piece::blocked)));
         let arcs = arcs.chain(points.iter().map(|&p| frame.point_arc(p, self.tol)));
         let mut ends: Vec<f64> = arcs.flat_map(|[a, b]| [a.rem_euclid(TAU), b.rem_euclid(TAU)]).filter(|a| a.is_finite()).collect();
-        ends.sort_by_erased(f64::total_cmp);
+        solidcore::sort::f64_total(&mut ends);
         ends.dedup();
         // (width, middle) of each range between two ends, round the turn.
         let mut ranges: Vec<(f64, f64)> = Vec::new();

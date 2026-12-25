@@ -149,7 +149,6 @@
 //!   other `surface::surface` files
 //!   (`WR-663`).
 
-use cad_geom::sort::SliceSort as _;
 use crate::curve::curve::{Curve, CurveKind};
 use crate::error::surface::{SolveInput, SurfaceFailure};
 use crate::error::{ignore_status, ignored, Failure, Result, SolidError, SM_ERR_NULL_POINTER};
@@ -1596,7 +1595,7 @@ impl Surface {
             }
             points.extend(knots.iter().copied());
             points.retain(|x| x.is_finite());
-            points.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut points);
             points.dedup();
             for pair in points.windows(2) {
                 let [a, b] = [pair.first().copied(), pair.get(1).copied()];

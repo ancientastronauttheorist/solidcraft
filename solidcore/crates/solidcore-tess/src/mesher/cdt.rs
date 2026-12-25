@@ -1640,7 +1640,7 @@ fn scan(
                 }
             }
         }
-        xs.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut xs);
         let shift = if j % 2 == 1 { 0.5 * step[0] } else { 0.0 };
         for i in 0..=cols as usize {
             let u = bbox[0].0 + shift + step[0] * i as f64;

@@ -249,7 +249,7 @@ impl Grid {
             return;
         }
         let mut sizes: Vec<f64> = islands.iter().map(|i| (i.hi.x - i.lo.x).max(i.hi.y - i.lo.y)).filter(|s| s.is_finite() && *s > 0.0).collect();
-        sizes.sort_by_erased(f64::total_cmp);
+        solidcraft_geom::sort_f64(&mut sizes);
         let Some(median) = sizes.get(sizes.len() / 2) else { return };
         let cell = median * 2.0;
         if !(cell.is_finite() && cell > 0.0) {

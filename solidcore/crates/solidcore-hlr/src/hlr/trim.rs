@@ -596,7 +596,7 @@ fn index(segs: &Runs<[f64; 2]>, period: [Option<f64>; 2], r: [f64; 2]) -> Option
             non_horiz += 1;
         }
     }
-    vcross.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut vcross);
     vcross.shrink_to_fit();
     let (starts, entries, v0, v1, dv) = if non_horiz == 0 || !(v0 < v1) {
         (Vec::new(), Vec::new(), 0., 0., 1.)

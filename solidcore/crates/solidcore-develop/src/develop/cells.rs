@@ -35,7 +35,6 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
-use solidcore_kernel::sort::SliceSort as _;
 use crate::blend::fillet_section::certificate::{curve_derivs_over, NurbsCurve, SPAN_MAX_LEVEL};
 use crate::blend::fillet_section::interval::Ivl;
 use crate::blend::fillet_section::series::V3;
@@ -356,7 +355,7 @@ fn coordinate_parts(
             continue;
         }
         let up = x1.lo > 0.0;
-        cands.sort_by_erased(f64::total_cmp);
+        solidcore_kernel::sort::f64_total(&mut cands);
         if !up {
             cands.reverse();
         }
@@ -423,7 +422,7 @@ fn merge(pu: &[Piece], pv: &[Piece], t0: f64, t1: f64) -> Result<Vec<Part>> {
         .collect();
     breaks.push(t0);
     breaks.push(t1);
-    breaks.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut breaks);
     breaks.dedup();
 
     let span_at = |pieces: &[Piece], m: f64| -> Option<(Option<usize>, [usize; 2])> {

@@ -838,7 +838,7 @@ fn apex_cones(
         .filter(|x| *x > along.lo && *x < along.hi)
         .collect();
     lines.extend(ls);
-    lines.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut lines);
     lines.dedup();
     let parts = cut(along, &lines);
     let mut eta = round_up(2.0 * w_off).max(round_up(width * 1.0e-6));
@@ -1192,7 +1192,7 @@ fn stations(interval: Extent1d) -> Vec<f64> {
             ts.push(interval.evaluate(s));
         }
     }
-    ts.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut ts);
     ts.dedup();
     ts
 }

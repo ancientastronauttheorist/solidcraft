@@ -501,7 +501,7 @@ fn trig_roots(c: [Ivl; 3], angle: f64) -> Vec<(Ivl, Decision)> {
             k += 1.0;
         }
     }
-    candidates.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut candidates);
     let mut out = Vec::new();
     for t in candidates {
         let mut ambiguous = None;

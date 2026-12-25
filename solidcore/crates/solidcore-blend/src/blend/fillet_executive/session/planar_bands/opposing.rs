@@ -19,7 +19,6 @@
 //! Deviations: no station sampling, no parallel-angle tolerance, and no retry
 //! builds. Unsupported selected corners name no contact, matching `family`.
 
-use solidcore_kernel::sort::SliceSort as _;
 use super::{inward, Band, BandContact, CornerBand, OP};
 use crate::blend::fillet_executive::FitKind;
 use crate::curve::curve::{Curve, CurveKind};
@@ -569,7 +568,7 @@ fn first_on_face_parameter(
                 }
             }
         }
-        cuts.sort_by_erased(f64::total_cmp);
+        solidcore_kernel::sort::f64_total(&mut cuts);
         cuts.push(iv.hi);
         let mut sub_lo = iv.lo;
         let mut sub_lo_is_iv_lo = true;

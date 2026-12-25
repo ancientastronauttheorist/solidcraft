@@ -19,7 +19,6 @@
 //! Mathematical Functions*, NBS Applied Mathematics Series 55, 1964, eq. 7.1.26 (error function
 //! rational approximation).
 
-use solidcraft_geom::SliceSort as _;
 use std::collections::BTreeMap;
 
 use cad_geom::det::DetMath;
@@ -503,7 +502,7 @@ fn tolerance_stack(s: &mut Session, p: &Value) -> Result<Value> {
     } else {
         0.0
     };
-    samples.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut samples);
 
     let monte_carlo = MonteCarloSummary {
         trials,

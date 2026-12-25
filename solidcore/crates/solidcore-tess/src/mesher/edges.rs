@@ -217,7 +217,7 @@ pub(crate) fn insert_parameters(b: &brep::Brep, ei: usize, nodes: &mut Nodes, pa
         return Err(fail("invalid bounded parameter stations"));
     }
     let mut extra = parameters.to_vec();
-    extra.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut extra);
     extra.dedup();
     extra.retain(|t| nodes.params.binary_search_by(|p| p.total_cmp(t)).is_err());
     let count = nodes.params.len().checked_add(extra.len()).ok_or_else(|| fail("node count overflow"))?;
@@ -310,7 +310,7 @@ fn insert(b: &brep::Brep, ei: usize, nodes: &mut Nodes, ts: &[f64], shaping: boo
     let fail = |why: String| TessError::Failed(format!("tessellation: edge {ei}: {why}"));
     let edge = b.edges.get(ei).ok_or_else(|| fail("no such edge".into()))?;
     let mut ts: Vec<f64> = ts.iter().copied().filter(|t| t.is_finite()).collect();
-    ts.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut ts);
     ts.dedup();
     let curve = match edge.curve {
         Curve::Line { .. } => None,

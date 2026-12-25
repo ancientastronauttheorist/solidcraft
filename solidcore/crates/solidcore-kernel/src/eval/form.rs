@@ -1424,7 +1424,7 @@ fn extent_raw(
                         .filter(|(low, high)| high - low <= rounding)
                         .map(|(low, _)| *low)
                         .collect();
-                    lines.sort_by_erased(f64::total_cmp);
+                    cad_geom::sort::f64_total(&mut lines);
                     start = lines.iter().copied().find(|a| {
                         let next = lines.partition_point(|b| *b < a + per - rounding);
                         lines.get(next).is_some_and(|b| *b <= a + per + rounding)

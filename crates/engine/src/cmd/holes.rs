@@ -543,7 +543,7 @@ fn one_hole(
     // counterbore as wide as the countersink's rim: it is looked for at the floors of the wider
     // parts of the hole too, the nearest the entry first, starting right at that floor.
     let mut floors: Vec<f64> = segments.iter().filter(wider).map(|s| run(s)[1]).collect();
-    floors.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut floors);
     let countersink = countersink_at(b, faces, entry, into, entry_r, false)
         .or_else(|| floors.iter().find_map(|&floor| countersink_at(b, faces, entry + into * floor, into, dmin * 0.5, true)))
         .map(|(diameter, angle)| Countersink { diameter: round(diameter), angle_deg: round(angle) });

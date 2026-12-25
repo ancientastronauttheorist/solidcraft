@@ -937,7 +937,7 @@ pub fn angle_about(position: &Axis2Placement, p: Point3) -> Option<f64> {
 /// The shortest arc holding every angle of `angles` (sorted in place), as its start and
 /// width; `None` for no angles.
 pub fn covering_arc(angles: &mut [f64]) -> Option<(f64, f64)> {
-    angles.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(angles);
     let (first, last) = (*angles.first()?, *angles.last()?);
     // the widest gap between neighbours, the one round past the last angle included
     let (mut gap, mut after) = (first + TURN - last, last);

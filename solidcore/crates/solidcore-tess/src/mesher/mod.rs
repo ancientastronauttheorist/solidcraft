@@ -4512,7 +4512,7 @@ fn plan_pieces(f: &Region) -> Option<(Vec<[f64; 2]>, Vec<[u32; 3]>)> {
             .filter_map(|w| Some((w.get(1)? - w.first()?) * speed))
             .filter(|g| *g > 0.0)
             .collect();
-        gaps.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut gaps);
         gaps.get(gaps.len() / 2).copied().unwrap_or(f64::INFINITY)
     };
     let seed = median_gap(f.division.lines(0), f.speed[0])

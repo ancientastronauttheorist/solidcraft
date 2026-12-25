@@ -2068,7 +2068,7 @@ fn screen_samples(t: &Track, ctx: &Ctx) -> Result<(Vec<(f64, [f64; 2])>, Vec<f64
         .collect();
     ts.push(t.range[0]);
     ts.push(t.range[1]);
-    ts.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut ts);
     let per = match c {
         C3::Line { .. } => 1,
         C3::Polyline(_) => 1,
@@ -2250,7 +2250,7 @@ fn classify_track(t: &Track, ctx: &Ctx, shadows: &ShadowIndex) -> Result<Vec<Pie
     cuts.push(t.range[0]);
     cuts.push(t.range[1]);
     cuts.retain(|x| *x >= t.range[0] && *x <= t.range[1]);
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut cuts);
     let span = t.range[1] - t.range[0];
     // Cuts merge when their parameters and their points are both close: nearby parameters
     // alone do not tell (a knot span narrower than 1e-10 of the range can carry most of a
@@ -2468,7 +2468,7 @@ fn split_folded(
         all.extend((0..3).map(|k| at + (first + f64::from(k)) * period));
     }
     all.retain(|t| t.is_finite());
-    all.sort_by_erased(f64::total_cmp);
+    solidcore_kernel::sort::f64_total(&mut all);
     let mut out = Vec::new();
     for (i, piece) in pieces.into_iter().enumerate() {
         if i % 4096 == 4095 && ctx.cancelled() {

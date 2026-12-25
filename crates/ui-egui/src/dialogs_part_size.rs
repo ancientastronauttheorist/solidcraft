@@ -180,7 +180,7 @@ impl Resize {
             lengths.push(current);
         }
         lengths.retain(|l| l.is_finite() && *l > 0.0 && *l <= 2000.0);
-        lengths.sort_by_erased(f64::total_cmp);
+        solidcraft_geom::sort_f64(&mut lengths);
         lengths.dedup();
         Some(lengths)
     }

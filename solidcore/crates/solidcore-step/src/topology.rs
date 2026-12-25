@@ -2933,7 +2933,7 @@ fn loop_on_open_curve(eval: &CurveEval, a: f64, b: f64, knots: &[f64], p: P3, to
             break;
         }
         hits.extend(found);
-        hits.sort_by_erased(f64::total_cmp);
+        solidcore::sort::f64_total(&mut hits);
     }
     // Hits with no point away from the vertex between them are one pass.
     let leaves = |x: f64, y: f64| (1..8).any(|k| at(x + (y - x) * k as f64 / 8.0) > 2.0 * near);

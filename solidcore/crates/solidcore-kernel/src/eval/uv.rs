@@ -399,7 +399,7 @@ fn starts_along(s: &EvalSurface, d: usize, (a, b): (f64, f64)) -> Vec<f64> {
         }
     }
     out.retain(|x| x.is_finite());
-    out.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut out);
     out.dedup();
     out
 }

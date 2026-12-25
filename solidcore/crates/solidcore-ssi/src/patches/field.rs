@@ -546,7 +546,7 @@ pub fn roots(c: &[f64], clear: f64) -> Option<Vec<f64>> {
     if let Some((a, z)) = run {
         out.push(0.5 * (a + z));
     }
-    out.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut out);
     out.dedup_by(|a, b| (*a - *b).abs() <= 1e-14);
     Some(out)
 }

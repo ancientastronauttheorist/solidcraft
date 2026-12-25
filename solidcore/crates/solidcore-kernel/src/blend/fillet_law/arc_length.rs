@@ -21,7 +21,6 @@
 //! polynomials), as the round's run-on reads the law there; past the table `s` continues
 //! linearly with its end slope.
 
-use cad_geom::sort::SliceSort as _;
 use super::{FilletLaw, FilletLawKind};
 use crate::curve::curve::{Curve, CurveKind};
 use crate::geom::extent1d::Extent1d;
@@ -218,7 +217,7 @@ impl ArcLengthMap {
             .into_iter()
             .chain(breaks.into_iter().filter(|&t| t > a && t < b))
             .collect();
-        cuts.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut cuts);
         cuts.dedup_by(|x, y| (*x - *y).abs() <= 1.0e-14 * (1.0 + x.abs() + y.abs()));
         let mut ts = Vec::new();
         for pair in cuts.windows(2) {
@@ -522,7 +521,7 @@ impl FilletLaw {
         };
         cuts.extend([lo, 0.0, 1.0, hi]);
         cuts.retain(|x| x.is_finite() && (lo..=hi).contains(x));
-        cuts.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut cuts);
         cuts.dedup_by(|x, y| (*x - *y).abs() <= 1.0e-13);
         let mut law = self.clone();
         // the law's value and derivatives by T at the share T, from the left of T or its right

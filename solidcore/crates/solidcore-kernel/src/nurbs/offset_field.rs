@@ -21,7 +21,6 @@
 //! is not carried onto a rational surface whose net is another (its counts, degrees or knots
 //! changed): that is refused.
 
-use cad_geom::sort::SliceSort as _;
 use crate::error::{Result, SolidError};
 use crate::math::Vec3;
 use crate::nurbs::knots::Side;
@@ -189,7 +188,7 @@ fn missing(a: &[f64], b: &[f64], tol: f64) -> Vec<f64> {
         let count = own.map_or(0, |(_, c)| *c);
         out.extend(std::iter::repeat_n(at, need.saturating_sub(count)));
     }
-    out.sort_by_erased(f64::total_cmp);
+    cad_geom::sort::f64_total(&mut out);
     out
 }
 

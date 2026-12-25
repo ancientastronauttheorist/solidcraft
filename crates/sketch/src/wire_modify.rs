@@ -4,7 +4,6 @@
 //! every other 3D wire in the sketch (lines, arcs, splines, points, linked 3D curves), every 2D
 //! planar curve lifted onto the sketch plane, and every 3D point constrained onto the target wire.
 
-use cad_geom::sort::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::f64::consts::TAU;
 
@@ -659,7 +658,7 @@ fn wire_trim_cuts(sk: &Sketch, w: &Wire, shape: WireShape, frame: &WireFrame) ->
             raw.push(f);
         }
     })?;
-    raw.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut raw);
     let mut cuts: Vec<f64> = Vec::with_capacity(raw.len());
     for f in raw {
         if cuts.last().is_none_or(|&prev| shape.point(prev).dist(shape.point(f)) >= BREAK_GAP) {

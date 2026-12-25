@@ -3300,7 +3300,7 @@ fn circle_on(
         .outline_cuts(faces, &contour, [0.0, TAU], sphere.center, seen.normal())
         .map_err(|why| Status::Unmeasurable(format!("the {noun}'s faces end at an edge that doesn't read ({why}): give a radius another way")))?;
     let mut cuts: Vec<f64> = crossed.into_iter().map(|t| t.rem_euclid(TAU)).collect();
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= SAME_ANGLE);
     // Each cut to the next round, the last back to the first; no cut leaves the whole contour.
     let arcs: Vec<(f64, f64)> = match cuts.as_slice() {
@@ -3370,7 +3370,7 @@ fn ray_on(
         .map_err(|why| Status::Unmeasurable(format!("the cone's faces end at an edge that doesn't read ({why}): give its angle another way")))?;
     let mut cuts = vec![0.0, reach];
     cuts.extend(crossed.into_iter().filter(|t| *t > 0.0 && *t < reach));
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= SAME_ANGLE * reach);
     let mut pieces = Vec::with_capacity(cuts.len());
     for pair in cuts.windows(2) {

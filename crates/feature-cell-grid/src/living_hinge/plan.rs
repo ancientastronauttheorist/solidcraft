@@ -4,7 +4,6 @@
 //! The frame and the area stay inputs, not a sketch: a sheet-metal bend zone feeds the same
 //! entry later (sheet-metal addendum).
 
-use solidcraft_math::SliceSort as _;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use super::lattice::{FrameBox, Lattice};
@@ -313,7 +312,7 @@ fn critical_vs(a: &[Vec<NearEdge>], b: &[Vec<NearEdge>]) -> Vec<f64> {
         }
     }
     vs.retain(|v| v.is_finite());
-    vs.sort_by_erased(f64::total_cmp);
+    solidcraft_math::sort_f64(&mut vs);
     vs.dedup();
     vs
 }

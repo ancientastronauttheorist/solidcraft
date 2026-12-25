@@ -2649,7 +2649,7 @@ fn gap_closure(
                 .filter(|&t| t > c0 && t < c1)
                 .collect();
             breaks.extend(table.iter().map(|&(tau, _)| tau));
-            breaks.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut breaks);
             breaks.dedup();
             let mut strip = [0.0; 13];
             // each piece with the grid segment holding it: its start, the edge's parameter

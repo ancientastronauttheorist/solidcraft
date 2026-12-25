@@ -555,7 +555,7 @@ fn spread(out: &mut Bins, slot: usize, part: &Part, f: [f64; 3], m: f64) {
                 // The share of the triangle's area: twice the area in its own coordinates.
                 let area = ((b[0] - first[0]) * (d[1] - first[1]) - (b[1] - first[1]) * (d[0] - first[0])).abs();
                 let mut q = [at(f, *first), at(f, b), at(f, d)];
-                q.sort_by_erased(f64::total_cmp);
+                solidcraft_geom::sort_f64(&mut q);
                 out.tent(slot, q, m * area);
             }
         }

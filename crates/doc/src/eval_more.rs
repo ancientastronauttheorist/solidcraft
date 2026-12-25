@@ -1135,7 +1135,7 @@ fn exact_rib_band(ss: &SolvedSketch, ids: &[String], half: f64) -> Option<(Regio
 /// other are one; a span is only tested at its middle, clear of the faces at its ends.
 fn ray_entry(mut cuts: Vec<f64>, tol: f64, inside: impl Fn(f64) -> bool) -> Option<(f64, f64)> {
     cuts.retain(|c| c.is_finite() && *c > 0.0);
-    cuts.sort_by_erased(f64::total_cmp);
+    solidcraft_geom::sort_f64(&mut cuts);
     cuts.dedup_by(|c, prev| *c - *prev <= tol);
     let mut start = 0.0;
     for c in cuts {

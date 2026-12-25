@@ -444,7 +444,7 @@ impl Source {
                     axis.push(middle);
                 }
             }
-            axis.sort_by_erased(f64::total_cmp);
+            cad_geom::sort::f64_total(&mut *axis);
             axis.dedup();
             if axis.len() > MAX_CHECK_STATIONS {
                 return Err(error(NurbsFailure::Storage));

@@ -12,7 +12,6 @@
 //! Moved unchanged from solidcore's `geom::spline_space`, which keeps its types as thin wrappers
 //! that map a [`Refusal`] to the error it gave before (`NurbsFailure` of the same name, operation
 //! `geom::spline_space`).
-use cad_geom::sort::SliceSort as _;
 use crate::basis::{local_basis_array, Side};
 use crate::find_span;
 use crate::MAX_SPLINE_DEGREE;
@@ -313,7 +312,7 @@ impl Space {
                 knots.push(x);
             }
         }
-        knots.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut knots);
         Space::new(self.degree, knots)
     }
 }
@@ -382,7 +381,7 @@ impl Interpolant {
             return Interpolant::new(Space::polynomial(k.saturating_sub(1).max(1), a, b)?, conds);
         }
         let mut tau: Vec<f64> = conds.iter().map(|c| c.t).collect();
-        tau.sort_by_erased(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut tau);
         let mut breaks = vec![a];
         for j in 1..k - 3 {
             breaks.push(

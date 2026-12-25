@@ -258,7 +258,7 @@ impl<'de> serde::de::Visitor<'de> for ResourceSeed {
         f.write_str("a complete Radiance HDR resource with kind and base64 data")
     }
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<HdrResource, A::Error> {
-        #[derive(Deserialize)]
+        #[derive(solidcraft_derive::DeserializePath)]
         #[serde(rename_all = "snake_case")]
         enum Kind {
             RadianceHdr,
@@ -424,7 +424,7 @@ impl<'de> serde::de::Visitor<'de> for ResourceBudget {
             Data,
             HdrBlob,
         }
-        #[derive(Deserialize)]
+        #[derive(solidcraft_derive::DeserializePath)]
         #[serde(rename_all = "snake_case")]
         enum Kind {
             RadianceHdr,

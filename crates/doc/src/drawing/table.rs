@@ -99,7 +99,7 @@ impl Default for MassFormat {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MassUnit {
     G,
@@ -121,7 +121,7 @@ pub enum Place {
     At([f64; 2]),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Corner {
     TopLeft,

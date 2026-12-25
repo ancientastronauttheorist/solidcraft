@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::TAU;
 
 use cad_values::{Seg2, Vec2};
-use serde::Deserialize;
 
 use crate::{Curve, CurveKind, OffsetChain, Sketch, SketchError};
 type Result<T> = std::result::Result<T, SketchError>;
@@ -17,7 +16,7 @@ fn invalid(message: &str) -> SketchError {
     SketchError::Invalid(message.into())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum OffsetRoleKind {
     Line,

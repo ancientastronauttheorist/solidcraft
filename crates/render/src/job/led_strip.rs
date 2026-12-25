@@ -2,11 +2,10 @@
 //! No source mesh, visible emission, spectral/CCT calibration or separate transport.
 use super::{ErrorCode, JobError, RaytraceOptions, RectangleLightOptions, Result};
 use cad_values::Vec3;
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 
 /// Illustrative linear RGB choices, not measured LED spectra or calibrated CCT.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum StripTint {
     Warm,

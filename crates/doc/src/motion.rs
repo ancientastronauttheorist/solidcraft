@@ -69,7 +69,7 @@ impl IntendedContact {
 }
 
 /// Easing shape across a segment `points[i]..=points[i + 1]` in a [`StudyKey`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum StudyEasing {
     #[default]

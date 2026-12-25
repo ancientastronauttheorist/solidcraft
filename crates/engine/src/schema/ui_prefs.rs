@@ -28,7 +28,7 @@ pub type ThemeOptionsUpdate = BTreeMap<String, BTreeMap<String, Option<ThemeOpti
 /// look like a steady smooth-scroll mouse wheel), `always_zoom` (unmodified vertical scrolling is
 /// wheel zoom), or `always_pan` (as automatic, but never offers Always zoom). (No doc on the
 /// variants: they would make the schema a `oneOf` of constants instead of a plain `enum`.)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BrowserScrollWheel {
     #[default]
@@ -104,7 +104,7 @@ pub struct ThemeOptionDef {
     pub reason: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeOptionNoticeKind {
     UnknownOption,

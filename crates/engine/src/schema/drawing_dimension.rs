@@ -422,7 +422,7 @@ impl JsonSchema for DimensionIdParam {
 }
 
 /// Which of a view's two directions an overall dimension measures.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OverallAxis {
     Horizontal,

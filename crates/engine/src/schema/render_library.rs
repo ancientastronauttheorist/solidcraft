@@ -819,7 +819,7 @@ fn physical_card_schema(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// Which plane a surface's maps lie in.
-#[derive(Clone, Copy, Debug, Default, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Plane {
     /// The XY plane, repeating along X and Y.

@@ -103,7 +103,7 @@ pub enum MeasureParam {
 }
 
 /// Which way a linear measurement reads.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlongParam {
     X,
@@ -119,7 +119,7 @@ pub enum AngleFromParam {
 }
 
 /// One of the view's own lines.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewLineParam {
     Horizontal,
@@ -1238,7 +1238,7 @@ pub struct ProjectedParams {
 }
 
 /// How an auxiliary view looks at the edge or face it is given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AuxiliaryMode {
     /// Folded from its parent, square to the edge or along an edge-on face's normal.
@@ -1323,7 +1323,7 @@ pub enum FlatAlignment {
     Bend(FlatBendAlignment),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FlatEdgeAlignment {
     LongestEdge,
@@ -1337,7 +1337,7 @@ pub struct FlatBendAlignment {
     pub to: FlatAlignmentAxis,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FlatAlignmentAxis {
     Horizontal,

@@ -694,7 +694,7 @@ pub struct NamedOrigin {
     pub export_frame: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum JointKind {
     Rigid,
@@ -778,7 +778,7 @@ impl JointKind {
 /// The assembly constraint a joint was made as (`assembly.constraint.create`): the rule in the
 /// words of the Constrain dialog. The joint itself is an ordinary joint of the kind the rule needs
 /// (a mate is planar, a concentric constraint cylindrical); the solver never reads this.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Constraint {
     /// Two planes against each other (planar), `offset` apart.

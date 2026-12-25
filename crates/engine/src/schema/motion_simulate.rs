@@ -54,7 +54,7 @@ pub struct SimulateParams {
 }
 
 /// A fixed-step integrator's name.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FixedIntegrator {
     /// Classical fourth-order Runge–Kutta with the run's `step`.
@@ -62,7 +62,7 @@ pub enum FixedIntegrator {
 }
 
 /// The adaptive integrator's name.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AdaptiveTag {
     Adaptive,

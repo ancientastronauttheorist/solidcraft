@@ -272,7 +272,7 @@ pub struct SelectClearResult {
 pub struct SelectInvertParams {}
 
 /// How fine the window lets a click pick: the three words `select.filter` takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SelectMode {
     /// A whole body.

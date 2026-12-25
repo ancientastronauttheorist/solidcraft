@@ -35,7 +35,7 @@ pub const MAX_POINTS: usize = 32;
 pub const MIN_LENGTH: f64 = 1e-6;
 
 /// A cutting line's shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SectionKind {
     /// One straight cut: two points.
@@ -52,7 +52,7 @@ pub enum SectionKind {
 }
 
 /// The side of a cutting line, walked from its first point, its arrows point to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ArrowSide {
     Left,

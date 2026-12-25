@@ -14,7 +14,6 @@
 use std::cell::Cell;
 
 use egui::Modifiers;
-use serde::Deserialize;
 
 /// Runtime platform for labels and primary-key normalisation.
 /// Prefer [`Platform::of`] over `cfg!(target_os)` so wasm on a Mac still says Cmd.
@@ -174,7 +173,7 @@ pub fn alt_name_for(platform: Platform) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewModifier {
     Control,

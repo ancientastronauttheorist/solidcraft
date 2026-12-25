@@ -3,12 +3,11 @@
 //! open area. The field it is planned over is a list of [`Loop2`] (an outer loop is a field, a
 //! loop inside it a keep-out, a loop inside that a field again). Plain data: the meaning of each
 //! field, the lattice and the clipping are the kernel's.
-use serde::Deserialize;
 
 use cad_values::{Loop2, Vec2};
 
 /// What a cell looks like. Every shape has its inscribed diameter `size`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CellShape {
     /// Regular hexagons, flat-top at angle 0.
@@ -27,7 +26,7 @@ pub enum CellShape {
 }
 
 /// The grid of centres for circles and polygons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DotGrid {
     /// Rows of centres offset by half a pitch.
@@ -37,7 +36,7 @@ pub enum DotGrid {
 }
 
 /// What happens to a cell the field's edge crosses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Clip {
     /// Only cells entirely inside the field.
@@ -117,7 +116,7 @@ fn default_irregularity() -> f64 {
 }
 
 /// How a cell's opening came about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CellKind {
     /// The whole cell.

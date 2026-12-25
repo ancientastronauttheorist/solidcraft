@@ -17,7 +17,7 @@ fn some<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T
 }
 
 /// What the helix is given besides where it starts and ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HelixInputParam {
     /// The turns (`turns`): the helix runs the face's height, or to the end point; the pitch follows.
@@ -29,7 +29,7 @@ pub enum HelixInputParam {
 }
 
 /// Which way the helix winds, seen from its start looking along the face's axis toward its end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HelixDirectionParam {
     /// Clockwise: a right-hand helix.

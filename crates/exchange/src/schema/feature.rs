@@ -35,7 +35,7 @@ pub struct Input {
 }
 
 /// What a join, cut or intersect does to the bodies it meets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Operation {

@@ -1,6 +1,5 @@
 //! Authored sheet fills and the pattern snapshots they use.
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::TypedContract;
 
@@ -76,7 +75,7 @@ pub struct ProfileParams {
     pub sketch: String,
 }
 
-#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Builtin {
     #[serde(rename = "lines_45")]
@@ -84,7 +83,7 @@ pub enum Builtin {
     CrossHatch,
 }
 
-#[derive(Clone, Copy, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Units {
     #[default]

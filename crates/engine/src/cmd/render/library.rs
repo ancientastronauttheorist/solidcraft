@@ -640,7 +640,7 @@ struct SurfacePrepare {
     #[serde(default)]
     rotation_rad: f64,
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 enum Plane {
     #[default]

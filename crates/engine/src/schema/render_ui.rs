@@ -21,7 +21,7 @@ pub struct ResultIndex {
     pub index: u32,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LiveSide {
     Live,

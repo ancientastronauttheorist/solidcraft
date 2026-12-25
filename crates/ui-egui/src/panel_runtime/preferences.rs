@@ -223,7 +223,7 @@ pub(crate) fn panel_layout_matches(app: &crate::SolveApp, snapshot: &PanelLayout
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum LegacyPanelRole {
     Browser,

@@ -1,10 +1,9 @@
 //! Contract and reply types for `inspect.tolerance_stack` in `cmd/tolerance_stack.rs` (#24699).
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Deserialize;
 
 /// Statistical distribution assumed across a contributor's tolerance band.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ToleranceDistribution {
     /// Gaussian distribution centred on the tolerance band midpoint with `±sigma_level·σ` spanning
@@ -18,7 +17,7 @@ pub enum ToleranceDistribution {
 }
 
 /// How surface coating buildup shifts the 1D stackup clearance.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CoatingEffect {
     /// Coating adds material on every coated surface and always reduces mating clearance

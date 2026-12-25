@@ -3,7 +3,7 @@
 use super::{ErrorCode, JobError, Result};
 use serde::{Deserialize, Serialize, de, ser::SerializeSeq};
 use std::fmt;
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum LookKind {
     #[default]

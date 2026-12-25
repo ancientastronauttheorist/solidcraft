@@ -287,7 +287,7 @@ pub struct OffsetParams {
 }
 
 /// Surface Offset's `corners`.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OffsetCornersParam {
     /// Faces across a sharp edge move as one sheet, extended or trimmed to meet.

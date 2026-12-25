@@ -87,7 +87,7 @@ pub enum FrameParam {
 }
 
 /// The one word `frame` takes besides true and false.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FrameAuto {
     Auto,

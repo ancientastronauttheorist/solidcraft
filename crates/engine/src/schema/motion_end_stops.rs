@@ -2,12 +2,11 @@
 //! `motion.simulate` (`cmd/motion_limits.rs`).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::schema::types::IdOrName;
 
 /// Which end of a joint value's limits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitBound {
     /// The lower limit: stops the value going down.
@@ -52,7 +51,7 @@ pub struct EndStopOverride {
 }
 
 /// How a damper's force follows the compression and its speed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DamperModelParam {
     /// `c·v`, with `c` in N·s/mm (N·m·s/rad on an angle).
@@ -111,7 +110,7 @@ pub struct DamperParam {
 }
 
 /// What took the impact.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ImpactElement {
     /// The rigid stop at a joint limit (a hard stop with no bounce).

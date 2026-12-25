@@ -17,7 +17,7 @@ use solidcraft_geom::prelude::*;
 use crate::{DocError, Expr, FeatureName, Result};
 
 /// How two members are finished where they meet.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CornerType {
     #[default]

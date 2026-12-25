@@ -4,7 +4,6 @@
 //! a contract refuses unknown keys.
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Deserialize;
 use serde_json::Value;
 
 fn patch() -> Value {
@@ -87,7 +86,7 @@ pub struct BackdropParams {
 }
 
 /// The backdrop's shape.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BackdropKind {
     /// A floor and a flat wall.

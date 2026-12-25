@@ -2,7 +2,6 @@
 use super::gusset::FacePick;
 use super::types::{FeatureCommon, IdOrName, LengthExpr, feature_common};
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 /// A member meeting at a joint.
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
@@ -25,7 +24,7 @@ pub struct JointPick {
     pub members: Vec<MemberPick>,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Edges {
     #[default]
@@ -33,7 +32,7 @@ pub enum Edges {
     Arc,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     #[default]
@@ -41,7 +40,7 @@ pub enum Sides {
     Both,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Lines {
     #[default]
@@ -50,7 +49,7 @@ pub enum Lines {
     Two,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Pattern {
     #[default]

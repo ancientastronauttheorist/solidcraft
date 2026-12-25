@@ -309,7 +309,7 @@ fn validation_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vali
 pub(crate) const VALIDATION_MODES: &str = "must be each_step, each_feature or off";
 
 /// When SMLib's full check runs while features are computed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ValidationMode {
     /// After every sweep, boolean and blend inside a feature: a step whose result fails the

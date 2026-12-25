@@ -19,7 +19,7 @@ use super::sketch_import::{AngleDegrees, DrawingAlign};
 use super::types::{Point2, StringList, not_blank_pattern};
 
 /// How closely an exported mesh follows curved faces.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum MeshQualityParam {
     /// A chord tolerance of 2e-4 of each body's size.
@@ -31,7 +31,7 @@ pub enum MeshQualityParam {
 }
 
 /// How a mesh export meshes the faces that lie on a plane (#24520).
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FlatFacesParam {
     /// As every curved face: points a set side apart, shaped to a smallest angle of 25 degrees.
@@ -42,7 +42,7 @@ pub enum FlatFacesParam {
 }
 
 /// How a mesh export meshes the faces that do not lie on a plane (#25950).
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CurvedFacesParam {
     /// Points a set side apart, refined to the chord, then shaped to a smallest angle of 25
@@ -56,7 +56,7 @@ pub enum CurvedFacesParam {
 }
 
 /// What each 3MF object holds.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ObjectsParam {
     /// One object per body.
@@ -67,7 +67,7 @@ pub enum ObjectsParam {
 }
 
 /// Which program writes a STEP or IGES file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportWriter {
     /// SolidCraft's own STEP and IGES writers (the default).
@@ -77,7 +77,7 @@ pub enum ExportWriter {
 }
 
 /// What an OpenUSD file is for: the defaults of what it holds.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum UsdPurpose {
     /// For another CAD program: each body's exact shape beside its mesh (the default).
@@ -121,7 +121,7 @@ pub(crate) fn export_writer(value: Option<&Value>, format: Format) -> Result<Opt
 }
 
 /// How to group the bodies of a STEP export.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum StepStructureParam {
     /// Use the sole, untransformed top-level occurrence as the root, keeping its assembly tree.
@@ -275,7 +275,7 @@ pub struct ExportStlParams {
 }
 
 /// What `solids` splits an STL export into.
-#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SolidsParam {
     /// One solid for the file, as always.
@@ -379,7 +379,7 @@ pub struct ExportUrdfParams {
 }
 
 /// The joint values a robot file is written at (`pose`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RobotPose {
     /// The design as it is now.
@@ -1393,7 +1393,7 @@ impl JsonSchema for MaxPoints {
 
 /// `history` of `doc.open`: rebuild a FreeCAD file's sketches and features, or bring in only
 /// its solids.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum HistoryParam {
     /// The file's sketches and features, when every one rebuilds and they build what the file

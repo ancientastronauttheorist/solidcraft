@@ -55,7 +55,7 @@ impl<'de> Deserialize<'de> for ValidatedCard {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Family {
     Wood,
@@ -76,7 +76,7 @@ pub struct Source {
     pub reference: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     UserSupplied,
@@ -117,7 +117,7 @@ pub struct Conditions {
 
 /// What a value promises (MatML calls it a qualifier). A and B basis are the 95 % lower
 /// confidence bounds on the 1st and 10th percentile.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Basis {
     Minimum,
@@ -131,7 +131,7 @@ pub enum Basis {
 
 /// The direction a value was measured in: the card's material axes, wood's grain axes, or a
 /// printed part's layers (`xy` in the layer, `z` across the layers).
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     Axis1,
@@ -146,7 +146,7 @@ pub enum Direction {
 }
 
 /// A hardness scale: Brinell (HBW), Vickers (HV), Rockwell B and C (HRB, HRC), Shore A and D.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HardnessScale {
     Brinell,
@@ -157,7 +157,7 @@ pub enum HardnessScale {
     ShoreD,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MaterialAxes {
     Material123,

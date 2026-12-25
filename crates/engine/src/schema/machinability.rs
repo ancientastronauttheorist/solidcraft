@@ -1,7 +1,6 @@
 //! Contract and reply types for `inspect.machinability` in `cmd/machinability.rs` (#24119).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::types::{Direction3, StringList};
 
@@ -11,7 +10,7 @@ use super::types::{Direction3, StringList};
 /// stage 1 approximates with the same six cardinal directions as `3plus2` (a face no cardinal
 /// direction reaches is reported). (No doc on the variants: they would make the schema a `oneOf`
 /// of constants instead of a plain `enum`.)
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 pub enum Machine {
     #[default]
     #[serde(rename = "3axis")]

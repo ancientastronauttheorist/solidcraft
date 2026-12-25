@@ -1,10 +1,9 @@
 //! How a view draws the model: its lines, its faces, or both. One list for drawing views
 //! (W07, W17b) and the viewport's styles (#5219, #5307) to map to.
 
-use serde::Deserialize;
 
 /// A view's visual style.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum VisualStyle {
     /// The visible lines only.

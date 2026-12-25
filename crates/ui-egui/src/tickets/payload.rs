@@ -1,11 +1,10 @@
 //! What a report sends: built from the boxes the user ticked and nothing else. Each attachment's
 //! text is the text the dialog shows; the design goes only when its box is ticked.
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// The kind of ticket.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum Kind {
     #[default]
     Bug,

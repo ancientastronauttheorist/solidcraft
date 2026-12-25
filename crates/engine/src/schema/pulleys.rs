@@ -1,10 +1,9 @@
 //! Contracts and result types for the commands in `cmd/pulleys.rs`: timing-belt pulleys (#20116).
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Deserialize;
 
 /// The belt profile a pulley fits.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum BeltProfile {
     /// GT2, 2 mm pitch.

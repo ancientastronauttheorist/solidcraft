@@ -7,7 +7,7 @@ use super::features::FeatureResult;
 use super::types::{AngleExpr, FeatureCommon, FeatureRefList, IdOrName, LengthExpr, PointExpr3, ProfilesParam, StringList, feature_common, present};
 
 /// What happens to slots the edges cross.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum HingeClipParam {
     /// Of two neighboring rows, the one whose slot center is nearer the plate's edge runs out

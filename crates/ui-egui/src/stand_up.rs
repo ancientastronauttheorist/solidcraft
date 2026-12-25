@@ -28,7 +28,7 @@ use crate::ui_kit;
 pub const MAX_ANSWERS: usize = 500;
 
 /// The offered rotation is +90 degrees about X, taking Y up to Z up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {
     Leave,

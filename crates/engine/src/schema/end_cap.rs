@@ -1,7 +1,6 @@
 //! Command contract for frame member end caps.
 use super::{FeatureCommon, LengthExpr, NumberExpr, Point3, feature_common};
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 /// A face picked in the view: a world point on it, and the body and face it was picked on.
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
@@ -15,7 +14,7 @@ pub struct FacePick {
     pub path: Option<Vec<u64>>,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     /// Past the end: the frame gets longer by the thickness.

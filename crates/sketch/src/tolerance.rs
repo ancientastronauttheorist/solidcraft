@@ -153,7 +153,7 @@ impl DimensionTolerance {
 /// What a dimension is beside its value (ISO 129-1, ASME Y14.5): a normal one, an auxiliary
 /// (reference) one shown in parentheses, or an exact (basic, theoretically exact) one shown in a box,
 /// as a frame's true-position dimensions are. Auxiliary and exact dimensions take no tolerance.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DimensionRole {
     #[default]

@@ -236,7 +236,7 @@ impl StudioLighting {
 }
 
 /// Output-only transform, after linear accumulation and exposure, before sRGB.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ToneMap {
     #[default]

@@ -12,7 +12,6 @@ use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec3};
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 
 use crate::expr::without_formula_marker;
@@ -378,7 +377,7 @@ pub fn rigid(translate: Vec3, origin: Vec3, axis: Vec3, angle: f64) -> Mat {
 }
 
 /// Which coordinate frame an occurrence move reads its translation and rotation in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MoveSpace {
     #[default]
@@ -439,7 +438,7 @@ fn identity() -> Mat {
 /// property (the `bom_type` key of the component's [`Metadata`](crate::Metadata)); a component
 /// without one is [`BomType::Normal`]. One occurrence can count as another type
 /// ([`Occurrence::bom_type`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum BomType {
     /// A row of its own; every occurrence adds to its quantity.

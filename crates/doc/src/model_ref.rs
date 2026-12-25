@@ -36,7 +36,7 @@ pub struct ModelFace {
 
 /// Which point of an edge a corner is, as the edge runs along its curve: one of its ends, or the
 /// middle of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeEnd {
     /// Where the edge starts.

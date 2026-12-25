@@ -1,7 +1,6 @@
 //! Contract of `solid.cell_grid` (`cmd/cell_grid.rs`).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::types::{
     AngleExpr, DirectionParam, FeatureCommon, IdOrName, LengthExpr, NumberExpr, PointExpr2, PointExpr3, ProfilesParam, StringList, feature_common,
@@ -9,7 +8,7 @@ use super::types::{
 };
 
 /// What the feature does with its cells.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CellGridModeParam {
     /// Cut the cells out of the bodies.
@@ -20,7 +19,7 @@ pub enum CellGridModeParam {
 }
 
 /// A cell's shape. Every shape has its inscribed diameter `size`.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CellShapeParam {
     /// Regular hexagons, flat-top at angle 0.
@@ -43,7 +42,7 @@ pub enum CellShapeParam {
 }
 
 /// How circle and polygon cells' centres are laid out.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DotGridParam {
     /// Rows offset by half a pitch.
@@ -53,7 +52,7 @@ pub enum DotGridParam {
 }
 
 /// What happens to a cell the field's edge crosses.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CellClipParam {
     /// Only cells entirely inside the field are cut.

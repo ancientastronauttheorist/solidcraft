@@ -256,7 +256,7 @@ fn dxf_camera<'de, D: Deserializer<'de>>(d: D) -> Result<Option<CameraParam>, D:
 }
 
 /// Whether hidden lines are drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum HiddenLines {
     /// Leave them out.
@@ -278,7 +278,7 @@ fn hidden<'de, D: Deserializer<'de>>(d: D) -> Result<Option<HiddenLines>, D::Err
 }
 
 /// How the drawing's curved edges are written.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum DxfCurves {
     /// As short straight lines, as the view is tessellated.
@@ -300,7 +300,7 @@ fn curves<'de, D: Deserializer<'de>>(d: D) -> Result<Option<DxfCurves>, D::Error
 }
 
 /// Where the drawing's zero point is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum DxfZero {
     /// The point the camera looks at.

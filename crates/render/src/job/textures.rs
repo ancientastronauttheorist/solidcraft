@@ -11,7 +11,6 @@ use crate::{
     texture_sampling::TextureView,
 };
 use cad_values::Vec3;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use solidcraft_geom::prelude::*;
 use solidcraft_viewport::surface::{srgb8_to_linear, unit_direction};
@@ -228,7 +227,7 @@ impl TextureMap {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum BaseColorMode {
     /// Legacy maps modulate the captured body reflectance.

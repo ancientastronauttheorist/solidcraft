@@ -1,7 +1,6 @@
 //! Bounded texture admission, independent of documents, files, schedulers and GPU handles.
 //! This utility does not advertise texture/PBR support or define a persistent pack schema.
 use image::{ImageDecoder, ImageFormat, ImageReader, Limits};
-use serde::Deserialize;
 use std::{io::Cursor, sync::Arc};
 
 pub mod normalization;
@@ -11,7 +10,7 @@ pub const MAX_TEXTURE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_TEXTURE_EDGE: u32 = 2048;
 pub(crate) const MAX_CODEC_BYTES: u64 = 64 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MapRole {
     BaseColor,

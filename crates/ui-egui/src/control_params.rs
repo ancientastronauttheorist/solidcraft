@@ -51,7 +51,7 @@ impl TryFrom<RawXy> for Xy {
 }
 
 /// A pointer button by name, the left one when left out.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Button {
     #[default]
@@ -420,7 +420,7 @@ impl Render {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RenderLabels {
     Bodies,

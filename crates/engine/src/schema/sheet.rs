@@ -700,7 +700,7 @@ pub struct FlangeParams {
 }
 
 /// What press-in hardware a mounting hole is for (`sheet.hardware`'s `kind`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HardwareKindParam {
     /// A self-clinching nut.

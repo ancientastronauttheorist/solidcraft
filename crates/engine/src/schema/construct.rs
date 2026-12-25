@@ -6,7 +6,6 @@
 //! is refused when the feature is evaluated, which fails the command.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::types::{AngleExpr, AxisCommon, ConstructionCommon, GeoRefParam, NumberExpr, PlaneCommon, Point3, feature_common, present};
 
@@ -283,7 +282,7 @@ pub struct PlaneAlongPathParams {
 }
 
 /// Which way a plane along a path stands.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PathPlaneOrientation {
     /// Square to the path.

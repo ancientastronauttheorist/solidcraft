@@ -6,7 +6,6 @@
 //! force or moment is what the neighbour, the weight or an applied load puts ON the part.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::schema::motion_simulate::SimulateParams;
 use crate::schema::types::IdOrName;
@@ -72,7 +71,7 @@ pub struct BoltGroupParam {
 }
 
 /// The file format of `output_path`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
     /// The result as JSON, every instant included.
@@ -84,7 +83,7 @@ pub enum ExportFormat {
 }
 
 /// What an interface is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum InterfaceKind {
     /// A joint between the part's rigid group and another body (or the ground) that is solved:

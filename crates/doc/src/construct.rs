@@ -94,7 +94,7 @@ pub enum GeoRef {
 }
 
 /// Which snap point of an edge, face or sketch curve a [`GeoRef::Snap`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SnapAt {
     /// The centre of a circle or arc, a sphere or torus, or one end of a cylinder or cone.

@@ -1,13 +1,12 @@
 //! Contract and reply of `shaft_spline.insert` (`cmd/shaft_spline.rs`).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::features::FeatureResult;
 use super::types::{AngleExpr, FeatureCommon, LengthExpr, NumberExpr, Point3, feature_common};
 
 /// The kind of teeth.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineKindParam {
     /// Involute teeth, as a rack with a rounded tip cuts them: `module`, `pressure_angle`, `addendum`,
@@ -23,7 +22,7 @@ pub enum SplineKindParam {
 }
 
 /// Which part the command makes.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineMakeParam {
     /// The splined shaft only.
@@ -35,7 +34,7 @@ pub enum SplineMakeParam {
 }
 
 /// How the corners at the tips of a straight-sided or serrated shaft are finished.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TipCornerParam {
     /// Left sharp.
@@ -47,7 +46,7 @@ pub enum TipCornerParam {
 }
 
 /// The master spline, which lets the hub go on one way only.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum MasterSplineParam {
     /// No master spline: the hub goes on in as many positions as there are teeth.

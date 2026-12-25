@@ -49,7 +49,7 @@ pub(crate) const CAMERA_FIELDS: [&str; 7] = ["target", "yaw", "pitch", "roll", "
 const BAD_CAMERA: &str = "the camera must be finite, with a distance up to 1e15 mm, a pitch within ±π/2 and a fov of 0 (orthographic) to 3 radians";
 
 /// Easing applied across one keyframe interval `[k0, k1]`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(rename_all = "snake_case")]
 pub enum CameraEasing {
     #[default]

@@ -73,7 +73,7 @@ pub struct BlendReply {
 }
 
 /// What a Form makes when it is finished: a solid (its cage must be closed) or a surface body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ResultKind {
     Solid,
@@ -211,13 +211,13 @@ pub struct Quality {
 pub struct Isolate {
     pub isolated: bool,
 }
-#[derive(Deserialize, JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectionTool {
     Flatten,
     Straighten,
 }
-#[derive(Default, Deserialize, JsonSchema)]
+#[derive(Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectionPoints {
     Control,
@@ -243,7 +243,7 @@ pub enum PullDirection {
     /// The Form's normal at the point, averaged over the cage faces around it.
     Along(PullAlong),
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PullAlong {
     Normal,
@@ -433,7 +433,7 @@ pub struct PullTried {
     /// The largest of them (mm).
     pub largest_raise: f64,
 }
-#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SmoothMode {
     /// Toward the average of the neighbours along the cage edges.
@@ -492,7 +492,7 @@ pub struct Freeze {
     pub all: bool,
 }
 /// Which side of the mirror plane keeps its shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MirrorKeep {
     /// The side the plane normal points to.
@@ -517,7 +517,7 @@ pub struct MakeSymmetric {
     pub tolerance: Option<f64>,
 }
 /// What Make Circular keeps.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CircularKeep {
     /// Each group of turned copies meets at its mean.
@@ -612,7 +612,7 @@ pub struct Topology {
     /// CAD fit tolerance in millimetres for refined Fill, Erase and Fill or cap removal.
     pub tolerance: Option<f64>,
 }
-#[derive(Default, Deserialize, JsonSchema)]
+#[derive(Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FillMode {
     #[default]
@@ -872,7 +872,7 @@ pub struct Reply {
 pub struct Validate {
     pub tolerance: Option<f64>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckStatus {
     Passed,
@@ -885,7 +885,7 @@ pub struct CheckResult {
     pub status: CheckStatus,
     pub message: Option<String>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FitBasis {
     SubdivisionSamples,
@@ -898,13 +898,13 @@ pub struct SampledFit {
     pub patches: usize,
     pub subdivision_level: Option<usize>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckedShape {
     Solid,
     Surface,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckStage {
     Source,
@@ -913,7 +913,7 @@ pub enum CheckStage {
 }
 /// Which kind of seam between two fitted patches. A star point is a cage point where other than
 /// four edges meet (more than three on an open boundary).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SeamKind {
     /// Neither patch touches a star point.

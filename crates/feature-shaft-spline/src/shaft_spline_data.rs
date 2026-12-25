@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use cad_values::{Plane, Seg2, Vec2, Vec3};
 
 /// The kind of teeth of a shaft spline.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineForm {
     /// Involute flanks, as a gear's.
@@ -19,7 +19,7 @@ pub enum SplineForm {
 }
 
 /// Which new part a shaft spline makes when no face is picked.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineMake {
     /// The splined shaft.
@@ -32,7 +32,7 @@ pub enum SplineMake {
 }
 
 /// The finish of the corner where a straight-sided tooth's flank meets the major circle.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineCorner {
     /// Left sharp.
@@ -45,7 +45,7 @@ pub enum SplineCorner {
 }
 
 /// The master spline: one tooth made different so that the hub goes on one way only.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineMaster {
     /// Every tooth alike.
@@ -187,7 +187,7 @@ pub struct SplineMade {
 
 /// A number of a shaft spline that a refusal is about (the kernel's `SplineQuantity`). Its name
 /// in the data is the number's name in [`SplineNumbers`], in lowercase words joined by `_`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplineQuantity {
     /// The count of teeth.
@@ -259,7 +259,7 @@ pub enum SplineQuantity {
 }
 
 /// What a number the planner requires is measured in (the kernel's `RequiredUnit`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RequiredUnit {
     /// Millimetres.
@@ -276,7 +276,7 @@ pub enum RequiredUnit {
 
 /// Why numbers that are each acceptable make no teeth (the kernel's tooth `Why`): one variant per
 /// reason.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ToothWhy {
     /// The knots and control points given are not a B-spline.
@@ -660,7 +660,7 @@ impl SplineRefusal {
 }
 
 /// What a piece of a tooth's outline is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ToothRole {
     /// A working flank.
@@ -868,7 +868,7 @@ pub struct SeatFrame {
 }
 
 /// Why a round face gives no seat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SeatRefusal {
     /// The axis has no direction.
@@ -977,7 +977,7 @@ pub struct ChamferSection {
 }
 
 /// Why a chamfer at the end of a round face has no tool's section.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ChamferRefusal {
     /// A number of the chamfer, or the margin, is not finite.

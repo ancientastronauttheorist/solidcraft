@@ -20,7 +20,7 @@ pub const MAX_CELLS: usize = 20_000_000;
 pub const MAX_COLUMNS: usize = 64;
 
 /// The elements a column of numbers is on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum On {
     #[default]

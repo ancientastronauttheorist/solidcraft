@@ -32,7 +32,7 @@ impl JsonSchema for TableIdParam {
 }
 
 /// What a table lists: `revision`, or `parts_list`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KindParam {
     Revision,

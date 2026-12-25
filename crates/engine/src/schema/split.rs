@@ -148,7 +148,7 @@ pub struct SplitFaceParams {
 }
 
 /// What of Split Body's tool body cuts (`tool_sheet`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolSheet {
     /// The tool face's surface, extended.

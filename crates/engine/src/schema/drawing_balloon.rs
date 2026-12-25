@@ -37,7 +37,7 @@ impl JsonSchema for BalloonIdParam {
 }
 
 /// Where on its edge a balloon's arrow or a note's leader ends (#22195).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AtEdge {
     /// The edge's middle.

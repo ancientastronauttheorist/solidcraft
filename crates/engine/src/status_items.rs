@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::{Session, SurfaceAnalysis};
 
 /// Stable identity of an effect slot, retained when its analysis is replaced.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, Eq, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusId {
     SurfaceAnalysis,
@@ -21,7 +21,7 @@ pub enum StatusId {
     ControlNet,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, Eq, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusKind {
     Mode,

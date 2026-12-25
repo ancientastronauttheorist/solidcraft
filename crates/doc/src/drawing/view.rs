@@ -415,7 +415,7 @@ impl ViewKind {
 }
 
 /// The diagonal of its parent a pictorial view sits on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Diagonal {
     AboveRight,

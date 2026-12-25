@@ -395,7 +395,7 @@ pub struct DimensionToleranceParams {
 }
 
 /// A dimension's role.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleParam {
     Normal,

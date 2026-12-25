@@ -1,6 +1,5 @@
 //! Input and output schemas for explicit plugin inspection and execution.
 use schemars::JsonSchema;
-use serde::Deserialize;
 use serde_json::Value;
 
 #[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
@@ -741,7 +740,7 @@ pub struct ScreenRunParams {
 }
 
 /// What `plugin.screen_run` does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreenAction {
     Play,

@@ -18,7 +18,6 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use cad_values::{Seg2, Vec2};
-use serde::Deserialize;
 use solidcraft_geom::Ring;
 use solidcraft_geom::prelude::*;
 
@@ -170,7 +169,7 @@ impl ttf_parser::OutlineBuilder for Outline {
 }
 
 /// Where each line of a text sits against its anchor (`at`, or a point of its path).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAlign {
     /// The line starts at the anchor.
@@ -198,7 +197,7 @@ impl TextAlign {
 }
 
 /// Where a text's block of lines sits up and down against its anchor (`at`, or its path).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum TextVerticalAlign {
     /// The first line's baseline runs through the anchor.

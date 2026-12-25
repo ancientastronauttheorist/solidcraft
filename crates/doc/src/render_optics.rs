@@ -10,7 +10,7 @@ use solidcraft_render::transmission::{Transmission, subsurface::Subsurface};
 use solidcraft_viewport::surface::OpaqueSurface;
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum OpticalBoundary {
     ThinSheet,

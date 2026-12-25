@@ -1343,7 +1343,7 @@ pub struct MeasureRegion {
 }
 
 /// How a body's bounding box must meet the query region.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MeasureRegionMode {
     Intersects,

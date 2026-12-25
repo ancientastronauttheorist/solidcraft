@@ -2,13 +2,12 @@
 //! reply, [`super::features::FeatureResult`]; Section Stack with [`MeshSectionStackResult`].
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::sketch_session::SketchPlane;
 use super::types::{LengthExpr, StringList};
 
 /// How Convert Mesh finds the mesh's faces.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum MeshConvertMethodParam {
     /// Planes and cylinders where the kernel can certify them (straight-extrusion parts and

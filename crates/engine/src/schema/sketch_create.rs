@@ -66,7 +66,7 @@ pub struct ConstructionLineParams {
     pub sketch: Option<SketchRef>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConstructionMethod {
     Free,

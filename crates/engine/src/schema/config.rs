@@ -246,7 +246,7 @@ pub struct ConfigRowEditParams {
 }
 
 /// How configuration commands reply.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum RowReplyKind {
     /// The command's complete result.

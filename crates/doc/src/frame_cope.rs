@@ -3,7 +3,6 @@
 //! is the kernel's, through `solidcraft_feature_frames::tube_cope_route`. No display mesh is used.
 
 use cad_values::{Vec2, Vec3};
-use serde::Deserialize;
 use solidcraft_feature_frames::tube_cope_route::{self as ops, Refusal, TemplateRefusal};
 
 use crate::{DocError, ModelBody, Result};
@@ -14,7 +13,7 @@ pub const MAX_CUTTERS: usize = 16;
 pub const MAX_TEMPLATE_SEGMENTS: usize = 65_536;
 
 /// Which end of the original ordered member path a cope treats.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
     Start,

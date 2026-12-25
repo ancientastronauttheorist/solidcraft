@@ -85,7 +85,7 @@ pub struct CalloutParams {
 }
 
 /// Where a hole callout writes its count of holes alike, when more than one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CountPlaceParam {
     /// Before its first line: `2× Ø6 THRU`.

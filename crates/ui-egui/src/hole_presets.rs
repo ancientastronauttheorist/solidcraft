@@ -13,7 +13,7 @@ const MAX_PRESETS: usize = 64;
 const MAX_NAME: usize = 96;
 const MAX_EXPRESSION: usize = 512;
 
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 enum Style {
     Simple,
@@ -22,7 +22,7 @@ enum Style {
     Countersink,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 enum Extent {
     Distance,

@@ -315,7 +315,7 @@ impl std::fmt::Display for Undrawn {
 
 /// What a click on the model picks while no dialog or tool takes the pick: the window's selection
 /// mode (#4255, `select.mode`). The selection filter narrows it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PickMode {
     /// Faces, edges and vertices.

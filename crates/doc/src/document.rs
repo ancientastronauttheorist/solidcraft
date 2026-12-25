@@ -68,7 +68,7 @@ pub enum MorphProjection {
 }
 
 /// How offsets from the base surface are carried onto the target surface in `surface.morph`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MorphMapMode {
     /// Preserve signed normal distance along the target surface's unit normal.
@@ -339,7 +339,7 @@ pub enum ProfileSel {
 /// centre or away from it), left or right of a line seen from its start to its end, or both
 /// sides, where the region's outline runs along the curve on one side and on the other (a ring
 /// a line cuts open).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CurveSide {
     Inside,
@@ -357,7 +357,7 @@ pub struct SidedCurve {
     pub side: CurveSide,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
     #[default]
@@ -391,7 +391,7 @@ impl Operation {
 
 /// What a join makes of pieces that share no face: they share no volume and no area, so nothing
 /// fuses them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Touching {
     /// A piece that touches another only along an edge or at a point cannot be one solid with it
@@ -403,7 +403,7 @@ pub enum Touching {
 }
 
 /// What a grown or shrunk body's convex edges become (Combine's cut offset).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum OffsetEdges {
     /// The moved faces are extended until they meet: the edges stay sharp.
@@ -446,7 +446,7 @@ impl Touching {
 }
 
 /// How Convert Mesh finds a mesh's faces (`mesh.convert`'s `method`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum MeshConvertMethod {
     /// Certified planes and cylinders where the kernel can prove them, else the mesh's facets.
@@ -465,7 +465,7 @@ impl MeshConvertMethod {
 }
 
 /// What a cell grid does with its cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CellGridMode {
     /// Cut the cells out of the targets.
@@ -538,7 +538,7 @@ pub enum SheetPick {
 /// The router relief a Tab and Slot cuts at its joints' inside corners (relief design 3): the
 /// slots' four corners and, with `relief_tab_roots`, each tab's two roots on the tab plate. None
 /// (no `relief` saved) cuts a laser joint, as a design without one always was.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum TabSlotRelief {
     /// A round relief across each corner (Dogbone's normal style).
     #[serde(rename = "dogbone")]
@@ -567,7 +567,7 @@ impl TabSlotRelief {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     /// Along the sketch normal.
@@ -579,7 +579,7 @@ pub enum Direction {
 }
 
 /// The direction a ruled surface leaves its edges (`surface.ruled`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RuledMode {
     /// Along the normal of the face beside each edge.
@@ -600,7 +600,7 @@ impl RuledMode {
 }
 
 /// What a Surface Fillet does with the two surfaces it rounds between (#769).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FilletTrim {
     /// Both are cut back to the round and sewn to it: one body.
@@ -619,7 +619,7 @@ impl FilletTrim {
 }
 
 /// How a ruled surface's strips meet at sharp corners of its edge chain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RuledCorners {
     /// Extended or cut back until they meet.
@@ -637,7 +637,7 @@ impl RuledCorners {
 
 /// Angular starts in older designs used the raw axis sign. New revolves measure starts
 /// along the same sketch-normal sweep direction as the kernel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RevolveConvention {
     #[default]
@@ -646,7 +646,7 @@ pub enum RevolveConvention {
 }
 
 /// Symmetric distance semantics. Missing markers preserve existing designs' thickness.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtrudeConvention {
     #[default]
@@ -969,7 +969,7 @@ impl SweepRail {
 }
 
 /// How a sweep's guide rails reshape its profile.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RailFit {
     /// Evenly, with the distance across to the rail (between the rails).
@@ -987,7 +987,7 @@ impl RailFit {
 
 /// A dome's meridian (#19532): a quarter ellipse (on a circle, a half ellipsoid of revolution), or
 /// the sphere through the rim and the apex (on a circle, a spherical cap).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DomeShape {
     /// The quarter-ellipse meridian.
@@ -1004,7 +1004,7 @@ impl DomeShape {
 }
 
 /// How a Parting Draft drafts the walls.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PartingMethod {
     /// Enlarge at the parting line: both sides grow to one outline there, the taller side's height
@@ -1025,7 +1025,7 @@ impl PartingMethod {
 /// Where a thin wall lies against its curves. A closed loop's inside is the area it encloses;
 /// an open chain's is the side it bends toward (a straight one's, the left of its first
 /// curve as drawn).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ThinSide {
     /// Half the thickness either side of the curves.
@@ -1386,7 +1386,7 @@ impl AlignFrame {
 /// point to its second, or along its sketch line), seen from the sheet's surface (the oriented
 /// sheet's outward side). A fold decides it once, when it is made, and keeps it: every rebuild
 /// folds the other side, wherever the line has moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FoldSide {
     Left,
@@ -4660,7 +4660,7 @@ pub struct CornerSetback {
 }
 
 /// What fills the corner where three blended edges meet.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FilletCorner {
     /// A piece of the rolling ball's sphere: tangent (G1) to each blend.
@@ -4680,7 +4680,7 @@ impl FilletCorner {
 
 /// How two constant rounds of one radius turn round a sharp, straight, convex side edge square to
 /// both on a plane, such as the rounds along a boss's base at its upright edges.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FilletTurn {
     /// The rounds run on to where they cross and meet in a mitre.
@@ -4701,7 +4701,7 @@ pub enum FilletTurn {
 
 /// What a lone constant round bigger than a face beside its edge does at that face's far edge
 /// (#30466): keep it, or roll past it on the face continued and swallow it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FilletOverflow {
     /// The round keeps the far edge: the ball stays tangent to the other face and passes through
@@ -4737,7 +4737,7 @@ impl FilletOverflow {
 }
 
 /// How a chamfer's sizes are measured where chamfers saved before were built otherwise.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ChamferMeasure {
     /// The sizes asked: at a knife edge (two faces tangent along it, folded back on each other)
@@ -4832,7 +4832,7 @@ pub struct EditFaceBase {
 }
 
 /// What a face next to a rebuilt one keeps with it across their shared edge.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum NetContinuity {
     /// The continuity the edge had: tangent faces stay tangent, curvature-continuous ones stay so.
@@ -4849,7 +4849,7 @@ impl NetContinuity {
 }
 
 /// How Extend continues a surface past its edges.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtendMode {
     /// The surface itself, continued.
@@ -4967,7 +4967,7 @@ pub enum FilletStyle {
 /// warning says what was done. `keep_edge`, which an earlier release wrote for a concave round
 /// taller than the wall it rises on, reads as `Exact`: the default fit now builds that round
 /// (ending on the wall's top edge, tangent to the floor only), so nothing else is saved for it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FilletFit {
     #[default]
@@ -5025,7 +5025,7 @@ pub struct TrimCurves {
 }
 
 /// What of the tool body cuts in a Split Body by a face (#9305).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SplitSheet {
     /// The picked face's surface extended (with its sheet where that does not cut through).
@@ -5309,7 +5309,7 @@ impl ComponentNameSplit {
 }
 
 /// What a body looks like to a simulator.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CollisionShape {
     /// The export decides.
@@ -5369,7 +5369,7 @@ impl PhysicalOverride {
 }
 
 /// How a loft closes at a sketch point ([`LoftSection::point`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum LoftTip {
     /// In a point: the walls run straight from the profile to it (a pyramid's or a cone's apex).
@@ -5484,7 +5484,7 @@ fn loft_crown_is_plain(c: &[f64; 2]) -> bool {
 }
 
 /// Coil cross-sections.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CoilSection {
     #[default]
@@ -5496,7 +5496,7 @@ pub enum CoilSection {
 }
 
 /// Where a coil's wire ends: in a plane through the axis, or square to the wire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CoilEndCut {
     #[default]
@@ -5524,7 +5524,7 @@ fn is_zero(v: &f64) -> bool {
 }
 
 /// Where a hole's depths (`depth`, a counterbore's `cb_depth`) are measured from (#21556).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HoleMeasure {
     /// The face the hole enters, where the position is snapped onto the surface: as holes always

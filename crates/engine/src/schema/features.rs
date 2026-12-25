@@ -1002,7 +1002,7 @@ pub enum ScaleAboutParam {
 }
 
 /// The bodies' centre, in either spelling.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ScaleCentre {
     Centre,
@@ -2097,7 +2097,7 @@ pub struct PatternRectangularParams {
 }
 
 /// A rectangular pattern direction's distance type, as `features::pattern_direction` reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PatternDistanceParam {
     CountSpacing,
@@ -2218,7 +2218,7 @@ impl JsonSchema for PathOrientationParam {
 
 /// Pattern on Path's `spacing_measured`: along the path, or the straight distance between
 /// neighbours' starts on it, as a chain's links sit on their pins.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PathSpacingMeasured {
     /// Along the path (the default).

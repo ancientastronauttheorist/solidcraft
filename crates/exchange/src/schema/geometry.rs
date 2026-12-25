@@ -247,7 +247,7 @@ impl From<Radians> for Quantity {
 }
 
 /// The length unit of a snapshot: always millimetres.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum LengthUnit {
     #[default]

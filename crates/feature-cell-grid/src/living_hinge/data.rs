@@ -2,10 +2,9 @@
 //! plan the planner returns (`crate::living_hinge`): the slots in the hinge frame, the rows and
 //! the lattice slots left out. Plain data: the lattice, the edge rules and the report's sums are
 //! the planner's.
-use serde::Deserialize;
 
 /// What happens to slots the edges cross.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HingeClip {
     /// Of two neighbouring rows, the one whose slot centre is nearer the plate's edge runs out
@@ -38,7 +37,7 @@ pub struct LivingHingeSpec {
 }
 
 /// How a slot came about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SlotKind {
     /// A lattice slot cut as it is.

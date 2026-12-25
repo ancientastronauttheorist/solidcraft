@@ -3,7 +3,6 @@
 use solidcraft_geom::CollectBTree as _;
 use super::Column;
 use crate::{DocError, Document, Result, expr};
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,7 +44,7 @@ pub enum RuleCondition {
     Parameter { parameter: String, operator: RuleOperator, expression: String },
     Suppression { feature: u64, value: bool },
 }
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleOperator {
     Eq,

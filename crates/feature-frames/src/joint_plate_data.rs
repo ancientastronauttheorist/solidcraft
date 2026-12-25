@@ -55,7 +55,7 @@ pub struct Measured {
 }
 
 /// Which sides of the joint are plated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     /// A plate on the members' top faces.
@@ -65,7 +65,7 @@ pub enum Sides {
 }
 
 /// How the outline runs between corners the plate covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Edges {
     /// Straight from corner to corner.
@@ -124,7 +124,7 @@ pub struct Settings {
 }
 
 /// Something the outline changed from what was asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Note {
     /// The corners don't sit on one circle: straight edges instead.

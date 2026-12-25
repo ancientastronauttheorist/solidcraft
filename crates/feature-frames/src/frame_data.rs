@@ -70,7 +70,7 @@ pub struct MemberData {
 }
 
 /// Which end of a member moves: the one nearer the target, or the start or the end of the line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
     /// The end nearer the target.
@@ -82,7 +82,7 @@ pub enum End {
 }
 
 /// A side of a member's section box, in its plane's x and y (`Right` is +x, `Top` +y).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     /// +x.
@@ -149,7 +149,7 @@ pub struct Dimensions {
 }
 
 /// A gusset plate's side of the joint plane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Placement {
     /// Half the thickness on either side.

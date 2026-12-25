@@ -1337,7 +1337,7 @@ pub struct JointAddedResult {
 }
 
 /// The unit of a joint value.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ValueUnit {
     /// Degrees: an angle.
@@ -2409,7 +2409,7 @@ impl JsonSchema for OccurrenceList {
 read_with!(JointKeyList, OccurrenceList);
 
 /// Which follower a cam drives.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CamFollower {
     /// A point on the cam's outline.
@@ -3181,7 +3181,7 @@ impl<'de> Deserialize<'de> for ReachParams {
 }
 
 /// `joint.reach`'s `scope`: which joints of the occurrence's chain may move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReachScopeName {
     Chain,

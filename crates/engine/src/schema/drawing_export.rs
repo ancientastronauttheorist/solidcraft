@@ -107,7 +107,7 @@ fn some_sheets<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<Stri
 }
 
 /// A sheet export's file format.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
     #[default]
@@ -132,7 +132,7 @@ impl ExportFormat {
 }
 
 /// How a sheet PNG stores its pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportColour {
     /// 8-bit greyscale on white paper.
@@ -158,7 +158,7 @@ impl From<ExportColour> for solidcraft_io::paper::PngColour {
 }
 
 /// How a sheet PDF carries its text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportText {
     /// Real text in an embedded font, with a map back to Unicode: it looks as outlines do, and a
@@ -179,7 +179,7 @@ impl From<ExportText> for solidcraft_io::paper::PdfText {
 }
 
 /// The paper a sheet is exported on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportPaper {
     /// White, or in an SVG no background at all.
@@ -202,7 +202,7 @@ impl From<ExportPaper> for Option<solidcraft_io::paper::PaperColour> {
 }
 
 /// How a sheet file colours its lines on white paper.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportLines {
     /// Hidden lines, centre lines, dimension lines and annotation text each in their own colour.

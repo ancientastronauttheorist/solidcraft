@@ -118,7 +118,7 @@ impl ViewDirection {
 }
 
 /// Tangent edges, where faces meet smoothly: left out (the default) or drawn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum TangentEdges {
     #[default]
@@ -130,7 +130,7 @@ pub enum TangentEdges {
 /// browser shows), or only those the design shows, as the browser's eyes leave them: a body's own,
 /// its placements', its folders' and groups'. Its own `source`, `hide` and `hide_bodies` apply on top
 /// of either.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Shows {
     #[default]

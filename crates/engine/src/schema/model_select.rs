@@ -2,7 +2,6 @@
 //! query that every host (MCP, the CLI, the Python and TypeScript clients, scripts) shares.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::types::{Direction3, IdOrName};
 
@@ -13,7 +12,7 @@ pub const MAX_ADJACENT: usize = 16;
 pub const MAX_NAMED: usize = 50;
 
 /// What to find.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectKind {
     Face,
@@ -21,7 +20,7 @@ pub enum SelectKind {
 }
 
 /// How many matches the call accepts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectMode {
     /// Every match, none included.
@@ -33,7 +32,7 @@ pub enum SelectMode {
 }
 
 /// The geometry a face or an edge lies on, as `model.faces` (`surface_type`) and the kernel name it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GeometryType {
     /// A face on a plane.

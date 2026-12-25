@@ -18,7 +18,6 @@
 //! This module holds the file and its rules only. Which face a markup is on, and where it is now,
 //! is the engine's (`markup.*` commands in `solidcraft-engine`).
 
-use serde::Deserialize;
 use serde_json::Value;
 
 use crate::vfs;
@@ -53,7 +52,7 @@ pub const MAX_COORD: f64 = 1e9;
 pub const MAX_PATH: usize = 64;
 
 /// Where a markup stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Open,

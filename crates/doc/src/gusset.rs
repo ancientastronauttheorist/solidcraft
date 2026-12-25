@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use crate::expr::{Kind, Value};
 use crate::{DocError, Document, Expr, Feature, FeatureKind, ModelState, PlaneRef, Result};
 use cad_values::Plane;
-use serde::Deserialize;
 use solidcraft_feature_frames::frame_data::{self as geometry, SupportData};
 use solidcraft_feature_frames::frames_api::GussetFailure;
 use solidcraft_kernel::KernelError;
@@ -23,7 +22,7 @@ pub struct Support {
     pub member: Option<Member>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Placement {
     #[default]

@@ -16,7 +16,7 @@ pub enum TabWindowTarget {
 }
 
 /// The supported level of a new pop-out.
-#[derive(Clone, Copy, Debug, Default, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TabNewWindowLevel {
     #[default]

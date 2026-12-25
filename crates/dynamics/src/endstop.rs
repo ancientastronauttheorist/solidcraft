@@ -27,7 +27,7 @@ use crate::model::{MAX_MAGNITUDE, MAX_PROFILE_POINTS};
 pub const MAX_IMPACTS: usize = 100_000;
 
 /// Which end of a joint value's range a stop guards.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Bound {
     /// The lower end: the stop is passed by a value going down.

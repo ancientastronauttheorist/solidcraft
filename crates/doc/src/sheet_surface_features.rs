@@ -215,7 +215,7 @@ impl crate::walk::Walk for SheetEdgeName {
 }
 
 /// How the two flange panels meet at a corner joint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum CornerJoinKind {
     /// One panel ends square against the other, with a gap between them.

@@ -15,7 +15,7 @@ use super::file::{CloudUnits, MaxPoints, OpenPath};
 use super::types::IdOrName;
 
 /// The up axis of a point cloud file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CloudUp {
     /// Z up, as the design is.

@@ -1396,7 +1396,7 @@ pub enum Members {
 }
 
 /// A profile side of a target member.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     Right,
@@ -1447,7 +1447,7 @@ pub enum Targets {
 }
 
 /// The end to move.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
     Auto,
@@ -1475,7 +1475,7 @@ pub struct TrimParams {
 
 /// Which end of the original ordered member path a cope treats: required, never chosen by
 /// proximity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CopeEnd {
     Start,

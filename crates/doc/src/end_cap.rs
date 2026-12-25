@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use crate::expr::{Kind, Value};
 use crate::{DocError, Document, Feature, FeatureKind, ModelBody, ModelState, PlaneRef, Result};
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2};
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::{self as kernel, BoolOp};
 
@@ -31,7 +30,7 @@ pub struct End {
 }
 
 /// Which way the cap goes from the end face.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     /// Past the end: the frame gets longer by the thickness.

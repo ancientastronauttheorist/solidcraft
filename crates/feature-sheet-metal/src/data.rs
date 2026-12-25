@@ -55,7 +55,7 @@ pub struct Corner {
 }
 
 /// The shape of a corner's relief (see [`Corner`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub enum CornerRelief {
     Notch,
     Tear,
@@ -226,7 +226,7 @@ pub enum Relief {
 }
 
 /// The line the anchors mark.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub enum Datum {
     /// The virtual sharp, where the two panels' surfaces would meet if the bend had no radius.
     /// Changing the radius moves neither panel. A half turn has no sharp.
@@ -246,7 +246,7 @@ pub struct ZoneEnds {
 }
 
 /// What a panel keeps beyond the bend zone's ends, between its anchor and its tangent line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 pub enum Tail {
     /// The panel's own outline: a base that runs on beside a shorter flange keeps its edge.
     Keep,

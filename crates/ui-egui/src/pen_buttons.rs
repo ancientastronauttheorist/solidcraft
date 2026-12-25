@@ -37,7 +37,7 @@ use crate::space_mouse::ButtonJob;
 const DRAG_SLOP: f32 = 4.0;
 
 /// A pen button a job can be set for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PenButton {
     /// The barrel button: the lower one, or the only one (the platform's right button).

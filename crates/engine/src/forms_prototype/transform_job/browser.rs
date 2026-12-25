@@ -20,7 +20,7 @@ const MAX_DISPLAY_STATIONS: usize = 200_000;
 /// This is not a saved-design or recovery format.
 pub struct BrowserTransform;
 
-#[derive(Clone, Copy, Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Copy, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(rename_all = "snake_case")]
 enum Space {
     Control,

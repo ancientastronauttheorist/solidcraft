@@ -80,7 +80,7 @@ pub struct RepeatParams {}
 pub struct RepeatResult {}
 
 /// Display-only timeline playback requests. The connected UI owns the animation clock.
-#[derive(Debug, Default, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaybackAction {
     #[default]
@@ -889,7 +889,7 @@ pub struct TimelineEditResult {
 }
 
 /// Target blend type for `solid.convert_blend`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BlendTarget {
     Fillet,

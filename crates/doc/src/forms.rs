@@ -1,7 +1,6 @@
 //! Editable Forms source data and conversion through the existing kernel boundary.
 use solidcraft_geom::SliceSort as _;
 use crate::{DocError, Result};
-use serde::Deserialize;
 pub(crate) use solidcraft_feature_forms::fitting::StarFit;
 use solidcraft_feature_forms::{Cage, primitives::Parameters};
 use solidcraft_geom::prelude::*;
@@ -90,7 +89,7 @@ pub struct Definition {
 }
 /// What a Form makes when it is finished. Create Form on the Model tab starts a solid Form, on
 /// the Surface tab a surface Form; the Form's card switches it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum FormResult {
     /// A closed solid; a cage with openings is refused.

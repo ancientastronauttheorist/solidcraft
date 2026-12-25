@@ -1502,7 +1502,7 @@ impl JsonSchema for MoveAngle {
 }
 
 /// Which frame `occurrence.move` reads its move in: `local` or `world`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum MoveSpace {
     Local,

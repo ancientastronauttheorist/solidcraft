@@ -2,7 +2,6 @@
 //! and the solver's settings. Everything is checked by [`Model::validate`] before a run.
 
 use cad_geom::det::DetMath;
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel_api::Vec3;
 
@@ -100,7 +99,7 @@ pub struct Anchor {
 
 /// The joints the solver knows; each holds `b`'s frame to `a`'s as the matching assembly joint
 /// does (z is the joint's axis), with the frames coinciding at zero joint values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum JointKind {
     /// No relative motion (6 equations).

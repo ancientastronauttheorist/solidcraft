@@ -29,7 +29,7 @@ mod rebuild;
 pub const MAX_LINK_ENTITIES: usize = 20_000;
 
 /// Which normal a [`LinkSource::OnSurface`] curve is projected along onto its face.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum SurfaceDirection {
     /// The normal of the sketch that holds the link (designs saved before #6994 mean this).
@@ -47,7 +47,7 @@ impl SurfaceDirection {
 }
 
 /// What a [`LinkSource::Helix`] is given besides where it starts and ends.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HelixInput {
     /// The turns: the helix runs the face's height (or to its end point), the pitch follows.
@@ -76,7 +76,7 @@ impl Default for HelixEnd {
 
 /// Which way a [`LinkSource::Helix`] winds, seen from its start looking along the face's axis
 /// toward its end.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum HelixDirection {
     /// Clockwise: a right-hand helix.
@@ -107,7 +107,7 @@ pub struct HelixSpec {
 }
 
 /// How the geometry was brought in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkKind {
     /// Projected onto the sketch plane along its normal.

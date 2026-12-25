@@ -32,7 +32,7 @@ fn require(ok: bool, message: &'static str) -> Result<()> {
 }
 
 /// Semantic side of the joint, independent of the line's page position.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     Arrow,
@@ -41,7 +41,7 @@ pub enum Side {
 
 /// The elementary shapes supported here. Preparation angles and root openings are later work.
 /// A groove welded from both sides (double V, double bevel) is its single shape on each side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Fillet,
@@ -198,7 +198,7 @@ impl Size {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Contour {
     /// Straight-face mark: ISO flush; AWS flat for fillets, flush for grooves.
@@ -424,7 +424,7 @@ impl Weld {
 }
 
 /// Page position of the identification (dashed) line in ISO system A.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum IdentificationLine {
     Above,

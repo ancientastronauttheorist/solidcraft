@@ -443,7 +443,7 @@ fn arc_extension(p: Vec2, center: Vec2, radius: f64, start: f64, sweep: f64) -> 
 
 /// How two circles lie, for a [`ConstraintKind::CircleCircleDistance`]: which gap between their
 /// edges it measures, along the line through their centres.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum TwoCircles {
     /// Each outside the other: the gap between them, `distance − ra − rb`.

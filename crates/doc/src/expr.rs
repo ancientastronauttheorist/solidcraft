@@ -107,7 +107,7 @@ impl PartialEq<String> for Expr {
 }
 
 /// What an expression must evaluate to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Length,

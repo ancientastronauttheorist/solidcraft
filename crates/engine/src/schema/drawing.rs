@@ -93,7 +93,7 @@ pub struct DrawingOpenParams {
 }
 
 /// How creating or opening a drawing replies.
-#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DrawingReplyKind {
     /// The whole drawing inspection.

@@ -4,13 +4,12 @@
 //! the views, makes the change and fills in what it did.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 /// Longest view name, in characters.
 pub const MAX_NAME: usize = solidcraft_views::MAX_NAME;
 
 /// What a view shows of its design.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TabViewKind {
     Model,
@@ -20,7 +19,7 @@ pub enum TabViewKind {
 }
 
 /// How the window lays its Model views out side by side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TabViewLayout {
     /// One view at a time.
@@ -34,7 +33,7 @@ pub enum TabViewLayout {
 }
 
 /// Which side of the active view another view is shown on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TabViewEdge {
     Left,
@@ -114,7 +113,7 @@ pub struct TabViewWindowParams {
 }
 
 /// Which camera components are linked across the visible Model views.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TabViewLinkMode {
     Off,

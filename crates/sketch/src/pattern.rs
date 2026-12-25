@@ -3,13 +3,12 @@
 use cad_geom::sort::CollectBTree as _;
 use cad_geom::det::DetMath;
 use cad_values::Vec2;
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 
 use crate::{ConstraintKind, Curve, CurveKind, Sketch, SketchError};
 
 /// Placement relative to the original, along a pattern direction's oriented line.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PatternAlignment {
     Left,
@@ -32,7 +31,7 @@ impl PatternAlignment {
 }
 
 /// What a rectangular pattern direction is given, the rest worked out (#8523).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum PatternDistance {
     /// The count and the spacing between neighbours.

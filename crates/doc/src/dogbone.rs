@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 
 use cad_values::Vec3;
-use serde::Deserialize;
 use solidcraft_feature_fabrication::dogbone_body as db;
 use solidcraft_kernel as kernel;
 
@@ -17,7 +16,7 @@ use crate::expr::{Kind, Value};
 use crate::{DocError, Document, Feature, FeatureKind, ModelState, Operation, Result};
 
 /// Where a relief sits in its corner.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DogboneStyle {
     /// On the corner's bisector, the circle through the sharp corner. Of all reliefs that reach
@@ -59,7 +58,7 @@ impl DogboneStyle {
 }
 
 /// Which wall a T-bone relief bites.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DogboneSide {
     /// The longer wall at the corner.

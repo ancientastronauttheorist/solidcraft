@@ -1,12 +1,11 @@
 //! Contracts for weldment mounting plates.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::{AngleExpr, FeatureCommon, LengthExpr, Point3, feature_common, present};
 
 /// Outline of the plate. Dimensions are required for the chosen shape.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlateOutline {
     #[default]

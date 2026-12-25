@@ -75,7 +75,7 @@ pub struct WirePoint {
 }
 
 /// An axis of the wires' coordinate space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Axis {
     X,
@@ -147,7 +147,7 @@ const MIN_WIRE_DISTANCE: f64 = 1e-6;
 const PARALLEL_ANGLE: f64 = 1e-9;
 
 /// An origin plane of the wires' coordinate space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum OriginPlane {
     Xy,

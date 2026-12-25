@@ -123,7 +123,7 @@ pub struct DeleteParams {
 }
 
 /// What becomes of a deleted symbol's placements.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlacementsParam {
     Delete,

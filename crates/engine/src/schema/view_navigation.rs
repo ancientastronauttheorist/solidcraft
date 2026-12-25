@@ -17,14 +17,14 @@ pub struct RenderDock {
     pub side: DockSide,
 }
 
-#[derive(Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RenderPanel {
     Inspector,
     Browser,
 }
 
-#[derive(Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DockSide {
     Left,
@@ -404,7 +404,7 @@ impl JsonSchema for RenderSelect {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 pub enum FrameAspect {
     #[serde(rename = "16:9")]
     Wide,
@@ -469,7 +469,7 @@ pub struct NavigatorParams {
 }
 
 /// A view navigator type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigatorStyle {
     Axes,
@@ -477,7 +477,7 @@ pub enum NavigatorStyle {
 }
 
 /// How the custom view navigator colours its body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigatorTexture {
     Themed,
@@ -538,7 +538,7 @@ fn camera_required(schema: &mut Schema) {
 }
 
 /// How the workspace is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum LayoutMode {
     Floating,
@@ -570,7 +570,7 @@ pub struct LayoutResult {
 }
 
 /// Where the history sits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum HistoryDock {
     Bottom,
@@ -619,7 +619,7 @@ pub struct HistoryLayoutResult {
 }
 
 /// A graphics preset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum GraphicsPreset {
     Performance,
@@ -680,7 +680,7 @@ pub struct AmbientOcclusionParams {
 }
 
 /// How the view shows what an Isolate hid (#8120): not at all, see-through, or as its edges.
-#[derive(Clone, Copy, Debug, Default, Deserialize, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum IsolateShow {
     /// Hidden, as Isolate always has.
@@ -754,7 +754,7 @@ pub struct PerspectiveResult {
 }
 
 /// What a navigation turns the camera by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigateAction {
     Left,
@@ -774,7 +774,7 @@ pub enum NavigateAction {
 }
 
 /// A direct manipulation of the camera.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NavigateMotion {
     Pan,
@@ -1023,7 +1023,7 @@ pub struct NavigateResult {
 }
 
 /// The camera tool the viewport latches: `view.tool`'s `tool`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum NavigationTool {
     Orbit,
@@ -1060,7 +1060,7 @@ pub struct ToolResult {
 
 /// How the model is drawn in the viewport: `view.visual_style`'s `style`. The order of the
 /// variants is the index the window uses for the style.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VisualStyle {
     ShadedWithEdges,
@@ -1135,7 +1135,7 @@ pub struct FitHomeResult {}
 
 /// Which stage of the Render workspace's stage list the window shows. The names are the keys the
 /// window's own stages are kept under.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RenderStage {
     Look,
@@ -1189,7 +1189,7 @@ pub struct GroundShadowParams {
     pub on: Option<bool>,
 }
 
-#[derive(Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum GroundShadowMode {
     Off,

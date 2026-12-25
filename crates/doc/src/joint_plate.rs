@@ -12,7 +12,6 @@ use crate::frame::{MemberProfile, Profile};
 use crate::gusset::{Member, free_name, length};
 use crate::{DocError, Document, Expr, Feature, FeatureKind, ModelState, PlaneRef, Result};
 use cad_values::Vec3;
-use serde::Deserialize;
 use solidcraft_feature_frames::frames_api::JointPlateFailure;
 use solidcraft_feature_frames::frames_route::JOINT_PLATE_OFF_SQUARE;
 use solidcraft_feature_frames::joint_plate_data as recipe;
@@ -48,7 +47,7 @@ pub struct Joint {
 }
 
 /// The outline's edges between the corners the plate covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Edges {
     Straight,
@@ -56,7 +55,7 @@ pub enum Edges {
 }
 
 /// Which sides of the joint are plated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     One,
@@ -64,7 +63,7 @@ pub enum Sides {
 }
 
 /// The hole lines along each member.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Lines {
     None,
@@ -73,7 +72,7 @@ pub enum Lines {
 }
 
 /// How two hole lines' holes sit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize, solidcraft_derive::Walk)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath, solidcraft_derive::Walk)]
 #[serde(rename_all = "snake_case")]
 pub enum Pattern {
     Opposite,
@@ -81,7 +80,7 @@ pub enum Pattern {
 }
 
 /// How much a check matters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Info,

@@ -318,7 +318,7 @@ impl Flip {
 
 /// Which coordinates an explicit plane is in: `world` (the default) or the active component's
 /// own, `component`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Frame {
     // World coordinates (the default); the component's own coordinates.
@@ -683,7 +683,7 @@ pub struct DetachPointResult {
 }
 
 /// Which connected curve-relation group `sketch.unlink_curve_group` removes a curve from.
-#[derive(Clone, Copy, Debug, Deserialize, solidcraft_derive::SerializeJson, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CurveGroupKind {
     Equal,

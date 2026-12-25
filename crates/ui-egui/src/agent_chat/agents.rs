@@ -7,7 +7,7 @@
 use serde::Deserialize;
 
 /// How much the agent may do without asking.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Every change to the design, file and destructive action asks first.
@@ -40,7 +40,7 @@ impl Mode {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// A program that speaks the Agent Client Protocol.
@@ -108,7 +108,7 @@ impl Protocol {
 const OPENAI_API_BASE: &str = "https://api.openai.com/v1";
 
 /// The service tier requested for an endpoint turn. Default lets the provider choose.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum ServiceTier {
     #[default]

@@ -1,7 +1,7 @@
 //! What a body has on and past a round face of it, as data: the answers the kernel reads off the
 //! exact body (`crate::round_face`). Plain data: every reading, every tolerance and
 //! every number in it is the kernel's.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use cad_values::Plane;
 
@@ -59,7 +59,7 @@ pub struct GrowBlock {
 }
 
 /// What could not be read, or the number that rules a reading out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundFaceRefusal {
     /// A number given is not finite, or a radius or a stretch is not above zero.

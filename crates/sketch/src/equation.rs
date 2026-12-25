@@ -19,7 +19,7 @@ use crate::model::{CurveKind, Result, Sketch, SketchError};
 pub const MAX_EQUATION_TEXT: usize = 1024;
 
 /// What the variable of an equation curve is in its formulas (#9333).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum VariableUnit {
     /// A plain number: a range with units is converted to numbers in the curve's defaults.

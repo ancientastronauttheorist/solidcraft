@@ -115,7 +115,7 @@ pub enum Source<'a> {
 
 /// The axis a point cloud file has up. Many scanners and phone scanning apps write Y up, so
 /// such a scan, read as it is, lies on its back in a Z-up design (#8609).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum Up {
     /// The file's Z is up, as the design's is: the points are as the file has them.
@@ -203,7 +203,7 @@ impl PointFilter<'_> {
 }
 
 /// How a cloud's points are coloured.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorBy {
     /// The file's colour of each point ([`PLAIN`] when it has none).

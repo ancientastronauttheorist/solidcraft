@@ -8,7 +8,6 @@
 //! measurements must validate them first.
 
 use cad_geom::det::DetMath;
-use serde::Deserialize;
 
 use crate::expr::{Kind, UNITS};
 pub use crate::tolerance::{DimensionStyle, DimensionText, DimensionValue, format_dimension};
@@ -49,7 +48,7 @@ pub fn format_length(mm: f64, units: &str, decimals: u8) -> String {
 }
 
 /// The decimal separator of a number, independent of UI language.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum DecimalMarker {
     Point,
@@ -66,7 +65,7 @@ impl DecimalMarker {
 }
 
 /// How an exact tie in the prepared decimal digits is rounded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum Ties {
     HalfEven,
@@ -91,7 +90,7 @@ impl Default for NumberFormat {
 }
 
 /// Presentation for angular dimensions in a drawing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum AngleFormat {
     #[default]
@@ -100,7 +99,7 @@ pub enum AngleFormat {
 }
 
 /// Placement of an alternate length value relative to its primary value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum AlternatePlacement {
     Brackets,

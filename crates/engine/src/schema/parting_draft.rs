@@ -2,14 +2,13 @@
 //! reply, [`super::features::FeatureResult`], and what it did with each face
 //! ([`PartingDraftResult`]).
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::features::FeatureResult;
 
 use super::types::{AngleExpr, FaceRef, FeatureCommon, PlaneParam, feature_common};
 
 /// How the walls are drafted.
-#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PartingDraftMethod {
     /// Both sides grow to one outline at the parting line; the taller side's far end keeps its

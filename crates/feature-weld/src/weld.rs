@@ -64,7 +64,7 @@ pub const QUALITY_STANDARDS: &[&str] = &["ISO 5817", "ISO 10042", "ISO 13919-1",
 
 /// A design's execution class to EN 1090-2 (#24180 W43): the class name only; the app derives no
 /// requirement from it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub enum ExecutionClass {
     #[serde(rename = "EXC1")]
     Exc1,

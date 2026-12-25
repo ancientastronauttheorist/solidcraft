@@ -214,7 +214,7 @@ pub struct BorePick {
     pub point: Point3,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum BorePickKind {
     Edge,

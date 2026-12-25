@@ -68,7 +68,7 @@ const ARC_TOL: f64 = 1e-3;
 const PROGRESS: f64 = 1e-6;
 
 /// One fit point of a drawn 3D curve: `index` into its wire's `fit`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct WirePoint {
     pub wire: String,
     pub index: usize,
@@ -261,7 +261,7 @@ impl PlaneOf {
 /// What a 3D constraint asks for. Its points and lines are drawn 3D geometry, which the solve
 /// moves, or fixed geometry it is held to (#10616): a 3D curve included from the model (its
 /// ends, and its line or circle), or a point or curve of the sketch's own 2D geometry.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WireConstraintKind {
     /// Two fit points at the same place.
@@ -758,7 +758,7 @@ fn directed<P: std::ops::Sub<Output = P>>(a: P, b: P, reversed: bool) -> P {
 }
 
 /// A 3D constraint as a sketch stores it.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct WireConstraint {
     pub id: String,
     #[serde(flatten)]

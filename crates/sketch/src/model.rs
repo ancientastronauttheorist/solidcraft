@@ -248,7 +248,7 @@ impl PointExprs {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CurveKind {
     /// Segment between two points (indices into `Sketch::points`).
@@ -351,7 +351,7 @@ impl CurveKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Curve {
     pub id: String,
     #[serde(flatten)]
@@ -535,7 +535,7 @@ impl TwoCircles {
 
 /// Geometric constraints and dimensions. Indices refer to `Sketch::points` (`p`, `q`) or
 /// `Sketch::curves` (`l`, `c`, `a`, `b`). Dimension values are millimetres or radians.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConstraintKind {
     /// A pattern instance point is a rigid transform of its seed. Angles are radians;
@@ -1015,7 +1015,7 @@ impl ConstraintKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Constraint {
     pub id: String,
     #[serde(flatten)]

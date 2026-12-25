@@ -236,7 +236,7 @@ impl ImportCache {
         }
         let model = reader.geometry()?;
         if let Some(raw_measures) = binding.get("measures") {
-            let measures: Vec<CachedMeasure> = serde_json::from_value(raw_measures.clone()).ok()?;
+            let measures: Vec<CachedMeasure> = solidcraft_geom::path_de::from_value_ref(raw_measures).ok()?;
             if measures.len() != model.bodies.len() {
                 return None;
             }

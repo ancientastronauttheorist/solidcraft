@@ -471,8 +471,9 @@ fn decode_mesh_body(bytes: &[u8]) -> Option<solidcraft_kernel::Body> {
         })
         .collect::<Option<_>>()?;
     let diagonals: Vec<[u32; 2]> = marked.as_chunks::<8>().0.iter().map(|c| Some([u32_at(c, 0)?, u32_at(c, 4)?])).collect::<Option<_>>()?;
-    let color: Option<[f32; 3]> = serde_json::from_value(header.get("color").cloned().unwrap_or(Value::Null)).ok()?;
-    let paint: Option<solidcraft_kernel::Paint> = serde_json::from_value(header.get("paint").cloned().unwrap_or(Value::Null)).ok()?;
+    let color: Option<[f32; 3]> = solidcraft_geom::path_de::from_value_ref(header.get("color").unwrap_or(&Value::Null)).ok()?;
+    let paint: Option<solidcraft_kernel::Paint> =
+        solidcraft_geom::path_de::from_value_ref(header.get("paint").unwrap_or(&Value::Null)).ok()?;
     if color.is_some_and(|c| c.iter().any(|x| !x.is_finite())) {
         return None;
     }
@@ -1028,7 +1029,8 @@ pub(super) fn decode_geometry<R: Read + Seek>(reader: &mut PackageReader<R>, mut
         let mut b = body(entry.get(0))?.clone();
         if let Some(share) = entry.get(1) {
             let s = shares.get(count(Some(share))?).ok_or_else(|| invalid("cached share index"))?;
-            let numbers: Vec<f64> = serde_json::from_value(entry.get(2).cloned().unwrap_or(Value::Null)).map_err(invalid)?;
+            let numbers: Vec<f64> =
+                solidcraft_geom::path_de::from_value_ref(entry.get(2).unwrap_or(&Value::Null)).map_err(invalid)?;
             b = b.with_display_share(s, matrix_of(&numbers)?);
         }
         bodies.push(b);

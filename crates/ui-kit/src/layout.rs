@@ -404,13 +404,27 @@ pub fn action_row(ui: &mut Ui, key: &str, label: &str) -> bool {
 
 /// Internal form geometry for controls which need several lines (e.g. text areas).
 pub fn sized_row<R>(ui: &mut Ui, text: &str, height: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
-    row_with(ui, text, height, false, |ui, _| control(ui))
+    let mut control = Some(control);
+    let mut out = None;
+    row_with_dyn(ui, text, height, false, &mut |ui, _| {
+        if let Some(f) = control.take() {
+            out = Some(f(ui));
+        }
+    });
+    out.expect("row_with_dyn invokes control once")
 }
 
 /// A row whose label also senses a drag; the control gets that drag first (None while a
 /// Preferences search hides the row). Tokens: `row`.
 fn scrub_row<R>(ui: &mut Ui, text: &str, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
-    row_with(ui, text, row_height(), true, control)
+    let mut control = Some(control);
+    let mut out = None;
+    row_with_dyn(ui, text, row_height(), true, &mut |ui, drag| {
+        if let Some(f) = control.take() {
+            out = Some(f(ui, drag));
+        }
+    });
+    out.expect("row_with_dyn invokes control once")
 }
 
 enum RowSearchMode {
@@ -447,19 +461,18 @@ fn end_row_search_hidden(ui: &mut Ui, text: &str, unlabelled: bool) {
     super::settings_search::recheck(ui, &[text]);
 }
 
-fn row_with<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
+#[inline(never)]
+fn row_with_dyn(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: &mut dyn FnMut(&mut Ui, Option<&Response>)) {
     match begin_row_search(ui, text) {
         RowSearchMode::Hidden { unlabelled } => {
-            let result = super::settings_search::run_hidden(ui, text, |ui| control(ui, None));
+            super::settings_search::run_hidden_dyn(ui, text, &mut |ui| control(ui, None));
             end_row_search_hidden(ui, text, unlabelled);
-            result
         }
         RowSearchMode::Passthrough => {
-            let result = sized_row_body(ui, text, height, scrub, control);
+            sized_row_body_dyn(ui, text, height, scrub, control);
             super::settings_search::pop_passthrough(ui);
-            result
         }
-        RowSearchMode::Normal => sized_row_body(ui, text, height, scrub, control),
+        RowSearchMode::Normal => sized_row_body_dyn(ui, text, height, scrub, control),
     }
 }
 
@@ -543,16 +556,14 @@ fn end_sized_row(ui: &Ui, text: &str, frame: &SizedRowFrame) {
     solidcraft_ui_registry::publish_handle(&format!("dialog:row:{handle_key}"), frame.rect.center());
 }
 
-fn sized_row_body<R>(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
+#[inline(never)]
+fn sized_row_body_dyn(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: &mut dyn FnMut(&mut Ui, Option<&Response>)) {
     let (frame, builder) = begin_sized_row(ui, text, height, scrub);
-    let result = ui
-        .scope_builder(builder, |ui| {
-            prepare_sized_row_control(ui, frame.control_rect);
-            control(ui, frame.drag.as_ref())
-        })
-        .inner;
+    ui.scope_builder(builder, |ui| {
+        prepare_sized_row_control(ui, frame.control_rect);
+        control(ui, frame.drag.as_ref());
+    });
     end_sized_row(ui, text, &frame);
-    result
 }
 
 /// A dim one-line caption in the control column of the row labelled `aligned_to`, directly under that

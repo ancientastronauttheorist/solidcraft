@@ -562,11 +562,22 @@ fn end_hidden(ui: &mut Ui) {
     with(ui, |state| state.hiding = state.hiding.saturating_sub(1));
 }
 
-pub fn run_hidden<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+#[inline(never)]
+pub(crate) fn run_hidden_dyn(ui: &mut Ui, salt: &str, add: &mut dyn FnMut(&mut Ui)) {
     let mut child = begin_hidden(ui, salt);
-    let result = add(&mut child);
+    add(&mut child);
     end_hidden(ui);
-    result
+}
+
+pub fn run_hidden<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut add = Some(add);
+    let mut out = None;
+    run_hidden_dyn(ui, salt, &mut |ui| {
+        if let Some(f) = add.take() {
+            out = Some(f(ui));
+        }
+    });
+    out.expect("run_hidden_dyn invokes closure once")
 }
 
 fn extra_hit(state: &State, key: &str) -> bool {

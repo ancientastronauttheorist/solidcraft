@@ -629,21 +629,22 @@ impl<'a> Table<'a> {
         self.reveal = Some(rect);
     }
 
-    pub fn headers(&self, ui: &mut Ui, header: impl FnMut(&mut Ui, usize) -> bool) {
-        self.headers_impl(ui, None, header);
+    pub fn headers(&self, ui: &mut Ui, mut header: impl FnMut(&mut Ui, usize) -> bool) {
+        self.headers_impl(ui, None, &mut header);
     }
 
     /// Headers with a draggable divider after each column. A drag stores that column's width
     /// under `key` (egui persisted memory, shared by every table using the key so sections stay
     /// lined up); a double-click returns the column to its automatic width.
-    pub fn headers_resizable(&self, ui: &mut Ui, key: egui::Id, header: impl FnMut(&mut Ui, usize) -> bool) {
-        self.headers_impl(ui, Some(key), header);
+    pub fn headers_resizable(&self, ui: &mut Ui, key: egui::Id, mut header: impl FnMut(&mut Ui, usize) -> bool) {
+        self.headers_impl(ui, Some(key), &mut header);
     }
 
     /// The heading row shared by `headers` and `headers_resizable`: one clipped cell per column,
     /// `header` drawing a custom heading or the label, and a divider between columns when `resize`
     /// names the key their dragged widths are stored under.
-    fn headers_impl(&self, ui: &mut Ui, resize: Option<egui::Id>, mut header: impl FnMut(&mut Ui, usize) -> bool) {
+    #[inline(never)]
+    fn headers_impl(&self, ui: &mut Ui, resize: Option<egui::Id>, header: &mut dyn FnMut(&mut Ui, usize) -> bool) {
         let t = Tokens::get();
         let width = self.width();
         let (rect, _) = ui.allocate_exact_size(vec2(width, row_height() + t.space_6), egui::Sense::hover());
@@ -1032,13 +1033,23 @@ impl TableRow<'_> {
     }
 
     pub(super) fn cell_with_info<R>(&mut self, info: egui::UiStackInfo, add: impl FnOnce(&mut Ui) -> R) -> R {
+        let mut add = Some(add);
+        let mut out = None;
+        self.cell_with_info_dyn(info, &mut |ui| {
+            if let Some(f) = add.take() {
+                out = Some(f(ui));
+            }
+        });
+        out.expect("cell_with_info_dyn invokes closure once")
+    }
+
+    #[inline(never)]
+    fn cell_with_info_dyn(&mut self, info: egui::UiStackInfo, add: &mut dyn FnMut(&mut Ui)) {
         let (builder, placed, width, compact) = self.prepare_cell(info);
-        self.ui
-            .scope_builder(builder, |ui| {
-                style_cell_ui(ui, placed, width, compact);
-                add(ui)
-            })
-            .inner
+        self.ui.scope_builder(builder, |ui| {
+            style_cell_ui(ui, placed, width, compact);
+            add(ui);
+        });
     }
 
     #[inline(never)]

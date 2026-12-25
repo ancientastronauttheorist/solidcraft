@@ -43,6 +43,7 @@ pub mod window_options_menu;
 mod actions;
 mod assistant;
 mod assistant_entry;
+pub(crate) mod sort;
 mod attention;
 #[cfg(not(target_arch = "wasm32"))]
 mod blur_plan;

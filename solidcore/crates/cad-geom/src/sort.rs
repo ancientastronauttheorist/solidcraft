@@ -155,6 +155,12 @@ pub fn f64_total(slice: &mut [f64]) {
     slice.sort_by(f64::total_cmp);
 }
 
+/// Shared non-generic `(f64, usize)` slice sort by `(f64::total_cmp, usize::cmp)`.
+#[inline(never)]
+pub fn f64_usize_total(slice: &mut [(f64, usize)]) {
+    slice.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+}
+
 /// Stably sort `slice` with comparator `cmp` without monomorphizing drift-sort per `(T, F)`.
 pub fn by<T, F: FnMut(&T, &T) -> Ordering>(slice: &mut [T], mut cmp: F) {
     let rank = compute_ranks(slice.len(), &mut |a, b| match (slice.get(a), slice.get(b)) {

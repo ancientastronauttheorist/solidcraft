@@ -950,7 +950,7 @@ fn compare_inner(a: &Mesh, b: &Mesh, o: &CompareOptions, each: Each, stop: Optio
             }
             for (to, from) in f.faces.iter_mut().zip(faces) {
                 *to = from.into_iter().collect();
-                to.sort_unstable_by_key(|x| x.0);
+                to.sort_by_key_erased(|x| x.0);
             }
             Some(f)
         })

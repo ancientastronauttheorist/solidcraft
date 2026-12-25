@@ -2669,7 +2669,7 @@ fn fold_hairpins_round(
 /// Computes `(multiplicity, last_index)` for each knot in `u`.
 fn knot_multiplicities(u: &[f64]) -> Vec<(usize, usize)> {
     let mut sorted: Vec<(f64, usize)> = u.iter().copied().zip(0..).collect();
-    sorted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    cad_geom::sort::f64_usize_total(&mut sorted);
     let mut out: Vec<(usize, usize)> = (0..u.len()).map(|i| (0, i)).collect();
     let mut start = 0;
     while let Some(&(v, _)) = sorted.get(start) {

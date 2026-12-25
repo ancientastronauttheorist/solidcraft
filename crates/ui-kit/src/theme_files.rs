@@ -1553,7 +1553,7 @@ pub fn read_builtin(sources: &[(&str, &str)]) -> Result<Vec<ThemeFile>, String> 
     if themes.is_empty() {
         return Err("no built-in themes".into());
     }
-    themes.sort_by_key(|(order, _)| *order);
+    crate::sort::by_key(&mut themes, |(order, _)| *order);
     Ok(themes.into_iter().map(|(_, theme)| theme).collect())
 }
 

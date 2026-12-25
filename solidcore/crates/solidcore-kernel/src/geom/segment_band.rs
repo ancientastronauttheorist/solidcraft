@@ -36,7 +36,9 @@ pub fn contact([from, to]: [Vec2; 2], [a, b]: [Vec2; 2], [r0, r1]: [f64; 2]) -> 
         [0.0, 1.0]
     } else {
         let mut cuts = [0.0, 1.0].map(|end| ((end - at) / speed).clamp(0.0, 1.0));
-        cuts.sort_unstable_by(f64::total_cmp);
+        if cuts[0].total_cmp(&cuts[1]).is_gt() {
+            cuts.swap(0, 1);
+        }
         cuts
     };
     let sample = |t: f64| {

@@ -1842,7 +1842,9 @@ pub fn edge_plane_crossings(
             _ => {}
         }
     }
-    crossings.sort_by(|a, b| first_parameter(a).total_cmp(&first_parameter(b)));
+    cad_geom::sort::by(&mut crossings, |a, b| {
+        first_parameter(a).total_cmp(&first_parameter(b))
+    });
     // A closed edge's two ends are one vertex: a crossing there can come from both.
     crossings.dedup();
     Ok(crossings)

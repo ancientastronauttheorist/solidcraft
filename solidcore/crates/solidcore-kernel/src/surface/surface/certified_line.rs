@@ -5850,7 +5850,7 @@ fn covered_by_leaves(u: Ivl, v: Ivl, leaves: &[SearchedLeaf]) -> bool {
     let grid = |pick: fn(&[[f64; 2]; 2]) -> [f64; 2], lo: f64, hi: f64| {
         let mut xs: Vec<f64> = vec![lo, hi];
         xs.extend(rects.iter().flat_map(pick));
-        xs.sort_by(f64::total_cmp);
+        cad_geom::sort::f64_total(&mut xs);
         xs.dedup();
         xs
     };

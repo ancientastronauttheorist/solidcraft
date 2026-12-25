@@ -638,7 +638,7 @@ fn dual_qp_source_inner(
         }
         let take = BLOCK.min(violated.len());
         // the pairs' order (slack, then row) is total on distinct rows
-        violated.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        cad_geom::sort::f64_usize_total(&mut violated);
         for &(_, i) in violated.iter().take(take) {
             *el_mut(&mut taken, i)? = true;
             set.push(i);

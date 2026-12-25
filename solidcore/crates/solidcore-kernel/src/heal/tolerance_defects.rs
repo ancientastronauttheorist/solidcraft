@@ -2264,7 +2264,7 @@ fn multiplicity(u: &[f64], index: usize) -> (usize, usize) {
 fn multiplicities(u: &[f64]) -> Vec<(usize, usize)> {
     let mut sorted: Vec<(f64, usize)> = u.iter().copied().zip(0..).collect();
     // `total_cmp` puts the values `==` takes as one next to each other (-0.0 just before 0.0)
-    sorted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    cad_geom::sort::f64_usize_total(&mut sorted);
     let mut out: Vec<(usize, usize)> = (0..u.len()).map(|i| (0, i)).collect();
     let mut start = 0;
     while let Some(&(v, _)) = sorted.get(start) {
@@ -3891,7 +3891,7 @@ fn clean_degenerate_trims(k: &mut Kernel, b: &mut Brep, healed: &mut Healed) -> 
                                             cuts.push(u);
                                         }
                                     }
-                                    cuts.sort_by(f64::total_cmp);
+                                    cad_geom::sort::f64_total(&mut cuts);
                                     cuts.dedup();
                                     let mut max_diff = 0.0_f64;
                                     for pair in cuts.windows(2) {

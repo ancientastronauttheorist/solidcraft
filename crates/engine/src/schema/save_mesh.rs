@@ -32,7 +32,7 @@ fn some<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T
 
 /// The keys `file.save_mesh` reads. See [`SaveMeshParams`], which leaves `ascii` and
 /// `single_instance` unread in the cases the handler does.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = conditional_keys)]
 pub struct SaveMeshKeys {
     /// The file to write: not blank, fewer than 4096 UTF-8 bytes.

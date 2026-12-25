@@ -192,7 +192,7 @@ pub enum ImpactOn {
 
 /// One impact on a rigid stop, a compliant end-stop or a damper. Values in the solver's units
 /// (rad or mm, mN, mN·mm, µJ = kg·mm²/s²).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Impact {
     /// When the value reached the stop (s).
     pub time: f64,

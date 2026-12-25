@@ -1,6 +1,5 @@
 //! Runtime environment inputs. Captures bytes through the caller's scoped VFS.
 use crate::{Result, params::bad};
-use serde::Deserialize;
 use solidcraft_doc::render_resources::{HdrId, HdrResources};
 use solidcraft_render::lighting::{
     MAX_HDR_BYTES,
@@ -65,7 +64,7 @@ pub(super) fn set(s: &mut crate::Session, params: &serde_json::Value) -> Result<
 fn unit() -> f64 {
     1.0
 }
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Input {
     BuiltinHdr {

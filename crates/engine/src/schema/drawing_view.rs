@@ -624,7 +624,7 @@ pub struct EditParams {
 /// the view's parent, `null` means follow it (a base
 /// or flat pattern view's scale follows its sheet's, and can't when the sheet has none; a base view's
 /// line group follows its sheet's, then its drawing's).
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct ViewSet {
@@ -1146,7 +1146,7 @@ pub struct CopyParams {
 
 /// What `drawing.view.base` takes: the sheet, which way the view looks, its scale and where its
 /// centre goes, and each setting it sets itself (a setting left out follows the default).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct BaseParams {

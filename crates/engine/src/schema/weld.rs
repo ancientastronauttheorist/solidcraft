@@ -984,7 +984,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Save one weld graphic, without adding timeline features or bodies.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldCreateParams {
     /// Type id: fillet, butt, edge, plug, spot, seam, stud, surfacing or tack.

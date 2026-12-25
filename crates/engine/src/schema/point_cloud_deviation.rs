@@ -11,7 +11,7 @@ use super::types::IdOrName;
 /// they are trimmed (their edges and vertices included), never on a mesh. The cloud and the body
 /// are measured where they are placed now; nothing in the design changes. Distances are sampled
 /// at the points only: they say nothing about parts of the body that no point lies near.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct PointCloudDeviationParams {
     /// The point cloud, by id or name.

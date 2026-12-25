@@ -43,7 +43,7 @@ impl From<Space> for FormTargetSpace {
     }
 }
 
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 struct Input {
     version: u32,
@@ -55,7 +55,7 @@ struct Input {
     tolerance: Option<f64>,
 }
 
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 struct Output {
     version: u32,
@@ -72,7 +72,7 @@ struct Answer {
     metadata: Value,
 }
 
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 struct Materialized {
     definition: doc::forms::Definition,
@@ -82,7 +82,7 @@ struct Materialized {
     levels: usize,
 }
 
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 struct Display {
     mesh: Mesh,

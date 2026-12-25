@@ -1,6 +1,5 @@
 //! Bounded immutable file capture; decoding is deferred to the admitted worker.
 use crate::{Result, params::bad};
-use serde::Deserialize;
 use solidcraft_geom::MeshGeom;
 use solidcraft_render::{
     ProductScene,
@@ -9,7 +8,7 @@ use solidcraft_render::{
 };
 use std::sync::Arc;
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Override {
     body_index: usize,

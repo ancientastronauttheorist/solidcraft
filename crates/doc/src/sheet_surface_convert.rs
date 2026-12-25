@@ -4198,7 +4198,7 @@ pub struct ConvertedRip {
 /// joints, the master every later feature changes; where each panel lies in space, for the panels
 /// that the body's faces placed; and its flat pattern as last laid out, which
 /// `sheet.flat_pattern` shows. The body itself is the folded sheet, or its flat while unfolded.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SurfaceSheet {
     pub body: String,
     pub rule: String,

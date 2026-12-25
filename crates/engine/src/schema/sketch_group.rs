@@ -50,7 +50,7 @@ impl JsonSchema for ScaleParam {
 /// is added: its start is the group origin. Coincident on the origin places the group; parallel,
 /// perpendicular or an angle on the axis turns it. Nothing moves. The constraints wholly inside
 /// the curves are held: kept, not solved, until the group is ungrouped.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct GroupParams {
     /// The sketch: its feature id or name. Default: the one being edited.

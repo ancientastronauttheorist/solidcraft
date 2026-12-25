@@ -395,7 +395,7 @@ pub struct SketchPlacement {
 }
 
 /// One link and its state.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Link {
     pub id: String,
     #[serde(default)]

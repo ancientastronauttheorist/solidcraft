@@ -37,7 +37,7 @@ fn some<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T
 
 /// The keys the two insert commands read. See [`InsertDxfParams`] and [`InsertSvgParams`], which
 /// leave `path`, `height` and `scale` unread in the cases the handler does.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = source_required)]
 pub struct InsertDrawingKeys {
     /// The drawing itself, as text. Wins over `path`. At most 64 MiB (`MAX_DRAWING_BYTES`).
@@ -894,7 +894,7 @@ pub enum SvgExported {
 /// How big a drawing is in its own file, to size it before inserting it: the drawing is read as
 /// `sketch.insert_dxf` and `sketch.insert_svg` read it, and its bounds are the answer. Nothing is
 /// added to a sketch, so it needs no sketch and changes nothing.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = bounds_source_required)]
 pub struct DrawingBoundsParams {
     /// The drawing itself, as text. Wins over `path`. At most 16 MiB (`MAX_DRAWING_BYTES`).

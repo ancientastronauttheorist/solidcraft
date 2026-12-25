@@ -132,7 +132,7 @@ fn projection(kind: &str, value: &Value) -> Value {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 struct Query {
     kind: String,
@@ -210,7 +210,7 @@ pub(super) fn list(_s: &mut Session, params: &Value) -> Result<Value> {
 
 /// The fields of a catalog's resource a page lists. Every catalog gives an id and a name; the
 /// source's status is `status`, or a rig's `state`.
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct Listed {
     id: String,
     name: String,
@@ -452,7 +452,7 @@ pub(super) fn hdr_rotation(author_rotation: f64, command: &str) -> Result<f64> {
     Ok((author_rotation + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU))
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct Appearance {
     id: String,
@@ -531,7 +531,7 @@ fn samples() -> u32 {
 fn empty_patch() -> Value {
     json!({})
 }
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct EnvironmentApply {
     id: String,
@@ -625,7 +625,7 @@ pub(super) fn apply_environment(s: &mut Session, params: &Value) -> Result<Value
     )
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct SurfacePrepare {
     id: String,
@@ -718,7 +718,7 @@ pub(super) fn prepare_surface(s: &mut Session, params: &Value) -> Result<Value> 
     )
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RigInput {
     pub(super) id: String,
@@ -916,7 +916,7 @@ fn adopt_studio_indirect(setup: &mut RenderSetup) {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct StudioPrepare {
     id: String,
@@ -976,7 +976,7 @@ pub(super) fn prepare_studio(s: &mut Session, params: &Value) -> Result<Value> {
     reply(command, report)
 }
 
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct StudioApply {
     rig: RigInput,

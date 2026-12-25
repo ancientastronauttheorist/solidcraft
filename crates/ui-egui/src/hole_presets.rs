@@ -32,7 +32,7 @@ enum Extent {
 
 /// Additive thread options retain their defaults in older presets. Known options map to
 /// the Hole form without design IDs; unknown options survive rename and refuse recall.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 struct ThreadOptions {
     /// `right` or `left`, under the name v0.24.0 saved it with.

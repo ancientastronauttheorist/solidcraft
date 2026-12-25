@@ -201,7 +201,7 @@ fn first_of_each_key(sk: &Sketch) -> HashMap<SameKey, String> {
 }
 
 /// A sketch point. `fixed` points are constants for the solver.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct SPoint {
     pub id: String,
     pub pos: Vec2,

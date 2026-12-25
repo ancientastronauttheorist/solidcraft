@@ -22,7 +22,7 @@ pub enum LimitBound {
 /// that only push back, both limits of a value alike. A compliant end-stop a value starts past
 /// pushes it back at once. A value that a drive or a motion link imposes keeps its rigid stops
 /// (the run says so).
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct EndStopsParam {
@@ -82,7 +82,7 @@ pub struct ReturnSpringParam {
 /// compression grows it resists with a force of the compression speed (`c·v`, `c·v²`) or of the
 /// compression (`table`), and its return spring pushes back. The joint's end-stop behind it takes
 /// over where the stroke is used up (the damper has bottomed out, and the run says so).
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]
 pub struct DamperParam {

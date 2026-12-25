@@ -34,7 +34,6 @@ pub mod math;
 mod model;
 mod system;
 
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel_api::Vec3;
 
@@ -114,7 +113,7 @@ pub struct BodyState {
 }
 
 /// A joint's state at one time.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct JointResult {
     /// The joint's values ([`JointKind::values`]; radians and mm). A ball joint gives B's turn
     /// from A as a rotation vector in A's frame.
@@ -187,7 +186,7 @@ pub struct Sample {
 }
 
 /// What a run did.
-#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Stats {
     /// Accepted steps.
     pub steps: usize,

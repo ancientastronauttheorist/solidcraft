@@ -1305,7 +1305,7 @@ struct JournalRead {
     torn: bool,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct UnfinishedCompute {
     base: Option<ComputeBase>,
     commands: Vec<Value>,

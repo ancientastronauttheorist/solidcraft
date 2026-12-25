@@ -233,7 +233,7 @@ impl TextVerticalAlign {
 
 /// How a text is set: the style of its font, where its lines sit, the space between its letters
 /// and lines, and the sketch curve its baseline follows (instead of the straight line from `at`).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct TextStyle {
     #[serde(default, skip_serializing_if = "is_false")]
     pub bold: bool,

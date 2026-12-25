@@ -297,7 +297,7 @@ impl WeldSide {
 
 /// No model, source path or sheet attachment is needed for an ordinary manual note.
 /// With neither elementary symbol, a non-empty tail gives the details elsewhere.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 pub struct Weld {
     pub arrow_side: Option<WeldSide>,

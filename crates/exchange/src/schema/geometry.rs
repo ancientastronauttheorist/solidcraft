@@ -199,7 +199,7 @@ impl Plane {
 }
 
 /// A plane with axes: a sketch's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct Frame {
     pub origin: Point,

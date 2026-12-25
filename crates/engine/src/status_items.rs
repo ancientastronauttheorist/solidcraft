@@ -30,7 +30,7 @@ pub enum StatusKind {
 }
 
 /// Structured settings, without unit formatting or translated text.
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StatusSetting {
     Zebra {
@@ -108,7 +108,7 @@ pub struct StatusClearParams {
     pub clear: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema, PartialEq, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct StatusItem {
     pub id: StatusId,

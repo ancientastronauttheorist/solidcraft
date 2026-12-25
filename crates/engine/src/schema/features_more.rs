@@ -410,7 +410,7 @@ pub struct CoilParams {
 }
 
 /// Raise a sketch's profiles from a face of the part, or sink them into it. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct EmbossParams {
     /// The sketch, by id or name. Default: the active sketch, else the last one.

@@ -54,7 +54,7 @@ enum RenderBrowserRequest {
     Controls(RenderBrowserControls),
 }
 
-#[derive(serde::Deserialize, solidcraft_derive::SerializeJson, schemars::JsonSchema)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RenderBrowserControls {
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1019,7 +1019,7 @@ fn loft_leave_schema(_: &mut SchemaGenerator) -> Schema {
 
 /// A surface body through sections in order, ruled between two and smooth through three or more,
 /// with no caps. One undo step.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = sections_required)]
 pub struct SurfaceLoftParams {
     // Optional in the type, required in the schema: left out, the handler refuses the call with

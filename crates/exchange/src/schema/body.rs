@@ -9,7 +9,7 @@ use super::geometry::{Direction, Mm, Point, Radians};
 use super::ids::{BodyName, EdgeIndex, EdgeName, FaceIndex, FaceName, FeatureId, MaterialName, MeshVertex, VertexIndex, VertexName};
 
 /// One body: a watertight, welded triangle mesh whose vertices its faces share.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Body {
@@ -47,7 +47,7 @@ pub struct Body {
 
 /// A body's mass properties, as the kernel measures them (converged tessellations, closer than
 /// the snapshot's own mesh).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Mass {
@@ -62,7 +62,7 @@ pub struct Mass {
 }
 
 /// One B-rep face and its triangles.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Face {
@@ -81,7 +81,7 @@ pub struct Face {
 }
 
 /// One B-rep edge.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct Edge {
     pub index: EdgeIndex,
@@ -126,7 +126,7 @@ impl Bounds {
 }
 
 /// One B-rep corner.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Vertex {

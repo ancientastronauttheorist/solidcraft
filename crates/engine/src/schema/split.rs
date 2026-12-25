@@ -22,7 +22,7 @@ use super::types::{Direction3, FaceRefs, FeatureCommon, FeatureRefList, PlanePar
 /// Cut a body into pieces along a plane, a face of another body (its surface extended), or sketch
 /// curves (along the sketch's normal). Each piece becomes a body. A surface body split with
 /// `tool_sheet` `body` is cut into its connected regions, each a surface body.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SplitBodyParams {
     /// The body to split, by name.

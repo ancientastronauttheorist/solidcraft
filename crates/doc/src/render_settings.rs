@@ -289,7 +289,7 @@ pub struct RenderSettings {
     pub texture_resources: crate::render_texture_resources::TextureResources,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 struct UncheckedSettings {
     setups: BTreeMap<String, RenderSetup>,

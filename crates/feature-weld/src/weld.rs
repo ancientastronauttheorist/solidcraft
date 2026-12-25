@@ -141,7 +141,7 @@ impl WeldSpans {
 /// One length of a weld's intermittent row set on its own (6d), named by its number in the row
 /// (1: the first from the weld's start). What it leaves unset follows the row; an edit whose
 /// length the row no longer has is kept and told, not built.
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeldSection {
     pub number: u32,
@@ -351,7 +351,7 @@ impl WeldOtherSide {
     }
 }
 /// Values evaluated at creation: millimetres except count and density (kg/m³).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 pub struct WeldSettings {
     pub weld_type: String,

@@ -343,7 +343,7 @@ impl PickMode {
 }
 
 /// Something selected in the model.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Sel {
     /// An exact placement, including its containing occurrence placements.

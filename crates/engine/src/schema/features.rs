@@ -1424,7 +1424,7 @@ fn fillet_selection(schema: &mut Schema) {
 
 /// Round edges of a body: a constant radius by default, or a chord, a curvature-continuous
 /// section, two face setbacks or a radius varying along each edge (`type`).
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields, transform = fillet_selection)]
 pub struct FilletParams {
     /// Faces whose boundary edges are found again on replay.

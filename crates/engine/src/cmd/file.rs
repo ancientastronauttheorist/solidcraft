@@ -1378,7 +1378,7 @@ fn add_mesh(
 }
 
 /// What [`add_usd_exact`] replies, as far as `file.insert_mesh` passes it on.
-#[derive(serde::Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct ExactInserted {
     path: String,
     feature: u64,

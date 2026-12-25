@@ -34,7 +34,7 @@ pub enum Edit {
 }
 
 /// An edit a snapshot was taken with and what it became.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[non_exhaustive]
 pub struct AppliedEdit {
     pub edit: Edit,

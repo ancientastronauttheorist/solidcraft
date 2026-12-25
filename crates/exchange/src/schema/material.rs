@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::ids::MaterialName;
 
 /// A physical material.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Material {
@@ -18,7 +18,7 @@ pub struct Material {
 }
 
 /// One engineering property, the conditions it holds at, and where it comes from.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct MaterialProperty {
@@ -106,7 +106,7 @@ pub enum MaterialAxes {
 }
 
 /// The conditions a property was measured at.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Conditions {

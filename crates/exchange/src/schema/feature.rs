@@ -6,7 +6,7 @@ use super::geometry::{Direction, Frame, Mm, Point, Point2, Quantity, Radians, Tr
 use super::ids::{BodyName, FeatureId};
 
 /// One modelling feature of the timeline (sketches and construction geometry are not listed).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Feature {
@@ -142,7 +142,7 @@ pub enum FeatureKind {
 }
 
 /// A sketch and the closed profiles a feature uses from it, in the sketch's plane.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Sketch {
@@ -153,7 +153,7 @@ pub struct Sketch {
 }
 
 /// A closed profile: its outer loop and holes.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Profile {

@@ -3954,7 +3954,7 @@ pub(crate) fn deserialize_features<'de, D: Deserializer<'de>>(deserializer: D) -
         }
     }
 
-    #[derive(serde::Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct ImportWire {
         id: u64,
         name: String,
@@ -4055,7 +4055,7 @@ pub(crate) fn deserialize_features<'de, D: Deserializer<'de>>(deserializer: D) -
         }
     }
 
-    #[derive(serde::Deserialize)]
+    #[derive(solidcraft_derive::DeserializePath)]
     struct MeshImportWire {
         id: u64,
         name: String,

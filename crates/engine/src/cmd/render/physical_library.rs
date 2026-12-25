@@ -3,7 +3,6 @@
 use crate::schema::TypedContract;
 use crate::schema::render_library::{PhysicalPlan, PhysicalPrepareParams, PlannedCommand, PlannedMaterial};
 use crate::{Result, Session, params::bad};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use solidcraft_doc::{
     physical_material::{PropertyData, ValidatedCard},
@@ -88,7 +87,7 @@ fn summary(profile: &Value, card: &Value) -> Value {
         "projection":{"status":"reference_only","native_projection_status":card["native_projection_status"],"physical_assignment":false,"render_optics":false},
         "property_count":profile["properties"].as_array().map_or(0,Vec::len)})
 }
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(default, deny_unknown_fields)]
 struct Query {
     kind: String,
@@ -185,7 +184,7 @@ pub(super) fn associations(id: &str) -> Result<Value> {
     Ok(json!({"specifications":selected,"candidate_profiles":references,"auto_assign":false,"unknown_is_zero":false}))
 }
 pub(super) const PREPARE_CONTRACT: TypedContract<PhysicalPrepareParams> = TypedContract::new();
-#[derive(Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 #[serde(deny_unknown_fields)]
 struct Prepare {
     id: String,

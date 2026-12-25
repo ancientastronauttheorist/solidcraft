@@ -82,7 +82,7 @@ pub struct SketchGroup {
 }
 
 /// What a group open for editing its contents keeps until it closes.
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct GroupOpen {
     /// The constraints wholly inside the group that drove when it was opened (a free group's
     /// size): they keep driving when it closes, and every other constraint then wholly inside

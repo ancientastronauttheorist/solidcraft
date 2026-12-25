@@ -76,7 +76,7 @@ pub struct Range {
 /// Find faces or edges of the model by what they are and where they lie, on one consistent state
 /// of the design, and return their persistent names. Every filter given must hold; `furthest`
 /// applies last, to what the others kept.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct SelectParams {
     /// `face` or `edge`.

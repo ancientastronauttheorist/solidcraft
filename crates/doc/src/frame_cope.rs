@@ -45,7 +45,7 @@ impl From<ops::Box3> for Bounds {
 }
 
 /// Local datum at an uncoped stock end's section centre; positive station goes into the member.
-#[derive(Clone, Debug, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Terminal {
     pub origin: Vec3,
     pub axis: Vec3,

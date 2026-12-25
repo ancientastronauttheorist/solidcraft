@@ -1,7 +1,7 @@
 //! Wire input for independent Form CAD checks in a browser compute worker.
 use super::{check_fit, check_tolerance, error, initial_reply, params};
 use crate::{Result, Session, doc, schema};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use solidcraft_feature_forms::{Cage, hierarchy::Hierarchy};
 
 const MAX_POINTS: usize = 384;
@@ -16,7 +16,7 @@ const MAX_REPLAY_CELLS: usize = 2048;
 /// A deliberately small initial slice. Native checks accept the full design
 /// context. An independent Form never reads that context when an explicit
 /// numeric tolerance is supplied.
-#[derive(Deserialize, solidcraft_derive::SerializeJson)]
+#[derive(solidcraft_derive::DeserializePath, solidcraft_derive::SerializeJson)]
 #[serde(deny_unknown_fields)]
 pub struct BrowserCheck {
     definition: doc::forms::Definition,

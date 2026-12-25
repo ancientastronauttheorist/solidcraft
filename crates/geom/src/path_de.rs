@@ -99,11 +99,13 @@ struct PathScope {
 }
 
 impl PathScope {
+    #[inline(never)]
     fn enter() -> Self {
         PATH_STACK.with(|s| s.borrow_mut().push(PathState::default()));
         Self { active: true }
     }
 
+    #[inline(never)]
     fn finish(mut self) -> PathState {
         self.active = false;
         PATH_STACK.with(|s| s.borrow_mut().pop()).unwrap_or_default()
@@ -111,6 +113,7 @@ impl PathScope {
 }
 
 impl Drop for PathScope {
+    #[inline(never)]
     fn drop(&mut self) {
         if self.active {
             PATH_STACK.with(|s| {
@@ -200,13 +203,34 @@ pub fn from_value_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
     T::deserialize(ValuePathDeserializer { value })
 }
 
+/// Concrete function pointer for deserializing a field through [`ValuePathDeserializer`].
+/// Using a function pointer instead of a generic closure type prevents per-field closure
+/// monomorphization across hundreds of `#[serde(deserialize_with = "...")]` sites.
+pub type ValueDeFn<T> = for<'de> fn(ValuePathDeserializer<'de>) -> Result<T, Error>;
+
+fn de_owned<T: DeserializeOwned>(d: ValuePathDeserializer<'_>) -> Result<T, Error> {
+    T::deserialize(d)
+}
+
 /// Direct `serde_json::Map<String, Value>` field reader used by `#[derive(DeserializePath)]` to
 /// decode command schema structs with exact [`PathError`] tracking and minimal monomorphized code.
 pub struct PathObjReader {
     map: Map<String, Value>,
+    scratch: Value,
+    pushed_variant: bool,
+}
+
+impl Drop for PathObjReader {
+    #[inline(never)]
+    fn drop(&mut self) {
+        if self.pushed_variant {
+            pop_seg(false);
+        }
+    }
 }
 
 impl PathObjReader {
+    #[inline(never)]
     pub fn deserialize_from<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct UniqueObjVisitor;
         impl<'de> Visitor<'de> for UniqueObjVisitor {
@@ -226,7 +250,7 @@ impl PathObjReader {
                     let value = access.next_value::<Value>()?;
                     map.insert(key, value);
                 }
-                Ok(PathObjReader { map })
+                Ok(PathObjReader { map, scratch: Value::Null, pushed_variant: false })
             }
         }
         deserializer.deserialize_map(UniqueObjVisitor)
@@ -289,109 +313,306 @@ impl PathObjReader {
         self.take_opt_val(key, aliases).ok_or_else(|| Self::missing(key))
     }
 
+    #[inline(never)]
+    fn enter_req(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<&Value, Error> {
+        let (k, v) = self.take_req_val(key, aliases)?;
+        self.scratch = v;
+        push_key(k);
+        Ok(&self.scratch)
+    }
+
+    #[inline(never)]
+    fn enter_opt(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Option<&Value> {
+        let (k, v) = self.take_opt_val(key, aliases)?;
+        self.scratch = v;
+        push_key(k);
+        Some(&self.scratch)
+    }
+
+    #[inline(never)]
+    pub fn decode_value_with<T>(val: &Value, f: ValueDeFn<T>) -> Result<T, Error> {
+        let res = f(ValuePathDeserializer { value: val });
+        if res.is_err() {
+            record_path();
+        }
+        res
+    }
+
     pub fn decode_value<T: DeserializeOwned>(val: Value) -> Result<T, Error> {
-        let res = T::deserialize(ValuePathDeserializer { value: &val });
-        if res.is_err() {
-            record_path();
-        }
-        res
+        Self::decode_value_with(&val, de_owned)
     }
 
-    pub fn decode_value_with<T, F>(val: &Value, f: F) -> Result<T, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        let res = f(ValuePathDeserializer { value: val });
-        if res.is_err() {
-            record_path();
-        }
-        res
-    }
-
-    fn decode_field<T: DeserializeOwned>(key: &str, val: &Value) -> Result<T, Error> {
-        push_key(key);
-        let res = T::deserialize(ValuePathDeserializer { value: val });
-        pop_seg(res.is_err());
-        res
-    }
-
-    fn decode_field_with<T, F>(key: &str, val: &Value, f: F) -> Result<T, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        push_key(key);
+    #[inline(never)]
+    pub fn req_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
+        let val = self.enter_req(key, aliases)?;
         let res = f(ValuePathDeserializer { value: val });
         pop_seg(res.is_err());
         res
     }
 
+    #[inline(never)]
+    pub fn def_fn_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        f: ValueDeFn<T>,
+        def: fn() -> T,
+    ) -> Result<T, Error> {
+        let Some(val) = self.enter_opt(key, aliases) else {
+            return Ok(def());
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        res
+    }
+
+    #[inline(never)]
+    pub fn opt_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<Option<T>, Error> {
+        let Some(val) = self.enter_opt(key, aliases) else {
+            return Ok(None);
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        res.map(Some)
+    }
+
+    #[inline(always)]
     pub fn req<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
-        let (k, v) = self.take_req_val(key, aliases)?;
-        Self::decode_field(k, &v)
+        self.req_with(key, aliases, de_owned)
     }
 
+    #[inline(always)]
     pub fn def<T: DeserializeOwned + Default>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field(k, &v),
-            None => Ok(T::default()),
-        }
+        self.def_fn_with(key, aliases, de_owned, T::default)
     }
 
-    pub fn def_fn<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], f: fn() -> T) -> Result<T, Error> {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field(k, &v),
-            None => Ok(f()),
-        }
+    #[inline(always)]
+    pub fn def_fn<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], def: fn() -> T) -> Result<T, Error> {
+        self.def_fn_with(key, aliases, de_owned, def)
     }
 
+    #[inline(always)]
     pub fn opt<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<T>, Error> {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field(k, &v).map(Some),
-            None => Ok(None),
+        self.opt_with(key, aliases, de_owned)
+    }
+
+    #[inline(always)]
+    pub fn def_with<T: Default>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
+        self.def_fn_with(key, aliases, f, T::default)
+    }
+
+    #[inline(never)]
+    pub fn decode_rest_with<T>(mut self, f: ValueDeFn<T>) -> Result<T, Error> {
+        let rest = Value::Object(std::mem::take(&mut self.map));
+        let res = f(ValuePathDeserializer { value: &rest });
+        if res.is_err() {
+            record_path();
+        }
+        res
+    }
+
+    #[inline(always)]
+    pub fn decode_rest<T: DeserializeOwned>(self) -> Result<T, Error> {
+        self.decode_rest_with(de_owned)
+    }
+
+    pub fn into_value(mut self) -> Value {
+        Value::Object(std::mem::take(&mut self.map))
+    }
+}
+
+/// Shared unit-only enum deserializer used by `#[derive(DeserializePath)]`.
+/// Collapses hundreds of per-enum `__FieldVisitor` / `__Visitor` / `visit_enum` monomorphizations
+/// into one shared visitor table lookup while keeping exact serde JSON/value/map-key semantics.
+#[inline(never)]
+pub fn deserialize_unit_enum<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    name: &'static str,
+    pairs: &'static [(&'static str, u16)],
+    expected: &'static [&'static str],
+) -> Result<u16, D::Error> {
+    struct UnitVariantSeed {
+        pairs: &'static [(&'static str, u16)],
+        expected: &'static [&'static str],
+    }
+
+    impl<'de> DeserializeSeed<'de> for UnitVariantSeed {
+        type Value = u16;
+
+        fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<u16, D::Error> {
+            deserializer.deserialize_identifier(UnitVariantVisitor { pairs: self.pairs, expected: self.expected })
         }
     }
 
-    pub fn req_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> Result<T, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        let (k, v) = self.take_req_val(key, aliases)?;
-        Self::decode_field_with(k, &v, f)
+    struct UnitVariantVisitor {
+        pairs: &'static [(&'static str, u16)],
+        expected: &'static [&'static str],
     }
 
-    pub fn def_with<T: Default, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> Result<T, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field_with(k, &v, f),
-            None => Ok(T::default()),
+    #[inline(never)]
+    fn lookup_unit_variant(s: &str, pairs: &[(&str, u16)]) -> Option<u16> {
+        for &(key, idx) in pairs {
+            if key == s {
+                return Some(idx);
+            }
+        }
+        None
+    }
+
+    impl<'de> Visitor<'de> for UnitVariantVisitor {
+        type Value = u16;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("variant identifier")
+        }
+
+        fn visit_u64<E: de::Error>(self, value: u64) -> Result<u16, E> {
+            if let Ok(idx) = usize::try_from(value)
+                && idx < self.expected.len()
+                && let Ok(v) = u16::try_from(idx)
+            {
+                return Ok(v);
+            }
+            Err(de::Error::invalid_value(Unexpected::Unsigned(value), &"variant index"))
+        }
+
+        fn visit_str<E: de::Error>(self, value: &str) -> Result<u16, E> {
+            lookup_unit_variant(value, self.pairs).ok_or_else(|| de::Error::unknown_variant(value, self.expected))
+        }
+
+        fn visit_bytes<E: de::Error>(self, value: &[u8]) -> Result<u16, E> {
+            match std::str::from_utf8(value) {
+                Ok(s) => lookup_unit_variant(s, self.pairs).ok_or_else(|| de::Error::unknown_variant(s, self.expected)),
+                Err(_) => Err(de::Error::invalid_value(Unexpected::Bytes(value), &self)),
+            }
         }
     }
 
-    #[allow(dead_code)]
-    pub fn def_fn_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F, def: fn() -> T) -> Result<T, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field_with(k, &v, f),
-            None => Ok(def()),
+    struct UnitEnumVisitor {
+        pairs: &'static [(&'static str, u16)],
+        expected: &'static [&'static str],
+    }
+
+    impl<'de> Visitor<'de> for UnitEnumVisitor {
+        type Value = u16;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("enum variant")
+        }
+
+        fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<u16, A::Error> {
+            let (idx, variant) = data.variant_seed(UnitVariantSeed { pairs: self.pairs, expected: self.expected })?;
+            variant.unit_variant()?;
+            Ok(idx)
         }
     }
 
-    pub fn opt_with<T, F>(&mut self, key: &'static str, aliases: &'static [&'static str], f: F) -> Result<Option<T>, Error>
-    where
-        F: for<'de> FnOnce(ValuePathDeserializer<'de>) -> Result<T, Error>,
-    {
-        match self.take_opt_val(key, aliases) {
-            Some((k, v)) => Self::decode_field_with(k, &v, f).map(Some),
-            None => Ok(None),
+    deserializer.deserialize_enum(name, expected, UnitEnumVisitor { pairs, expected })
+}
+
+/// Shared externally-tagged enum reader used by `#[derive(DeserializePath)]` for data enums
+/// without `#[serde(tag = ...)]`, eliminating per-enum `FieldVisitor` / `Visitor` / multi-backend
+/// serde monomorphization while preserving exact [`PathError`] paths.
+pub struct ExtEnumReader {
+    variant: String,
+    payload: Option<Value>,
+}
+
+impl ExtEnumReader {
+    #[inline(never)]
+    pub fn deserialize_from<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ExtEnumVisitor;
+        impl<'de> Visitor<'de> for ExtEnumVisitor {
+            type Value = ExtEnumReader;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("string or map")
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<ExtEnumReader, E> {
+                Ok(ExtEnumReader { variant: value.to_owned(), payload: None })
+            }
+
+            fn visit_string<E: de::Error>(self, value: String) -> Result<ExtEnumReader, E> {
+                Ok(ExtEnumReader { variant: value, payload: None })
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<ExtEnumReader, A::Error> {
+                let Some((variant, value)) = access.next_entry::<String, Value>()? else {
+                    record_path();
+                    return Err(de::Error::invalid_value(Unexpected::Map, &"map with a single key"));
+                };
+                if access.next_key::<de::IgnoredAny>()?.is_some() {
+                    record_path();
+                    return Err(de::Error::invalid_value(Unexpected::Map, &"map with a single key"));
+                }
+                Ok(ExtEnumReader { variant, payload: Some(value) })
+            }
+        }
+        deserializer.deserialize_any(ExtEnumVisitor)
+    }
+
+    pub fn variant(&self) -> &str {
+        &self.variant
+    }
+
+    #[inline(never)]
+    pub fn unit(self) -> Result<(), Error> {
+        match self.payload {
+            None | Some(Value::Null) => Ok(()),
+            Some(other) => {
+                push_key(&self.variant);
+                let err = invalid_type_err(&other, &"unit");
+                pop_seg(false);
+                Err(err)
+            }
         }
     }
 
-    pub fn into_value(self) -> Value {
-        Value::Object(self.map)
+    #[inline(never)]
+    pub fn newtype_with<T>(self, f: ValueDeFn<T>) -> Result<T, Error> {
+        push_key(&self.variant);
+        let res = match self.payload {
+            Some(val) => f(ValuePathDeserializer { value: &val }),
+            None => Err(invalid_unit_variant_err("newtype variant")),
+        };
+        pop_seg(res.is_err());
+        res
+    }
+
+    #[inline(always)]
+    pub fn newtype<T: DeserializeOwned>(self) -> Result<T, Error> {
+        self.newtype_with(de_owned)
+    }
+
+    #[inline(never)]
+    pub fn tuple<T: DeserializeOwned>(self) -> Result<T, Error> {
+        push_key(&self.variant);
+        let res = match self.payload {
+            Some(ref val @ Value::Array(_)) => T::deserialize(ValuePathDeserializer { value: val }),
+            Some(ref other) => Err(invalid_type_err(other, &"tuple variant")),
+            None => Err(invalid_unit_variant_err("tuple variant")),
+        };
+        pop_seg(res.is_err());
+        res
+    }
+
+    #[inline(never)]
+    pub fn struct_reader(self) -> Result<PathObjReader, Error> {
+        push_key(&self.variant);
+        match self.payload {
+            Some(Value::Object(map)) => Ok(PathObjReader { map, scratch: Value::Null, pushed_variant: true }),
+            Some(other) => {
+                let err = invalid_type_err(&other, &"struct variant");
+                pop_seg(false);
+                Err(err)
+            }
+            None => {
+                let err = invalid_unit_variant_err("struct variant");
+                pop_seg(false);
+                Err(err)
+            }
+        }
     }
 }
 
@@ -946,6 +1167,116 @@ impl<'de> Deserializer<'de> for MapKeyDeserializer<'de> {
     serde::forward_to_deserialize_any! {
         char str string bytes byte_buf unit unit_struct seq tuple tuple_struct
         map struct identifier ignored_any
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum SampleUnit {
+        Alpha,
+        Beta,
+    }
+
+    impl<'de> de::Deserialize<'de> for SampleUnit {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            const PAIRS: &[(&str, u16)] = &[("alpha", 0), ("a_alias", 0), ("beta", 1)];
+            const EXPECTED: &[&str] = &["alpha", "beta"];
+            match deserialize_unit_enum(deserializer, "SampleUnit", PAIRS, EXPECTED)? {
+                0 => Ok(Self::Alpha),
+                1 => Ok(Self::Beta),
+                _ => Err(de::Error::custom("invalid variant index")),
+            }
+        }
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum SampleExt {
+        Unit,
+        Newtype(u32),
+        Pair(u32, String),
+        Struct { x: u32, extra: BTreeMap<String, u32> },
+    }
+
+    impl<'de> de::Deserialize<'de> for SampleExt {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let ext = ExtEnumReader::deserialize_from(deserializer)?;
+            match ext.variant() {
+                "Unit" => {
+                    ext.unit().map_err(de::Error::custom)?;
+                    Ok(Self::Unit)
+                }
+                "Newtype" => ext.newtype().map(Self::Newtype).map_err(de::Error::custom),
+                "Pair" => {
+                    let (a, b) = ext.tuple().map_err(de::Error::custom)?;
+                    Ok(Self::Pair(a, b))
+                }
+                "Struct" => {
+                    let mut r = ext.struct_reader().map_err(de::Error::custom)?;
+                    let x = r.req("x", &[]).map_err(de::Error::custom)?;
+                    let extra = r.decode_rest().map_err(de::Error::custom)?;
+                    Ok(Self::Struct { x, extra })
+                }
+                other => Err(de::Error::custom(PathObjReader::unknown_variant(
+                    other,
+                    &["Unit", "Newtype", "Pair", "Struct"],
+                ))),
+            }
+        }
+    }
+
+    #[test]
+    fn unit_enum_json_value_alias_and_map_keys() {
+        let a: SampleUnit = serde_json::from_str("\"alpha\"").unwrap();
+        assert_eq!(a, SampleUnit::Alpha);
+        let a_alias: SampleUnit = from_value(serde_json::json!("a_alias")).unwrap();
+        assert_eq!(a_alias, SampleUnit::Alpha);
+        let b_obj: SampleUnit = deserialize_value(&serde_json::json!({"beta": null})).unwrap();
+        assert_eq!(b_obj, SampleUnit::Beta);
+
+        let map: BTreeMap<SampleUnit, u32> = deserialize_value(&serde_json::json!({"alpha": 1, "beta": 2})).unwrap();
+        assert_eq!(map.get(&SampleUnit::Alpha), Some(&1));
+        assert_eq!(map.get(&SampleUnit::Beta), Some(&2));
+
+        let err = deserialize_value::<BTreeMap<String, SampleUnit>>(&serde_json::json!({"k": "nope"})).unwrap_err();
+        assert_eq!(err.path(), "k");
+        let err_payload = deserialize_value::<BTreeMap<String, SampleUnit>>(&serde_json::json!({"k": {"beta": 7}})).unwrap_err();
+        assert_eq!(err_payload.path(), "k.beta");
+    }
+
+    #[test]
+    fn ext_enum_variants_and_exact_error_paths() {
+        assert_eq!(deserialize_value::<SampleExt>(&serde_json::json!("Unit")).unwrap(), SampleExt::Unit);
+        assert_eq!(deserialize_value::<SampleExt>(&serde_json::json!({"Unit": null})).unwrap(), SampleExt::Unit);
+        assert_eq!(deserialize_value::<SampleExt>(&serde_json::json!({"Newtype": 42})).unwrap(), SampleExt::Newtype(42));
+        assert_eq!(
+            deserialize_value::<SampleExt>(&serde_json::json!({"Pair": [7, "hi"]})).unwrap(),
+            SampleExt::Pair(7, "hi".into())
+        );
+        let parsed: SampleExt = serde_json::from_str(r#"{"Struct":{"x":5,"y":9}}"#).unwrap();
+        assert_eq!(parsed, SampleExt::Struct { x: 5, extra: BTreeMap::from([("y".into(), 9)]) });
+
+        let err_unit = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": {"Unit": 1}})).unwrap_err();
+        assert_eq!(err_unit.path(), "a.Unit");
+
+        let err_newtype = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": {"Newtype": "bad"}})).unwrap_err();
+        assert_eq!(err_newtype.path(), "a.Newtype");
+
+        let err_tuple = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": {"Pair": [1, 2]}})).unwrap_err();
+        assert_eq!(err_tuple.path(), "a.Pair[1]");
+
+        let err_struct_x = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": {"Struct": {"x": "bad"}}})).unwrap_err();
+        assert_eq!(err_struct_x.path(), "a.Struct.x");
+
+        let err_struct_rest =
+            deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": {"Struct": {"x": 1, "y": "bad"}}})).unwrap_err();
+        assert_eq!(err_struct_rest.path(), "a.Struct.y");
+
+        let err_unknown = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": "Nope"})).unwrap_err();
+        assert_eq!(err_unknown.path(), "a");
     }
 }
 

@@ -110,6 +110,7 @@ impl RenameRule {
 struct ContainerAttrs {
     tag: Option<String>,
     rename_all: RenameRule,
+    rename_all_fields: RenameRule,
     deny_unknown_fields: bool,
     default: bool,
     default_fn: Option<syn::Path>,
@@ -139,6 +140,11 @@ fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
                     let s = str_lit(&nv.value)?;
                     out.rename_all = RenameRule::parse(&s, nv.path.get_ident().map_or_else(proc_macro2::Span::call_site, syn::Ident::span))?;
                 }
+                Meta::NameValue(nv) if nv.path.is_ident("rename_all_fields") => {
+                    let s = str_lit(&nv.value)?;
+                    out.rename_all_fields =
+                        RenameRule::parse(&s, nv.path.get_ident().map_or_else(proc_macro2::Span::call_site, syn::Ident::span))?;
+                }
                 Meta::NameValue(nv) if nv.path.is_ident("default") => {
                     out.default = true;
                     out.default_fn = Some(syn::parse_str(&str_lit(&nv.value)?)?);
@@ -156,6 +162,7 @@ fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
 #[derive(Default)]
 struct VariantAttrs {
     rename: Option<String>,
+    rename_all: Option<RenameRule>,
     aliases: Vec<String>,
     skip: bool,
     deny_unknown_fields: bool,
@@ -174,6 +181,11 @@ fn parse_variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
                 Meta::Path(p) if p.is_ident("skip_serializing") => {}
                 Meta::Path(p) if p.is_ident("deny_unknown_fields") => out.deny_unknown_fields = true,
                 Meta::NameValue(nv) if nv.path.is_ident("rename") => out.rename = Some(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
+                    let s = str_lit(&nv.value)?;
+                    out.rename_all =
+                        Some(RenameRule::parse(&s, nv.path.get_ident().map_or_else(proc_macro2::Span::call_site, syn::Ident::span))?);
+                }
                 Meta::NameValue(nv) if nv.path.is_ident("alias") => out.aliases.push(str_lit(&nv.value)?),
                 other => return Err(syn::Error::new_spanned(other, "unsupported variant #[serde(...)] attribute")),
             }
@@ -305,7 +317,7 @@ fn gen_named_fields(
             match &fa.deserialize_with {
                 Some(de_fn) => {
                     normal_stmts.push(quote! {
-                        let #opt_var = __r.opt_with(#key, #alias_slice, |__d| #de_fn(__d))?;
+                        let #opt_var = __r.opt_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;
                     });
                 }
                 None => {
@@ -316,9 +328,9 @@ fn gen_named_fields(
             }
         } else {
             let expr = match (&fa.deserialize_with, fa.default || opt_implicit_default, &fa.default_fn) {
-                (Some(de_fn), false, _) => quote!(__r.req_with(#key, #alias_slice, |__d| #de_fn(__d))?),
-                (Some(de_fn), true, None) => quote!(__r.def_with(#key, #alias_slice, |__d| #de_fn(__d))?),
-                (Some(de_fn), true, Some(df)) => quote!(__r.def_fn_with(#key, #alias_slice, |__d| #de_fn(__d), #df)?),
+                (Some(de_fn), false, _) => quote!(__r.req_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+                (Some(de_fn), true, None) => quote!(__r.def_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+                (Some(de_fn), true, Some(df)) => quote!(__r.def_fn_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
                 (None, false, _) => quote!(__r.req(#key, #alias_slice)?),
                 (None, true, None) => quote!(__r.def(#key, #alias_slice)?),
                 (None, true, Some(df)) => quote!(__r.def_fn(#key, #alias_slice, #df)?),
@@ -335,12 +347,10 @@ fn gen_named_fields(
     if let Some((var, fa)) = flatten_fields.into_iter().next() {
         let rest_expr = match &fa.deserialize_with {
             Some(de_fn) => quote! {
-                let __rest = __r.into_value();
-                let #var = #reader_ty::decode_value_with(&__rest, |__d| #de_fn(__d))?;
+                let #var = __r.decode_rest_with(|__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;
             },
             None => quote! {
-                let __rest = __r.into_value();
-                let #var = #reader_ty::decode_value(__rest)?;
+                let #var = __r.decode_rest()?;
             },
         };
         post_stmts.push(rest_expr);
@@ -437,12 +447,12 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
                 }
             }
             Fields::Named(named) => {
-                gen_named_fields(named, RenameRule::None, deny, false, None, quote!(Self::#v_ident), backend)?
+                let field_rule = va.rename_all.unwrap_or(ca.rename_all_fields);
+                gen_named_fields(named, field_rule, deny, false, None, quote!(Self::#v_ident), backend)?
             }
             Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                 quote! {
-                    let __val = __r.into_value();
-                    Ok(Self::#v_ident(#reader_ty::decode_value(__val)?))
+                    Ok(Self::#v_ident(__r.decode_rest()?))
                 }
             }
             Fields::Unnamed(unnamed) => {
@@ -519,10 +529,168 @@ pub(crate) fn expand_doc_struct(input: &DeriveInput) -> syn::Result<Tokens> {
     expand_struct(input, Backend::Doc)
 }
 
+/// `#[derive(DeserializePath)]` on unit-only enums (no `#[serde(tag = ...)]`, all variants unit).
+fn expand_unit_enum(input: &DeriveInput, data_enum: &syn::DataEnum, ca: &ContainerAttrs) -> syn::Result<Tokens> {
+    let name = &input.ident;
+    let name_str = name.to_string();
+    let mut pairs = Vec::new();
+    let mut expected = Vec::new();
+    let mut arms = Vec::new();
+    let mut idx: u16 = 0;
+
+    for variant in &data_enum.variants {
+        let va = parse_variant_attrs(&variant.attrs)?;
+        if va.skip {
+            continue;
+        }
+        let v_cfgs: Vec<&Attribute> = variant.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+        if !v_cfgs.is_empty() {
+            return Err(syn::Error::new_spanned(variant, "DeserializePath unit enum does not support #[cfg] variants"));
+        }
+        let v_ident = &variant.ident;
+        let wire = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_ident.to_string()));
+        expected.push(wire.clone());
+        pairs.push(quote!((#wire, #idx)));
+        for a in &va.aliases {
+            pairs.push(quote!((#a, #idx)));
+        }
+        arms.push(quote!(#idx => Ok(Self::#v_ident),));
+        idx = idx
+            .checked_add(1)
+            .ok_or_else(|| syn::Error::new_spanned(variant, "too many variants for DeserializePath unit enum"))?;
+    }
+
+    Ok(quote! {
+        impl<'de> ::serde::Deserialize<'de> for #name {
+            fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
+                const __PAIRS: &[(&str, u16)] = &[#(#pairs),*];
+                const __EXPECTED: &[&str] = &[#(#expected),*];
+                let __idx = ::solidcraft_geom::path_de::deserialize_unit_enum(deserializer, #name_str, __PAIRS, __EXPECTED)?;
+                match __idx {
+                    #(#arms)*
+                    _ => Err(::serde::de::Error::custom("invalid variant index")),
+                }
+            }
+        }
+    })
+}
+
+/// `#[derive(DeserializePath)]` on externally-tagged data enums (no `#[serde(tag = ...)]`, at
+/// least one variant with fields).
+fn expand_external_enum(input: &DeriveInput, data_enum: &syn::DataEnum, ca: &ContainerAttrs) -> syn::Result<Tokens> {
+    let name = &input.ident;
+    let reader_ty = Backend::Path.reader_ty();
+    let mut arms = Vec::new();
+    let mut expected_variants: Vec<String> = Vec::new();
+
+    for variant in &data_enum.variants {
+        let va = parse_variant_attrs(&variant.attrs)?;
+        if va.skip {
+            continue;
+        }
+        let v_ident = &variant.ident;
+        let v_cfgs: Vec<&Attribute> = variant.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
+        let tag_val = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_ident.to_string()));
+        expected_variants.push(tag_val.clone());
+
+        let mut pats = vec![quote!(#tag_val)];
+        for a in &va.aliases {
+            pats.push(quote!(#a));
+        }
+
+        let deny = ca.deny_unknown_fields || va.deny_unknown_fields;
+        let arm_body = match &variant.fields {
+            Fields::Unit => {
+                quote! {
+                    __ext.unit()?;
+                    Ok(Self::#v_ident)
+                }
+            }
+            Fields::Named(named) => {
+                let field_rule = va.rename_all.unwrap_or(ca.rename_all_fields);
+                let fields_body = gen_named_fields(named, field_rule, deny, false, None, quote!(Self::#v_ident), Backend::Path)?;
+                quote! {
+                    let mut __r = __ext.struct_reader()?;
+                    #fields_body
+                }
+            }
+            Fields::Unnamed(unnamed) if unnamed.unnamed.is_empty() => {
+                return Err(syn::Error::new_spanned(unnamed, "DeserializePath does not support 0-field tuple variants"));
+            }
+            Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                let f = unnamed.unnamed.first().ok_or_else(|| syn::Error::new_spanned(unnamed, "missing tuple field"))?;
+                let fa = parse_field_attrs(&f.attrs)?;
+                if fa.default || fa.flatten || fa.skip_de || fa.rename.is_some() || !fa.aliases.is_empty() {
+                    return Err(syn::Error::new_spanned(f, "unsupported newtype variant field #[serde(...)] attribute"));
+                }
+                match &fa.deserialize_with {
+                    Some(de_fn) => quote! {
+                        Ok(Self::#v_ident(__ext.newtype_with(|__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?))
+                    },
+                    None => quote! {
+                        Ok(Self::#v_ident(__ext.newtype()?))
+                    },
+                }
+            }
+            Fields::Unnamed(unnamed) => {
+                let mut vars = Vec::new();
+                for (i, f) in unnamed.unnamed.iter().enumerate() {
+                    let fa = parse_field_attrs(&f.attrs)?;
+                    if fa.default || fa.flatten || fa.skip_de || fa.rename.is_some() || !fa.aliases.is_empty() || fa.deserialize_with.is_some() {
+                        return Err(syn::Error::new_spanned(f, "unsupported tuple variant field #[serde(...)] attribute"));
+                    }
+                    vars.push(format_ident!("__t_{i}"));
+                }
+                quote! {
+                    let (#(#vars,)*) = __ext.tuple()?;
+                    Ok(Self::#v_ident(#(#vars,)*))
+                }
+            }
+        };
+
+        arms.push(quote! {
+            #(#v_cfgs)*
+            #(#pats)|* => { #arm_body }
+        });
+    }
+
+    Ok(quote! {
+        impl<'de> ::serde::Deserialize<'de> for #name {
+            fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
+                let reader = ::solidcraft_geom::path_de::ExtEnumReader::deserialize_from(deserializer)?;
+                Self::__deserialize_ext_reader(reader).map_err(::serde::de::Error::custom)
+            }
+        }
+
+        impl #name {
+            #[inline(never)]
+            #[doc(hidden)]
+            pub(crate) fn __deserialize_ext_reader(__ext: ::solidcraft_geom::path_de::ExtEnumReader) -> ::core::result::Result<Self, ::solidcraft_geom::path_de::JsonError> {
+                match __ext.variant() {
+                    #(#arms)*
+                    __other => Err(#reader_ty::unknown_variant(__other, &[#(#expected_variants),*])),
+                }
+            }
+        }
+    })
+}
+
 pub(crate) fn expand_path(input: &DeriveInput) -> syn::Result<Tokens> {
     match &input.data {
         Data::Struct(_) => expand_struct(input, Backend::Path),
-        Data::Enum(_) => expand_tagged(input, Backend::Path),
+        Data::Enum(data_enum) => {
+            if !input.generics.params.is_empty() {
+                return Err(syn::Error::new_spanned(&input.generics, "DeserializePath does not support generic enums"));
+            }
+            let ca = parse_container_attrs(&input.attrs)?;
+            if ca.tag.is_some() {
+                expand_tagged(input, Backend::Path)
+            } else if data_enum.variants.iter().all(|v| matches!(v.fields, Fields::Unit)) {
+                expand_unit_enum(input, data_enum, &ca)
+            } else {
+                expand_external_enum(input, data_enum, &ca)
+            }
+        }
         Data::Union(u) => Err(syn::Error::new_spanned(u.union_token, "`DeserializePath` does not support unions")),
     }
 }

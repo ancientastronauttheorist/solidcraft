@@ -2361,6 +2361,9 @@ dependencies = [
 [[package]]
 name = "epaint_default_fonts"
 version = "0.37.0"
+dependencies = [
+ "flate2",
+]
 
 [[package]]
 name = "equivalent"

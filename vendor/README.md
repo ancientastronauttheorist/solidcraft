@@ -158,6 +158,11 @@ SolidCraft changes to egui and eframe:
   directly via `tiny-skia` (already linked by `solidcraft-web` for SVG icons/canvases), removing
   `vello_cpu`, `vello_common`, `fearless_simd`, `kurbo`, and `peniko` from the wasm binary while
   keeping desktop `color_fonts` (COLR/bitmap emoji) on `vello_cpu`.
+- `crates/epaint_default_fonts/{Cargo.toml,build.rs,src/lib.rs}`,
+  `crates/epaint/src/text/font_definitions.rs`: on `wasm32`, zlib-compress `Hack-Regular.ttf` and
+  `Ubuntu-Light.ttf` at build time and inflate them once via `OnceLock` in `hack_regular()` /
+  `ubuntu_light()`, saving ~320 KB of raw `.data` in the browser binary while keeping native
+  `HACK_REGULAR` / `UBUNTU_LIGHT` static constants unchanged.
 
 The SolidCraft 3D view uses `repaint_on_pointer_move` to skip frames for pointer motion that
 changes nothing it draws (`viewport::follow_pointer_without_frame` in `crates/ui-egui`). The

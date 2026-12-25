@@ -54,19 +54,27 @@ pub fn for_design(certify: bool) -> Rigor {
     if certify || !follow { Rigor::Certified } else { Rigor::Fast }
 }
 
+struct RigorRestore<'a>(Rigor, &'a dyn Fn(Rigor));
+
+impl Drop for RigorRestore<'_> {
+    #[inline(never)]
+    fn drop(&mut self) {
+        (self.1)(self.0);
+        RIGOR.with(|c| c.set(self.0));
+    }
+}
+
+#[inline(never)]
+fn enter_rigor_told(rigor: Rigor, tell: &dyn Fn(Rigor)) -> Rigor {
+    tell(rigor);
+    RIGOR.with(|c| c.replace(rigor))
+}
+
 /// Runs `f` with this thread's kernel work at `rigor`, restoring the thread's own afterwards, also
 /// when `f` panics. `tell` tells the kernels the rigor as it is set and as it is restored (the
 /// router's and a kernel's own `with_rigor`).
 pub fn with_rigor_told<R>(rigor: Rigor, tell: impl Fn(Rigor), f: impl FnOnce() -> R) -> R {
-    struct Restore<T: Fn(Rigor)>(Rigor, T);
-    impl<T: Fn(Rigor)> Drop for Restore<T> {
-        fn drop(&mut self) {
-            (self.1)(self.0);
-            RIGOR.with(|c| c.set(self.0));
-        }
-    }
-    tell(rigor);
-    let _restore = Restore(RIGOR.with(|c| c.replace(rigor)), tell);
+    let _restore = RigorRestore(enter_rigor_told(rigor, &tell), &tell);
     f()
 }
 
@@ -130,21 +138,34 @@ pub fn retry_follows() -> bool {
     RETRY_FOLLOWS.with(std::cell::Cell::get)
 }
 
+struct RetryRestore(bool, bool);
+
+impl Drop for RetryRestore {
+    #[inline(never)]
+    fn drop(&mut self) {
+        RETRY_FOLLOWS.with(|c| c.set(self.0));
+        WORDING_LEFT.with(|c| c.set(self.1));
+    }
+}
+
+#[inline(never)]
+fn enter_retry(retried: bool) -> RetryRestore {
+    RetryRestore(RETRY_FOLLOWS.with(|c| c.replace(retried)), WORDING_LEFT.with(|c| c.replace(false)))
+}
+
+#[inline(never)]
+fn read_wording_left() -> bool {
+    WORDING_LEFT.with(std::cell::Cell::get)
+}
+
 /// Runs `f` on this thread inside the [`CertifiedRetry`] scope of the thread that handed it the
 /// work (`retried`, its [`retry_follows`]), this thread's own scope back afterwards, also on a
 /// panic. Whether `f` worded a refusal by its rigor ([`worded_by_rigor`]) comes back with its
 /// result, for the handing thread to note in its own scope.
 pub fn within_retry<R>(retried: bool, f: impl FnOnce() -> R) -> (R, bool) {
-    struct Restore(bool, bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            RETRY_FOLLOWS.with(|c| c.set(self.0));
-            WORDING_LEFT.with(|c| c.set(self.1));
-        }
-    }
-    let _restore = Restore(RETRY_FOLLOWS.with(|c| c.replace(retried)), WORDING_LEFT.with(|c| c.replace(false)));
+    let _restore = enter_retry(retried);
     let r = f();
-    (r, WORDING_LEFT.with(std::cell::Cell::get))
+    (r, read_wording_left())
 }
 
 /// Notes that this thread's fast work worded a refusal by its rigor: it left the wording to the

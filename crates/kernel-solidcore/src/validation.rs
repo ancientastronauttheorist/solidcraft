@@ -89,19 +89,26 @@ pub(crate) fn current() -> Option<Arc<Scope>> {
     CURRENT.with(|c| c.borrow().clone())
 }
 
+struct ScopeRestore(Option<Option<Arc<Scope>>>);
+
+impl Drop for ScopeRestore {
+    #[inline(never)]
+    fn drop(&mut self) {
+        if let Some(previous) = self.0.take() {
+            CURRENT.with(|c| *c.borrow_mut() = previous);
+        }
+    }
+}
+
+#[inline(never)]
+fn enter_scope(scope: Option<Arc<Scope>>) -> ScopeRestore {
+    ScopeRestore(Some(CURRENT.with(|c| c.replace(scope))))
+}
+
 /// Run `f` in `scope` (one [`current`] gave on another thread), restoring this thread's own
 /// afterwards, also when `f` panics.
 pub(crate) fn within<R>(scope: Option<Arc<Scope>>, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Option<Arc<Scope>>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            if let Some(previous) = self.0.take() {
-                CURRENT.with(|c| *c.borrow_mut() = previous);
-            }
-        }
-    }
-    let previous = CURRENT.with(|c| c.replace(scope));
-    let _restore = Restore(Some(previous));
+    let _restore = enter_scope(scope);
     f()
 }
 

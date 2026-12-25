@@ -23,7 +23,7 @@ pub fn kernel_thread(name: &str) -> std::thread::Builder {
 /// another item is filling, and a pool worker that picked up a second item while it waited
 /// inside its own item's parallel work could wait on itself.
 pub fn for_each_on_threads<T: Sync>(items: &[T], max_threads: usize, f: impl Fn(&T) + Sync) {
-    let _ = map_on_threads(items, max_threads, f);
+    run_on_threads(items.len(), max_threads, &|i| f(&items[i]));
 }
 
 /// Independent kernel jobs, with one computation lane per native dispatcher. Each dispatcher
@@ -74,14 +74,11 @@ pub fn map_with_local_pools<T: Sync, R: Send>(items: &[T], max_threads: usize, f
         .collect()
 }
 
-/// `f` over `items` as [`for_each_on_threads`] runs it, results in item order (`None` where an
-/// item panicked).
-pub fn map_on_threads<T: Sync, R: Send>(items: &[T], max_threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
-    // The threads run under the caller's validation mode (`crate::validation`), rigor
-    // (`crate::rigor`), stop token, watch (`crate::watch`), test heal preference and
-    // traced run (`solidcraft_smlib::trace`), and inside its certified-retry scope
-    // (`crate::rigor::within_retry`): a refusal an item words by its rigor is noted on the
-    // caller's thread once all items are done.
+#[inline(never)]
+fn run_on_threads(len: usize, max_threads: usize, work: &(dyn Fn(usize) + Sync)) {
+    if len == 0 {
+        return;
+    }
     let scope = crate::validation::current();
     let stop = solidcraft_smlib::stop::current();
     let traced = solidcraft_smlib::trace::current();
@@ -90,14 +87,19 @@ pub fn map_on_threads<T: Sync, R: Send>(items: &[T], max_threads: usize, f: impl
     let rigor = crate::rigor::rigor();
     let retried = crate::rigor::retry_follows();
     let worded = std::sync::atomic::AtomicBool::new(false);
-    let one = |item: &T| {
-        let (r, w) = crate::rigor::within_retry(retried, || {
+    solidcore_par::run_indexed("solidcraft-each", len, max_threads, &|i| {
+        let ((), w) = crate::rigor::within_retry(retried, || {
             crate::rigor::with_rigor(rigor, || {
                 crate::tolerance_heal::within_held(held_heal, || {
                     crate::watch::scoped(watch.clone(), || {
                         solidcraft_smlib::trace::scoped(traced.clone(), || {
                             solidcraft_smlib::stop::scoped(stop.clone(), || {
-                                crate::validation::within(scope.clone(), || guard("parallel item", || Ok(f(item))).ok())
+                                crate::validation::within(scope.clone(), || {
+                                    let _ = guard("parallel item", || {
+                                        work(i);
+                                        Ok(())
+                                    });
+                                })
                             })
                         })
                     })
@@ -107,15 +109,24 @@ pub fn map_on_threads<T: Sync, R: Send>(items: &[T], max_threads: usize, f: impl
         if w {
             worded.store(true, std::sync::atomic::Ordering::Relaxed);
         }
-        r
-    };
-    // Std threads on the desktop, the browser build's worker pool, or this thread
-    // (solidcore_par); every item already runs under the guard, so `None` is only a lost worker.
-    let out: Vec<Option<R>> = solidcore_par::map("solidcraft-each", items, max_threads, one).into_iter().map(Option::flatten).collect();
+    });
     if worded.load(std::sync::atomic::Ordering::Relaxed) {
         crate::rigor::worded_by_rigor();
     }
-    out
+}
+
+/// `f` over `items` as [`for_each_on_threads`] runs it, results in item order (`None` where an
+/// item panicked).
+pub fn map_on_threads<T: Sync, R: Send>(items: &[T], max_threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let made: Vec<std::sync::Mutex<Option<R>>> = items.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    run_on_threads(items.len(), max_threads, &|i| {
+        let answer = f(&items[i]);
+        *made[i].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
+    });
+    made.into_iter().map(|slot| slot.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner)).collect()
 }
 
 #[cfg(test)]

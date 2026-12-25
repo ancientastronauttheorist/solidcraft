@@ -24,20 +24,27 @@ pub fn watching<R>(watch: Arc<dyn Watch>, f: impl FnOnce() -> R) -> R {
     scoped(Some(watch), f)
 }
 
+struct WatchRestore(Option<Option<Arc<dyn Watch>>>);
+
+impl Drop for WatchRestore {
+    #[inline(never)]
+    fn drop(&mut self) {
+        if let Some(previous) = self.0.take() {
+            CURRENT.with(|c| *c.borrow_mut() = previous);
+        }
+    }
+}
+
+#[inline(never)]
+fn enter_watch(watch: Option<Arc<dyn Watch>>) -> WatchRestore {
+    WatchRestore(Some(CURRENT.with(|c| c.replace(watch))))
+}
+
 /// Run `f` with `watch` installed (or cleared when `None`), restoring the previous watch on exit: a
 /// kernel's worker threads run their share of the work under the watch of the thread that started
 /// them ([`current`]).
 pub fn scoped<R>(watch: Option<Arc<dyn Watch>>, f: impl FnOnce() -> R) -> R {
-    let previous = CURRENT.with(|c| c.replace(watch));
-    struct Restore(Option<Option<Arc<dyn Watch>>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            if let Some(previous) = self.0.take() {
-                CURRENT.with(|c| *c.borrow_mut() = previous);
-            }
-        }
-    }
-    let _restore = Restore(Some(previous));
+    let _restore = enter_watch(watch);
     f()
 }
 

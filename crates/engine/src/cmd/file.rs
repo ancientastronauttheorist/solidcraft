@@ -6069,9 +6069,9 @@ fn exported_image(c: &solidcraft_doc::canvas::Canvas, warnings: &mut Vec<String>
         return bytes.to_vec();
     }
     let turned = super::canvas_sketch::shown_picture(bytes, c.orientation, image::Limits::default()).and_then(|shown| {
-        let mut png = std::io::Cursor::new(Vec::new());
-        shown.write_to(&mut png, image::ImageFormat::Png)?;
-        Ok(png.into_inner())
+        let mut png = Vec::new();
+        shown.write_with_encoder(image::codecs::png::PngEncoder::new(&mut png))?;
+        Ok(png)
     });
     turned.unwrap_or_else(|e| {
         warnings.push(format!("decal `{}`: its picture can't be turned upright ({e}): written as stored, on its side", c.name));

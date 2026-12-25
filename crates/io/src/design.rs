@@ -2982,7 +2982,7 @@ fn check_hdr_manifest(bytes: &[u8]) -> Result<()> {
         #[serde(default)]
         render: Render,
     }
-    #[derive(solidcraft_derive::DeserializePath)]
+    #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Entry {
         #[serde(deserialize_with = "kind")]
@@ -3094,12 +3094,12 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         render_resources::HdrId,
         render_texture_resources::{MAX_TEXTURE_RESOURCES, TextureProvenance},
     };
-    #[derive(Default, solidcraft_derive::DeserializePath)]
+    #[derive(Default, Deserialize)]
     struct Render {
         #[serde(default, deserialize_with = "resources")]
         texture_resources: (),
     }
-    #[derive(solidcraft_derive::DeserializePath)]
+    #[derive(Deserialize)]
     struct Metadata {
         #[serde(default)]
         render: Render,
@@ -3142,7 +3142,7 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         let value: TextureProvenance = serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)?;
         value.validate().map_err(serde::de::Error::custom)
     }
-    #[derive(solidcraft_derive::DeserializePath)]
+    #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Entry {
         #[serde(deserialize_with = "kind")]

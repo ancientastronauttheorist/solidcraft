@@ -329,13 +329,13 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> std::result::Result<T, String> {
 
 /// What a newer format says before this build tries to read its shape. Unknown fields are ignored
 /// here on purpose: a version bump may change the envelope, and that is `Unsupported`, not invalid.
-#[derive(solidcraft_derive::DeserializePath)]
+#[derive(Deserialize)]
 struct VersionProbe {
     v: u64,
 }
 
 /// The CBOR envelope. `records` are exact record byte strings.
-#[derive(Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Envelope {
     v: u64,
@@ -346,7 +346,7 @@ struct Envelope {
 
 /// One record's signed CBOR manifest. Optional statement fields are absent when unset; an
 /// alternative spelling with `null` is not written (a reader accepts it through `Option`).
-#[derive(Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     v: u64,
@@ -379,7 +379,7 @@ struct Manifest {
     public_key: Option<serde_bytes::ByteBuf>,
 }
 
-#[derive(Serialize, solidcraft_derive::DeserializePath, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct PartEntry {
     name: String,
@@ -395,7 +395,7 @@ impl PartEntry {
 
 /// An OpenPGP record's exact bytes: the manifest, a detached signature over it, and the public
 /// key that verifies it.
-#[derive(Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OpenPgpWire {
     v: u64,

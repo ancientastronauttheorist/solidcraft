@@ -376,27 +376,27 @@ impl PathObjReader {
         res.map(Some)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn req<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.req_with(key, aliases, de_owned)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn def<T: DeserializeOwned + Default>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, T::default)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn def_fn<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], def: fn() -> T) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, def)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn opt<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<T>, Error> {
         self.opt_with(key, aliases, de_owned)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn def_with<T: Default>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
         self.def_fn_with(key, aliases, f, T::default)
     }
@@ -411,7 +411,7 @@ impl PathObjReader {
         res
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn decode_rest<T: DeserializeOwned>(self) -> Result<T, Error> {
         self.decode_rest_with(de_owned)
     }
@@ -580,7 +580,7 @@ impl ExtEnumReader {
         res
     }
 
-    #[inline(always)]
+    #[inline(never)]
     pub fn newtype<T: DeserializeOwned>(self) -> Result<T, Error> {
         self.newtype_with(de_owned)
     }

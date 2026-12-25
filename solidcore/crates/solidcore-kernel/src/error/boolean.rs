@@ -621,6 +621,8 @@ impl BooleanFailure {
 }
 
 impl core::fmt::Display for BooleanFailure {
+    #[cold]
+    #[inline(never)]
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::AbsorbedCoverReachesVertex { needed } => write!(
@@ -837,6 +839,8 @@ impl crate::SolidError {
 
     /// [`crate::SolidError::Failed`] for `failure`, with its status.
     #[track_caller]
+    #[cold]
+    #[inline(never)]
     pub fn boolean(operation: &'static str, failure: BooleanFailure) -> Self {
         super::Failure::new(operation, failure).into_error()
     }
@@ -844,6 +848,8 @@ impl crate::SolidError {
     /// [`crate::SolidError::Failed`] for a reviewed [`BooleanFailure::Defect`] of `stage`,
     /// with status [`SM_ERR`].
     #[track_caller]
+    #[cold]
+    #[inline(never)]
     pub(crate) fn boolean_defect(
         operation: &'static str,
         stage: BooleanStage,
@@ -856,6 +862,8 @@ impl crate::SolidError {
     /// where a thing the kernel built is not there, with status [`SM_ERR_NULL_POINTER`]
     /// (upstream `NER(ptr)` on a `NULL` pointer).
     #[track_caller]
+    #[cold]
+    #[inline(never)]
     pub(crate) fn boolean_null_defect(
         operation: &'static str,
         stage: BooleanStage,
@@ -871,6 +879,8 @@ impl crate::SolidError {
     /// (#19837 named the proto topology's three); the class tests keep it until the variant
     /// is retired.
     #[cfg(test)]
+    #[cold]
+    #[inline(never)]
     pub(crate) fn boolean_stage_failed(
         operation: &'static str,
         stage: BooleanStage,
@@ -884,6 +894,8 @@ impl crate::SolidError {
     /// site builds this form any more (#19856); the class tests keep it until the variant
     /// is retired.
     #[cfg(test)]
+    #[cold]
+    #[inline(never)]
     pub(crate) fn boolean_entity_missing(
         operation: &'static str,
         stage: BooleanStage,
@@ -894,6 +906,8 @@ impl crate::SolidError {
 
     /// [`crate::SolidError::Failed`] for a relation refused because `entity` already has a
     /// different mate, with status [`SM_ERR`] (upstream `Relate`'s `return SE(SM_ERR)`).
+    #[cold]
+    #[inline(never)]
     pub(crate) fn boolean_relate_conflict(
         operation: &'static str,
         side: RelateSide,

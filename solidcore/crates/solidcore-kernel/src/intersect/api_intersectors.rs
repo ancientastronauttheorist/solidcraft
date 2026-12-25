@@ -80,7 +80,7 @@ use crate::intersect::surface_intersector::p1::SurfaceIntersector;
 use crate::kernel::Kernel;
 use crate::math::EFF_ZERO;
 use crate::nurbs::b_spline_curve_n_lib::TrimMode;
-use crate::query::brep::{BrepFaceServices, CurveFaceObject, CurveFaceServices, FaceCaches};
+use crate::query::brep::{BrepFaceServices, CurveFaceServices, FaceCaches};
 use crate::query::face::p1::{point_3d_classify_at, Point3dClassifyOptions};
 use crate::surface::plane::Plane;
 use crate::surface::surface::{Surface, SurfaceIntersection, SurfaceKind, TsectCurveType};
@@ -1004,8 +1004,8 @@ fn curve_face_solutions(
     let solutions = surface.global_curve_intersect_with_context(
         k,
         [
-            Some(CurveFaceObject::Curve(interval)),
-            Some(CurveFaceObject::Brep(CacheObject::Surface(f))),
+            Some(crate::geom::solution_array::OperandObject::CurveTag(0, interval)),
+            Some(CurveFaceServices::operand(CacheObject::Surface(f))),
         ],
         None,
         &mut CurveFaceServices(services),

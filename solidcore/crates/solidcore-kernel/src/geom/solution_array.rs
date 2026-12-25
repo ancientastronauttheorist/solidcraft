@@ -551,7 +551,7 @@ impl<O: SolutionObject> ParameterDomains<O> for OwnDomains {}
 /// instantiation: carries the caller-defined tag, [`ObjectKind`], and optional
 /// parameter interval/domain so `IdenticalSolutions` / `IsEqual` preserve exact
 /// equality and domain scaling across every handle type.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub enum OperandObject {
     /// A curve operand and its natural interval.
     Curve(u8, Extent1d),
@@ -563,9 +563,106 @@ pub enum OperandObject {
     SurfaceTag(u64, crate::geom::extent2d::Extent2d),
     /// A handle carrying only a caller tag and [`ObjectKind`] (no parameter domain).
     Tagged(u64, ObjectKind),
+    /// A keyed handle whose identity and total order depend solely on `key` (ignoring
+    /// `ivl`), carrying its [`ClassObjectKind`] and optional curve natural interval.
+    Keyed {
+        /// Opaque caller-defined 64-bit identity and sort key.
+        key: u64,
+        /// Classification kind (`ClassObject::class_kind`).
+        class_kind: crate::intersect::point_class::ClassObjectKind,
+        /// Optional curve natural interval (`[min, max]`), ignored by equality/order.
+        ivl: Option<[f64; 2]>,
+    },
+}
+
+impl PartialEq for OperandObject {
+    fn eq(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (Self::Curve(a, ia), Self::Curve(b, ib)) => a == b && ia == ib,
+            (Self::Surface(a, da), Self::Surface(b, db)) => a == b && da == db,
+            (Self::CurveTag(a, ia), Self::CurveTag(b, ib)) => a == b && ia == ib,
+            (Self::SurfaceTag(a, da), Self::SurfaceTag(b, db)) => a == b && da == db,
+            (Self::Tagged(a, ka), Self::Tagged(b, kb)) => a == b && ka == kb,
+            (Self::Keyed { key: a, .. }, Self::Keyed { key: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for OperandObject {}
+
+impl PartialOrd for OperandObject {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for OperandObject {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        const fn rank(o: &OperandObject) -> u8 {
+            match o {
+                OperandObject::Curve(..) => 0,
+                OperandObject::Surface(..) => 1,
+                OperandObject::CurveTag(..) => 2,
+                OperandObject::SurfaceTag(..) => 3,
+                OperandObject::Tagged(..) => 4,
+                OperandObject::Keyed { .. } => 5,
+            }
+        }
+        const fn kind_rank(k: ObjectKind) -> u8 {
+            k as u8
+        }
+        fn cmp_ivl(a: Extent1d, b: Extent1d) -> core::cmp::Ordering {
+            a.min()
+                .total_cmp(&b.min())
+                .then_with(|| a.max().total_cmp(&b.max()))
+        }
+        fn cmp_dom(
+            a: crate::geom::extent2d::Extent2d,
+            b: crate::geom::extent2d::Extent2d,
+        ) -> core::cmp::Ordering {
+            a.min()
+                .x
+                .total_cmp(&b.min().x)
+                .then_with(|| a.min().y.total_cmp(&b.min().y))
+                .then_with(|| a.max().x.total_cmp(&b.max().x))
+                .then_with(|| a.max().y.total_cmp(&b.max().y))
+        }
+        rank(self).cmp(&rank(other)).then_with(|| match (*self, *other) {
+            (Self::Curve(a, ia), Self::Curve(b, ib)) => a.cmp(&b).then_with(|| cmp_ivl(ia, ib)),
+            (Self::Surface(a, da), Self::Surface(b, db)) => {
+                a.cmp(&b).then_with(|| cmp_dom(da, db))
+            }
+            (Self::CurveTag(a, ia), Self::CurveTag(b, ib)) => {
+                a.cmp(&b).then_with(|| cmp_ivl(ia, ib))
+            }
+            (Self::SurfaceTag(a, da), Self::SurfaceTag(b, db)) => {
+                a.cmp(&b).then_with(|| cmp_dom(da, db))
+            }
+            (Self::Tagged(a, ka), Self::Tagged(b, kb)) => {
+                a.cmp(&b).then_with(|| kind_rank(ka).cmp(&kind_rank(kb)))
+            }
+            (Self::Keyed { key: a, .. }, Self::Keyed { key: b, .. }) => a.cmp(&b),
+            _ => core::cmp::Ordering::Equal,
+        })
+    }
 }
 
 impl OperandObject {
+    /// A keyed handle whose equality and total order compare only `key`.
+    #[must_use]
+    pub const fn keyed(
+        key: u64,
+        class_kind: crate::intersect::point_class::ClassObjectKind,
+        ivl: Option<[f64; 2]>,
+    ) -> Self {
+        Self::Keyed {
+            key,
+            class_kind,
+            ivl,
+        }
+    }
+
     /// A curve handle with optional natural interval.
     #[must_use]
     pub const fn curve(tag: u64, ivl: Option<Extent1d>) -> Self {
@@ -595,7 +692,10 @@ impl OperandObject {
     pub const fn tag(self) -> u64 {
         match self {
             Self::Curve(id, _) | Self::Surface(id, _) => id as u64,
-            Self::CurveTag(tag, _) | Self::SurfaceTag(tag, _) | Self::Tagged(tag, _) => tag,
+            Self::CurveTag(tag, _)
+            | Self::SurfaceTag(tag, _)
+            | Self::Tagged(tag, _)
+            | Self::Keyed { key: tag, .. } => tag,
         }
     }
 
@@ -639,26 +739,62 @@ impl OperandObject {
     }
 }
 
+impl crate::intersect::point_class::ClassObject for OperandObject {
+    fn class_kind(&self) -> crate::intersect::point_class::ClassObjectKind {
+        use crate::intersect::point_class::ClassObjectKind;
+        match self {
+            Self::Curve(..) | Self::CurveTag(..) => ClassObjectKind::Curve,
+            Self::Surface(..) | Self::SurfaceTag(..) => ClassObjectKind::Surface,
+            Self::Tagged(_, kind) => match kind {
+                ObjectKind::Curve => ClassObjectKind::Curve,
+                ObjectKind::Surface => ClassObjectKind::Surface,
+                ObjectKind::Volume => ClassObjectKind::Volume,
+                ObjectKind::Vertex => ClassObjectKind::Vertex,
+                ObjectKind::Edge => ClassObjectKind::Edge,
+                ObjectKind::Face => ClassObjectKind::Face,
+                _ => ClassObjectKind::Other,
+            },
+            Self::Keyed { class_kind, .. } => *class_kind,
+        }
+    }
+}
+
 impl SolutionObject for OperandObject {
     fn kind(&self) -> ObjectKind {
+        use crate::intersect::point_class::ClassObjectKind;
         match self {
             Self::Curve(..) | Self::CurveTag(..) => ObjectKind::Curve,
             Self::Surface(..) | Self::SurfaceTag(..) => ObjectKind::Surface,
             Self::Tagged(_, kind) => *kind,
+            Self::Keyed { class_kind, .. } => match class_kind {
+                ClassObjectKind::Curve => ObjectKind::Curve,
+                ClassObjectKind::Surface => ObjectKind::Surface,
+                ClassObjectKind::Volume => ObjectKind::Volume,
+                ClassObjectKind::Vertex => ObjectKind::Vertex,
+                ClassObjectKind::Edge => ObjectKind::Edge,
+                ClassObjectKind::Face => ObjectKind::Face,
+                _ => ObjectKind::Other,
+            },
         }
     }
 
     fn natural_interval(&self) -> Option<Extent1d> {
         match self {
             Self::Curve(_, ivl) | Self::CurveTag(_, ivl) => Some(*ivl),
-            Self::Surface(..) | Self::SurfaceTag(..) | Self::Tagged(..) => None,
+            Self::Keyed {
+                ivl: Some([min, max]),
+                ..
+            } if min.is_finite() => Some(Extent1d::from_min_max(*min, *max)),
+            Self::Surface(..) | Self::SurfaceTag(..) | Self::Tagged(..) | Self::Keyed { .. } => {
+                None
+            }
         }
     }
 
     fn natural_uv_domain(&self) -> Option<crate::geom::extent2d::Extent2d> {
         match self {
             Self::Surface(_, domain) | Self::SurfaceTag(_, domain) => Some(*domain),
-            Self::Curve(..) | Self::CurveTag(..) | Self::Tagged(..) => None,
+            Self::Curve(..) | Self::CurveTag(..) | Self::Tagged(..) | Self::Keyed { .. } => None,
         }
     }
 }

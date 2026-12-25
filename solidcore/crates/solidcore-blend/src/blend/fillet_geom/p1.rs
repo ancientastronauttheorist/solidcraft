@@ -2934,7 +2934,7 @@ pub fn two_pnts_intersection(
     let Some(solutions) = surface_drop_point(
         k,
         surf1,
-        Some(SurfaceHandle(surf1)),
+        Some(cliff_surface_handle(surf1)),
         start_pnt,
         dropping_tol,
     )?
@@ -2959,7 +2959,7 @@ pub fn two_pnts_intersection(
     let Some(solutions) = surface_drop_point(
         k,
         surf2,
-        Some(SurfaceHandle(surf2)),
+        Some(cliff_surface_handle(surf2)),
         start_pnt,
         dropping_tol,
     )?
@@ -2987,7 +2987,7 @@ pub fn two_pnts_intersection(
     if let Some(end_pnt) = opt_end_pnt {
         // Drop end point onto surf1 - watch for closed surfaces
         let Some(solutions) =
-            surface_drop_point(k, surf1, Some(SurfaceHandle(surf1)), end_pnt, dropping_tol)?
+            surface_drop_point(k, surf1, Some(cliff_surface_handle(surf1)), end_pnt, dropping_tol)?
         else {
             return Ok(None);
         };
@@ -3007,7 +3007,7 @@ pub fn two_pnts_intersection(
 
         // Drop end point onto surf2 - watch for closed surfaces
         let Some(solutions) =
-            surface_drop_point(k, surf2, Some(SurfaceHandle(surf2)), end_pnt, dropping_tol)?
+            surface_drop_point(k, surf2, Some(cliff_surface_handle(surf2)), end_pnt, dropping_tol)?
         else {
             return Ok(None);
         };

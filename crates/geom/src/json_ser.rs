@@ -31,12 +31,35 @@ pub type JsonError = Error;
 struct OutBuf {
     buf: Vec<u8>,
     spans: Option<Vec<Range<usize>>>,
+    sink: Option<Box<dyn Write>>,
+    sink_err: Option<io::Error>,
     skip_next_unit: bool,
 }
 
 impl OutBuf {
     fn new(track_spans: bool) -> Self {
-        Self { buf: Vec::new(), spans: track_spans.then(Vec::new), skip_next_unit: false }
+        Self { buf: Vec::new(), spans: track_spans.then(Vec::new), sink: None, sink_err: None, skip_next_unit: false }
+    }
+
+    fn new_streaming(sink: Box<dyn Write>) -> Self {
+        Self { buf: Vec::with_capacity(16 * 1024), spans: None, sink: Some(sink), sink_err: None, skip_next_unit: false }
+    }
+
+    fn maybe_flush(&mut self) {
+        if self.sink.is_some() && self.buf.len() >= 16 * 1024 {
+            self.flush_sink();
+        }
+    }
+
+    fn flush_sink(&mut self) {
+        if let Some(sink) = self.sink.as_mut() {
+            if !self.buf.is_empty() && self.sink_err.is_none()
+                && let Err(err) = sink.write_all(&self.buf)
+            {
+                self.sink_err = Some(err);
+            }
+            self.buf.clear();
+        }
     }
 }
 
@@ -51,6 +74,11 @@ struct OutGuard {
 impl OutGuard {
     fn push(track_spans: bool) -> Self {
         ACTIVE_OUT.with(|s| s.borrow_mut().push(OutBuf::new(track_spans)));
+        Self { active: true }
+    }
+
+    fn push_streaming(sink: Box<dyn Write>) -> Self {
+        ACTIVE_OUT.with(|s| s.borrow_mut().push(OutBuf::new_streaming(sink)));
         Self { active: true }
     }
 
@@ -72,7 +100,13 @@ impl Drop for OutGuard {
 
 #[inline(never)]
 fn with_out<R>(f: impl FnOnce(&mut OutBuf) -> R) -> Option<R> {
-    ACTIVE_OUT.with(|s| s.borrow_mut().last_mut().map(f))
+    ACTIVE_OUT.with(|s| {
+        s.borrow_mut().last_mut().map(|o| {
+            let r = f(o);
+            o.maybe_flush();
+            r
+        })
+    })
 }
 
 fn has_active_out() -> bool {
@@ -125,6 +159,21 @@ pub fn to_compact_json_dyn(value: &dyn EmitJson) -> Result<String, Error> {
 pub fn write_compact_dyn(writer: &mut dyn Write, value: &dyn EmitJson) -> Result<(), Error> {
     let bytes = to_compact_bytes_dyn(value)?;
     writer.write_all(&bytes).map_err(Error::io)
+}
+
+/// Stream compact JSON for `value` into `sink` in bounded chunks without buffering the full
+/// serialized document in memory.
+#[inline(never)]
+pub fn stream_compact_dyn(sink: Box<dyn Write>, value: &dyn EmitJson) -> Result<(), Error> {
+    let guard = OutGuard::push_streaming(sink);
+    let res = value.emit_json();
+    let mut out = guard.finish();
+    out.flush_sink();
+    res?;
+    if let Some(err) = out.sink_err {
+        return Err(Error::io(err));
+    }
+    Ok(())
 }
 
 /// Serialize `value` into a `serde_json::Value` through the canonical compact serializer.

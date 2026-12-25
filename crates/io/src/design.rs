@@ -1867,13 +1867,71 @@ fn is_container_source(source: &mut FileSource) -> Result<bool> {
     Ok(is_design_container(&prefix))
 }
 
+/// Parse [`solidcraft_kernel::ImportRecords`] from JSON bytes while enforcing
+/// [`solidcraft_kernel::IMPORT_MAX_BODIES`] element-by-element during streaming, decoding each
+/// `RecordBody` through the single shared `ValuePathDeserializer` so `cad_values::brep::*` is
+/// not monomorphized separately onto `serde_json::read::SliceRead`.
+fn parse_import_records(text: &[u8]) -> Result<solidcraft_kernel::ImportRecords> {
+    fn default_empty_array() -> Value {
+        Value::Array(Vec::new())
+    }
+    fn bounded_bodies_via_value<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Vec<solidcraft_kernel::RecordBody>, D::Error> {
+        struct Bodies;
+        impl<'de> serde::de::Visitor<'de> for Bodies {
+            type Value = Vec<solidcraft_kernel::RecordBody>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "a list of at most {} bodies", solidcraft_kernel::IMPORT_MAX_BODIES)
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Self::Value, A::Error> {
+                let mut bodies = Vec::new();
+                while let Some(raw) = seq.next_element::<Value>()? {
+                    let body: solidcraft_kernel::RecordBody =
+                        solidcraft_geom::path_de::from_value_ref(&raw).map_err(serde::de::Error::custom)?;
+                    if bodies.len() == solidcraft_kernel::IMPORT_MAX_BODIES {
+                        return Err(serde::de::Error::custom(format!(
+                            "an import of more than {} bodies",
+                            solidcraft_kernel::IMPORT_MAX_BODIES
+                        )));
+                    }
+                    bodies.push(body);
+                }
+                bodies.shrink_to_fit();
+                Ok(bodies)
+            }
+        }
+        deserializer.deserialize_seq(Bodies)
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Wire {
+        #[serde(deserialize_with = "bounded_bodies_via_value")]
+        bodies: Vec<solidcraft_kernel::RecordBody>,
+        #[serde(default = "default_empty_array")]
+        tree: Value,
+        #[serde(default)]
+        warnings: Vec<String>,
+        #[serde(default)]
+        system: String,
+        #[serde(default)]
+        native: bool,
+    }
+
+    let wire: Wire = serde_json::from_slice(text).map_err(invalid)?;
+    let tree: Vec<solidcraft_kernel::StepNode> = solidcraft_geom::path_de::from_value_ref(&wire.tree).map_err(invalid)?;
+    let mut records = solidcraft_kernel::ImportRecords::new(wire.bodies, tree, wire.warnings, wire.system);
+    records.native = wire.native;
+    Ok(records)
+}
+
 /// Whether a newer build's import records read as this build's with nothing left over: saved
 /// again, they are what the file has (serde passes over a field this build does not have, which
 /// a save would then drop).
 fn records_read_whole(text: &[u8]) -> Result<()> {
     // As records first, which refuses more bodies than an import makes before the text is read
     // as values.
-    let records: solidcraft_kernel::ImportRecords = serde_json::from_slice(text).map_err(invalid)?;
+    let records = parse_import_records(text)?;
     records_whole(text, &records)
 }
 
@@ -1929,7 +1987,7 @@ impl RecordsParts {
     fn parse(&mut self, text: &[u8]) -> Result<Arc<solidcraft_kernel::ImportRecords>> {
         // Records of more bodies than an import makes are refused as they are read, as other
         // damaged records are.
-        let records: solidcraft_kernel::ImportRecords = serde_json::from_slice(text).map_err(invalid)?;
+        let records = parse_import_records(text)?;
         let bodies = self.bodies.saturating_add(records.bodies.len());
         if bodies > self.limit {
             return Err(invalid(format!("imports of more than {} bodies in all", self.limit)));

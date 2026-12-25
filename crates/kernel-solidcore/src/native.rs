@@ -189,7 +189,7 @@ fn encode_held(body: &Body, (kernel, stored): &(&'static str, solidcraft_kernel_
         "kernel": kernel,
         "version": stored.version,
         "size": body.size,
-        "metadata": serde_json::to_value(metadata::encode(body)?).map_err(invalid)?,
+        "metadata": solidcraft_geom::json_ser::to_json_value_dyn(&metadata::encode(body)?).map_err(invalid)?,
     });
     let mut out = HELD_MAGIC.to_vec();
     file::write_value(&header, &mut out).map_err(refused)?;

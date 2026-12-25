@@ -8,6 +8,7 @@ use crate::{Result, TessError};
 /// The stack of a thread that plans faces: the kernel's evaluator and its projections recurse,
 /// and the kernel asks for 8 MiB, a native main thread's stack, where Rust starts other threads
 /// with 2 MiB.
+#[cfg(not(target_arch = "wasm32"))]
 const STACK: usize = 8 << 20;
 
 thread_local! {

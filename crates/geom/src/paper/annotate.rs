@@ -56,8 +56,7 @@ pub enum Terminator {
 }
 
 /// How a dimension line or a leader ends, as a drawing saves it: by name, its sizes the drawing's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum EndStyle {
     /// A filled arrowhead: what a drawing without a choice draws.
     #[default]
@@ -75,6 +74,15 @@ pub enum EndStyle {
     /// Nothing.
     None,
 }
+crate::path_de::impl_unit_enum_serde!(EndStyle, [
+    FilledArrow => "filled_arrow",
+    ClosedArrow => "closed_arrow",
+    OpenArrow => "open_arrow",
+    Oblique => "oblique",
+    Dot => "dot",
+    OpenCircle => "open_circle",
+    None => "none",
+]);
 
 impl EndStyle {
     /// Every style, in the order a list offers them.

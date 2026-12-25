@@ -29,14 +29,19 @@ pub enum LineGroup {
 }
 
 /// What a line shows. Saved by its name in lower case (`visible`), as a symbol's strokes are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineKind {
     Visible,
     Hidden,
     Centre,
     Thin,
 }
+crate::path_de::impl_unit_enum_serde!(LineKind, [
+    Visible => "visible",
+    Hidden => "hidden",
+    Centre => "centre",
+    Thin => "thin",
+]);
 
 impl LineGroup {
     /// The group a drawing's lines are in until it chooses one.

@@ -510,6 +510,40 @@ pub fn deserialize_unit_enum<'de, D: Deserializer<'de>>(
     deserializer.deserialize_enum(name, expected, UnitEnumVisitor { pairs, expected })
 }
 
+/// Implement `serde::Serialize` and `serde::Deserialize` for a unit-only enum inside
+/// `solidcraft-geom` using the shared [`deserialize_unit_enum`] visitor and `serialize_str`,
+/// eliminating per-enum serde visitor/field-visitor monomorphizations.
+macro_rules! impl_unit_enum_serde {
+    ($ty:ident, [ $( $var:ident => $name:literal ),+ $(,)? ]) => {
+        impl serde::Serialize for $ty {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+                let s = match self {
+                    $( Self::$var => $name, )+
+                };
+                serializer.serialize_str(s)
+            }
+        }
+        impl<'de> serde::Deserialize<'de> for $ty {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+                const VARIANTS: &[$ty] = &[ $( $ty::$var, )+ ];
+                const EXPECTED: &[&str] = &[ $( $name, )+ ];
+                const PAIRS: &[(&str, u16)] = &{
+                    let mut out = [("", 0u16); EXPECTED.len()];
+                    let mut i = 0;
+                    while i < EXPECTED.len() {
+                        out[i] = (EXPECTED[i], i as u16);
+                        i += 1;
+                    }
+                    out
+                };
+                let idx = $crate::path_de::deserialize_unit_enum(deserializer, stringify!($ty), PAIRS, EXPECTED)?;
+                VARIANTS.get(usize::from(idx)).copied().ok_or_else(|| serde::de::Error::custom("invalid variant index"))
+            }
+        }
+    };
+}
+pub(crate) use impl_unit_enum_serde;
+
 /// Shared externally-tagged enum reader used by `#[derive(DeserializePath)]` for data enums
 /// without `#[serde(tag = ...)]`, eliminating per-enum `FieldVisitor` / `Visitor` / multi-backend
 /// serde monomorphization while preserving exact [`PathError`] paths.

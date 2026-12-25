@@ -27,17 +27,20 @@ mod proportions;
 pub const MAX_PARAMETER_LINES: usize = 16;
 pub const MAX_PROCESS_BYTES: usize = 256;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymbolKind {
     AnyProcess,
     RemovalRequired,
     RemovalProhibited,
 }
+crate::path_de::impl_unit_enum_serde!(SymbolKind, [
+    AnyProcess => "any_process",
+    RemovalRequired => "removal_required",
+    RemovalProhibited => "removal_prohibited",
+]);
 
 /// Lay relative to the plane of projection. Feature-referenced directions are later work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lay {
     Parallel,
     Perpendicular,
@@ -47,6 +50,15 @@ pub enum Lay {
     Radial,
     Particulate,
 }
+crate::path_de::impl_unit_enum_serde!(Lay, [
+    Parallel => "parallel",
+    Perpendicular => "perpendicular",
+    Crossed => "crossed",
+    Multidirectional => "multidirectional",
+    Circular => "circular",
+    Radial => "radial",
+    Particulate => "particulate",
+]);
 
 impl IsoParameter {
     /// Stable printed parameter name, independent of Rust's debug representation.
@@ -94,7 +106,7 @@ impl Lay {
 
 /// ISO parameters for which ISO 21920-3 supplies default settings (study §11.31).
 /// Other parameters require operators not implemented by this subset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IsoParameter {
     Ra,
     Rz,
@@ -105,22 +117,39 @@ pub enum IsoParameter {
     Rt,
     Pt,
 }
+crate::path_de::impl_unit_enum_serde!(IsoParameter, [
+    Ra => "Ra",
+    Rz => "Rz",
+    Rp => "Rp",
+    Rv => "Rv",
+    Rq => "Rq",
+    Rmax => "Rmax",
+    Rt => "Rt",
+    Pt => "Pt",
+]);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToleranceType {
     Upper,
     Lower,
 }
+crate::path_de::impl_unit_enum_serde!(ToleranceType, [
+    Upper => "upper",
+    Lower => "lower",
+]);
 
 /// Always explicit in data: absence of a printed rule must not become a legacy 16% default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AcceptanceRule {
     Maximum,
     SixteenPercent,
     Median,
 }
+crate::path_de::impl_unit_enum_serde!(AcceptanceRule, [
+    Maximum => "maximum",
+    SixteenPercent => "sixteen_percent",
+    Median => "median",
+]);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -132,16 +161,19 @@ pub struct IsoParameterLine {
     pub acceptance: AcceptanceRule,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AmplitudeUnit {
     Micrometre,
     Microinch,
 }
+crate::path_de::impl_unit_enum_serde!(AmplitudeUnit, [
+    Micrometre => "micrometre",
+    Microinch => "microinch",
+]);
 
 /// A deliberately small ASME amplitude subset. Wavelength domains and filters require a later
 /// extension, rather than accepting uninterpreted text as a validated parameter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AsmeParameter {
     Ra,
     Rq,
@@ -150,6 +182,14 @@ pub enum AsmeParameter {
     Rp,
     Rv,
 }
+crate::path_de::impl_unit_enum_serde!(AsmeParameter, [
+    Ra => "Ra",
+    Rq => "Rq",
+    Rz => "Rz",
+    Rt => "Rt",
+    Rp => "Rp",
+    Rv => "Rv",
+]);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -129,14 +129,19 @@ pub fn basis_looking(direction: Vec3, up: Vec3, origin: Vec3) -> Result<Plane> {
 }
 
 /// The side of its parent a projected view sits on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProjectedSide {
     Left,
     Right,
     Above,
     Below,
 }
+crate::path_de::impl_unit_enum_serde!(ProjectedSide, [
+    Left => "left",
+    Right => "right",
+    Above => "above",
+    Below => "below",
+]);
 
 impl ProjectedSide {
     pub const ALL: [ProjectedSide; 4] = [ProjectedSide::Left, ProjectedSide::Right, ProjectedSide::Above, ProjectedSide::Below];

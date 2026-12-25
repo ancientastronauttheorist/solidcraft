@@ -50,8 +50,7 @@ pub const PADDING_MM: f64 = 1.0;
 pub const DESCENDER_OF_CAP: f64 = 0.3;
 
 /// Where a field's value comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     /// The component the sheet documents.
     Component,
@@ -67,6 +66,14 @@ pub enum Source {
     /// block has no rows.
     Row,
 }
+crate::path_de::impl_unit_enum_serde!(Source, [
+    Component => "component",
+    Drawing => "drawing",
+    Sheet => "sheet",
+    Revision => "revision",
+    Prompt => "prompt",
+    Row => "row",
+]);
 
 /// One part of a cell's content. Externally tagged: `{"text": "Sheet "}`,
 /// `{"field": {"source": "sheet", "key": "number"}}`.
@@ -111,25 +118,32 @@ pub struct Fit {
 }
 
 /// Where a line sits across its box.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HAlign {
     #[default]
     Left,
     Centre,
     Right,
 }
+crate::path_de::impl_unit_enum_serde!(HAlign, [
+    Left => "left",
+    Centre => "centre",
+    Right => "right",
+]);
 
 /// The projection a drawing's views use, first or third angle (ISO 5456-2): the value of
 /// `drawing.projection`, which the views and the title block's symbol both read. Third angle when
 /// nothing chooses (a template or a preference may).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Projection {
     First,
     #[default]
     Third,
 }
+crate::path_de::impl_unit_enum_serde!(Projection, [
+    First => "first",
+    Third => "third",
+]);
 
 /// What doesn't fit, when a value is shown whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

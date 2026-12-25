@@ -17,15 +17,17 @@ pub use geometry::{Layout, Style, sign, symbol};
 
 /// The complete edition choice for this subset. ISO uses ISO 1101:2017 and ISO 5459:2024;
 /// ASME uses Y14.5-2018 (reaffirmed 2024). Neither is an alias for the other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standard {
     Iso1101_2017Iso5459_2024,
     AsmeY14_5_2018,
 }
+crate::path_de::impl_unit_enum_serde!(Standard, [
+    Iso1101_2017Iso5459_2024 => "iso1101_2017_iso5459_2024",
+    AsmeY14_5_2018 => "asme_y14_5_2018",
+]);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Characteristic {
     Straightness,
     Flatness,
@@ -44,6 +46,22 @@ pub enum Characteristic {
     CircularRunout,
     TotalRunout,
 }
+crate::path_de::impl_unit_enum_serde!(Characteristic, [
+    Straightness => "straightness",
+    Flatness => "flatness",
+    Roundness => "roundness",
+    Cylindricity => "cylindricity",
+    LineProfile => "line_profile",
+    SurfaceProfile => "surface_profile",
+    Parallelism => "parallelism",
+    Perpendicularity => "perpendicularity",
+    Angularity => "angularity",
+    Position => "position",
+    Concentricity => "concentricity",
+    Symmetry => "symmetry",
+    CircularRunout => "circular_runout",
+    TotalRunout => "total_runout",
+]);
 
 impl Characteristic {
     pub const ALL: &'static [Self] = {
@@ -106,30 +124,40 @@ impl Characteristic {
 
 /// A semantic distinction needed to validate material modifiers and zone shapes. It does not
 /// attach anything to a face, edge or dimension. The caller must eventually verify it on a model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
     Surface,
     DerivedFeatureOfSize,
 }
+crate::path_de::impl_unit_enum_serde!(Feature, [
+    Surface => "surface",
+    DerivedFeatureOfSize => "derived_feature_of_size",
+]);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneShape {
     Width,
     Diameter,
     SphericalDiameter,
 }
+crate::path_de::impl_unit_enum_serde!(ZoneShape, [
+    Width => "width",
+    Diameter => "diameter",
+    SphericalDiameter => "spherical_diameter",
+]);
 
 /// ISO: maximum/least material requirement (ISO 2692 governs the associated evaluation).
 /// ASME: maximum/least material condition on the tolerance, maximum/least material boundary
 /// on a datum reference. Absence means the family's default; no obsolete circled S is emitted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MaterialModifier {
     Maximum,
     Least,
 }
+crate::path_de::impl_unit_enum_serde!(MaterialModifier, [
+    Maximum => "maximum",
+    Least => "least",
+]);
 
 impl MaterialModifier {
     fn text(self) -> &'static str {

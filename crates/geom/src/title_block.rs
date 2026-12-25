@@ -83,8 +83,7 @@ pub enum CellKind {
 }
 
 /// Which mass unit a title block text cell shows for `component.mass`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MassUnit {
     #[default]
     Kg,
@@ -92,6 +91,12 @@ pub enum MassUnit {
     Auto,
     Both,
 }
+crate::path_de::impl_unit_enum_serde!(MassUnit, [
+    Kg => "kg",
+    G => "g",
+    Auto => "auto",
+    Both => "both",
+]);
 
 /// A text value: its content, its cap height, where its lines sit across the value box (left when
 /// not given) and what it should fit (nothing when not given).

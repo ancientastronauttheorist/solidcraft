@@ -127,24 +127,31 @@ pub struct Filter {
 }
 
 /// Where a row's balloons are counted ([`BALLOONED`]): a list of one sheet of a set shows what that sheet numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ballooned {
     /// On the table's sheet.
     Sheet,
     /// Anywhere in the drawing.
     Drawing,
 }
+crate::path_de::impl_unit_enum_serde!(Ballooned, [
+    Sheet => "sheet",
+    Drawing => "drawing",
+]);
 
 /// One kind of row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Only {
     Parts,
     Assemblies,
     /// Purchased parts and assemblies.
     Purchased,
 }
+crate::path_de::impl_unit_enum_serde!(Only, [
+    Parts => "parts",
+    Assemblies => "assemblies",
+    Purchased => "purchased",
+]);
 
 /// The rows whose cell in `column` contains `contains`, ignoring case.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

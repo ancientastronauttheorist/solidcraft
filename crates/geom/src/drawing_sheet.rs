@@ -51,8 +51,7 @@ const SLIVER_MM: f64 = 1e-9;
 const INCH: f64 = 25.4;
 
 /// A standard paper size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PaperSize {
     A0,
     A1,
@@ -94,6 +93,47 @@ pub enum PaperSize {
     A4x8,
     A4x9,
 }
+crate::path_de::impl_unit_enum_serde!(PaperSize, [
+    A0 => "a0",
+    A1 => "a1",
+    A2 => "a2",
+    A3 => "a3",
+    A4 => "a4",
+    A5 => "a5",
+    Letter => "letter",
+    Legal => "legal",
+    AnsiA => "ansi_a",
+    AnsiB => "ansi_b",
+    AnsiC => "ansi_c",
+    AnsiD => "ansi_d",
+    AnsiE => "ansi_e",
+    AnsiF => "ansi_f",
+    ArchA => "arch_a",
+    ArchB => "arch_b",
+    ArchC => "arch_c",
+    ArchD => "arch_d",
+    ArchE => "arch_e",
+    ArchE1 => "arch_e1",
+    A0x2 => "a0x2",
+    A0x3 => "a0x3",
+    A1x3 => "a1x3",
+    A1x4 => "a1x4",
+    A2x3 => "a2x3",
+    A2x4 => "a2x4",
+    A2x5 => "a2x5",
+    A3x3 => "a3x3",
+    A3x4 => "a3x4",
+    A3x5 => "a3x5",
+    A3x6 => "a3x6",
+    A3x7 => "a3x7",
+    A4x3 => "a4x3",
+    A4x4 => "a4x4",
+    A4x5 => "a4x5",
+    A4x6 => "a4x6",
+    A4x7 => "a4x7",
+    A4x8 => "a4x8",
+    A4x9 => "a4x9",
+]);
 
 impl PaperSize {
     pub const ALL: [PaperSize; 39] = {
@@ -166,13 +206,16 @@ pub enum SheetSize {
 }
 
 /// Which way the sheet lies. Landscape puts the long side across.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Orientation {
     #[default]
     Landscape,
     Portrait,
 }
+crate::path_de::impl_unit_enum_serde!(Orientation, [
+    Landscape => "landscape",
+    Portrait => "portrait",
+]);
 
 /// One sheet: its size and the way it lies (landscape when not given).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

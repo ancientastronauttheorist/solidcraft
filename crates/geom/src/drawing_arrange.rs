@@ -33,12 +33,15 @@ fn require(condition: bool, message: &'static str) -> Result<()> {
 }
 
 /// A direction on the sheet: x to the right, y up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
     X,
     Y,
 }
+crate::path_de::impl_unit_enum_serde!(Axis, [
+    X => "x",
+    Y => "y",
+]);
 
 /// The line boxes are aligned on: one of their edges, or their centres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

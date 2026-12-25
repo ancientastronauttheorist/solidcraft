@@ -398,16 +398,15 @@ opt-level = 3
 [profile.web-release.package.solidcraft-render]
 opt-level = 3
 
-# `solidcore-kernel` and `solidcore-blend` at opt-level = 2 keep full vectorization/GVN/LICM while
-# cutting -O3 loop unrolling and over-inlining: on the honest 361-case `solidcraft_bench` oracle
-# (with all other outer `solidcore-*` crates at `"z"`), keeping `solidcore-blend` at `"z"` regressed
-# blend cases by +13.6% (+11.5% overall median, 2.0x on fillet refusals), while `opt-level = 2`
-# brings the full 361-case suite to +8.08% total / +9.14% median vs all-O3 with 0/361 bit-exact
-# mismatches.
+# `solidcore-kernel` at opt-level = 2 keeps full vectorization/GVN/LICM while cutting -O3 loop
+# unrolling and over-inlining; `solidcore-blend` at opt-level = "s" (after eliminating the
+# `classify_rail` B-rep clone and marking `Failure`/`SolidError` constructors `#[cold]`) passes the
+# honest 361-case `solidcraft_bench` oracle at +6.34% total / +5.80% median (BLEND +4.77% total /
+# +6.70% median, NON-BLEND +6.99% total / +5.05% median, 0/361 bit-exact mismatches vs all-O3).
 [profile.web-release.package.solidcore-kernel]
 opt-level = 2
 [profile.web-release.package.solidcore-blend]
-opt-level = 2
+opt-level = "s"
 
 # Medium-hot geometry helpers and core data structures kept at `"s"`.
 # Remaining outer solidcore modelling crates (`solidcore-offset`, `solidcore-sweep`,

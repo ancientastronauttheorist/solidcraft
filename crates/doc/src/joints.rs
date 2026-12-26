@@ -1390,7 +1390,7 @@ fn set_values(asm: &Assembly) -> BTreeSet<(u64, usize)> {
 
 /// Value of joint `b` (index `ib`) = ratio · value of joint `a` (index `ia`) + offset, or for a
 /// cam, its `lift` table at a's value + offset.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct MotionLink {
     pub a: u64,
     #[serde(default)]

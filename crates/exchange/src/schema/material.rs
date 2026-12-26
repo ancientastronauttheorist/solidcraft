@@ -29,7 +29,7 @@ pub struct MaterialProperty {
 }
 
 /// An engineering property.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Property {
@@ -71,7 +71,7 @@ pub enum Property {
 }
 
 /// How stiffness depends on direction.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "symmetry", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Elasticity {

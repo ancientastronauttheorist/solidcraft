@@ -48,7 +48,7 @@ pub enum Operation {
 
 /// The kinds of feature analysis tools reason about, with their key dimensions; any other kind
 /// is [`FeatureKind::Other`] (its inputs are still in [`Feature::inputs`]).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum FeatureKind {
@@ -166,7 +166,7 @@ pub struct Profile {
 }
 
 /// A curve of a profile loop. A loop of arcs about one centre that closes is one circle.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SketchCurve {

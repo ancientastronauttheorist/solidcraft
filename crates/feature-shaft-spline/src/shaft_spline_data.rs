@@ -1,7 +1,7 @@
 //! A spline on a shaft and in its hub as data: the numbers it is planned from, the outlines the
 //! kernel makes of them (`solidcraft_feature_shaft_spline`), and the numbers the outlines come to. Plain data:
 //! the meaning of each number, every check and every outline are the kernel's.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use cad_values::{Plane, Seg2, Vec2, Vec3};
 
@@ -424,7 +424,7 @@ pub enum ToothWhy {
 }
 
 /// Why a tooth outline cannot be made into a profile of lines, arcs and Bezier pieces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", content = "why", rename_all = "snake_case")]
 pub enum ProfileWhy {
     /// A curve of the outline is held as points only, not fitted as a spline.

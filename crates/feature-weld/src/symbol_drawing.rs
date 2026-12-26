@@ -10,6 +10,7 @@
 //! ISO intermittent clear spacing is derived from stored centre pitch, never confused
 //! with it; unsupported combinations return errors.
 
+#[cfg(test)]
 use serde::Deserialize;
 
 use cad_values::{Loop2, Region2, Seg2, Vec2};
@@ -157,7 +158,7 @@ impl Kind {
 }
 
 /// A dimension's meaning is retained when changing the rendering convention.
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "kind", content = "mm", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Size {
     Leg(f64),

@@ -109,6 +109,7 @@ impl RenameRule {
 #[derive(Default)]
 struct ContainerAttrs {
     tag: Option<String>,
+    content: Option<String>,
     rename_all: RenameRule,
     rename_all_fields: RenameRule,
     deny_unknown_fields: bool,
@@ -136,6 +137,7 @@ fn parse_container_attrs(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
                 Meta::Path(p) if p.is_ident("deny_unknown_fields") => out.deny_unknown_fields = true,
                 Meta::Path(p) if p.is_ident("default") => out.default = true,
                 Meta::NameValue(nv) if nv.path.is_ident("tag") => out.tag = Some(str_lit(&nv.value)?),
+                Meta::NameValue(nv) if nv.path.is_ident("content") => out.content = Some(str_lit(&nv.value)?),
                 Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
                     let s = str_lit(&nv.value)?;
                     out.rename_all = RenameRule::parse(&s, nv.path.get_ident().map_or_else(proc_macro2::Span::call_site, syn::Ident::span))?;
@@ -165,6 +167,7 @@ struct VariantAttrs {
     rename_all: Option<RenameRule>,
     aliases: Vec<String>,
     skip: bool,
+    other: bool,
     deny_unknown_fields: bool,
 }
 
@@ -179,6 +182,7 @@ fn parse_variant_attrs(attrs: &[Attribute]) -> syn::Result<VariantAttrs> {
             match meta {
                 Meta::Path(p) if p.is_ident("skip") || p.is_ident("skip_deserializing") => out.skip = true,
                 Meta::Path(p) if p.is_ident("skip_serializing") => {}
+                Meta::Path(p) if p.is_ident("other") => out.other = true,
                 Meta::Path(p) if p.is_ident("deny_unknown_fields") => out.deny_unknown_fields = true,
                 Meta::NameValue(nv) if nv.path.is_ident("rename") => out.rename = Some(str_lit(&nv.value)?),
                 Meta::NameValue(nv) if nv.path.is_ident("rename_all") => {
@@ -503,6 +507,7 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
     let reader_ty = backend.reader_ty();
     let mut arms = Vec::new();
     let mut expected_variants: Vec<String> = Vec::new();
+    let mut other_variant: Option<&syn::Ident> = None;
 
     for variant in &data_enum.variants {
         let va = parse_variant_attrs(&variant.attrs)?;
@@ -510,6 +515,16 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
             continue;
         }
         let v_ident = &variant.ident;
+        if va.other {
+            if !matches!(variant.fields, Fields::Unit) {
+                return Err(syn::Error::new_spanned(variant, "#[serde(other)] is only supported on unit variants"));
+            }
+            if other_variant.is_some() {
+                return Err(syn::Error::new_spanned(variant, "duplicate #[serde(other)] variant"));
+            }
+            other_variant = Some(v_ident);
+            continue;
+        }
         let v_cfgs: Vec<&Attribute> = variant.attrs.iter().filter(|a| a.path().is_ident("cfg")).collect();
         let tag_val = va.rename.unwrap_or_else(|| ca.rename_all.apply_variant(&v_ident.to_string()));
         expected_variants.push(tag_val.clone());
@@ -520,28 +535,67 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
         }
 
         let deny = ca.deny_unknown_fields || va.deny_unknown_fields;
-        let arm_body = match &variant.fields {
-            Fields::Unit => {
-                if deny {
-                    quote! {
-                        __r.deny_unknown(&[])?;
-                        Ok(Self::#v_ident)
+        let arm_body = if let Some(content_field) = &ca.content {
+            match &variant.fields {
+                Fields::Unit => {
+                    if deny {
+                        quote! {
+                            __r.deny_unknown(&[])?;
+                            Ok(Self::#v_ident)
+                        }
+                    } else {
+                        quote!(Ok(Self::#v_ident))
                     }
-                } else {
-                    quote!(Ok(Self::#v_ident))
+                }
+                Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                    if deny {
+                        quote! {
+                            let __v = __r.req_key(#content_field)?;
+                            __r.deny_unknown(&[#content_field])?;
+                            Ok(Self::#v_ident(__v))
+                        }
+                    } else {
+                        quote!(Ok(Self::#v_ident(__r.req_key(#content_field)?)))
+                    }
+                }
+                Fields::Named(named) => {
+                    let field_rule = va.rename_all.unwrap_or(ca.rename_all_fields);
+                    let inner = gen_named_fields(named, field_rule, deny, false, None, quote!(Self::#v_ident), backend)?;
+                    let check_outer = if deny { quote!(__r.deny_unknown(&[#content_field])?;) } else { quote!() };
+                    quote! {
+                        let __v = __r.with_sub_reader(#content_field, |mut __r: #reader_ty| { #inner })?;
+                        #check_outer
+                        Ok(__v)
+                    }
+                }
+                Fields::Unnamed(unnamed) => {
+                    return Err(syn::Error::new_spanned(unnamed, "adjacently-tagged multi-field tuple variants are not supported"));
                 }
             }
-            Fields::Named(named) => {
-                let field_rule = va.rename_all.unwrap_or(ca.rename_all_fields);
-                gen_named_fields(named, field_rule, deny, false, None, quote!(Self::#v_ident), backend)?
-            }
-            Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                quote! {
-                    Ok(Self::#v_ident(__r.decode_rest()?))
+        } else {
+            match &variant.fields {
+                Fields::Unit => {
+                    if deny {
+                        quote! {
+                            __r.deny_unknown(&[])?;
+                            Ok(Self::#v_ident)
+                        }
+                    } else {
+                        quote!(Ok(Self::#v_ident))
+                    }
                 }
-            }
-            Fields::Unnamed(unnamed) => {
-                return Err(syn::Error::new_spanned(unnamed, "internally-tagged enums cannot have multi-field tuple variants"));
+                Fields::Named(named) => {
+                    let field_rule = va.rename_all.unwrap_or(ca.rename_all_fields);
+                    gen_named_fields(named, field_rule, deny, false, None, quote!(Self::#v_ident), backend)?
+                }
+                Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                    quote! {
+                        Ok(Self::#v_ident(__r.decode_rest()?))
+                    }
+                }
+                Fields::Unnamed(unnamed) => {
+                    return Err(syn::Error::new_spanned(unnamed, "internally-tagged enums cannot have multi-field tuple variants"));
+                }
             }
         };
 
@@ -550,6 +604,11 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
             #(#pats)|* => { #arm_body }
         });
     }
+
+    let fallback_arm = match other_variant {
+        Some(other_ident) => quote!(_ => Ok(Self::#other_ident),),
+        None => quote!(__other => Err(#reader_ty::unknown_variant(__other, &[#(#expected_variants),*])),),
+    };
 
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
@@ -568,7 +627,7 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
                 let __tag = __r.take_tag(#tag_field)?;
                 match __tag.as_str() {
                     #(#arms)*
-                    __other => Err(#reader_ty::unknown_variant(__other, &[#(#expected_variants),*])),
+                    #fallback_arm
                 }
             }
         }

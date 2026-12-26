@@ -373,7 +373,7 @@ impl IconSet {
     /// Every full-size master id (not the small variants), sorted, for tests and tooling.
     pub fn master_ids(&'static self) -> Vec<&'static str> {
         let mut v: Vec<_> = self.table().big.keys().copied().collect();
-        v.sort_unstable();
+        crate::sort::by(v.as_mut_slice(), Ord::cmp);
         v
     }
 

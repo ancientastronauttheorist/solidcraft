@@ -36,7 +36,9 @@ pub mod plane;
 #[allow(missing_docs)]
 pub mod profile;
 pub mod projection;
-pub(crate) mod tagged;
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod tagged;
 pub mod threads;
 pub mod vec;
 

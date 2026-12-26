@@ -87,6 +87,7 @@ use solidcraft_geom::prelude::*;
 use std::sync::{Arc, Weak};
 
 use cad_values::Vec3;
+#[cfg(test)]
 use serde::Deserialize;
 use serde_json::Value;
 use solidcraft_doc::drawing::Owner;
@@ -2079,7 +2080,7 @@ pub enum ThicknessMethod {
 }
 
 /// A way of shading the model's faces to judge their shape (view state, not part of the design).
-#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SurfaceAnalysis {
     /// Reflected stripes: `stripes` across the view.

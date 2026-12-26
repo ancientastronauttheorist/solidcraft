@@ -605,7 +605,7 @@ impl<'a> Grid<'a> {
                     built.push(spot.row);
                 }
             }
-            built.sort_unstable();
+            crate::sort::by(built.as_mut_slice(), Ord::cmp);
             let mut next = 0;
             for row in built {
                 if row > next {

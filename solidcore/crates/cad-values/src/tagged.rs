@@ -16,7 +16,7 @@ use serde::de::{
 
 /// Concrete error returned while decoding a buffered internally-tagged map.
 #[derive(Debug)]
-pub(crate) struct TaggedError(String);
+pub struct TaggedError(String);
 
 impl fmt::Display for TaggedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -123,13 +123,13 @@ impl<'de> Deserialize<'de> for TaggedValue {
 }
 
 /// Direct field reader for an internally-tagged enum's key/value entries.
-pub(crate) struct TaggedReader {
+pub struct TaggedReader {
     entries: Vec<(String, TaggedValue)>,
 }
 
 impl TaggedReader {
     #[inline(never)]
-    pub(crate) fn deserialize_from<'de, D: Deserializer<'de>>(
+    pub fn deserialize_from<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Self, D::Error> {
         struct ObjVisitor;
@@ -170,7 +170,7 @@ impl TaggedReader {
     }
 
     #[inline(never)]
-    pub(crate) fn take_tag(&mut self, tag_field: &'static str) -> Result<String, TaggedError> {
+    pub fn take_tag(&mut self, tag_field: &'static str) -> Result<String, TaggedError> {
         match self.take_req(tag_field)? {
             TaggedValue::Str(s) => Ok(s),
             other => Err(invalid_type(&other, &"a string")),
@@ -178,13 +178,13 @@ impl TaggedReader {
     }
 
     #[inline(never)]
-    pub(crate) fn req<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<T, TaggedError> {
+    pub fn req<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<T, TaggedError> {
         let val = self.take_req(key)?;
         T::deserialize(TaggedValueDeserializer(val))
     }
 
     #[inline(never)]
-    pub(crate) fn def<T: DeserializeOwned + Default>(
+    pub fn def<T: DeserializeOwned + Default>(
         &mut self,
         key: &'static str,
     ) -> Result<T, TaggedError> {
@@ -195,7 +195,7 @@ impl TaggedReader {
     }
 
     #[inline(never)]
-    pub(crate) fn deny_unknown(&self, expected: &'static [&'static str]) -> Result<(), TaggedError> {
+    pub fn deny_unknown(&self, expected: &'static [&'static str]) -> Result<(), TaggedError> {
         if let Some((k, _)) = self.entries.first() {
             return Err(de::Error::unknown_field(k, expected));
         }
@@ -204,8 +204,14 @@ impl TaggedReader {
 
     #[cold]
     #[inline(never)]
-    pub(crate) fn unknown_variant(tag: &str, expected: &'static [&'static str]) -> TaggedError {
+    pub fn unknown_variant(tag: &str, expected: &'static [&'static str]) -> TaggedError {
         de::Error::unknown_variant(tag, expected)
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub fn map_err<E: de::Error>(err: TaggedError) -> E {
+        de::Error::custom(err)
     }
 }
 

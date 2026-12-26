@@ -835,6 +835,26 @@ impl PathObjReader {
         self.req_with(key, &[], de_owned)
     }
 
+    /// Pop a required JSON object field `key` and run `f` on a nested [`PathObjReader`],
+    /// preserving the exact [`PathError`] prefix for adjacently-tagged struct variants.
+    #[inline(never)]
+    pub fn with_sub_reader<T>(&mut self, key: &'static str, f: fn(PathObjReader) -> Result<T, Error>) -> Result<T, Error> {
+        let (k, val) = self.take_req_val(key, &[])?;
+        push_key(k);
+        match val {
+            Value::Object(map) => {
+                let res = f(PathObjReader { map, scratch: Value::Null, pushed_variant: false });
+                pop_seg(res.is_err());
+                res
+            }
+            other => {
+                let err = invalid_type_err(&other, &"a map");
+                pop_seg(false);
+                Err(err)
+            }
+        }
+    }
+
     #[inline]
     pub fn def<T: DeserializeOwned + Default>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, T::default)

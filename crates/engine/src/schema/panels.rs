@@ -1,7 +1,6 @@
 //! Strict external application-layout contracts. These are command parameters,
 //! not another persistent layout model.
 use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::panels::*;
 
@@ -40,7 +39,7 @@ impl<P: serde::de::DeserializeOwned + JsonSchema + 'static> super::Contract for 
     }
 }
 
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(tag = "type", content = "id", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     Workspace(WorkspaceId),

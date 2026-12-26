@@ -2977,3 +2977,105 @@ fn a_saved_slotted_edge_keeps_its_arc_ids_beside_a_hole_saved_in_halves() {
     assert_eq!(areas.len(), 2, "{areas:?}");
     assert!((areas[0] - std::f64::consts::PI).abs() < 1e-9 && (areas[1] - (whole - std::f64::consts::PI)).abs() < 1e-9, "{areas:?}");
 }
+
+/// #41430: an Intersect link holding splines whose control-point counts change when the body
+/// resizes keeps their curve ids, construction flag, and offset direction (both for a multi-piece
+/// face paired by face name and for an unnamed saved link matched by spline endpoints), and a
+/// linked free-form offset recomputes when its source spline's span count changes unless a
+/// constraint holds one of its output nodes.
+#[test]
+fn intersected_splines_keep_ids_and_offsets_when_control_point_count_changes() {
+    let arc_spline = |r: f64, a0: f64, a1: f64, n: usize| -> LinkGeom {
+        let pts: Vec<Vec2> = (0..=n)
+            .map(|i| {
+                let t = a0 + (a1 - a0) * (i as f64 / n as f64);
+                Vec2::new(r * t.det_cos(), r * t.det_sin())
+            })
+            .collect();
+        LinkGeom::Spline { pts, control: false, degree: 3, periodic: false, nurbs: None }
+    };
+    let closed_spline = |r: f64, n: usize, reverse: bool| -> LinkGeom {
+        let mut pts: Vec<Vec2> = (0..n)
+            .map(|i| {
+                let t = std::f64::consts::TAU * (i as f64 / n as f64);
+                Vec2::new(r * 1.4 * t.det_cos(), r * t.det_sin())
+            })
+            .collect();
+        if reverse {
+            pts[1..].reverse();
+        }
+        pts.push(pts[0]);
+        LinkGeom::Spline { pts, control: false, degree: 3, periodic: true, nurbs: None }
+    };
+
+    // 1. Two open splines on one face (with face names and without), growing control-point count.
+    for named in [true, false] {
+        let before = vec![arc_spline(4.0, 0.0, 1.0, 4), arc_spline(4.0, 1.0, std::f64::consts::TAU, 8)];
+        let after = vec![arc_spline(5.0, 0.0, 1.0, 5), arc_spline(5.0, 1.0, std::f64::consts::TAU, 11)];
+        let face_names = vec!["F1:side".to_string(), "F1:side".to_string()];
+        let mut sk = Sketch::new();
+        let link = sk.add_link(LinkKind::Intersect, LinkSource::Body { body: "Rod".into() }, &before).unwrap();
+        if named {
+            sk.set_link_curve_edges(&link, &before, &face_names);
+        }
+        let ids: Vec<String> = sk.link_curves(&link).iter().map(|&c| sk.curves[c].id.clone()).collect();
+        for ci in sk.link_curves(&link) {
+            sk.curves[ci].construction = true;
+        }
+        let order: Vec<(usize, bool)> = sk.link_curves(&link).into_iter().map(|c| (c, true)).collect();
+        let made = sk.offset_freeform_chain(&order, -1.0).unwrap();
+        sk.record_freeform_chain_offset(&order, &made, -1.0).unwrap();
+        let out_ids: Vec<String> = made.iter().map(|&c| sk.curves[c].id.clone()).collect();
+
+        let update =
+            if named { sk.update_link_named_detail(&link, &after, &face_names).unwrap() } else { sk.update_link_detail(&link, &after).unwrap() };
+        assert!(update.rebuilt, "named={named}: control-point count changed");
+        let kept: Vec<String> = sk.link_curves(&link).iter().map(|&c| sk.curves[c].id.clone()).collect();
+        assert_eq!(kept, ids, "named={named}: both splines keep their ids");
+        assert!(sk.link_curves(&link).iter().all(|&c| sk.curves[c].construction), "named={named}: construction preserved");
+        sk.refresh_offsets().unwrap();
+        assert_eq!(sk.freeform_chain_offsets[0].outputs, out_ids);
+        let out_area: f64 = out_ids.iter().flat_map(|id| sk.exact_pieces(sk.curve_index(id).unwrap())).map(|s| s.area_term()).sum::<f64>().abs();
+        let expected = std::f64::consts::PI * 36.0;
+        assert!((out_area - expected).abs() < 0.6, "named={named}: offset followed outer side (area {out_area} vs {expected})");
+    }
+
+    // 2. Closed spline on one face with a linked FreeformOffset: span count grows (8 -> 10) and
+    // shrinks (10 -> 7), including a reversal when named by face.
+    let mut sk = Sketch::new();
+    let initial = vec![closed_spline(5.0, 8, false)];
+    let face_names = vec!["F3:side:0".to_string()];
+    let link = sk.add_link(LinkKind::Intersect, LinkSource::Body { body: "Wing".into() }, &initial).unwrap();
+    sk.set_link_curve_edges(&link, &initial, &face_names);
+    let src_id = sk.curves[sk.link_curves(&link)[0]].id.clone();
+    let out = sk.add_freeform_offset(sk.curve_index(&src_id).unwrap(), true, -1.0).unwrap();
+    let out_id = sk.curves[out].id.clone();
+    let area_of = |sk: &Sketch, id: &str| sk.exact_segs(sk.curve_index(id).unwrap()).unwrap().iter().map(Seg2::area_term).sum::<f64>().abs();
+    let area_5 = area_of(&sk, &out_id);
+
+    // Grow radius and span count (8 -> 10), and reverse spline orientation: offset stays outward.
+    let bigger = vec![closed_spline(6.0, 10, true)];
+    sk.update_link_named(&link, &bigger, &face_names).unwrap();
+    assert!(sk.curve_index(&src_id).is_some());
+    sk.refresh_offsets().unwrap();
+    assert!(sk.curve_index(&out_id).is_some());
+    let area_6 = area_of(&sk, &out_id);
+    assert!(area_6 > area_5 * 1.25, "reversed bigger closed spline keeps outward offset: {area_6} vs {area_5}");
+
+    // Shrink radius and span count (10 -> 7): surplus output nodes are cleaned up cleanly.
+    let smaller = vec![closed_spline(4.0, 7, false)];
+    sk.update_link_named(&link, &smaller, &face_names).unwrap();
+    sk.refresh_offsets().unwrap();
+    let area_4 = area_of(&sk, &out_id);
+    assert!(area_4 < area_5 * 0.8, "smaller closed spline shrinks offset: {area_4} vs {area_5}");
+    sk.validate_freeform_offsets().unwrap();
+
+    // Safety control: a constraint holding a node of the FreeformOffset output still refuses
+    // non-dyadic span-count changes rather than silently shifting the constrained point.
+    let out_idx = sk.curve_index(&out_id).unwrap();
+    let node = sk.curves[out_idx].kind.point_ids()[1];
+    let pin = sk.add_point(sk.points[node].pos, None).unwrap();
+    sk.add_constraint(ConstraintKind::Coincident { p: pin, q: node }, None).unwrap();
+    sk.update_link_named(&link, &bigger, &face_names).unwrap();
+    assert!(sk.refresh_offsets().is_err(), "constrained output node must not silently change role");
+}

@@ -322,6 +322,7 @@ fn circle_map(
 /// whole circle it lies on ([`circle_of_arc`], a piece too), or for a line without one, the
 /// longest new line along it (where it was, or between the points its ends became). Only a new
 /// curve `same_loop` allows for `k` is taken.
+#[allow(clippy::too_many_arguments)]
 fn match_curve(
     k: usize,
     cur: &[LCurve],
@@ -329,6 +330,7 @@ fn match_curve(
     old: &[Vec2],
     map: &[Option<usize>],
     lay: &Layout,
+    boxes: &(Aabb2, Aabb2),
     same_loop: &dyn Fn(usize, usize) -> bool,
 ) -> Option<(usize, bool)> {
     let c = cur.get(k)?;
@@ -340,6 +342,37 @@ fn match_curve(
         let hit = only(lay.curves.iter().enumerate().filter(|(j, n)| {
             let at = curve_points(n);
             same_loop(k, *j) && same_shape(c, n) && (at == *m || matches!(c, LCurve::Line(..)) && at.iter().rev().eq(m.iter()))
+        }));
+        if let Some((j, _)) = hit {
+            return Some((j, false));
+        }
+    }
+    // A spline whose control-point count changed still runs between its start and end in the same
+    // sense (a closed spline also keeps the way its control polygon turns, so an offset never
+    // flips). Matching endpoints in box-relative coordinates handles seams where two spline ends
+    // sit at the same place without being bit-identical (#41430).
+    if let LCurve::Spline(a, b, f, n_in, ..) = *c
+        && let (Some(&p0), Some(&p1)) = (old.get(a), old.get(b))
+    {
+        let (old_box, new_box) = boxes;
+        let near = |p: Vec2, q: Vec2| p.dist(q) <= TOL * (1.0 + p.len().max(q.len()));
+        let closed = near(p0, p1);
+        let mid_old = if n_in > 0 { old.get(f + n_in / 2).copied().unwrap_or(p0.lerp(p1, 0.5)) } else { p0.lerp(p1, 0.5) };
+        let (r0, r1, rm) = (old_box.relative(p0), old_box.relative(p1), old_box.relative(mid_old));
+        let hit = only(lay.curves.iter().enumerate().filter(|(j, n)| {
+            let LCurve::Spline(na, nb, nf, nn, ..) = n else { return false };
+            if !same_loop(k, *j) {
+                return false;
+            }
+            let (Some(&q0), Some(&q1)) = (lay.pts.get(*na), lay.pts.get(*nb)) else { return false };
+            if closed != near(q0, q1) {
+                return false;
+            }
+            if closed && !spline_turn(c, old).zip(spline_turn(n, &lay.pts)).is_some_and(|(was, now)| was * now > 0.0) {
+                return false;
+            }
+            let mid_new = if *nn > 0 { lay.pts.get(*nf + *nn / 2).copied().unwrap_or(q0.lerp(q1, 0.5)) } else { q0.lerp(q1, 0.5) };
+            new_box.relative(q0).dist(r0) < 0.1 && new_box.relative(q1).dist(r1) < 0.1 && new_box.relative(mid_new).dist(rm) < 0.25
         }));
         if let Some((j, _)) = hit {
             return Some((j, false));
@@ -484,6 +517,27 @@ fn face_curve_identities(cur: &[LCurve], old: &[Vec2], lay: &Layout, names: &[(u
                 }
                 (LCurve::Circle(..), LCurve::Circle(..)) | (LCurve::Ellipse(..), LCurve::Ellipse(..)) => Some((i, (j, Some(false)))),
                 (LCurve::Arc(..), LCurve::Arc(..)) | (LCurve::Conic(..), LCurve::Conic(..)) => Some((i, (j, Some(false)))),
+                (LCurve::Spline(a0, a1, ..), LCurve::Spline(b0, b1, ..)) => {
+                    let (p0, p1) = (*old.get(*a0)?, *old.get(*a1)?);
+                    let (q0, q1) = (*lay.pts.get(*b0)?, *lay.pts.get(*b1)?);
+                    let near = |p: Vec2, q: Vec2| p.dist(q) <= TOL * (1.0 + p.len().max(q.len()));
+                    let (a_closed, b_closed) = (near(p0, p1), near(q0, q1));
+                    if a_closed != b_closed {
+                        return None;
+                    }
+                    let reverse = if a_closed {
+                        spline_turn(a, old)
+                            .zip(spline_turn(b, &lay.pts))
+                            .filter(|(was, now)| (was * now).abs() > 0.0)
+                            .map(|(was, now)| was * now < 0.0)
+                    } else {
+                        let (was, now) = (p1 - p0, q1 - q0);
+                        cad_geom::vector::angle_between([was.x, was.y, 0.0], [now.x, now.y, 0.0], TOL * TOL)
+                            .filter(|angle| (angle - FRAC_PI_2).abs() >= PERPENDICULAR)
+                            .map(|angle| angle > FRAC_PI_2)
+                    };
+                    Some((i, (j, reverse)))
+                }
                 _ => None,
             }
         })
@@ -504,6 +558,8 @@ fn face_points(map: &mut [Option<usize>], cur: &[LCurve], lay: &Layout, identiti
             (Some(LCurve::Line(a0, a1)), Some(LCurve::Line(b0, b1))) if *reverse == Some(false) => vec![(*a0, *b0), (*a1, *b1)],
             (Some(LCurve::Circle(a, _)), Some(LCurve::Circle(b, _))) => vec![(*a, *b)],
             (Some(LCurve::Arc(a0, a1, a2)), Some(LCurve::Arc(b0, b1, b2))) => vec![(*a0, *b0), (*a1, *b1), (*a2, *b2)],
+            (Some(LCurve::Spline(a0, a1, ..)), Some(LCurve::Spline(b0, b1, ..))) if *reverse == Some(true) => vec![(*a0, *b1), (*a1, *b0)],
+            (Some(LCurve::Spline(a0, a1, ..)), Some(LCurve::Spline(b0, b1, ..))) if *reverse == Some(false) => vec![(*a0, *b0), (*a1, *b1)],
             _ => Vec::new(),
         };
         for (old, new) in pairs {
@@ -634,10 +690,11 @@ impl Sketch {
                 } else {
                     BTreeMap::new()
                 };
+                let boxes: (Aabb2, Aabb2) = (old_pos.iter().copied().collect(), lay.pts.iter().copied().collect());
                 let curve_map: BTreeMap<usize, (usize, bool)> = needed_geom
                     .iter()
                     .filter_map(|k| {
-                        let (j, piece) = match_curve(*k, cur, &circles, &old_pos, &map, lay, &same_loop)?;
+                        let (j, piece) = match_curve(*k, cur, &circles, &old_pos, &map, lay, &boxes, &same_loop)?;
                         (!named_fresh.contains(&j)).then_some((*k, (j, piece)))
                     })
                     .collect();
@@ -667,7 +724,7 @@ impl Sketch {
                     .iter()
                     .filter(|_| within)
                     .filter_map(|&k| {
-                        let (j, piece) = match_curve(k, cur, &id_circles, &old_pos, &id_points, lay, &same_loop)?;
+                        let (j, piece) = match_curve(k, cur, &id_circles, &old_pos, &id_points, lay, &boxes, &same_loop)?;
                         Some((piece, k, j))
                     })
                     .collect();

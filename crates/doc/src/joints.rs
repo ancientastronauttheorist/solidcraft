@@ -2115,7 +2115,7 @@ fn origin_key<'a, B: IntoIterator<Item = &'a crate::ModelBody>>(
         bodies.push(h.finish());
         kept.push(b.body.clone());
     }
-    Some(((format!("{:?}", o.snap), comp, bodies), kept))
+    Some(((crate::json_layout::to_compact_json(&o.snap).unwrap_or_default(), comp, bodies), kept))
 }
 
 /// [`resolve_origin`] of an origin on one part, from the bodies.
@@ -4717,7 +4717,7 @@ fn build<'a>(
             _ => comp,
         };
         found
-            .entry((keyed, format!("{:?}", (&o.inside, &o.snap))))
+            .entry((keyed, crate::json_layout::to_compact_json(&(&o.inside, &o.snap)).unwrap_or_default()))
             .or_insert_with(|| origin_frame(doc, st, o, false, &bodies_for, &params).map_err(|e| e.to_string()))
             .clone()
             .map_err(DocError::Invalid)

@@ -1738,17 +1738,25 @@ impl Ui {
     /// });
     /// # });
     /// ```
+    #[inline]
     pub fn add_enabled_ui<R>(
         &mut self,
         enabled: bool,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
-        self.scope(|ui| {
-            if !enabled {
-                ui.disable();
-            }
-            add_contents(ui)
-        })
+        let mut child_ui = self.begin_enabled_scope(enabled);
+        let ret = add_contents(&mut child_ui);
+        let response = self.end_scope(child_ui);
+        InnerResponse::new(ret, response)
+    }
+
+    #[inline(never)]
+    fn begin_enabled_scope(&mut self, enabled: bool) -> Self {
+        let mut child_ui = self.begin_scope(UiBuilder::new());
+        if !enabled {
+            child_ui.disable();
+        }
+        child_ui
     }
 
     /// Add a single [`Widget`] that is possibly invisible.
@@ -2282,6 +2290,7 @@ impl Ui {
     /// }
     /// # });
     /// ```
+    #[inline]
     pub fn push_id<R>(
         &mut self,
         id_salt: impl AsIdSalt,
@@ -2304,6 +2313,7 @@ impl Ui {
     /// ```
     ///
     /// See also [`Self::scope_builder`] for more options.
+    #[inline]
     pub fn scope<R>(&mut self, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         self.scope_builder(UiBuilder::new(), add_contents)
     }
@@ -2312,6 +2322,7 @@ impl Ui {
     /// In contrast to [`Self::new_child`], this allocates the space used by the child.
     ///
     /// See also [`Self::scope`] and [`Self::scope_dyn`].
+    #[inline]
     pub fn scope_builder<R>(
         &mut self,
         ui_builder: UiBuilder,
@@ -2457,6 +2468,7 @@ impl Ui {
     }
 
     /// Like [`Self::horizontal`], but allocates the full vertical height and then centers elements vertically.
+    #[inline]
     pub fn horizontal_centered<R>(
         &mut self,
         add_contents: impl FnOnce(&mut Ui) -> R,
@@ -2468,6 +2480,7 @@ impl Ui {
     }
 
     /// Like [`Self::horizontal`], but aligns content with top.
+    #[inline]
     pub fn horizontal_top<R>(
         &mut self,
         add_contents: impl FnOnce(&mut Ui) -> R,
@@ -2493,6 +2506,7 @@ impl Ui {
     /// It also contains the [`Rect`] used by the horizontal layout.
     ///
     /// See also [`Self::with_layout`] for more options.
+    #[inline]
     pub fn horizontal_wrapped<R>(
         &mut self,
         add_contents: impl FnOnce(&mut Ui) -> R,

@@ -1028,28 +1028,25 @@ pub struct TableRow<'a> {
 
 impl TableRow<'_> {
     /// Place an inline field, text, choice or row actions in the next clipped cell.
+    #[inline]
     pub fn cell<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
         self.cell_with_info(egui::UiStackInfo::default(), add)
     }
 
+    #[inline]
     pub(super) fn cell_with_info<R>(&mut self, info: egui::UiStackInfo, add: impl FnOnce(&mut Ui) -> R) -> R {
-        let mut add = Some(add);
-        let mut out = None;
-        self.cell_with_info_dyn(info, &mut |ui| {
-            if let Some(f) = add.take() {
-                out = Some(f(ui));
-            }
-        });
-        out.unwrap_or_else(|| crate::layout::missing_closure_result())
+        let mut child = self.begin_cell_ui(info);
+        let out = add(&mut child);
+        let _ = self.ui.end_scope(child);
+        out
     }
 
     #[inline(never)]
-    fn cell_with_info_dyn(&mut self, info: egui::UiStackInfo, add: &mut dyn FnMut(&mut Ui)) {
+    fn begin_cell_ui(&mut self, info: egui::UiStackInfo) -> Ui {
         let (builder, placed, width, compact) = self.prepare_cell(info);
-        self.ui.scope_builder(builder, |ui| {
-            style_cell_ui(ui, placed, width, compact);
-            add(ui);
-        });
+        let mut child = self.ui.begin_scope(builder);
+        style_cell_ui(&mut child, placed, width, compact);
+        child
     }
 
     #[inline(never)]

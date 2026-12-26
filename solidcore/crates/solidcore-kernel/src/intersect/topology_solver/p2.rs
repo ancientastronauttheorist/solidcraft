@@ -88,6 +88,7 @@ impl<'t, O: SolutionObject + 't> TopologySolver<'t, '_, O> {
     ///
     /// # Errors
     /// Invalid branches or object lists, missing local solver, and local-solve errors.
+    #[inline(never)]
     pub fn local_solve_branch(&mut self, k: &Kernel, branch: &Branch) -> Result<bool> {
         let tree1 = self.base.tree(0)?;
         let tree2 = self.base.tree(1)?;
@@ -172,6 +173,7 @@ impl<O: SolutionObject> TopologySolver<'_, '_, O> {
     /// [`TopologySolver::shape_curve_solve`], the boolean's edge/B-rep solves) as a
     /// segment. `None` for any other solve, or when a value is not at hand: the boxes
     /// alone cull those.
+    #[inline(never)]
     fn query_segment(&self, k: &Kernel) -> Option<QuerySegment> {
         #[cfg(test)]
         if tests::SEGMENT_CULL_OFF.with(std::cell::Cell::get) {

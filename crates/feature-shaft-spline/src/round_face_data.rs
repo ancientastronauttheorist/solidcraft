@@ -1,12 +1,11 @@
 //! What a body has on and past a round face of it, as data: the answers the kernel reads off the
 //! exact body (`crate::round_face`). Plain data: every reading, every tolerance and
 //! every number in it is the kernel's.
-use serde::Serialize;
 
 use cad_values::Plane;
 
 /// How far a body reaches in a seat's frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Extent {
     /// The least it reaches into the face from the free end: below zero where it runs on past the
     /// free end.
@@ -19,7 +18,7 @@ pub struct Extent {
 }
 
 /// One end of a round face, as the body has it: what lies past it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[allow(clippy::struct_excessive_bools)] // independent readings of one end
 pub struct End {
     /// The body ends where the face ends: nothing of it lies past the end.
@@ -46,7 +45,7 @@ pub struct End {
 
 /// The block a round face is grown on its own stretch of a body with: a round slab about the
 /// seat's axis over the stretch the face runs along.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct GrowBlock {
     /// The plane the slab lies in: the seat's plane.
     pub plane: Plane,
@@ -59,7 +58,7 @@ pub struct GrowBlock {
 }
 
 /// What could not be read, or the number that rules a reading out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, solidcraft_derive::DeserializePath)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundFaceRefusal {
     /// A number given is not finite, or a radius or a stretch is not above zero.

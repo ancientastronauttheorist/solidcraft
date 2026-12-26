@@ -94,10 +94,12 @@ thread_local! {
     static PATH_STACK: RefCell<Vec<PathState>> = const { RefCell::new(Vec::new()) };
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct PathScope {
     active: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl PathScope {
     #[inline(never)]
     fn enter() -> Self {
@@ -120,6 +122,7 @@ impl PathScope {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for PathScope {
     #[inline(never)]
     fn drop(&mut self) {
@@ -188,6 +191,7 @@ fn record_path_err(err: Error) -> Error {
     err
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[cold]
 #[inline(never)]
 fn finish_path_err(scope: PathScope, inner: Error) -> PathError {
@@ -195,15 +199,66 @@ fn finish_path_err(scope: PathScope, inner: Error) -> PathError {
     PathError { path: state.recorded.unwrap_or_default(), inner }
 }
 
+#[cfg(target_arch = "wasm32")]
+#[inline(never)]
+fn path_scope_enter() {
+    PATH_STACK.with(|s| s.borrow_mut().push(PathState::default()));
+}
+
+#[cfg(target_arch = "wasm32")]
+#[inline(never)]
+fn path_scope_ok() {
+    PATH_STACK.with(|s| {
+        s.borrow_mut().pop();
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+#[cold]
+#[inline(never)]
+fn path_scope_err(inner: Error) -> PathError {
+    let state = PATH_STACK.with(|s| s.borrow_mut().pop()).unwrap_or_default();
+    PathError { path: state.recorded.unwrap_or_default(), inner }
+}
+
+/// Shared cold error mapper for `#[derive(DeserializePath)]` / `#[derive(DeserializeDoc)]` /
+/// `#[derive(DeserializeTagged)]`, eliminating per-type `.map_err(de::Error::custom)` closures.
+#[cold]
+#[inline(never)]
+pub fn map_json_err<E: de::Error>(err: Error) -> E {
+    E::custom(err)
+}
+
+/// Shared cold error for out-of-range unit enum indices in `#[derive(DeserializePath)]`.
+#[cold]
+#[inline(never)]
+pub fn invalid_variant_index_err<E: de::Error>() -> E {
+    E::custom("invalid variant index")
+}
+
 /// Deserialize `T` from `value`, recording the path to the first deserialization error.
 pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathError> {
-    let scope = PathScope::enter();
-    match T::deserialize(ValuePathDeserializer { value }) {
-        Ok(parsed) => {
-            scope.finish_ok();
-            Ok(parsed)
+    #[cfg(target_arch = "wasm32")]
+    {
+        path_scope_enter();
+        match T::deserialize(ValuePathDeserializer { value }) {
+            Ok(parsed) => {
+                path_scope_ok();
+                Ok(parsed)
+            }
+            Err(inner) => Err(path_scope_err(inner)),
         }
-        Err(inner) => Err(finish_path_err(scope, inner)),
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let scope = PathScope::enter();
+        match T::deserialize(ValuePathDeserializer { value }) {
+            Ok(parsed) => {
+                scope.finish_ok();
+                Ok(parsed)
+            }
+            Err(inner) => Err(finish_path_err(scope, inner)),
+        }
     }
 }
 
@@ -248,6 +303,18 @@ pub struct PathObjReader {
     map: Map<String, Value>,
     scratch: Value,
     pushed_variant: bool,
+}
+
+enum OptNullState<'a> {
+    Absent,
+    Null,
+    Present(&'a Value),
+}
+
+enum VecNullState {
+    Absent,
+    Null,
+    Present(Vec<Value>),
 }
 
 impl Drop for PathObjReader {
@@ -360,21 +427,95 @@ impl PathObjReader {
     }
 
     #[inline(never)]
-    fn enter_req_key(&mut self, key: &'static str) -> Result<&Value, Error> {
-        let Some(v) = self.map.remove(key) else {
-            return Err(Self::missing(key));
-        };
+    fn enter_opt_non_null(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Option<&Value> {
+        let (k, v) = self.take_opt_val(key, aliases)?;
+        if v.is_null() {
+            return None;
+        }
         self.scratch = v;
-        push_key(key);
-        Ok(&self.scratch)
+        push_key(k);
+        Some(&self.scratch)
     }
 
     #[inline(never)]
-    fn enter_opt_key(&mut self, key: &'static str) -> Option<&Value> {
-        let v = self.map.remove(key)?;
+    fn enter_read_opt_null(&mut self, key: &'static str, aliases: &'static [&'static str]) -> OptNullState<'_> {
+        let Some((k, v)) = self.take_opt_val(key, aliases) else {
+            return OptNullState::Absent;
+        };
+        if v.is_null() {
+            return OptNullState::Null;
+        }
         self.scratch = v;
-        push_key(key);
-        Some(&self.scratch)
+        push_key(k);
+        OptNullState::Present(&self.scratch)
+    }
+
+    #[inline(never)]
+    fn enter_vec_req(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Vec<Value>, Error> {
+        let (k, v) = self.take_req_val(key, aliases)?;
+        push_key(k);
+        match v {
+            Value::Array(arr) => Ok(arr),
+            other => {
+                let err = invalid_type_err(&other, &"a sequence");
+                pop_seg(false);
+                Err(err)
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn enter_vec_opt(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<Vec<Value>>, Error> {
+        let Some((k, v)) = self.take_opt_val(key, aliases) else {
+            return Ok(None);
+        };
+        push_key(k);
+        match v {
+            Value::Array(arr) => Ok(Some(arr)),
+            other => {
+                let err = invalid_type_err(&other, &"a sequence");
+                pop_seg(false);
+                Err(err)
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn enter_vec_opt_null(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<VecNullState, Error> {
+        let Some((k, v)) = self.take_opt_val(key, aliases) else {
+            return Ok(VecNullState::Absent);
+        };
+        if v.is_null() {
+            return Ok(VecNullState::Null);
+        }
+        push_key(k);
+        match v {
+            Value::Array(arr) => Ok(VecNullState::Present(arr)),
+            other => {
+                let err = invalid_type_err(&other, &"a sequence");
+                pop_seg(false);
+                Err(err)
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn decode_vec_with<T>(arr: Vec<Value>, f: ValueDeFn<T>) -> Result<Vec<T>, Error> {
+        let mut out = Vec::with_capacity(arr.len());
+        for (idx, item) in arr.into_iter().enumerate() {
+            push_seq(idx);
+            let res = f(ValuePathDeserializer { value: &item });
+            pop_seg(res.is_err());
+            match res {
+                Ok(v) => out.push(v),
+                Err(e) => {
+                    pop_seg(false);
+                    return Err(e);
+                }
+            }
+        }
+        pop_seg(false);
+        Ok(out)
     }
 
     #[inline(never)]
@@ -382,6 +523,7 @@ impl PathObjReader {
         f(ValuePathDeserializer { value: val }).map_err(record_path_err)
     }
 
+    #[inline]
     pub fn decode_value<T: DeserializeOwned>(val: Value) -> Result<T, Error> {
         Self::decode_value_with(&val, de_owned)
     }
@@ -394,12 +536,9 @@ impl PathObjReader {
         res
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn req_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<T, Error> {
-        let val = self.enter_req_key(key)?;
-        let res = f(ValuePathDeserializer { value: val });
-        pop_seg(res.is_err());
-        res
+        self.req_with(key, &[], f)
     }
 
     #[inline(never)]
@@ -418,14 +557,9 @@ impl PathObjReader {
         res
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_fn_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>, def: fn() -> T) -> Result<T, Error> {
-        let Some(val) = self.enter_opt_key(key) else {
-            return Ok(def());
-        };
-        let res = f(ValuePathDeserializer { value: val });
-        pop_seg(res.is_err());
-        res
+        self.def_fn_with(key, &[], f, def)
     }
 
     #[inline(never)]
@@ -438,14 +572,215 @@ impl PathObjReader {
         res.map(Some)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn opt_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<Option<T>, Error> {
-        let Some(val) = self.enter_opt_key(key) else {
+        self.opt_with(key, &[], f)
+    }
+
+    /// Read an `Option<T>` field directly, treating absent or `null` as `None` without
+    /// monomorphizing `ValuePathDeserializer::deserialize_option` / `OptionVisitor<T>`.
+    #[inline(never)]
+    pub fn opt_null_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<Option<T>, Error> {
+        let Some(val) = self.enter_opt_non_null(key, aliases) else {
             return Ok(None);
         };
         let res = f(ValuePathDeserializer { value: val });
         pop_seg(res.is_err());
         res.map(Some)
+    }
+
+    #[inline]
+    pub fn opt_null<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<T>, Error> {
+        self.opt_null_with(key, aliases, de_owned)
+    }
+
+    #[inline]
+    pub fn opt_null_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Option<T>, Error> {
+        self.opt_null_with(key, &[], de_owned)
+    }
+
+    #[inline(never)]
+    pub fn read_into_opt_null_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<T>,
+        f: ValueDeFn<T>,
+    ) -> Result<(), Error> {
+        match self.enter_read_opt_null(key, aliases) {
+            OptNullState::Absent => Ok(()),
+            OptNullState::Null => {
+                *dst = None;
+                Ok(())
+            }
+            OptNullState::Present(val) => {
+                let res = f(ValuePathDeserializer { value: val });
+                pop_seg(res.is_err());
+                match res {
+                    Ok(v) => {
+                        *dst = Some(v);
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+        }
+    }
+
+    #[inline]
+    pub fn read_into_opt_null<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<T>,
+    ) -> Result<(), Error> {
+        self.read_into_opt_null_with(key, aliases, dst, de_owned)
+    }
+
+    #[inline]
+    pub fn read_into_opt_null_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut Option<T>) -> Result<(), Error> {
+        self.read_into_opt_null_with(key, &[], dst, de_owned)
+    }
+
+    /// Read a required `Vec<T>` field directly from a JSON array without monomorphizing
+    /// `ValuePathDeserializer::deserialize_seq` / `VecVisitor<T>` / `SeqPathAccess`.
+    #[inline(never)]
+    pub fn vec_req_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<Vec<T>, Error> {
+        let arr = self.enter_vec_req(key, aliases)?;
+        Self::decode_vec_with(arr, f)
+    }
+
+    #[inline]
+    pub fn vec_req<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Vec<T>, Error> {
+        self.vec_req_with(key, aliases, de_owned)
+    }
+
+    #[inline]
+    pub fn vec_req_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Vec<T>, Error> {
+        self.vec_req_with(key, &[], de_owned)
+    }
+
+    #[inline(never)]
+    pub fn vec_def_fn_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        f: ValueDeFn<T>,
+        def: fn() -> Vec<T>,
+    ) -> Result<Vec<T>, Error> {
+        let Some(arr) = self.enter_vec_opt(key, aliases)? else {
+            return Ok(def());
+        };
+        Self::decode_vec_with(arr, f)
+    }
+
+    #[inline]
+    pub fn vec_def<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Vec<T>, Error> {
+        self.vec_def_fn_with(key, aliases, de_owned, Vec::new)
+    }
+
+    #[inline]
+    pub fn vec_def_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Vec<T>, Error> {
+        self.vec_def_fn_with(key, &[], de_owned, Vec::new)
+    }
+
+    #[inline]
+    pub fn vec_def_fn<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        def: fn() -> Vec<T>,
+    ) -> Result<Vec<T>, Error> {
+        self.vec_def_fn_with(key, aliases, de_owned, def)
+    }
+
+    #[inline]
+    pub fn vec_def_fn_key<T: DeserializeOwned>(&mut self, key: &'static str, def: fn() -> Vec<T>) -> Result<Vec<T>, Error> {
+        self.vec_def_fn_with(key, &[], de_owned, def)
+    }
+
+    #[inline(never)]
+    pub fn read_into_vec_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Vec<T>,
+        f: ValueDeFn<T>,
+    ) -> Result<(), Error> {
+        let Some(arr) = self.enter_vec_opt(key, aliases)? else {
+            return Ok(());
+        };
+        *dst = Self::decode_vec_with(arr, f)?;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn read_into_vec<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Vec<T>,
+    ) -> Result<(), Error> {
+        self.read_into_vec_with(key, aliases, dst, de_owned)
+    }
+
+    #[inline]
+    pub fn read_into_vec_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut Vec<T>) -> Result<(), Error> {
+        self.read_into_vec_with(key, &[], dst, de_owned)
+    }
+
+    #[inline(never)]
+    pub fn opt_vec_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<Option<Vec<T>>, Error> {
+        match self.enter_vec_opt_null(key, aliases)? {
+            VecNullState::Absent | VecNullState::Null => Ok(None),
+            VecNullState::Present(arr) => Self::decode_vec_with(arr, f).map(Some),
+        }
+    }
+
+    #[inline]
+    pub fn opt_vec<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<Vec<T>>, Error> {
+        self.opt_vec_with(key, aliases, de_owned)
+    }
+
+    #[inline]
+    pub fn opt_vec_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Option<Vec<T>>, Error> {
+        self.opt_vec_with(key, &[], de_owned)
+    }
+
+    #[inline(never)]
+    pub fn read_into_opt_vec_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<Vec<T>>,
+        f: ValueDeFn<T>,
+    ) -> Result<(), Error> {
+        match self.enter_vec_opt_null(key, aliases)? {
+            VecNullState::Absent => Ok(()),
+            VecNullState::Null => {
+                *dst = None;
+                Ok(())
+            }
+            VecNullState::Present(arr) => {
+                *dst = Some(Self::decode_vec_with(arr, f)?);
+                Ok(())
+            }
+        }
+    }
+
+    #[inline]
+    pub fn read_into_opt_vec<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<Vec<T>>,
+    ) -> Result<(), Error> {
+        self.read_into_opt_vec_with(key, aliases, dst, de_owned)
+    }
+
+    #[inline]
+    pub fn read_into_opt_vec_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut Option<Vec<T>>) -> Result<(), Error> {
+        self.read_into_opt_vec_with(key, &[], dst, de_owned)
     }
 
     #[inline(never)]
@@ -470,23 +805,12 @@ impl PathObjReader {
         }
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn read_into_with_key<T>(&mut self, key: &'static str, dst: &mut T, f: ValueDeFn<T>) -> Result<(), Error> {
-        let Some(val) = self.enter_opt_key(key) else {
-            return Ok(());
-        };
-        let res = f(ValuePathDeserializer { value: val });
-        pop_seg(res.is_err());
-        match res {
-            Ok(v) => {
-                *dst = v;
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
+        self.read_into_with(key, &[], dst, f)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn read_into<T: DeserializeOwned>(
         &mut self,
         key: &'static str,
@@ -496,59 +820,59 @@ impl PathObjReader {
         self.read_into_with(key, aliases, dst, de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn read_into_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut T) -> Result<(), Error> {
-        self.read_into_with_key(key, dst, de_owned)
+        self.read_into_with(key, &[], dst, de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn req<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.req_with(key, aliases, de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn req_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<T, Error> {
-        self.req_with_key(key, de_owned)
+        self.req_with(key, &[], de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def<T: DeserializeOwned + Default>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, T::default)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_key<T: DeserializeOwned + Default>(&mut self, key: &'static str) -> Result<T, Error> {
-        self.def_fn_with_key(key, de_owned, T::default)
+        self.def_fn_with(key, &[], de_owned, T::default)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_fn<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], def: fn() -> T) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, def)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_fn_key<T: DeserializeOwned>(&mut self, key: &'static str, def: fn() -> T) -> Result<T, Error> {
-        self.def_fn_with_key(key, de_owned, def)
+        self.def_fn_with(key, &[], de_owned, def)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn opt<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<Option<T>, Error> {
         self.opt_with(key, aliases, de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn opt_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Option<T>, Error> {
-        self.opt_with_key(key, de_owned)
+        self.opt_with(key, &[], de_owned)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_with<T: Default>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
         self.def_fn_with(key, aliases, f, T::default)
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn def_with_key<T: Default>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<T, Error> {
-        self.def_fn_with_key(key, f, T::default)
+        self.def_fn_with(key, &[], f, T::default)
     }
 
     #[inline(never)]
@@ -561,7 +885,7 @@ impl PathObjReader {
         res
     }
 
-    #[inline(never)]
+    #[inline]
     pub fn decode_rest<T: DeserializeOwned>(self) -> Result<T, Error> {
         self.decode_rest_with(de_owned)
     }
@@ -1437,6 +1761,47 @@ mod tests {
 
         let err_unknown = deserialize_value::<BTreeMap<String, SampleExt>>(&serde_json::json!({"a": "Nope"})).unwrap_err();
         assert_eq!(err_unknown.path(), "a");
+    }
+
+    #[test]
+    fn direct_opt_null_and_vec_readers_preserve_exact_paths() {
+        #[derive(Debug, PartialEq)]
+        struct DirectRec {
+            opt: Option<u32>,
+            items: Vec<u32>,
+            opt_items: Option<Vec<u32>>,
+        }
+        impl<'de> de::Deserialize<'de> for DirectRec {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let mut r = PathObjReader::deserialize_from(deserializer)?;
+                let opt = r.opt_null_key("opt").map_err(map_json_err)?;
+                let items = r.vec_req_key("items").map_err(map_json_err)?;
+                let opt_items = r.opt_vec_key("opt_items").map_err(map_json_err)?;
+                Ok(Self { opt, items, opt_items })
+            }
+        }
+
+        assert_eq!(
+            deserialize_value::<DirectRec>(&serde_json::json!({"items": [1, 2]})).unwrap(),
+            DirectRec { opt: None, items: vec![1, 2], opt_items: None }
+        );
+        assert_eq!(
+            deserialize_value::<DirectRec>(&serde_json::json!({"opt": null, "items": [], "opt_items": null})).unwrap(),
+            DirectRec { opt: None, items: vec![], opt_items: None }
+        );
+        assert_eq!(
+            deserialize_value::<DirectRec>(&serde_json::json!({"opt": 7, "items": [3], "opt_items": [4, 5]})).unwrap(),
+            DirectRec { opt: Some(7), items: vec![3], opt_items: Some(vec![4, 5]) }
+        );
+
+        let e1 = deserialize_value::<DirectRec>(&serde_json::json!({"items": [1, "bad"]})).unwrap_err();
+        assert_eq!(e1.path(), "items[1]");
+        let e2 = deserialize_value::<DirectRec>(&serde_json::json!({"items": 5})).unwrap_err();
+        assert_eq!(e2.path(), "items");
+        let e3 = deserialize_value::<DirectRec>(&serde_json::json!({"items": [], "opt_items": [1, "bad"]})).unwrap_err();
+        assert_eq!(e3.path(), "opt_items[1]");
+        let e4 = deserialize_value::<DirectRec>(&serde_json::json!({"opt": "bad", "items": []})).unwrap_err();
+        assert_eq!(e4.path(), "opt");
     }
 }
 

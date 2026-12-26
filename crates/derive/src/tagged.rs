@@ -240,14 +240,34 @@ fn parse_field_attrs(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
     Ok(out)
 }
 
-fn is_option_type(ty: &Type) -> bool {
+fn single_type_arg<'a>(ty: &'a Type, expected_ident: &str) -> Option<&'a Type> {
     if let Type::Path(tp) = ty
         && tp.qself.is_none()
         && let Some(last) = tp.path.segments.last()
+        && last.ident == expected_ident
+        && let syn::PathArguments::AngleBracketed(ab) = &last.arguments
+        && ab.args.len() == 1
+        && let Some(syn::GenericArgument::Type(inner)) = ab.args.first()
     {
-        return last.ident == "Option";
+        return Some(inner);
     }
-    false
+    None
+}
+
+fn is_option_type(ty: &Type) -> bool {
+    single_type_arg(ty, "Option").is_some()
+}
+
+fn direct_option_inner(ty: &Type) -> Option<&Type> {
+    let inner = single_type_arg(ty, "Option")?;
+    if is_option_type(inner) {
+        return None;
+    }
+    Some(inner)
+}
+
+fn direct_vec_inner(ty: &Type) -> Option<&Type> {
+    single_type_arg(ty, "Vec")
 }
 
 #[derive(Clone, Copy)]
@@ -311,11 +331,21 @@ fn gen_named_fields(
             expected_keys.push(key.clone());
             let aliases = &fa.aliases;
 
+            let opt_inner = direct_option_inner(&f.ty);
+            let vec_inner = direct_vec_inner(&f.ty);
+            let opt_vec_inner = opt_inner.and_then(direct_vec_inner);
+
             if !fa.default {
                 // Missing field stays at the container's default value in `__out.#ident`.
                 let stmt = match (&fa.deserialize_with, aliases.is_empty()) {
                     (Some(de_fn), true) => quote!(__r.read_into_with_key(#key, &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
                     (Some(de_fn), false) => quote!(__r.read_into_with(#key, &[#(#aliases),*], &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
+                    (None, true) if opt_vec_inner.is_some() => quote!(__r.read_into_opt_vec_key(#key, &mut __out.#ident)?;),
+                    (None, false) if opt_vec_inner.is_some() => quote!(__r.read_into_opt_vec(#key, &[#(#aliases),*], &mut __out.#ident)?;),
+                    (None, true) if opt_inner.is_some() => quote!(__r.read_into_opt_null_key(#key, &mut __out.#ident)?;),
+                    (None, false) if opt_inner.is_some() => quote!(__r.read_into_opt_null(#key, &[#(#aliases),*], &mut __out.#ident)?;),
+                    (None, true) if vec_inner.is_some() => quote!(__r.read_into_vec_key(#key, &mut __out.#ident)?;),
+                    (None, false) if vec_inner.is_some() => quote!(__r.read_into_vec(#key, &[#(#aliases),*], &mut __out.#ident)?;),
                     (None, true) => quote!(__r.read_into_key(#key, &mut __out.#ident)?;),
                     (None, false) => quote!(__r.read_into(#key, &[#(#aliases),*], &mut __out.#ident)?;),
                 };
@@ -328,6 +358,14 @@ fn gen_named_fields(
                     (Some(de_fn), None, false) => quote!(__r.def_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
                     (Some(de_fn), Some(df), true) => quote!(__r.def_fn_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
                     (Some(de_fn), Some(df), false) => quote!(__r.def_fn_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+                    (None, None, true) if opt_vec_inner.is_some() => quote!(__r.opt_vec_key(#key)?),
+                    (None, None, false) if opt_vec_inner.is_some() => quote!(__r.opt_vec(#key, &[#(#aliases),*])?),
+                    (None, None, true) if opt_inner.is_some() => quote!(__r.opt_null_key(#key)?),
+                    (None, None, false) if opt_inner.is_some() => quote!(__r.opt_null(#key, &[#(#aliases),*])?),
+                    (None, None, true) if vec_inner.is_some() => quote!(__r.vec_def_key(#key)?),
+                    (None, None, false) if vec_inner.is_some() => quote!(__r.vec_def(#key, &[#(#aliases),*])?),
+                    (None, Some(df), true) if vec_inner.is_some() => quote!(__r.vec_def_fn_key(#key, #df)?),
+                    (None, Some(df), false) if vec_inner.is_some() => quote!(__r.vec_def_fn(#key, &[#(#aliases),*], #df)?),
                     (None, None, true) => quote!(__r.def_key(#key)?),
                     (None, None, false) => quote!(__r.def(#key, &[#(#aliases),*])?),
                     (None, Some(df), true) => quote!(__r.def_fn_key(#key, #df)?),
@@ -388,6 +426,9 @@ fn gen_named_fields(
         let key = fa.rename.unwrap_or_else(|| rule.apply_field(raw_name));
         expected_keys.push(key.clone());
         let aliases = &fa.aliases;
+        let opt_inner = direct_option_inner(&f.ty);
+        let vec_inner = direct_vec_inner(&f.ty);
+        let opt_vec_inner = opt_inner.and_then(direct_vec_inner);
         let opt_implicit_default = !fa.default && fa.deserialize_with.is_none() && is_option_type(&f.ty);
         let has_default = fa.default || opt_implicit_default;
 
@@ -398,6 +439,16 @@ fn gen_named_fields(
             (Some(de_fn), true, None, false) => quote!(__r.def_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
             (Some(de_fn), true, Some(df), true) => quote!(__r.def_fn_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
             (Some(de_fn), true, Some(df), false) => quote!(__r.def_fn_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+            (None, false, _, true) if vec_inner.is_some() => quote!(__r.vec_req_key(#key)?),
+            (None, false, _, false) if vec_inner.is_some() => quote!(__r.vec_req(#key, &[#(#aliases),*])?),
+            (None, true, None, true) if opt_vec_inner.is_some() => quote!(__r.opt_vec_key(#key)?),
+            (None, true, None, false) if opt_vec_inner.is_some() => quote!(__r.opt_vec(#key, &[#(#aliases),*])?),
+            (None, true, None, true) if opt_inner.is_some() => quote!(__r.opt_null_key(#key)?),
+            (None, true, None, false) if opt_inner.is_some() => quote!(__r.opt_null(#key, &[#(#aliases),*])?),
+            (None, true, None, true) if vec_inner.is_some() => quote!(__r.vec_def_key(#key)?),
+            (None, true, None, false) if vec_inner.is_some() => quote!(__r.vec_def(#key, &[#(#aliases),*])?),
+            (None, true, Some(df), true) if vec_inner.is_some() => quote!(__r.vec_def_fn_key(#key, #df)?),
+            (None, true, Some(df), false) if vec_inner.is_some() => quote!(__r.vec_def_fn(#key, &[#(#aliases),*], #df)?),
             (None, false, _, true) => quote!(__r.req_key(#key)?),
             (None, false, _, false) => quote!(__r.req(#key, &[#(#aliases),*])?),
             (None, true, None, true) => quote!(__r.def_key(#key)?),
@@ -503,8 +554,10 @@ fn expand_tagged(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
-                let reader = #reader_ty::deserialize_from(deserializer)?;
-                Self::__deserialize_tagged_reader(reader).map_err(::serde::de::Error::custom)
+                match Self::__deserialize_tagged_reader(#reader_ty::deserialize_from(deserializer)?) {
+                    Ok(v) => Ok(v),
+                    Err(e) => Err(::solidcraft_geom::path_de::map_json_err(e)),
+                }
             }
         }
 
@@ -544,8 +597,10 @@ fn expand_struct(input: &DeriveInput, backend: Backend) -> syn::Result<Tokens> {
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
-                let reader = #reader_ty::deserialize_from(deserializer)?;
-                Self::__deserialize_map_reader(reader).map_err(::serde::de::Error::custom)
+                match Self::__deserialize_map_reader(#reader_ty::deserialize_from(deserializer)?) {
+                    Ok(v) => Ok(v),
+                    Err(e) => Err(::solidcraft_geom::path_de::map_json_err(e)),
+                }
             }
         }
 
@@ -602,7 +657,7 @@ fn expand_unit_enum(input: &DeriveInput, data_enum: &syn::DataEnum, ca: &Contain
                 let __idx = ::solidcraft_geom::path_de::deserialize_unit_enum(deserializer, #name_str, __PAIRS, __EXPECTED)?;
                 match __idx {
                     #(#arms)*
-                    _ => Err(::serde::de::Error::custom("invalid variant index")),
+                    _ => Err(::solidcraft_geom::path_de::invalid_variant_index_err()),
                 }
             }
         }
@@ -691,8 +746,10 @@ fn expand_external_enum(input: &DeriveInput, data_enum: &syn::DataEnum, ca: &Con
     Ok(quote! {
         impl<'de> ::serde::Deserialize<'de> for #name {
             fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
-                let reader = ::solidcraft_geom::path_de::ExtEnumReader::deserialize_from(deserializer)?;
-                Self::__deserialize_ext_reader(reader).map_err(::serde::de::Error::custom)
+                match Self::__deserialize_ext_reader(::solidcraft_geom::path_de::ExtEnumReader::deserialize_from(deserializer)?) {
+                    Ok(v) => Ok(v),
+                    Err(e) => Err(::solidcraft_geom::path_de::map_json_err(e)),
+                }
             }
         }
 

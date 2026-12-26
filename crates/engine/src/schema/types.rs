@@ -17,6 +17,7 @@ use crate::params;
 /// For optional fields whose key may be absent but not `null`: absent is `None` (with
 /// `#[serde(default)]`), a present value, `null` included, goes to `T`'s deserializer. Pair it
 /// with `#[schemars(with = "T")]` so the schema has no `null` branch.
+#[inline(never)]
 pub fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
@@ -2616,6 +2617,7 @@ pub struct FeatureCommon {
 /// own, with the key in the message and in the issue's path (serde's flatten otherwise loses the
 /// key). serde reads a flattened field after all the parent's own, so its problems come after
 /// theirs, including a missing key.
+#[inline(never)]
 pub fn feature_common<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<T, D::Error> {
     let v = Value::deserialize(d)?;
     super::path_de::deserialize_value(&v).map_err(|e| D::Error::custom(super::check::located(&e)))
@@ -2623,6 +2625,7 @@ pub fn feature_common<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>
 
 /// Deserializes any flattened part of a contract as [`feature_common`] does `FeatureCommon`:
 /// its problems name their keys as the parent's own would.
+#[inline(never)]
 pub fn flattened<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<T, D::Error> {
     feature_common(d)
 }

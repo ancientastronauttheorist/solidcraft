@@ -99,7 +99,7 @@ pub struct PlaneTrimPiece {
 }
 
 /// Where a sketch lies.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
+#[derive(Clone, Debug, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PlaneRef {
     /// `XY`, `XZ` or `YZ`.

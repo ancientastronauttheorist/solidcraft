@@ -274,6 +274,20 @@ fn direct_vec_inner(ty: &Type) -> Option<&Type> {
     single_type_arg(ty, "Vec")
 }
 
+/// True when `deserialize_with` names one of the standard `T::deserialize(d).map(Some)` helpers
+/// (`present` / `super::present` / `super::types::present` / `some`) used on `Option<T>` fields.
+/// Routing these directly through `PathObjReader::opt*` eliminates hundreds of per-field closures.
+fn is_opt_present_helper(path: &syn::Path) -> bool {
+    if path.leading_colon.is_some() || path.segments.iter().any(|s| !matches!(s.arguments, syn::PathArguments::None)) {
+        return false;
+    }
+    let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+    matches!(
+        names.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),
+        ["present"] | ["super", "present"] | ["super", "types", "present"] | ["some"]
+    )
+}
+
 #[derive(Clone, Copy)]
 enum Backend {
     Doc,
@@ -338,10 +352,19 @@ fn gen_named_fields(
             let opt_inner = direct_option_inner(&f.ty);
             let vec_inner = direct_vec_inner(&f.ty);
             let opt_vec_inner = opt_inner.and_then(direct_vec_inner);
+            let field_ty = &f.ty;
 
             if !fa.default {
                 // Missing field stays at the container's default value in `__out.#ident`.
                 let stmt = match (&fa.deserialize_with, aliases.is_empty()) {
+                    (Some(de_fn), true) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote! {
+                        if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                        __r.read_into_opt_key(#key, &mut __out.#ident)?;
+                    },
+                    (Some(de_fn), false) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote! {
+                        if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                        __r.read_into_opt(#key, &[#(#aliases),*], &mut __out.#ident)?;
+                    },
                     (Some(de_fn), true) => quote!(__r.read_into_with_key(#key, &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
                     (Some(de_fn), false) => quote!(__r.read_into_with(#key, &[#(#aliases),*], &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
                     (None, true) if opt_vec_inner.is_some() => quote!(__r.read_into_opt_vec_key(#key, &mut __out.#ident)?;),
@@ -358,6 +381,14 @@ fn gen_named_fields(
                 // Explicit field-level `#[serde(default)]` / `#[serde(default = "fn")]` overrides
                 // the container default when absent.
                 let expr = match (&fa.deserialize_with, &fa.default_fn, aliases.is_empty()) {
+                    (Some(de_fn), None, true) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote!({
+                        if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                        __r.opt_key(#key)?
+                    }),
+                    (Some(de_fn), None, false) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote!({
+                        if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                        __r.opt(#key, &[#(#aliases),*])?
+                    }),
                     (Some(de_fn), None, true) => quote!(__r.def_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
                     (Some(de_fn), None, false) => quote!(__r.def_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
                     (Some(de_fn), Some(df), true) => quote!(__r.def_fn_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
@@ -435,8 +466,17 @@ fn gen_named_fields(
         let opt_vec_inner = opt_inner.and_then(direct_vec_inner);
         let opt_implicit_default = !fa.default && fa.deserialize_with.is_none() && is_option_type(&f.ty);
         let has_default = fa.default || opt_implicit_default;
+        let field_ty = &f.ty;
 
         let expr = match (&fa.deserialize_with, has_default, &fa.default_fn, aliases.is_empty()) {
+            (Some(de_fn), true, None, true) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote!({
+                if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                __r.opt_key(#key)?
+            }),
+            (Some(de_fn), true, None, false) if opt_inner.is_some() && is_opt_present_helper(de_fn) => quote!({
+                if false { let _ = |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| -> ::core::result::Result<#field_ty, ::solidcraft_geom::path_de::JsonError> { #de_fn(__d) }; }
+                __r.opt(#key, &[#(#aliases),*])?
+            }),
             (Some(de_fn), false, _, true) => quote!(__r.req_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
             (Some(de_fn), false, _, false) => quote!(__r.req_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
             (Some(de_fn), true, None, true) => quote!(__r.def_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),

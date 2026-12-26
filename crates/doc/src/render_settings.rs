@@ -13,7 +13,7 @@ use crate::{DocError, Result};
 pub const MAX_RENDER_SETUPS: usize = 32;
 pub const MAX_SETUP_NAME_BYTES: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 #[serde(default, deny_unknown_fields)]
 pub struct RenderSetup {
     pub backend: BackendId,

@@ -110,7 +110,7 @@ pub struct FacePick {
 }
 
 /// Where a joint origin sits on a component's geometry (component coordinates).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
+#[derive(Clone, Debug, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeTagged)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Snap {
     /// An explicit frame (origin, z axis, x axis).

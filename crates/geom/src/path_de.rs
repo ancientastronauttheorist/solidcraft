@@ -237,6 +237,7 @@ pub fn invalid_variant_index_err<E: de::Error>() -> E {
 }
 
 /// Deserialize `T` from `value`, recording the path to the first deserialization error.
+#[inline]
 pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathError> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -264,11 +265,13 @@ pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathEr
 
 /// Drop-in replacement for `serde_json::from_value` routed through [`ValuePathDeserializer`] so
 /// command and UI deserialization shares one concrete `Value` deserializer across the binary.
+#[inline]
 pub fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, Error> {
     from_value_ref(&value)
 }
 
 /// Deserialize `T` from `&serde_json::Value` through [`ValuePathDeserializer`].
+#[inline]
 pub fn from_value_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
     T::deserialize(ValuePathDeserializer { value })
 }
@@ -883,6 +886,43 @@ impl PathObjReader {
     #[inline]
     pub fn opt_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Option<T>, Error> {
         self.opt_with(key, &[], de_owned)
+    }
+
+    #[inline(never)]
+    pub fn read_into_opt_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<T>,
+        f: ValueDeFn<T>,
+    ) -> Result<(), Error> {
+        let Some(val) = self.enter_opt(key, aliases) else {
+            return Ok(());
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        match res {
+            Ok(v) => {
+                *dst = Some(v);
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    #[inline]
+    pub fn read_into_opt<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut Option<T>,
+    ) -> Result<(), Error> {
+        self.read_into_opt_with(key, aliases, dst, de_owned)
+    }
+
+    #[inline]
+    pub fn read_into_opt_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut Option<T>) -> Result<(), Error> {
+        self.read_into_opt_with(key, &[], dst, de_owned)
     }
 
     #[inline]

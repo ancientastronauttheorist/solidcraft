@@ -87,9 +87,6 @@ pub struct Rollover {
     pub onto_edge: bool,
 }
 
-/// The most coplanar or same-profile split faces walked along one side in closed form.
-const MAX_SPLIT_HOPS: usize = 64;
-
 /// Whether two prismatic profiles lie on the same geometric surface (the same plane or the same
 /// circular cylinder) within `tol`.
 fn same_profile(a: Profile, b: Profile, tol: f64) -> bool {
@@ -185,7 +182,8 @@ pub fn tangent_rollover_supports(
         let mut parity = false;
         let mut last_smooth: Option<EdgeId> = None;
         let mut visited = vec![face];
-        for _ in 0..MAX_SPLIT_HOPS {
+        loop {
+            k.check_cancelled(OP)?;
             // nearest full-span parallel edge of `cur` on the face's line past `cur_width`
             let mut next_edge: Option<(EdgeId, f64, (f64, f64))> = None;
             for e in face_p4::edges(target, cur, None, false, None)? {
@@ -981,7 +979,8 @@ fn cylinder_rollover_supports(
         let mut parity = false;
         let mut last_smooth: Option<EdgeId> = None;
         let mut visited = vec![face];
-        for _ in 0..MAX_SPLIT_HOPS {
+        loop {
+            k.check_cancelled(OP)?;
             let Some(FarEdge {
                 edge: e,
                 along,

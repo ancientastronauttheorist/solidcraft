@@ -4728,32 +4728,79 @@ fn end_rail_on_rolled_edge_end(
         edge::start_vertex(target, rolled.edge)?,
         edge::end_vertex(target, rolled.edge)?,
     ];
-    let side_is_on_rail = face_of(target, side_eu)? == rail_face;
-    let end_face = if side_is_on_rail {
-        radial_face(target, side_eu)?
-    } else {
-        face_of(target, side_eu)?
-    };
-    // Walk from `side_eu` (on `rail_face`) across any smooth face-split edges along the end face
-    // until reaching the side edge whose face also bounds `rolled.edge` and whose far vertex is an
-    // end of `rolled.edge`.
+    let first_edge = edge_of(target, side_eu)?;
+    let first_ends = [
+        edge::start_vertex(target, first_edge)?,
+        edge::end_vertex(target, first_edge)?,
+    ];
+    let (mut cur_near, mut cur_face, end_face, side_is_on_rail) =
+        if first_ends.contains(&Some(start_v)) {
+            let on_rail = face_of(target, side_eu)? == rail_face;
+            let end_f = if on_rail {
+                radial_face(target, side_eu)?
+            } else {
+                face_of(target, side_eu)?
+            };
+            (start_v, rail_face, end_f, on_rail)
+        } else {
+            // `side_eu` is already past one or more seam continuations from `corner.vertex`:
+            // recover its near vertex and wall face along the chain from `corner.vertex`.
+            let chain = match side_edge_chain_to(k, target, corner, side_eu) {
+                Ok(c) => c,
+                Err(e) if e.is_unported_or_cancelled() => return Err(e),
+                Err(_) => return Ok(false),
+            };
+            let Some(&head_eu) = chain.first() else {
+                return Ok(false);
+            };
+            let mut near = start_v;
+            for &eu in chain.iter().take(chain.len().saturating_sub(1)) {
+                let e = edge_of(target, eu)?;
+                let ends = [edge::start_vertex(target, e)?, edge::end_vertex(target, e)?];
+                if !ends.contains(&Some(near)) {
+                    return Ok(false);
+                }
+                let Some(next_v) = ends.into_iter().flatten().find(|&v| v != near) else {
+                    return Ok(false);
+                };
+                near = next_v;
+            }
+            if !first_ends.contains(&Some(near)) {
+                return Ok(false);
+            }
+            let head_on_rail = face_of(target, head_eu)? == rail_face;
+            let end_f = if head_on_rail {
+                radial_face(target, head_eu)?
+            } else {
+                face_of(target, head_eu)?
+            };
+            let on_rail = face_of(target, side_eu)? != end_f;
+            let wall_f = if on_rail {
+                face_of(target, side_eu)?
+            } else {
+                radial_face(target, side_eu)?
+            };
+            (near, wall_f, end_f, on_rail)
+        };
+    // Walk from `side_eu` across any smooth face-split edges along the end face until reaching
+    // the side edge whose face also bounds `rolled.edge` and whose far vertex is an end of
+    // `rolled.edge`.
     let mut cur_eu = side_eu;
-    let mut cur_near = start_v;
-    let mut cur_face = rail_face;
-    let mut visited = vec![rail_face];
+    let mut visited = vec![cur_face];
     let mut found: Option<(EdgeuseId, EdgeId, VertexId)> = None;
     for _ in 0..SIDE_EDGE_CHAIN_STEPS {
         let cur_edge = edge_of(target, cur_eu)?;
         if !edge::faces(target, cur_edge, None)?.contains(&cur_face) {
             break;
         }
-        let Some(far) = [
+        let cur_ends = [
             edge::start_vertex(target, cur_edge)?,
             edge::end_vertex(target, cur_edge)?,
-        ]
-        .into_iter()
-        .flatten()
-        .find(|&v| v != cur_near) else {
+        ];
+        if !cur_ends.contains(&Some(cur_near)) {
+            break;
+        }
+        let Some(far) = cur_ends.into_iter().flatten().find(|&v| v != cur_near) else {
             break;
         };
         if rolled.edge != cur_edge

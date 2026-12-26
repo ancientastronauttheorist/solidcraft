@@ -970,10 +970,18 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
     if faces.len() > 1 {
         for cloop in chain_boundary_loops(b, &outer_boundary)? {
             let rim: Vec<(EdgeId, OrientType)> = cloop.iter().map(|&(e, w, _)| (e, w)).collect();
-            if rim.iter().any(|&(e, _)| e == picked) {
+            let outline = foot_outline(k, b, c, &rim)?;
+            // In `(c.along, c.across)` with normal `up = c.along × c.across`, the face interior
+            // lies to the left of each directed boundary edge: the combined exterior perimeter has
+            // positive signed area (`Some(true)`), whereas straddling interior loops (holes or
+            // boss feet) have negative signed area (`Some(false)`).
+            if outline.signed_area()?.sign() == Some(true) {
                 let (short, ledge) = outer_short_and_ledge(k, b, c, &rim)?;
                 out.short = short;
                 out.ledge = ledge;
+                continue;
+            }
+            if rim.iter().any(|&(e, _)| e == picked) {
                 continue;
             }
             let mut falls = Vec::new();
@@ -989,10 +997,9 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
                 }
             }
             if falls.is_empty() {
-                feet.push(foot_outline(k, b, c, &rim)?);
+                feet.push(outline);
                 out.rims.extend(rim.into_iter().map(|(e, _)| e));
             } else {
-                let outline = foot_outline(k, b, c, &rim)?;
                 mouths.push(Mouth {
                     piece: *c,
                     rim,

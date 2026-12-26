@@ -976,11 +976,19 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
                 out.ledge = ledge;
                 continue;
             }
-            let mut rises = true;
-            for &(e, _, face) in &cloop {
-                rises = rises && (is_concave_edge(k, b, e)? || foot_rises(k, b, face, c, e, up)?);
+            let mut falls = Vec::new();
+            for &(e, way, face) in &cloop {
+                let rises = is_concave_edge(k, b, e)
+                    .and_then(|corner| Ok(corner || foot_rises(k, b, face, c, e, up)?));
+                if !(if falls.is_empty() {
+                    rises?
+                } else {
+                    rises.unwrap_or(false)
+                }) {
+                    falls.push((e, way));
+                }
             }
-            if rises {
+            if falls.is_empty() {
                 feet.push(foot_outline(k, b, c, &rim)?);
                 out.rims.extend(rim.into_iter().map(|(e, _)| e));
             } else {
@@ -988,6 +996,7 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
                 mouths.push(Mouth {
                     piece: *c,
                     rim,
+                    falls,
                     outline,
                 });
             }

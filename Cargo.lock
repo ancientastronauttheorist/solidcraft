@@ -7446,6 +7446,7 @@ version = "0.69.0"
 dependencies = [
  "cad-geom",
  "cad-values",
+ "flate2",
  "harfrust",
  "serde",
  "serde_json",

@@ -116,6 +116,10 @@ pub struct Catalog {
     label_ids: OnceLock<BTreeMap<&'static str, Vec<&'static str>>>,
     /// The ids, sorted: a message's place among them is its number in a table ([`numbered`]).
     ids: OnceLock<Vec<&'static str>>,
+    /// The message texts aligned with [`Self::ids`], for O(1) lookup by [`Msg`] when a catalog
+    /// omits its embedded binary table (e.g. English on `wasm32`, where `en.json.z` is already
+    /// embedded).
+    id_values: OnceLock<Vec<&'static str>>,
     /// The [`numbered::fingerprint`] of [`Self::ids`].
     ids_fingerprint: OnceLock<u32>,
 }
@@ -135,6 +139,7 @@ impl Catalog {
             shown: OnceLock::new(),
             label_ids: OnceLock::new(),
             ids: OnceLock::new(),
+            id_values: OnceLock::new(),
             ids_fingerprint: OnceLock::new(),
         }
     }
@@ -171,6 +176,7 @@ impl Catalog {
             shown: OnceLock::new(),
             label_ids: OnceLock::new(),
             ids: OnceLock::new(),
+            id_values: OnceLock::new(),
             ids_fingerprint: OnceLock::new(),
         }
     }
@@ -191,6 +197,7 @@ impl Catalog {
             shown: OnceLock::new(),
             label_ids: OnceLock::new(),
             ids: OnceLock::new(),
+            id_values: OnceLock::new(),
             ids_fingerprint: OnceLock::new(),
         }
     }
@@ -211,6 +218,7 @@ impl Catalog {
             shown: OnceLock::new(),
             label_ids: OnceLock::new(),
             ids: OnceLock::new(),
+            id_values: OnceLock::new(),
             ids_fingerprint: OnceLock::new(),
         }
     }
@@ -353,6 +361,12 @@ impl Catalog {
     /// The id of `msg`, when it was numbered among this catalog's ids.
     fn id_of(&'static self, msg: Msg) -> Option<&'static str> {
         self.ids().get(msg.place_in(self.ids_fingerprint())?).copied()
+    }
+
+    /// O(1) message text of `msg` from `self.messages()` (aligned with `self.ids()`).
+    fn value_of(&'static self, msg: Msg) -> Option<&'static str> {
+        let idx = msg.place_in(self.ids_fingerprint())?;
+        self.id_values.get_or_init(|| self.messages().values().map(String::as_str).collect()).get(idx).copied()
     }
 
     /// The language's own name as the language list draws it.
@@ -698,7 +712,18 @@ impl Locale {
     /// no table has, which reads as its id. A message numbered among other ids than the installed
     /// English catalog's, or read before any is installed, reads as the id the macro kept.
     pub fn message(self, msg: Msg) -> &'static str {
-        if let Some(text) = numbered::lookup(self.0.table(), msg).or_else(|| numbered::lookup(english().table(), msg)) {
+        if let Some(text) = numbered::lookup(self.0.table(), msg) {
+            return text;
+        }
+        if !self.0.packed_table.is_empty() || self.0.on_demand {
+            if let Some(text) = numbered::lookup(english().table(), msg).or_else(|| english().value_of(msg)) {
+                return text;
+            }
+        } else if self.0.id == ENGLISH_ID
+            && let Some(text) = self.0.value_of(msg)
+        {
+            return text;
+        } else if let Some(text) = numbered::lookup(english().table(), msg) {
             return text;
         }
         match english().id_of(msg) {

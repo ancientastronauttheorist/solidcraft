@@ -60,6 +60,9 @@ static ENGLISH: Catalog = Catalog::numbered_packed(
     "English",
     json!("en"),
     packed_json!("en"),
+    #[cfg(all(target_arch = "wasm32", not(test)))]
+    &[],
+    #[cfg(not(all(target_arch = "wasm32", not(test))))]
     include_bytes!(concat!(env!("OUT_DIR"), "/locales/en.tbl.z")),
 );
 static ARABIC: Catalog = rtl_locale_catalog!("ar", "العربية");
@@ -854,6 +857,13 @@ mod tests {
             assert_eq!(packed.messages(), plain.messages());
             assert_eq!(Locale::new(packed).reading("ui.cancel"), Locale::new(plain).reading("ui.cancel"));
         }
+        static EN_WEB_NO_TABLE: Catalog =
+            Catalog::numbered_packed("en", "English", "", include_bytes!(concat!(env!("OUT_DIR"), "/locales/en.json.z")), &[]);
+        let web_en = Locale::new(&EN_WEB_NO_TABLE);
+        let plain_en = Locale::new(&super::ENGLISH);
+        assert_eq!(web_en.tr(msg!("ui.cancel")), plain_en.tr(msg!("ui.cancel")));
+        assert_eq!(web_en.text("ui.preferences"), plain_en.text("ui.preferences"));
+        assert_eq!(web_en.label("Cancel"), plain_en.label("Cancel"));
     }
 
     /// A string id, as code written before `tr!` reads it (`tr("ui.x")`, `app.tr("ui.x")`), finds

@@ -11,8 +11,29 @@ use crate::model::{Result, SketchError};
 
 pub mod fallback;
 
+#[cfg(not(all(target_arch = "wasm32", not(test))))]
 static DEFAULT_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/liberation-sans/LiberationSans-Regular.ttf"));
+#[cfg(all(target_arch = "wasm32", not(test)))]
+static DEFAULT_FONT_Z: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/liberation_sans_regular.ttf.z"));
 static DRAWING_SYMBOL_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/drawing-symbols/SolidCraftDrawingSymbols.ttf"));
+
+fn default_font_bytes() -> &'static [u8] {
+    #[cfg(not(all(target_arch = "wasm32", not(test))))]
+    {
+        DEFAULT_FONT
+    }
+    #[cfg(all(target_arch = "wasm32", not(test)))]
+    {
+        static INFLATED: OnceLock<Vec<u8>> = OnceLock::new();
+        INFLATED
+            .get_or_init(|| {
+                let mut out = Vec::with_capacity(420_000);
+                let _ = std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(DEFAULT_FONT_Z), &mut out);
+                out
+            })
+            .as_slice()
+    }
+}
 
 /// Family name of the built-in font (also what an empty or absent font name means).
 pub const DEFAULT_FONT_FAMILY: &str = "Liberation Sans";
@@ -89,7 +110,7 @@ pub(crate) fn drawing_symbols() -> FontData {
 pub fn font_data(name: Option<&str>) -> Result<FontData> {
     let name = name.map(str::trim).unwrap_or("");
     if name.is_empty() || normalize(name) == normalize(DEFAULT_FONT_FAMILY) {
-        return Ok(FontData { bytes: FontBytes::Builtin(DEFAULT_FONT), index: 0, weight: None });
+        return Ok(FontData { bytes: FontBytes::Builtin(default_font_bytes()), index: 0, weight: None });
     }
     if too_long(name) {
         return Err(SketchError::Invalid("the font name is too long".into()));

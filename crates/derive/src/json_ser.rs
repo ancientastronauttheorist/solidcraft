@@ -271,6 +271,211 @@ fn emit_field_value_stmt(key_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with
     }
 }
 
+fn emit_raw_field_value_stmt(prefix_lit: &LitByteStr, expr: Tokens, ty: &Type, ser_with: Option<&syn::ExprPath>) -> Tokens {
+    let js = quote!(::solidcraft_geom::json_ser);
+    if let Some(sw) = ser_with {
+        return quote! {
+            #js::write_raw_bytes(#prefix_lit);
+            #sw(#expr, #js::JsonOutSerializer)?;
+        };
+    }
+    match prim_kind(ty) {
+        Some(PrimKind::Str) => quote!(#js::raw_str(#prefix_lit, #expr);),
+        Some(PrimKind::Bool) => quote!(#js::raw_bool(#prefix_lit, *#expr);),
+        Some(PrimKind::F64) => quote!(#js::raw_f64(#prefix_lit, *#expr);),
+        Some(PrimKind::F32) => quote!(#js::raw_f32(#prefix_lit, *#expr);),
+        Some(PrimKind::U64) => quote!(#js::raw_u64(#prefix_lit, *#expr as u64);),
+        Some(PrimKind::I64) => quote!(#js::raw_i64(#prefix_lit, *#expr as i64);),
+        None => quote!(#js::raw_val(#prefix_lit, #expr)?;),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FirstState {
+    AlwaysTrue,
+    AlwaysFalse,
+    Runtime,
+}
+
+fn gen_named_object(
+    named: &syn::FieldsNamed,
+    rename_all: RenameRule,
+    open_bytes: &[u8],
+    close_bytes: &[u8],
+    initial_first: bool,
+    access: impl Fn(&syn::Ident) -> Tokens,
+) -> syn::Result<Tokens> {
+    let js = quote!(::solidcraft_geom::json_ser);
+    let has_cfg = named.named.iter().any(|f| f.attrs.iter().any(|a| a.path().is_ident("cfg")));
+    if has_cfg {
+        let stmts = gen_named_fields_body(named, rename_all, access)?;
+        let open_stmt = if open_bytes == b"{" {
+            quote!(#js::begin_obj();)
+        } else {
+            let lit = raw_lit(open_bytes);
+            quote!(#js::write_raw_bytes(#lit);)
+        };
+        let close_stmt = if close_bytes == b"}" {
+            quote!(#js::end_obj();)
+        } else {
+            let lit = raw_lit(close_bytes);
+            quote!(#js::write_raw_bytes(#lit);)
+        };
+        return Ok(quote! {
+            #open_stmt
+            let mut __first = #initial_first;
+            #(#stmts)*
+            #close_stmt
+        });
+    }
+
+    let mut stmts = Vec::new();
+    let mut state = if initial_first { FirstState::AlwaysTrue } else { FirstState::AlwaysFalse };
+    let mut pending_open: Option<Vec<u8>> = Some(open_bytes.to_vec());
+
+    let flush_open = |pending: &mut Option<Vec<u8>>, out: &mut Vec<Tokens>| {
+        if let Some(open) = pending.take() {
+            if open == b"{" {
+                out.push(quote!(#js::begin_obj();));
+            } else {
+                let lit = raw_lit(&open);
+                out.push(quote!(#js::write_raw_bytes(#lit);));
+            }
+        }
+    };
+
+    for field in &named.named {
+        let fa = parse_field_attrs(&field.attrs)?;
+        if fa.skip {
+            continue;
+        }
+        let ident = field.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(field, "expected named field"))?;
+        let val_expr = access(ident);
+
+        if fa.flatten {
+            if fa.serialize_with.is_some() {
+                return Err(syn::Error::new_spanned(field, "`flatten` with `serialize_with` is not supported by `SerializeJson`"));
+            }
+            flush_open(&mut pending_open, &mut stmts);
+            match state {
+                FirstState::AlwaysTrue => {
+                    stmts.push(quote!(let mut __first = true;));
+                    state = FirstState::Runtime;
+                    let stmt = if let Some(pred) = &fa.skip_serializing_if {
+                        quote!(if !#pred(#val_expr) { #js::flatten_field(&mut __first, #val_expr)?; })
+                    } else {
+                        quote!(#js::flatten_field(&mut __first, #val_expr)?;)
+                    };
+                    stmts.push(stmt);
+                }
+                FirstState::AlwaysFalse => {
+                    let stmt = if let Some(pred) = &fa.skip_serializing_if {
+                        quote!(if !#pred(#val_expr) { #js::flatten_field_after(#val_expr)?; })
+                    } else {
+                        quote!(#js::flatten_field_after(#val_expr)?;)
+                    };
+                    stmts.push(stmt);
+                }
+                FirstState::Runtime => {
+                    let stmt = if let Some(pred) = &fa.skip_serializing_if {
+                        quote!(if !#pred(#val_expr) { #js::flatten_field(&mut __first, #val_expr)?; })
+                    } else {
+                        quote!(#js::flatten_field(&mut __first, #val_expr)?;)
+                    };
+                    stmts.push(stmt);
+                }
+            }
+            continue;
+        }
+
+        let raw_name = ident.to_string();
+        let clean_name = raw_name.strip_prefix("r#").unwrap_or(&raw_name);
+        let key_name = fa.rename.unwrap_or_else(|| rename_all.apply_field(clean_name));
+        let mut key_colon = json_escape_bytes(&key_name);
+        key_colon.push(b':');
+
+        if let Some(pred) = &fa.skip_serializing_if {
+            match state {
+                FirstState::AlwaysTrue => {
+                    flush_open(&mut pending_open, &mut stmts);
+                    stmts.push(quote!(let mut __first = true;));
+                    state = FirstState::Runtime;
+                    let key_lit = raw_lit(&key_colon);
+                    let stmt = if fa.serialize_with.is_none() && is_option_is_none(pred) && let Some(inner_ty) = option_inner(&field.ty) {
+                        let inner_emit = emit_field_value_stmt(&key_lit, quote!(__v), inner_ty, None);
+                        quote!(if let ::core::option::Option::Some(__v) = #val_expr { #inner_emit })
+                    } else {
+                        let inner_emit = emit_field_value_stmt(&key_lit, val_expr.clone(), &field.ty, fa.serialize_with.as_ref());
+                        quote!(if !#pred(#val_expr) { #inner_emit })
+                    };
+                    stmts.push(stmt);
+                }
+                FirstState::AlwaysFalse => {
+                    flush_open(&mut pending_open, &mut stmts);
+                    let mut comma_key = Vec::with_capacity(1 + key_colon.len());
+                    comma_key.push(b',');
+                    comma_key.extend_from_slice(&key_colon);
+                    let prefix_lit = raw_lit(&comma_key);
+                    let stmt = if fa.serialize_with.is_none() && is_option_is_none(pred) && let Some(inner_ty) = option_inner(&field.ty) {
+                        let inner_emit = emit_raw_field_value_stmt(&prefix_lit, quote!(__v), inner_ty, None);
+                        quote!(if let ::core::option::Option::Some(__v) = #val_expr { #inner_emit })
+                    } else {
+                        let inner_emit = emit_raw_field_value_stmt(&prefix_lit, val_expr.clone(), &field.ty, fa.serialize_with.as_ref());
+                        quote!(if !#pred(#val_expr) { #inner_emit })
+                    };
+                    stmts.push(stmt);
+                }
+                FirstState::Runtime => {
+                    let key_lit = raw_lit(&key_colon);
+                    let stmt = if fa.serialize_with.is_none() && is_option_is_none(pred) && let Some(inner_ty) = option_inner(&field.ty) {
+                        let inner_emit = emit_field_value_stmt(&key_lit, quote!(__v), inner_ty, None);
+                        quote!(if let ::core::option::Option::Some(__v) = #val_expr { #inner_emit })
+                    } else {
+                        let inner_emit = emit_field_value_stmt(&key_lit, val_expr.clone(), &field.ty, fa.serialize_with.as_ref());
+                        quote!(if !#pred(#val_expr) { #inner_emit })
+                    };
+                    stmts.push(stmt);
+                }
+            }
+        } else {
+            match state {
+                FirstState::AlwaysTrue => {
+                    let mut prefix = pending_open.take().unwrap_or_default();
+                    prefix.extend_from_slice(&key_colon);
+                    let prefix_lit = raw_lit(&prefix);
+                    stmts.push(emit_raw_field_value_stmt(&prefix_lit, val_expr, &field.ty, fa.serialize_with.as_ref()));
+                    state = FirstState::AlwaysFalse;
+                }
+                FirstState::AlwaysFalse => {
+                    let mut prefix = pending_open.take().unwrap_or_default();
+                    prefix.push(b',');
+                    prefix.extend_from_slice(&key_colon);
+                    let prefix_lit = raw_lit(&prefix);
+                    stmts.push(emit_raw_field_value_stmt(&prefix_lit, val_expr, &field.ty, fa.serialize_with.as_ref()));
+                }
+                FirstState::Runtime => {
+                    let key_lit = raw_lit(&key_colon);
+                    stmts.push(emit_field_value_stmt(&key_lit, val_expr, &field.ty, fa.serialize_with.as_ref()));
+                    state = FirstState::AlwaysFalse;
+                }
+            }
+        }
+    }
+
+    if let Some(mut open) = pending_open.take() {
+        open.extend_from_slice(close_bytes);
+        let full_lit = raw_lit(&open);
+        stmts.push(quote!(#js::write_raw_bytes(#full_lit);));
+    } else if close_bytes == b"}" {
+        stmts.push(quote!(#js::end_obj();));
+    } else {
+        let close_lit = raw_lit(close_bytes);
+        stmts.push(quote!(#js::write_raw_bytes(#close_lit);));
+    }
+
+    Ok(quote!(#(#stmts)*))
+}
+
 fn emit_bare_value_stmt(expr: Tokens, ty: &Type, ser_with: Option<&syn::ExprPath>) -> Tokens {
     let js = quote!(::solidcraft_geom::json_ser);
     if let Some(sw) = ser_with {
@@ -458,15 +663,7 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
             } else {
                 match &ds.fields {
                     Fields::Unit => quote!(#js::write_null();),
-                    Fields::Named(named) => {
-                        let stmts = gen_named_fields_body(named, ca.rename_all, |id| quote!(&self.#id))?;
-                        quote! {
-                            #js::begin_obj();
-                            let mut __first = true;
-                            #(#stmts)*
-                            #js::end_obj();
-                        }
-                    }
+                    Fields::Named(named) => gen_named_object(named, ca.rename_all, b"{", b"}", true, |id| quote!(&self.#id))?,
                     Fields::Unnamed(unnamed) => {
                         let mut non_skipped = Vec::new();
                         for (i, f) in unnamed.unnamed.iter().enumerate() {
@@ -603,15 +800,10 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
                         Fields::Named(named) => {
                             let binds = bind_named_fields(named)?;
                             let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
-                            let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                            let obj_body = gen_named_object(named, va.rename_all, b"{", b"}", true, |id| bound_ident(&binds, id))?;
                             quote! {
                                 #(#v_cfgs)*
-                                Self::#v_id { #(#pat_fields),* } => {
-                                    #js::begin_obj();
-                                    let mut __first = true;
-                                    #(#stmts)*
-                                    #js::end_obj();
-                                }
+                                Self::#v_id { #(#pat_fields),* } => { #obj_body }
                             }
                         }
                     },
@@ -632,18 +824,12 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
                                 }
                             }
                             Fields::Named(named) => {
-                                let prefix_lit = raw_lit(&tag_prefix);
                                 let binds = bind_named_fields(named)?;
                                 let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
-                                let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                                let obj_body = gen_named_object(named, va.rename_all, &tag_prefix, b"}", false, |id| bound_ident(&binds, id))?;
                                 quote! {
                                     #(#v_cfgs)*
-                                    Self::#v_id { #(#pat_fields),* } => {
-                                        #js::write_raw_bytes(#prefix_lit);
-                                        let mut __first = false;
-                                        #(#stmts)*
-                                        #js::end_obj();
-                                    }
+                                    Self::#v_id { #(#pat_fields),* } => { #obj_body }
                                 }
                             }
                             Fields::Unnamed(u) if u.unnamed.len() == 1 => {
@@ -652,8 +838,7 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
                                     #(#v_cfgs)*
                                     Self::#v_id(__v0) => {
                                         #js::write_raw_bytes(#prefix_lit);
-                                        let mut __first = false;
-                                        #js::flatten_field(&mut __first, __v0)?;
+                                        #js::flatten_field_after(__v0)?;
                                         #js::end_obj();
                                     }
                                 }
@@ -719,18 +904,12 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
                                 tag_prefix.push(b',');
                                 tag_prefix.extend_from_slice(&json_escape_bytes(content));
                                 tag_prefix.extend_from_slice(b":{");
-                                let lit = raw_lit(&tag_prefix);
                                 let binds = bind_named_fields(named)?;
                                 let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
-                                let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                                let obj_body = gen_named_object(named, va.rename_all, &tag_prefix, b"}}", true, |id| bound_ident(&binds, id))?;
                                 quote! {
                                     #(#v_cfgs)*
-                                    Self::#v_id { #(#pat_fields),* } => {
-                                        #js::write_raw_bytes(#lit);
-                                        let mut __first = true;
-                                        #(#stmts)*
-                                        #js::write_raw_bytes(b"}}");
-                                    }
+                                    Self::#v_id { #(#pat_fields),* } => { #obj_body }
                                 }
                             }
                         }
@@ -785,18 +964,12 @@ pub(crate) fn expand_serialize_json(input: &DeriveInput) -> syn::Result<Tokens> 
                             let mut prefix = vec![b'{'];
                             prefix.extend_from_slice(&json_escape_bytes(&v_name));
                             prefix.extend_from_slice(b":{");
-                            let lit = raw_lit(&prefix);
                             let binds = bind_named_fields(named)?;
                             let pat_fields: Vec<_> = binds.iter().map(|(id, b)| quote!(#id: #b)).collect();
-                            let stmts = gen_named_fields_body(named, va.rename_all, |id| bound_ident(&binds, id))?;
+                            let obj_body = gen_named_object(named, va.rename_all, &prefix, b"}}", true, |id| bound_ident(&binds, id))?;
                             quote! {
                                 #(#v_cfgs)*
-                                Self::#v_id { #(#pat_fields),* } => {
-                                    #js::write_raw_bytes(#lit);
-                                    let mut __first = true;
-                                    #(#stmts)*
-                                    #js::write_raw_bytes(b"}}");
-                                }
+                                Self::#v_id { #(#pat_fields),* } => { #obj_body }
                             }
                         }
                     },

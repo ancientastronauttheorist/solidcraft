@@ -106,6 +106,14 @@ impl PathScope {
     }
 
     #[inline(never)]
+    fn finish_ok(mut self) {
+        self.active = false;
+        PATH_STACK.with(|s| {
+            s.borrow_mut().pop();
+        });
+    }
+
+    #[inline(never)]
     fn finish(mut self) -> PathState {
         self.active = false;
         PATH_STACK.with(|s| s.borrow_mut().pop()).unwrap_or_default()
@@ -175,6 +183,13 @@ fn record_path_with_key(key: &str) {
 
 #[cold]
 #[inline(never)]
+fn record_path_err(err: Error) -> Error {
+    record_path();
+    err
+}
+
+#[cold]
+#[inline(never)]
 fn finish_path_err(scope: PathScope, inner: Error) -> PathError {
     let state = scope.finish();
     PathError { path: state.recorded.unwrap_or_default(), inner }
@@ -185,7 +200,7 @@ pub fn deserialize_value<T: DeserializeOwned>(value: &Value) -> Result<T, PathEr
     let scope = PathScope::enter();
     match T::deserialize(ValuePathDeserializer { value }) {
         Ok(parsed) => {
-            let _ = scope.finish();
+            scope.finish_ok();
             Ok(parsed)
         }
         Err(inner) => Err(finish_path_err(scope, inner)),
@@ -330,12 +345,26 @@ impl PathObjReader {
     }
 
     #[inline(never)]
+    fn enter_req_key(&mut self, key: &'static str) -> Result<&Value, Error> {
+        let Some(v) = self.map.remove(key) else {
+            return Err(Self::missing(key));
+        };
+        self.scratch = v;
+        push_key(key);
+        Ok(&self.scratch)
+    }
+
+    #[inline(never)]
+    fn enter_opt_key(&mut self, key: &'static str) -> Option<&Value> {
+        let v = self.map.remove(key)?;
+        self.scratch = v;
+        push_key(key);
+        Some(&self.scratch)
+    }
+
+    #[inline(never)]
     pub fn decode_value_with<T>(val: &Value, f: ValueDeFn<T>) -> Result<T, Error> {
-        let res = f(ValuePathDeserializer { value: val });
-        if res.is_err() {
-            record_path();
-        }
-        res
+        f(ValuePathDeserializer { value: val }).map_err(record_path_err)
     }
 
     pub fn decode_value<T: DeserializeOwned>(val: Value) -> Result<T, Error> {
@@ -345,6 +374,14 @@ impl PathObjReader {
     #[inline(never)]
     pub fn req_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
         let val = self.enter_req(key, aliases)?;
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        res
+    }
+
+    #[inline(never)]
+    pub fn req_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<T, Error> {
+        let val = self.enter_req_key(key)?;
         let res = f(ValuePathDeserializer { value: val });
         pop_seg(res.is_err());
         res
@@ -367,6 +404,16 @@ impl PathObjReader {
     }
 
     #[inline(never)]
+    pub fn def_fn_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>, def: fn() -> T) -> Result<T, Error> {
+        let Some(val) = self.enter_opt_key(key) else {
+            return Ok(def());
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        res
+    }
+
+    #[inline(never)]
     pub fn opt_with<T>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<Option<T>, Error> {
         let Some(val) = self.enter_opt(key, aliases) else {
             return Ok(None);
@@ -377,8 +424,76 @@ impl PathObjReader {
     }
 
     #[inline(never)]
+    pub fn opt_with_key<T>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<Option<T>, Error> {
+        let Some(val) = self.enter_opt_key(key) else {
+            return Ok(None);
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        res.map(Some)
+    }
+
+    #[inline(never)]
+    pub fn read_into_with<T>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut T,
+        f: ValueDeFn<T>,
+    ) -> Result<(), Error> {
+        let Some(val) = self.enter_opt(key, aliases) else {
+            return Ok(());
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        match res {
+            Ok(v) => {
+                *dst = v;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    #[inline(never)]
+    pub fn read_into_with_key<T>(&mut self, key: &'static str, dst: &mut T, f: ValueDeFn<T>) -> Result<(), Error> {
+        let Some(val) = self.enter_opt_key(key) else {
+            return Ok(());
+        };
+        let res = f(ValuePathDeserializer { value: val });
+        pop_seg(res.is_err());
+        match res {
+            Ok(v) => {
+                *dst = v;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    #[inline(never)]
+    pub fn read_into<T: DeserializeOwned>(
+        &mut self,
+        key: &'static str,
+        aliases: &'static [&'static str],
+        dst: &mut T,
+    ) -> Result<(), Error> {
+        self.read_into_with(key, aliases, dst, de_owned)
+    }
+
+    #[inline(never)]
+    pub fn read_into_key<T: DeserializeOwned>(&mut self, key: &'static str, dst: &mut T) -> Result<(), Error> {
+        self.read_into_with_key(key, dst, de_owned)
+    }
+
+    #[inline(never)]
     pub fn req<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str]) -> Result<T, Error> {
         self.req_with(key, aliases, de_owned)
+    }
+
+    #[inline(never)]
+    pub fn req_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<T, Error> {
+        self.req_with_key(key, de_owned)
     }
 
     #[inline(never)]
@@ -387,8 +502,18 @@ impl PathObjReader {
     }
 
     #[inline(never)]
+    pub fn def_key<T: DeserializeOwned + Default>(&mut self, key: &'static str) -> Result<T, Error> {
+        self.def_fn_with_key(key, de_owned, T::default)
+    }
+
+    #[inline(never)]
     pub fn def_fn<T: DeserializeOwned>(&mut self, key: &'static str, aliases: &'static [&'static str], def: fn() -> T) -> Result<T, Error> {
         self.def_fn_with(key, aliases, de_owned, def)
+    }
+
+    #[inline(never)]
+    pub fn def_fn_key<T: DeserializeOwned>(&mut self, key: &'static str, def: fn() -> T) -> Result<T, Error> {
+        self.def_fn_with_key(key, de_owned, def)
     }
 
     #[inline(never)]
@@ -397,8 +522,18 @@ impl PathObjReader {
     }
 
     #[inline(never)]
+    pub fn opt_key<T: DeserializeOwned>(&mut self, key: &'static str) -> Result<Option<T>, Error> {
+        self.opt_with_key(key, de_owned)
+    }
+
+    #[inline(never)]
     pub fn def_with<T: Default>(&mut self, key: &'static str, aliases: &'static [&'static str], f: ValueDeFn<T>) -> Result<T, Error> {
         self.def_fn_with(key, aliases, f, T::default)
+    }
+
+    #[inline(never)]
+    pub fn def_with_key<T: Default>(&mut self, key: &'static str, f: ValueDeFn<T>) -> Result<T, Error> {
+        self.def_fn_with_key(key, f, T::default)
     }
 
     #[inline(never)]
@@ -707,7 +842,7 @@ fn missing_map_value_err() -> Error {
 }
 
 fn visit_number<'de, V: Visitor<'de>>(n: &Number, visitor: V) -> Result<V::Value, Error> {
-    let res = if let Some(u) = n.as_u64() {
+    if let Some(u) = n.as_u64() {
         visitor.visit_u64(u)
     } else if let Some(i) = n.as_i64() {
         visitor.visit_i64(i)
@@ -715,11 +850,8 @@ fn visit_number<'de, V: Visitor<'de>>(n: &Number, visitor: V) -> Result<V::Value
         visitor.visit_f64(f)
     } else {
         visitor.visit_unit()
-    };
-    if res.is_err() {
-        record_path();
     }
-    res
+    .map_err(record_path_err)
 }
 
 #[inline(never)]
@@ -742,30 +874,20 @@ fn enter_enum<'de>(value: &'de Value) -> Result<(&'de str, Option<&'de Value>), 
     }
 }
 
+#[inline]
 fn visit_array_path<'de, V: Visitor<'de>>(array: &'de [Value], visitor: V) -> Result<V::Value, Error> {
     let len = array.len();
     let mut seq = SeqPathAccess { iter: array.iter(), index: 0 };
-    let out = match visitor.visit_seq(&mut seq) {
-        Ok(out) => out,
-        Err(err) => {
-            record_path();
-            return Err(err);
-        }
-    };
+    let out = visitor.visit_seq(&mut seq).map_err(record_path_err)?;
     check_remaining(seq.iter.len(), len, "fewer elements in array")?;
     Ok(out)
 }
 
+#[inline]
 fn visit_map_path<'de, V: Visitor<'de>>(map: &'de Map<String, Value>, visitor: V) -> Result<V::Value, Error> {
     let len = map.len();
     let mut access = MapPathAccess { iter: map.iter(), value: None };
-    let out = match visitor.visit_map(&mut access) {
-        Ok(out) => out,
-        Err(err) => {
-            record_path();
-            return Err(err);
-        }
-    };
+    let out = visitor.visit_map(&mut access).map_err(record_path_err)?;
     check_remaining(access.iter.len(), len, "fewer elements in map")?;
     Ok(out)
 }
@@ -854,19 +976,16 @@ impl<'de> Deserializer<'de> for ValuePathDeserializer<'de> {
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-        let res = match self.value {
+        match self.value {
             Value::Null => visitor.visit_none(),
             value => visitor.visit_some(ValuePathDeserializer { value }),
-        };
-        if res.is_err() {
-            record_path();
         }
-        res
+        .map_err(record_path_err)
     }
 
     fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         match self.value {
-            Value::Null => visitor.visit_unit().inspect_err(|_| record_path()),
+            Value::Null => visitor.visit_unit().map_err(record_path_err),
             other => Err(invalid_type_err(other, &visitor)),
         }
     }
@@ -876,11 +995,7 @@ impl<'de> Deserializer<'de> for ValuePathDeserializer<'de> {
     }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Error> {
-        let res = visitor.visit_newtype_struct(ValuePathDeserializer { value: self.value });
-        if res.is_err() {
-            record_path();
-        }
-        res
+        visitor.visit_newtype_struct(ValuePathDeserializer { value: self.value }).map_err(record_path_err)
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
@@ -915,11 +1030,7 @@ impl<'de> Deserializer<'de> for ValuePathDeserializer<'de> {
 
     fn deserialize_enum<V: Visitor<'de>>(self, _name: &'static str, _variants: &'static [&'static str], visitor: V) -> Result<V::Value, Error> {
         let (variant, payload) = enter_enum(self.value)?;
-        let res = visitor.visit_enum(EnumPathAccess { variant, value: payload });
-        if res.is_err() {
-            record_path();
-        }
-        res
+        visitor.visit_enum(EnumPathAccess { variant, value: payload }).map_err(record_path_err)
     }
 
     fn deserialize_identifier<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {

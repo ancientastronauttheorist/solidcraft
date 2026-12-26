@@ -228,6 +228,18 @@ pub fn seq_sep(first: &mut bool) {
     }
 }
 
+/// Append a comma byte (`,`) to the active buffer.
+#[inline(never)]
+pub fn write_comma() {
+    let _ = with_out(|o| o.buf.push(b','));
+}
+
+/// Append a colon byte (`:`) to the active buffer.
+#[inline(never)]
+pub fn write_colon() {
+    let _ = with_out(|o| o.buf.push(b':'));
+}
+
 /// Emit an optional comma and pre-escaped `b"\"key\":"` bytes.
 #[inline(never)]
 pub fn field_key_raw(first: &mut bool, key_colon: &[u8]) {
@@ -385,18 +397,53 @@ pub fn field_val(first: &mut bool, key_colon: &[u8], value: &dyn EmitJson) -> Re
     value.emit_json()
 }
 
-/// Emit a dynamic struct field key (escaped at runtime) and value through [`EmitJson`].
+/// Emit a pre-formatted field prefix (such as `b"{\"k\":"` or `b",\"k\":"`) and value.
 #[inline(never)]
-fn field_str_val(first: &mut bool, key: &str, value: &dyn EmitJson) -> Result<(), Error> {
-    field_key_str(first, key);
+pub fn raw_val(prefix: &[u8], value: &dyn EmitJson) -> Result<(), Error> {
+    write_raw_bytes(prefix);
     value.emit_json()
 }
 
-/// Emit a sequence/tuple element through [`EmitJson`].
+/// Emit a pre-formatted field prefix and string value.
 #[inline(never)]
-fn elem_val(first: &mut bool, value: &dyn EmitJson) -> Result<(), Error> {
-    seq_sep(first);
-    value.emit_json()
+pub fn raw_str(prefix: &[u8], s: &str) {
+    write_raw_bytes(prefix);
+    write_str(s);
+}
+
+/// Emit a pre-formatted field prefix and boolean value.
+#[inline(never)]
+pub fn raw_bool(prefix: &[u8], v: bool) {
+    write_raw_bytes(prefix);
+    write_bool(v);
+}
+
+/// Emit a pre-formatted field prefix and `f64` value.
+#[inline(never)]
+pub fn raw_f64(prefix: &[u8], v: f64) {
+    write_raw_bytes(prefix);
+    write_f64(v);
+}
+
+/// Emit a pre-formatted field prefix and `f32` value.
+#[inline(never)]
+pub fn raw_f32(prefix: &[u8], v: f32) {
+    write_raw_bytes(prefix);
+    write_f32(v);
+}
+
+/// Emit a pre-formatted field prefix and `u64` value.
+#[inline(never)]
+pub fn raw_u64(prefix: &[u8], v: u64) {
+    write_raw_bytes(prefix);
+    write_u64(v);
+}
+
+/// Emit a pre-formatted field prefix and `i64` value.
+#[inline(never)]
+pub fn raw_i64(prefix: &[u8], v: i64) {
+    write_raw_bytes(prefix);
+    write_i64(v);
 }
 
 /// Emit a primitive string field (`"key":"val"`).
@@ -489,6 +536,13 @@ pub fn flatten_field(first: &mut bool, value: &dyn EmitJson) -> Result<(), Error
         }
     });
     Ok(())
+}
+
+/// Flatten a serialized struct/map after at least one field has already been written.
+#[inline(never)]
+pub fn flatten_field_after(value: &dyn EmitJson) -> Result<(), Error> {
+    let mut first = false;
+    flatten_field(&mut first, value)
 }
 
 /// Single-method trait implemented by `#[derive(SerializeJson)]` types.
@@ -673,7 +727,51 @@ impl Serializer for JsonOutSerializer {
         variant: &'static str,
         value: &T,
     ) -> Result<(), Error> {
-        newtype_variant_emit(variant, &value)
+        begin_variant_key(variant);
+        value.serialize(JsonOutSerializer)?;
+        end_obj();
+        Ok(())
+    }
+
+    fn collect_seq<I>(self, iter: I) -> Result<(), Error>
+    where
+        I: IntoIterator,
+        I::Item: Serialize,
+    {
+        begin_arr();
+        let mut first = true;
+        for item in iter {
+            if first {
+                first = false;
+            } else {
+                write_comma();
+            }
+            item.serialize(JsonOutSerializer)?;
+        }
+        end_arr();
+        Ok(())
+    }
+
+    fn collect_map<K, V, I>(self, iter: I) -> Result<(), Error>
+    where
+        K: Serialize,
+        V: Serialize,
+        I: IntoIterator<Item = (K, V)>,
+    {
+        begin_obj();
+        let mut first = true;
+        for (k, v) in iter {
+            if first {
+                first = false;
+            } else {
+                write_comma();
+            }
+            k.serialize(JsonMapKeySerializer)?;
+            write_colon();
+            v.serialize(JsonOutSerializer)?;
+        }
+        end_obj();
+        Ok(())
     }
 
     fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Error> {
@@ -734,13 +832,10 @@ impl Serializer for JsonOutSerializer {
 }
 
 #[inline(never)]
-fn newtype_variant_emit(variant: &str, value: &dyn EmitJson) -> Result<(), Error> {
+fn begin_variant_key(variant: &str) {
     begin_obj();
     write_str(variant);
-    write_raw_bytes(b":");
-    value.emit_json()?;
-    end_obj();
-    Ok(())
+    write_colon();
 }
 
 #[inline(never)]
@@ -767,7 +862,8 @@ impl SerializeSeq for JsonSeqSer {
     type Error = Error;
 
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        elem_val(&mut self.first, &value)
+        seq_sep(&mut self.first);
+        value.serialize(JsonOutSerializer)
     }
 
     fn end(self) -> Result<(), Error> {
@@ -781,7 +877,8 @@ impl SerializeTuple for JsonSeqSer {
     type Error = Error;
 
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        elem_val(&mut self.first, &value)
+        seq_sep(&mut self.first);
+        value.serialize(JsonOutSerializer)
     }
 
     fn end(self) -> Result<(), Error> {
@@ -795,7 +892,8 @@ impl SerializeTupleStruct for JsonSeqSer {
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        elem_val(&mut self.first, &value)
+        seq_sep(&mut self.first);
+        value.serialize(JsonOutSerializer)
     }
 
     fn end(self) -> Result<(), Error> {
@@ -814,7 +912,8 @@ impl SerializeTupleVariant for JsonTupleVarSer {
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), Error> {
-        elem_val(&mut self.first, &value)
+        seq_sep(&mut self.first);
+        value.serialize(JsonOutSerializer)
     }
 
     fn end(self) -> Result<(), Error> {
@@ -835,7 +934,7 @@ impl SerializeMap for JsonMapSer {
     fn serialize_key<T: ?Sized + Serialize>(&mut self, key: &T) -> Result<(), Error> {
         seq_sep(&mut self.first);
         key.serialize(JsonMapKeySerializer)?;
-        write_raw_bytes(b":");
+        write_colon();
         Ok(())
     }
 
@@ -863,7 +962,8 @@ impl SerializeStruct for JsonStructSer {
         if self.is_raw {
             value.serialize(RawFragmentSerializer)
         } else {
-            field_str_val(&mut self.first, key, &value)
+            field_key_str(&mut self.first, key);
+            value.serialize(JsonOutSerializer)
         }
     }
 
@@ -885,7 +985,8 @@ impl SerializeStructVariant for JsonStructVarSer {
     type Error = Error;
 
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, value: &T) -> Result<(), Error> {
-        field_str_val(&mut self.first, key, &value)
+        field_key_str(&mut self.first, key);
+        value.serialize(JsonOutSerializer)
     }
 
     fn end(self) -> Result<(), Error> {

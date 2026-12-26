@@ -273,13 +273,94 @@ fn gen_named_fields(
     constructor: Tokens,
     backend: Backend,
 ) -> syn::Result<Tokens> {
-    let reader_ty = backend.reader_ty();
+    let _ = backend.reader_ty();
+    let mut expected_keys: Vec<String> = Vec::new();
+
+    if struct_default {
+        // Construct default once and overwrite present fields in place so large `#[serde(default)]`
+        // structs (like `Prefs`) keep a single stack local and one drop path instead of N `Option`s,
+        // an N-way branch, and duplicate constructors.
+        let def_call = match struct_default_fn {
+            Some(df) => quote!(#df()),
+            None => quote!(<Self as ::core::default::Default>::default()),
+        };
+        let mut stmts = vec![quote!(let mut __out = #def_call;)];
+        let mut flatten_fields: Vec<(&syn::Ident, FieldAttrs)> = Vec::new();
+
+        for f in &fields.named {
+            let ident = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
+            let fa = parse_field_attrs(&f.attrs)?;
+
+            if fa.skip_de {
+                if let Some(df) = &fa.default_fn {
+                    stmts.push(quote!(__out.#ident = #df();));
+                } else {
+                    stmts.push(quote!(__out.#ident = ::core::default::Default::default();));
+                }
+                continue;
+            }
+
+            if fa.flatten {
+                flatten_fields.push((ident, fa));
+                continue;
+            }
+
+            let raw_name = ident.to_string();
+            let raw_name = raw_name.strip_prefix("r#").unwrap_or(&raw_name);
+            let key = fa.rename.unwrap_or_else(|| rule.apply_field(raw_name));
+            expected_keys.push(key.clone());
+            let aliases = &fa.aliases;
+
+            if !fa.default {
+                // Missing field stays at the container's default value in `__out.#ident`.
+                let stmt = match (&fa.deserialize_with, aliases.is_empty()) {
+                    (Some(de_fn), true) => quote!(__r.read_into_with_key(#key, &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
+                    (Some(de_fn), false) => quote!(__r.read_into_with(#key, &[#(#aliases),*], &mut __out.#ident, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
+                    (None, true) => quote!(__r.read_into_key(#key, &mut __out.#ident)?;),
+                    (None, false) => quote!(__r.read_into(#key, &[#(#aliases),*], &mut __out.#ident)?;),
+                };
+                stmts.push(stmt);
+            } else {
+                // Explicit field-level `#[serde(default)]` / `#[serde(default = "fn")]` overrides
+                // the container default when absent.
+                let expr = match (&fa.deserialize_with, &fa.default_fn, aliases.is_empty()) {
+                    (Some(de_fn), None, true) => quote!(__r.def_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+                    (Some(de_fn), None, false) => quote!(__r.def_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+                    (Some(de_fn), Some(df), true) => quote!(__r.def_fn_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+                    (Some(de_fn), Some(df), false) => quote!(__r.def_fn_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+                    (None, None, true) => quote!(__r.def_key(#key)?),
+                    (None, None, false) => quote!(__r.def(#key, &[#(#aliases),*])?),
+                    (None, Some(df), true) => quote!(__r.def_fn_key(#key, #df)?),
+                    (None, Some(df), false) => quote!(__r.def_fn(#key, &[#(#aliases),*], #df)?),
+                };
+                stmts.push(quote!(__out.#ident = #expr;));
+            }
+        }
+
+        if flatten_fields.len() > 1 {
+            return Err(syn::Error::new_spanned(fields, "multiple #[serde(flatten)] fields are not supported by direct map derive"));
+        }
+
+        if let Some((ident, fa)) = flatten_fields.into_iter().next() {
+            let rest_expr = match &fa.deserialize_with {
+                Some(de_fn) => quote!(__out.#ident = __r.decode_rest_with(|__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;),
+                None => quote!(__out.#ident = __r.decode_rest()?;),
+            };
+            stmts.push(rest_expr);
+        } else if deny_unknown {
+            stmts.push(quote!(__r.deny_unknown(&[#(#expected_keys),*])?;));
+        }
+
+        return Ok(quote! {
+            #(#stmts)*
+            Ok(__out)
+        });
+    }
+
     let mut normal_stmts = Vec::new();
     let mut flatten_fields: Vec<(syn::Ident, FieldAttrs)> = Vec::new();
     let mut field_names = Vec::new();
     let mut field_vars = Vec::new();
-    let mut expected_keys: Vec<String> = Vec::new();
-    let mut fallback_fields: Vec<(&syn::Ident, syn::Ident, syn::Ident)> = Vec::new();
 
     for (idx, f) in fields.named.iter().enumerate() {
         let ident = f.ident.as_ref().ok_or_else(|| syn::Error::new_spanned(f, "expected named field"))?;
@@ -307,36 +388,24 @@ fn gen_named_fields(
         let key = fa.rename.unwrap_or_else(|| rule.apply_field(raw_name));
         expected_keys.push(key.clone());
         let aliases = &fa.aliases;
-        let alias_slice = quote!(&[#(#aliases),*]);
         let opt_implicit_default = !fa.default && fa.deserialize_with.is_none() && is_option_type(&f.ty);
+        let has_default = fa.default || opt_implicit_default;
 
-        if struct_default && !fa.default {
-            // Field falls back to container `Default::default()` (or `default_fn()`) if missing.
-            let opt_var = format_ident!("__opt_{idx}");
-            fallback_fields.push((ident, var, opt_var.clone()));
-            match &fa.deserialize_with {
-                Some(de_fn) => {
-                    normal_stmts.push(quote! {
-                        let #opt_var = __r.opt_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?;
-                    });
-                }
-                None => {
-                    normal_stmts.push(quote! {
-                        let #opt_var = __r.opt(#key, #alias_slice)?;
-                    });
-                }
-            }
-        } else {
-            let expr = match (&fa.deserialize_with, fa.default || opt_implicit_default, &fa.default_fn) {
-                (Some(de_fn), false, _) => quote!(__r.req_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
-                (Some(de_fn), true, None) => quote!(__r.def_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
-                (Some(de_fn), true, Some(df)) => quote!(__r.def_fn_with(#key, #alias_slice, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
-                (None, false, _) => quote!(__r.req(#key, #alias_slice)?),
-                (None, true, None) => quote!(__r.def(#key, #alias_slice)?),
-                (None, true, Some(df)) => quote!(__r.def_fn(#key, #alias_slice, #df)?),
-            };
-            normal_stmts.push(quote!(let #var = #expr;));
-        }
+        let expr = match (&fa.deserialize_with, has_default, &fa.default_fn, aliases.is_empty()) {
+            (Some(de_fn), false, _, true) => quote!(__r.req_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+            (Some(de_fn), false, _, false) => quote!(__r.req_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+            (Some(de_fn), true, None, true) => quote!(__r.def_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+            (Some(de_fn), true, None, false) => quote!(__r.def_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d))?),
+            (Some(de_fn), true, Some(df), true) => quote!(__r.def_fn_with_key(#key, |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+            (Some(de_fn), true, Some(df), false) => quote!(__r.def_fn_with(#key, &[#(#aliases),*], |__d: ::solidcraft_geom::path_de::ValuePathDeserializer<'_>| #de_fn(__d), #df)?),
+            (None, false, _, true) => quote!(__r.req_key(#key)?),
+            (None, false, _, false) => quote!(__r.req(#key, &[#(#aliases),*])?),
+            (None, true, None, true) => quote!(__r.def_key(#key)?),
+            (None, true, None, false) => quote!(__r.def(#key, &[#(#aliases),*])?),
+            (None, true, Some(df), true) => quote!(__r.def_fn_key(#key, #df)?),
+            (None, true, Some(df), false) => quote!(__r.def_fn(#key, &[#(#aliases),*], #df)?),
+        };
+        normal_stmts.push(quote!(let #var = #expr;));
     }
 
     if flatten_fields.len() > 1 {
@@ -360,45 +429,10 @@ fn gen_named_fields(
         });
     }
 
-    let construct = if fallback_fields.is_empty() {
-        quote! {
-            Ok(#constructor { #(#field_names: #field_vars,)* })
-        }
-    } else {
-        let conds: Vec<Tokens> = fallback_fields.iter().map(|(_, _, ov)| quote!(#ov.is_none())).collect();
-        let def_call = match struct_default_fn {
-            Some(df) => quote!(#df()),
-            None => quote!(<Self as ::core::default::Default>::default()),
-        };
-        let mut unwrap_stmts = Vec::new();
-        for (ident, var, ov) in &fallback_fields {
-            unwrap_stmts.push(quote!(let #var = #ov.unwrap_or(__def.#ident);));
-        }
-        let mut present_stmts = Vec::new();
-        for (ident, var, ov) in &fallback_fields {
-            // Only reached when every fallback field is Some.
-            present_stmts.push(quote! {
-                let Some(#var) = #ov else {
-                    return Err(#reader_ty::missing(stringify!(#ident)));
-                };
-            });
-        }
-        quote! {
-            if #(#conds)||* {
-                let __def = #def_call;
-                #(#unwrap_stmts)*
-                Ok(#constructor { #(#field_names: #field_vars,)* })
-            } else {
-                #(#present_stmts)*
-                Ok(#constructor { #(#field_names: #field_vars,)* })
-            }
-        }
-    };
-
     Ok(quote! {
         #(#normal_stmts)*
         #(#post_stmts)*
-        #construct
+        Ok(#constructor { #(#field_names: #field_vars,)* })
     })
 }
 

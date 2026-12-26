@@ -56,17 +56,28 @@ struct Bright {
 /// freedom where a motion link drives the value it stops, since the link is held to it there, so
 /// only those limits count; [`bright_joints`] reads the others from the design each time.
 fn construction(s: &Session) -> u64 {
+    use solidcraft_engine::doc::json_layout::to_compact_json;
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for j in &s.doc.assembly.joints {
-        format!("{} {:?} {:?} {:?} {} {} {} {}", j.id, j.kind, j.a, j.b, j.flip, j.offset, j.angle, j.suppressed).hash(&mut h);
+        (
+            j.id,
+            to_compact_json(&j.kind).ok(),
+            to_compact_json(&j.a).ok(),
+            to_compact_json(&j.b).ok(),
+            j.flip,
+            j.offset.to_bits(),
+            j.angle.to_bits(),
+            j.suppressed,
+        )
+            .hash(&mut h);
     }
-    format!("{:?}", s.doc.assembly.rigid_groups).hash(&mut h);
-    format!("{:?}", s.doc.assembly.origins).hash(&mut h);
-    format!("{:?}", s.doc.assembly.links).hash(&mut h);
+    to_compact_json(&s.doc.assembly.rigid_groups).ok().hash(&mut h);
+    to_compact_json(&s.doc.assembly.origins).ok().hash(&mut h);
+    to_compact_json(&s.doc.assembly.links).ok().hash(&mut h);
     for l in &s.doc.assembly.links {
         let held = s.doc.assembly.joints.iter().find(|j| j.id == l.b).and_then(|j| j.limits.get(l.ib).copied().flatten());
-        format!("{held:?}").hash(&mut h);
+        held.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())).hash(&mut h);
     }
     for o in s.doc.active_occurrences() {
         (o.id, o.parent, o.grounded).hash(&mut h);

@@ -6820,7 +6820,7 @@ pub fn part_scope_participants(component: u64) -> Vec<String> {
     vec![format!("{PART_SCOPE}{component}")]
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct Feature {
     pub id: u64,
     pub name: String,
@@ -7553,7 +7553,7 @@ fn compose_rename_step(cur: &mut std::collections::BTreeMap<String, String>, ste
 }
 
 /// The document.
-#[derive(Clone, Debug, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Document {
     /// Repairs made while opening this design, reported by `doc.open`; never saved.
     #[serde(skip)]

@@ -1713,7 +1713,7 @@ impl BodiesFolders {
 // Accepted control-channel ranges may differ from slider ranges (look_at_speed).
 macro_rules! preference_settings {
     (; legacy { $($legacy:ident: $legacy_ty:ty = $legacy_default:expr;)* } $( $(#[$doc:meta])* $field:ident: $ty:ty = $default:expr $(, $page:expr)? $(, accept($accepted:expr))? $(=> $control:ident($($args:tt)*))? ;)*) => {
-        #[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
+        #[derive(solidcraft_derive::CloneNoInline, Debug, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
         #[serde(default)]
         pub struct Prefs {
             $($(#[$doc])* pub $field: $ty,)*

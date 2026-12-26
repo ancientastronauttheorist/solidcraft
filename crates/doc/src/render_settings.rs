@@ -279,7 +279,7 @@ impl RenderSetup {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, Default, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, Deserialize)]
 #[serde(try_from = "UncheckedSettings")]
 pub struct RenderSettings {
     pub setups: BTreeMap<String, RenderSetup>,

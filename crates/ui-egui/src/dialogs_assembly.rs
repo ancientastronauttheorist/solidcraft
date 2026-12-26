@@ -3214,11 +3214,16 @@ pub(crate) fn alignment_dialog(d: &Dialog) -> bool {
 }
 
 fn alignment_primary_key(s: &Session, f: &JointForm, inputs: &[SelInput]) -> u64 {
+    use solidcraft_engine::doc::json_layout::to_compact_json;
     use std::hash::{Hash, Hasher};
     let mut key = std::collections::hash_map::DefaultHasher::new();
     (s.revision, f.editing, f.primary_order, f.between_faces).hash(&mut key);
     for input in inputs.iter().take(f.alignment_base()) {
-        format!("{:?}{:?}", input.items, input.from_face).hash(&mut key);
+        to_compact_json(&input.items).ok().hash(&mut key);
+        input.from_face.len().hash(&mut key);
+        for (sel, kind, source) in &input.from_face {
+            (to_compact_json(sel).ok(), format!("{kind:?}{source:?}")).hash(&mut key);
+        }
     }
     key.finish()
 }

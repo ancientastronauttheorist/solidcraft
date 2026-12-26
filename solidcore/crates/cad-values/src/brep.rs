@@ -423,7 +423,7 @@ impl Curve {
 
 /// Unbounded surfaces, each with its (u, v) (docs/native-brep.md, "Surfaces"). Natural
 /// normals are ∂S/∂u × ∂S/∂v.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Surface {
     /// `origin + u * u_axis + v * v_axis` (STEP `PLANE`).
@@ -513,6 +513,40 @@ pub enum Surface {
     Sweep {
         definition: Box<sweep::SweepDefinition>,
     },
+}
+
+impl Clone for Surface {
+    #[inline(never)]
+    fn clone(&self) -> Self {
+        match self {
+            Self::Plane { origin, u_axis, v_axis } => Self::Plane { origin: *origin, u_axis: *u_axis, v_axis: *v_axis },
+            Self::PlaneThrough { origin, u_point, v_point } => Self::PlaneThrough { origin: *origin, u_point: *u_point, v_point: *v_point },
+            Self::Cylinder { frame, radius } => Self::Cylinder { frame: frame.clone(), radius: *radius },
+            Self::Cone { frame, radius_at_origin, half_angle } => {
+                Self::Cone { frame: frame.clone(), radius_at_origin: *radius_at_origin, half_angle: *half_angle }
+            }
+            Self::Sphere { frame, radius } => Self::Sphere { frame: frame.clone(), radius: *radius },
+            Self::Torus { frame, major_radius, minor_radius, tube_start } => {
+                Self::Torus { frame: frame.clone(), major_radius: *major_radius, minor_radius: *minor_radius, tube_start: *tube_start }
+            }
+            Self::BallPatch { center, radius } => Self::BallPatch { center: *center, radius: *radius },
+            Self::Spline { u_knots, v_knots, points } => {
+                Self::Spline { u_knots: u_knots.clone(), v_knots: v_knots.clone(), points: points.clone() }
+            }
+            Self::RationalSpline { u_knots, v_knots, homogeneous } => {
+                Self::RationalSpline { u_knots: u_knots.clone(), v_knots: v_knots.clone(), homogeneous: homogeneous.clone() }
+            }
+            Self::PlacedRevolution { profile, origin, axis, matrix, forward } => Self::PlacedRevolution {
+                profile: profile.clone(),
+                origin: *origin,
+                axis: *axis,
+                matrix: *matrix,
+                forward: *forward,
+            },
+            Self::Blend { definition } => Self::Blend { definition: definition.clone() },
+            Self::Sweep { definition } => Self::Sweep { definition: definition.clone() },
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Surface {

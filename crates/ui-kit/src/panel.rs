@@ -30,6 +30,7 @@ pub fn collapsible_header(ui: &mut Ui, icon: &str, title: &str, collapsed: &mut 
     header_impl(ui, (icon, None), title, Some(collapsed), true, on_close);
 }
 
+#[inline]
 fn header_impl(
     ui: &mut Ui,
     icon: (&str, Option<egui::Color32>),
@@ -38,33 +39,21 @@ fn header_impl(
     closeable: bool,
     on_close: impl FnOnce(),
 ) {
-    let mut on_close = Some(on_close);
-    header_actions(
-        ui,
-        icon,
-        title,
-        collapsed,
-        closeable,
-        &mut || {
-            if let Some(on_close) = on_close.take() {
-                on_close();
-            }
-        },
-        None,
-        true,
-    );
+    if header_actions(ui, icon, title, collapsed, closeable, None, true) {
+        on_close();
+    }
 }
 
+#[inline(never)]
 fn header_actions(
     ui: &mut Ui,
     icon: (&str, Option<egui::Color32>),
     title: &str,
     collapsed: Option<&mut bool>,
     closeable: bool,
-    on_close: &mut dyn FnMut(),
     actions: Option<(f32, &mut dyn FnMut(&mut Ui))>,
     rule: bool,
-) {
+) -> bool {
     let t = Tokens::get();
     let (rect, _) = ui.allocate_exact_size(vec2(dimension(ui.available_width()), header_height()), egui::Sense::hover());
     // Shared card chrome: 12 pt left inset, 19 pt icon, 8 pt gap and 26 pt close target.
@@ -83,13 +72,13 @@ fn header_actions(
         egui::pos2((rect.right() - t.space_8 - t.form_close_size / 2.0).max(rect.left()), rect.center().y),
         vec2(t.form_close_size, t.form_close_size),
     );
-    if closeable {
+    let closed = if closeable {
         let close = icon_button_at(ui, close_rect, "close", "ui.close");
         solidcraft_ui_registry::publish_handle("dialog:close", close.rect.center());
-        if close.clicked() {
-            on_close();
-        }
-    }
+        close.clicked()
+    } else {
+        false
+    };
     // The fold sits just left of the close button (at the bar's right end without one); the
     // accessory starts left of the fold, so a page window can offer both (Preferences search).
     let mut right = if closeable { close_rect.left() } else { rect.right() - t.space_8 };
@@ -134,6 +123,7 @@ fn header_actions(
     if rule {
         t.secondary_hline(ui.painter(), rect.x_range(), rect.bottom(), t.dialog_rule);
     }
+    closed
 }
 
 /// Where a feature panel's OK, Cancel and Apply sit (Preferences › Interface › Dialog buttons,
@@ -659,13 +649,12 @@ impl<'a> Panel<'a> {
             width,
             false,
             |ui, options| {
-                header_actions(
+                let _ = header_actions(
                     ui,
                     (options.icon, None),
                     options.title,
                     None,
                     false,
-                    &mut || {},
                     actions.map(|actions| (Tokens::get().control_height * 2.0, actions)),
                     true,
                 );
@@ -1706,7 +1695,9 @@ impl<'a> Window<'a> {
             // stay hidden until the fold expands the window again.
             self.actions("", "", None).show(ctx, true, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                header_actions(ui, (icon, Some(Tokens::get().form_primary)), title, fold, closeable, &mut || header_closed.set(true), None, false);
+                if header_actions(ui, (icon, Some(Tokens::get().form_primary)), title, fold, closeable, None, false) {
+                    header_closed.set(true);
+                }
             })
         } else {
             self.show_with_left(
@@ -1720,16 +1711,17 @@ impl<'a> Window<'a> {
                                 header(ui, state);
                             }
                         };
-                        header_actions(
+                        if header_actions(
                             ui,
                             (icon, Some(Tokens::get().form_primary)),
                             title,
                             fold,
                             closeable,
-                            &mut || header_closed.set(true),
                             Some((Tokens::get().space_24 * 9.0 + Tokens::get().space_14, &mut accessory)),
                             true,
-                        );
+                        ) {
+                            header_closed.set(true);
+                        }
                     }
                     page_list_sized(ui, selected, pages, state, rows, padding, if in_titlebar { None } else { header }, hooks, header.is_some());
                 },

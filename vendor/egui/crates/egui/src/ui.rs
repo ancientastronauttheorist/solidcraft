@@ -2332,16 +2332,18 @@ impl Ui {
         self.scope_builder(ui_builder, add_contents)
     }
 
+    #[doc(hidden)]
     #[inline(never)]
-    pub(crate) fn begin_scope(&mut self, ui_builder: UiBuilder) -> Self {
+    pub fn begin_scope(&mut self, ui_builder: UiBuilder) -> Self {
         let next_auto_id_salt = self.next_auto_id_salt;
         let child_ui = self.new_child(ui_builder);
         self.next_auto_id_salt = next_auto_id_salt; // HACK: we want `scope` to only increment this once, so that `ui.scope` is equivalent to `ui.allocate_space`.
         child_ui
     }
 
+    #[doc(hidden)]
     #[inline(never)]
-    pub(crate) fn end_scope(&mut self, mut child_ui: Self) -> Response {
+    pub fn end_scope(&mut self, mut child_ui: Self) -> Response {
         let response = child_ui.remember_min_rect();
         self.advance_cursor_after_rect(child_ui.min_rect());
         response

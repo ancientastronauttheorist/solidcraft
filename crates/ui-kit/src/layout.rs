@@ -413,28 +413,37 @@ pub fn action_row(ui: &mut Ui, key: &str, label: &str) -> bool {
 }
 
 /// Internal form geometry for controls which need several lines (e.g. text areas).
+#[inline]
 pub fn sized_row<R>(ui: &mut Ui, text: &str, height: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
-    let mut control = Some(control);
-    let mut out = None;
-    row_with_dyn(ui, text, height, false, &mut |ui, _| {
-        if let Some(f) = control.take() {
-            out = Some(f(ui));
-        }
-    });
-    out.unwrap_or_else(|| missing_closure_result())
+    let (mut child, state) = begin_row_ui(ui, text, height, false);
+    let out = control(&mut child);
+    end_row_ui(ui, text, child, state);
+    out
 }
 
 /// A row whose label also senses a drag; the control gets that drag first (None while a
 /// Preferences search hides the row). Tokens: `row`.
+#[inline]
 fn scrub_row<R>(ui: &mut Ui, text: &str, control: impl FnOnce(&mut Ui, Option<&Response>) -> R) -> R {
-    let mut control = Some(control);
-    let mut out = None;
-    row_with_dyn(ui, text, row_height(), true, &mut |ui, drag| {
-        if let Some(f) = control.take() {
-            out = Some(f(ui, drag));
+    let (mut child, state) = begin_row_ui(ui, text, row_height(), true);
+    let out = control(&mut child, state.drag());
+    end_row_ui(ui, text, child, state);
+    out
+}
+
+enum RowScopeState {
+    Hidden { unlabelled: bool },
+    Shown { passthrough: bool, frame: SizedRowFrame },
+}
+
+impl RowScopeState {
+    #[inline]
+    fn drag(&self) -> Option<&Response> {
+        match self {
+            Self::Hidden { .. } => None,
+            Self::Shown { frame, .. } => frame.drag.as_ref(),
         }
-    });
-    out.unwrap_or_else(|| missing_closure_result())
+    }
 }
 
 enum RowSearchMode {
@@ -472,17 +481,37 @@ fn end_row_search_hidden(ui: &mut Ui, text: &str, unlabelled: bool) {
 }
 
 #[inline(never)]
-fn row_with_dyn(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: &mut dyn FnMut(&mut Ui, Option<&Response>)) {
+fn begin_row_ui(ui: &mut Ui, text: &str, height: f32, scrub: bool) -> (Ui, RowScopeState) {
     match begin_row_search(ui, text) {
         RowSearchMode::Hidden { unlabelled } => {
-            super::settings_search::run_hidden_dyn(ui, text, &mut |ui| control(ui, None));
+            let child = super::settings_search::begin_hidden(ui, text);
+            (child, RowScopeState::Hidden { unlabelled })
+        }
+        mode @ (RowSearchMode::Passthrough | RowSearchMode::Normal) => {
+            let passthrough = matches!(mode, RowSearchMode::Passthrough);
+            let (frame, builder) = begin_sized_row(ui, text, height, scrub);
+            let mut child = ui.begin_scope(builder);
+            prepare_sized_row_control(&mut child, frame.control_rect);
+            (child, RowScopeState::Shown { passthrough, frame })
+        }
+    }
+}
+
+#[inline(never)]
+fn end_row_ui(ui: &mut Ui, text: &str, child: Ui, state: RowScopeState) {
+    match state {
+        RowScopeState::Hidden { unlabelled } => {
+            drop(child);
+            super::settings_search::end_hidden(ui);
             end_row_search_hidden(ui, text, unlabelled);
         }
-        RowSearchMode::Passthrough => {
-            sized_row_body_dyn(ui, text, height, scrub, control);
-            super::settings_search::pop_passthrough(ui);
+        RowScopeState::Shown { passthrough, frame } => {
+            let _ = ui.end_scope(child);
+            end_sized_row(ui, text, &frame);
+            if passthrough {
+                super::settings_search::pop_passthrough(ui);
+            }
         }
-        RowSearchMode::Normal => sized_row_body_dyn(ui, text, height, scrub, control),
     }
 }
 
@@ -566,15 +595,6 @@ fn end_sized_row(ui: &Ui, text: &str, frame: &SizedRowFrame) {
     solidcraft_ui_registry::publish_handle(&format!("dialog:row:{handle_key}"), frame.rect.center());
 }
 
-#[inline(never)]
-fn sized_row_body_dyn(ui: &mut Ui, text: &str, height: f32, scrub: bool, control: &mut dyn FnMut(&mut Ui, Option<&Response>)) {
-    let (frame, builder) = begin_sized_row(ui, text, height, scrub);
-    ui.scope_builder(builder, |ui| {
-        prepare_sized_row_control(ui, frame.control_rect);
-        control(ui, frame.drag.as_ref());
-    });
-    end_sized_row(ui, text, &frame);
-}
 
 /// A dim one-line caption in the control column of the row labelled `aligned_to`, directly under that
 /// row's control. It says in words what a colour or an icon shows, so colour is never the only cue.

@@ -548,7 +548,8 @@ pub fn hidden_response(ui: &mut Ui) -> Response {
     child.allocate_response(Vec2::ZERO, Sense::hover())
 }
 
-fn begin_hidden(ui: &mut Ui, salt: &str) -> Ui {
+#[inline(never)]
+pub(crate) fn begin_hidden(ui: &mut Ui, salt: &str) -> Ui {
     with(ui, |state| state.hiding = state.hiding.saturating_add(1));
     ui.new_child(
         UiBuilder::new()
@@ -558,26 +559,17 @@ fn begin_hidden(ui: &mut Ui, salt: &str) -> Ui {
     )
 }
 
-fn end_hidden(ui: &mut Ui) {
+#[inline(never)]
+pub(crate) fn end_hidden(ui: &mut Ui) {
     with(ui, |state| state.hiding = state.hiding.saturating_sub(1));
 }
 
-#[inline(never)]
-pub(crate) fn run_hidden_dyn(ui: &mut Ui, salt: &str, add: &mut dyn FnMut(&mut Ui)) {
-    let mut child = begin_hidden(ui, salt);
-    add(&mut child);
-    end_hidden(ui);
-}
-
+#[inline]
 pub fn run_hidden<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let mut add = Some(add);
-    let mut out = None;
-    run_hidden_dyn(ui, salt, &mut |ui| {
-        if let Some(f) = add.take() {
-            out = Some(f(ui));
-        }
-    });
-    out.expect("run_hidden_dyn invokes closure once")
+    let mut child = begin_hidden(ui, salt);
+    let out = add(&mut child);
+    end_hidden(ui);
+    out
 }
 
 fn extra_hit(state: &State, key: &str) -> bool {

@@ -958,7 +958,7 @@ pub struct Fit {
 }
 
 /// A joint between two occurrences.
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializeDoc)]
 pub struct Joint {
     pub id: u64,
     pub name: String,
@@ -1565,7 +1565,7 @@ fn coupled(doc: &Document, st: &ModelState, l: &MotionLink, c: &Coupling) -> Res
 }
 
 /// Joints, joint origins and motion links of a design.
-#[derive(Clone, Debug, Default, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(solidcraft_derive::CloneNoInline, Debug, Default, solidcraft_derive::PartialEqNoInline, solidcraft_derive::SerializeJson, Deserialize)]
 pub struct Assembly {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joints: Vec<Joint>,

@@ -2823,7 +2823,7 @@ pub(crate) fn lit<'a>(
         // What it stands for too: two entries that read the same can point at different things
         // (an entry without persistent names lights its selection as it was picked). `Sel` holds
         // floats, so its text stands in for it.
-        (&e.label, &e.detail, e.group, &e.names, format!("{:?}", e.sels)).hash(&mut hasher);
+        (&e.label, &e.detail, e.group, &e.names, solidcraft_engine::doc::json_layout::to_compact_json(&e.sels).ok()).hash(&mut hasher);
     }
     let key = hasher.finish();
     if let Some((cached, sels)) = cache.as_ref()

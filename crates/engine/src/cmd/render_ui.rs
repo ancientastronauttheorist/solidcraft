@@ -1,4 +1,5 @@
 //! Transient Render view requests and explicit refusals for planned interactions.
+use solidcraft_geom::CollectJsonMap as _;
 use super::CommandSpec;
 use crate::schema::appearance::{AppearancePaintParams, AppearancePaintResult, AppearancePickUpParams, AppearancePickUpResult};
 use crate::schema::render_jobs::Job;
@@ -187,7 +188,7 @@ pub(crate) fn batch_request(s: &Session, params: &Value) -> Result<Value> {
         solidcraft_doc::render_settings::RenderSettings::validate_name(name).map_err(|error| bad("render.batch", error.to_string()))?;
     }
     let common = if let Some(request) = input.request {
-        Value::Object(request.into_iter().collect())
+        Value::Object(request.into_iter().collect_json_map())
     } else {
         let setup = s.doc.render.setups.values().next().ok_or_else(|| bad("render.batch", "no saved shots"))?;
         json!({"settings":setup})

@@ -6,6 +6,7 @@
 //! Trim/Extend (`frame.trim`): members picked in the view trimmed or extended to other members
 //! (butt joints), planar faces or planes, with the end that moves and a weld gap.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::CollectBTree as _;
 use crate::dialogs::tool_body::{PickLayout, ToolBody, picks_range, render};
 use crate::tool_form::Field;
@@ -1909,7 +1910,7 @@ fn flat_commands(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<St
     // member's comes from the feature or a script, as its rows show none. A member no longer in the path sends none.
     let member = |k: &String| lines.contains(k) || pair_ends.iter().any(|(id, _)| id == k) || (m.continuous && k == "$path");
     let turns: Map<String, Value> =
-        m.turns.iter().filter(|(k, d)| member(k) && d.rem_euclid(360.0) != 0.0).map(|(k, d)| (k.clone(), json!(d))).collect();
+        m.turns.iter().filter(|(k, d)| member(k) && d.rem_euclid(360.0) != 0.0).map(|(k, d)| (k.clone(), json!(d))).collect_json_map();
     if !turns.is_empty() {
         p["turns"] = Value::Object(turns);
     }

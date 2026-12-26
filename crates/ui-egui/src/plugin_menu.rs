@@ -21,6 +21,7 @@
 //! one undo step. Optional field hooks use the same engine validation on a read-only command
 //! worker. Programmatic calls never open this dialog.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::CollectBTree as _;
 use solidcraft_engine::geom::SliceSort as _;
 use std::path::Path;
@@ -790,12 +791,12 @@ fn fields_with_preview_font(fields: &[(Field, Input)], key: &str, name: &str) ->
 fn refresh_with_memory(fields: &mut [(Field, Input)], remembered: Option<&Value>) -> bool {
     let mut order: Vec<(usize, usize)> = fields.iter().enumerate().map(|(i, (f, _))| (f.order, i)).collect();
     order.sort_erased();
-    let raw: Map<String, Value> = fields.iter().filter_map(|(f, i)| scalar_value(f, i).map(|v| (f.key.clone(), v))).collect();
+    let raw: Map<String, Value> = fields.iter().filter_map(|(f, i)| scalar_value(f, i).map(|v| (f.key.clone(), v))).collect_json_map();
     let Ok(mut values) = visible_values(&raw, fields.iter().map(|(f, _)| (f.key.as_str(), &f.conditions))) else { return false };
     for (_, index) in order {
         let Some((field, input)) = fields.get_mut(index) else { continue };
         let controls: Map<String, Value> =
-            field.conditions.dependencies().iter().filter_map(|k| values.get(k).map(|v| (k.clone(), v.clone()))).collect();
+            field.conditions.dependencies().iter().filter_map(|k| values.get(k).map(|v| (k.clone(), v.clone()))).collect_json_map();
         let changed = field.controls.as_ref() != Some(&controls);
         field.visible = field.conditions.visible(&values);
         field.enabled = field.conditions.enabled(&values);
@@ -2093,7 +2094,7 @@ fn open_form_with_guard(
                 .iter()
                 .filter(|(key, _)| dialog.fields.as_ref().is_none_or(|fields| !fields.iter().any(|(field, _)| &field.key == *key)))
                 .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
+                .collect_json_map();
             (!extra.is_empty()).then_some(Value::Object(extra))
         }
     };
@@ -2293,7 +2294,7 @@ impl EntryDialog {
     ) -> std::collections::BTreeMap<String, String> {
         let schema = self.plugin.entries.iter().find(|e| e.name == self.entry).map(|e| &e.input_schema).unwrap_or(&Value::Null);
         let mut values =
-            Value::Object(fields.iter().filter(|(f, _)| sends_field(f)).filter_map(|(f, i)| input_value(f, i).map(|v| (f.key.clone(), v))).collect());
+            Value::Object(fields.iter().filter(|(f, _)| sends_field(f)).filter_map(|(f, i)| input_value(f, i).map(|v| (f.key.clone(), v))).collect_json_map());
         if let Some(extra) = &self.prefill_extra {
             match (values.as_object_mut(), extra.as_object()) {
                 (Some(values), Some(extra)) => values.extend(extra.clone()),

@@ -3,6 +3,7 @@
 //! continuity seams, isocurves and curvature combs) are one group: one at a time is on, and
 //! `inspect.analysis` says which or turns it off.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::SliceSort as _;
 use cad_values::Vec3;
 use serde_json::{Value, json};
@@ -1739,8 +1740,7 @@ impl Summary {
 
     /// How many seams meet each order at best, by its word (`g0` … `g4`).
     fn orders(&self) -> serde_json::Map<String, Value> {
-        kernel::Continuity::ALL.into_iter().zip(self.by_order).map(|(g, n)| (g.as_str().to_string(), json!(n))).collect()
-    }
+        kernel::Continuity::ALL.into_iter().zip(self.by_order).map(|(g, n)| (g.as_str().to_string(), json!(n))).collect_json_map()}
 
     /// The worst verdict over the edges measured (`None` when there was nothing to measure).
     /// [`kernel::SeamVerdict`] runs from the best continuity to the worst.

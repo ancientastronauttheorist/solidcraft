@@ -1772,8 +1772,7 @@ fn nearest_lists(
             }
         }
     }
-    order.keys().map(|&i| (i, measured(known, &met, i).into_iter().take(count).collect())).collect()
-}
+    order.keys().map(|&i| (i, measured(known, &met, i).into_iter().take(count).collect())).collect_btree_map()}
 
 /// One subject's candidates, met in the order of the full list of them sorted by (box gap, body):
 /// from a best-first walk of the boxes' [`Bvh`], or that list itself when some box is not finite.

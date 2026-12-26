@@ -4,6 +4,7 @@
 //! exactly: same ids, names, parameter names and stored edge and face names. Trimming the
 //! script after a step gives the design as it was at that step.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1284,7 +1285,7 @@ fn config_steps(doc: &Document, has_body: &dyn Fn(&str) -> bool, omitted: &mut V
         if name.is_empty() || name.trim() != name || name.len() > 128 || !names.insert(name) || row.cells.len() != table.columns.len() {
             return Err(format!("row `{name}` that config.row can't add by name"));
         }
-        let values: Map<String, Value> = table.columns.iter().zip(&row.cells).map(|(c, v)| (doc.config_key(c), json!(v))).collect();
+        let values: Map<String, Value> = table.columns.iter().zip(&row.cells).map(|(c, v)| (doc.config_key(c), json!(v))).collect_json_map();
         out.push(step("config.row", json!({"name": name, "values": values})));
     }
     if !table.rules.is_empty() {

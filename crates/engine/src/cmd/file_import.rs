@@ -7,6 +7,7 @@
 //! together by one rigid group (`RigidGroup`), so the import moves as one; `component.unlock`
 //! releases them.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -922,7 +923,7 @@ fn seed_component_metadata(doc: &mut Document, component: u64, meta: &StepMetada
     let mut metadata = solidcraft_doc::Metadata(map);
     if !meta.properties.is_empty() {
         let props: serde_json::Map<String, serde_json::Value> =
-            meta.properties.iter().map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))).collect();
+            meta.properties.iter().map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))).collect_json_map();
         // The mirror is a namespaced object, so it is limited to 64 KiB; a larger one is left out
         // and the free properties stay on the component.
         let _ = metadata.set(solidcraft_doc::metadata::Owner::Component, "step.properties", serde_json::Value::Object(props));

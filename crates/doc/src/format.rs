@@ -239,6 +239,7 @@
 //! `src/drawing/format/`, in `v<N>/` or `pending/` as above, and the release script folds that
 //! folder too.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::CollectBTree as _;
 use serde_json::Value;
 
@@ -589,7 +590,7 @@ fn v2_to_v3(v: &mut Value) -> Result<()> {
         return Ok(());
     }
     let bodies: serde_json::Map<String, Value> =
-        old.iter().map(|(k, c)| (k.clone(), serde_json::json!({"name": "Custom", "color": c, "opacity": 1.0}))).collect();
+        old.iter().map(|(k, c)| (k.clone(), serde_json::json!({"name": "Custom", "color": c, "opacity": 1.0}))).collect_json_map();
     if let Some(o) = v.as_object_mut() {
         o.insert("appearances".into(), serde_json::json!({ "bodies": bodies }));
     }

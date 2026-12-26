@@ -993,7 +993,7 @@ pub(super) fn edit_object(app: &mut SolveApp, kind: &str, object: u64) {
     if page_for(drawing, object) != Some(kind) {
         return;
     }
-    let params = serde_json::Value::Object(serde_json::Map::from_iter([
+    let params = serde_json::Value::Object(solidcraft_geom::json_map_from([
         (receiver.into(), serde_json::json!(solidcraft_engine::doc::ids::encode(object))),
         ("set".into(), serde_json::json!({})),
     ]));

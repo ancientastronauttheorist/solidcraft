@@ -15,6 +15,7 @@
 //! notice until its picks are made again (Q24); the caller keeps that shape, this module builds
 //! nothing for it.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::BTreeMap;
 
@@ -225,8 +226,7 @@ fn left_out(features: &[Feature], marker: Option<usize>) -> BTreeMap<u64, (&Feat
             };
             Some((f.id, (f, why)))
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// Why `pick`, lost, is left out with a feature in `out`: its part is not among `parts` and a left
 /// out feature keeps its name (another feature may make a body of that name while the left out

@@ -15,6 +15,7 @@
 //! [`complete`] adds suggestions (parameters, functions, units) under any expression box: the
 //! names come from `parameters.complete`, cached per document revision by [`publish`].
 
+use solidcraft_geom::CollectJsonMap as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use std::sync::Arc;
 
@@ -1637,8 +1638,7 @@ fn held(d: &ParamsDialog, rows: &[Row]) -> serde_json::Map<String, Value> {
         .filter_map(|r| {
             d.editing.get(&r.name).filter(|e| (is_text_param(r) || !e.trim().is_empty()) && **e != r.expression).map(|e| (r.name.clone(), json!(e)))
         })
-        .collect()
-}
+        .collect_json_map()}
 
 /// The hint at the top of the dialog: when edits apply, as the check box under it says.
 fn hint(live: bool) -> &'static str {
@@ -1784,7 +1784,7 @@ fn revert_applied(app: &mut SolveApp, d: &mut ParamsDialog) -> bool {
             let current = &now.iter().find(|r| r.name == *name)?.expression;
             (d.applying.contains_key(name) || (listed == current && current != before)).then(|| (name.clone(), json!(before)))
         })
-        .collect();
+        .collect_json_map();
     if !changes.is_empty() {
         let params = json!({"changes": changes});
         d.error = if d.applying.is_empty() { app.run("parameters.change", params) } else { app.run_heavy("parameters.change", params) }.err();

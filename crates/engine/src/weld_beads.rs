@@ -1285,8 +1285,7 @@ impl Session {
             let from = at.get(&feature).copied().unwrap_or(usize::MAX);
             made.state.bodies.iter().any(|b| b.feature == feature && !removes.iter().any(|&(i, name)| i > from && name == b.name))
         };
-        self.doc.weld_bodies.iter().filter(|b| stands(b.feature)).map(|b| b.weld).collect()
-    }
+        self.doc.weld_bodies.iter().filter(|b| stands(b.feature)).map(|b| b.weld).collect_btree_set()}
 
     /// The weld whose bead body `name` of the model is, converted (`weld.to_bodies`), while the
     /// body is as it was made: none once a feature changed its shape.

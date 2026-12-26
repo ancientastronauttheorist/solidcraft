@@ -5,6 +5,7 @@
 //! which become dimension constraints. Values are expressions ("25", "1 in", "d1 * 2"), or
 //! `name = expression`, which also defines the user parameter `name` (#7567).
 
+use solidcraft_geom::CollectJsonMap as _;
 use crate::ui_kit::{Container, Surface};
 use cad_geom::det::DetMath;
 use cad_geom::sketch::{corner_at_width, width_across};
@@ -824,7 +825,7 @@ pub fn dimensions(t: &Tool) -> Value {
         // An empty box means "not typed": draw freely with no permanent dimension (#28157, #17052).
         .filter(|dimension| is_typed(dimension) && is_dimension(t, dimension.label))
         .map(|dimension| (dimension.label.to_ascii_lowercase().replace(' ', "_"), json!(dimension.value)))
-        .collect::<serde_json::Map<_, _>>();
+        .collect_json_map();
     Value::Object(values)
 }
 

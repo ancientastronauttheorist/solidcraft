@@ -93,7 +93,7 @@ pub fn kernel_route() -> KernelRoute {
 pub fn route_spelling() -> std::collections::BTreeMap<String, String> {
     let spelling = solidcraft_kernel_api::asked::route().spelling();
     match active_backend() {
-        backend if spelling.is_empty() && backend != "solidcore" => std::collections::BTreeMap::from([("*".to_owned(), backend.to_owned())]),
+        backend if spelling.is_empty() && backend != "solidcore" => cad_geom::sort::btree_map_from([("*".to_owned(), backend.to_owned())]),
         _ => spelling,
     }
 }
@@ -146,9 +146,9 @@ mod tests {
     #[test]
     fn a_cache_names_the_route_that_made_it_when_another_kernel_is_asked() {
         assert_eq!(cache_kernel_name("solidcore", &std::collections::BTreeMap::new()), "solidcore");
-        let other = std::collections::BTreeMap::from([("*".to_owned(), "other".to_owned())]);
+        let other = cad_geom::sort::btree_map_from([("*".to_owned(), "other".to_owned())]);
         assert_eq!(cache_kernel_name("solidcore", &other), "solidcore route:*=other");
-        let fillet = std::collections::BTreeMap::from([("fillet".to_owned(), "other".to_owned())]);
+        let fillet = cad_geom::sort::btree_map_from([("fillet".to_owned(), "other".to_owned())]);
         assert_eq!(cache_kernel_name("solidcore", &fillet), "solidcore route:fillet=other");
     }
 

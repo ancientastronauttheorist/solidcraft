@@ -9,6 +9,7 @@
 //!   don't derive `JsonSchema` (the doc crate doesn't depend on schemars).
 //! - `surface` is passed on whole to `render.library.surface.prepare`, which checks it.
 
+use solidcraft_geom::CollectJsonMap as _;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::Value;
 use solidcraft_doc::render_optics::OpticalMaterial;
@@ -44,8 +45,7 @@ pub const SETUP_FIELDS: &[&str] = &[
 
 /// Each setup field, without its own schema: `patched_settings` checks the values.
 fn setup_properties() -> serde_json::Map<String, Value> {
-    SETUP_FIELDS.iter().map(|field| (field.to_string(), Value::Object(serde_json::Map::new()))).collect()
-}
+    SETUP_FIELDS.iter().map(|field| (field.to_string(), Value::Object(serde_json::Map::new()))).collect_json_map()}
 
 fn set_schema(_: &mut SchemaGenerator) -> Schema {
     json_schema!({

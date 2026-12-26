@@ -515,8 +515,7 @@ fn merge_region(before: &BTreeSet<Element>, found: &BTreeSet<Element>, mode: Reg
     }
 }
 fn logical_edges(faces: &[Vec<usize>]) -> BTreeSet<Element> {
-    faces.iter().flat_map(|face| face.iter().zip(face.iter().cycle().skip(1)).take(face.len()).map(|(&a, &b)| edge(a, b))).collect()
-}
+    faces.iter().flat_map(|face| face.iter().zip(face.iter().cycle().skip(1)).take(face.len()).map(|(&a, &b)| edge(a, b))).collect_btree_set()}
 fn valid_region(app: &SolveApp, found: &BTreeSet<Element>) -> bool {
     live_cad::selection_geometry(app).and_then(|exact| exact.logical.as_ref().ok()).is_some_and(|logical| {
         logical.accepts(found, app.forms_prototype.pick)
@@ -533,7 +532,7 @@ fn valid_region_owned(app: &SolveApp, found: &BTreeSet<Element>, owners: Option<
         return false;
     }
     let vertices: BTreeSet<_> =
-        form.logical.faces.iter().flatten().copied().filter(|&id| id < form.logical.points.len() && id < form.surface.vertices.len()).collect();
+        form.logical.faces.iter().flatten().copied().filter(|&id| id < form.logical.points.len() && id < form.surface.vertices.len()).collect_btree_set();
     let edges = logical_edges(&form.logical.faces);
     let mut owned = BTreeSet::new();
     let mapped = owners.is_some_and(|owners| {

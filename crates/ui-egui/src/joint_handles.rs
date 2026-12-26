@@ -89,8 +89,7 @@ pub(crate) fn began_on(app: &SolveApp) -> Option<(&Arc<Document>, &Arc<ModelStat
 
 fn moves(design: &Document, pose: &Document) -> BTreeMap<u64, Mat> {
     let mine: BTreeMap<u64, &Mat> = design.occurrences.iter().map(|o| (o.id, &o.transform)).collect_btree_map();
-    pose.occurrences.iter().filter(|o| mine.get(&o.id).is_some_and(|m| **m != o.transform)).map(|o| (o.id, o.transform)).collect()
-}
+    pose.occurrences.iter().filter(|o| mine.get(&o.id).is_some_and(|m| **m != o.transform)).map(|o| (o.id, o.transform)).collect_btree_map()}
 
 pub(crate) fn selected_occurrence(app: &SolveApp) -> Option<u64> {
     let mut selected = None;

@@ -836,7 +836,7 @@ impl Sketch {
                 }
                 None
             })
-            .collect();
+            .collect_btree_set();
         let mut detached = BTreeMap::new();
         for centre in centres {
             let position = candidate.points.get(centre).ok_or_else(|| invalid("missing offset arc centre"))?.pos;

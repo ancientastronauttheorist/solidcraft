@@ -275,8 +275,7 @@ fn curve_by_id_with(sk: &Sketch, id: &str, cmd: &str, live: bool) -> Result<usiz
 
 /// The curve ids a sketch holds, to tell afterwards which pieces a cut made.
 fn curve_ids(sk: &Sketch) -> std::collections::BTreeSet<String> {
-    sk.curves.iter().map(|c| c.id.clone()).collect()
-}
+    sk.curves.iter().map(|c| c.id.clone()).collect_btree_set()}
 
 /// The pieces a Break or Trim cut `curve` into, in order, for the features that list it to
 /// follow ([`solidcraft_doc::Document::follow_split_curve`]): none when the cut made no new

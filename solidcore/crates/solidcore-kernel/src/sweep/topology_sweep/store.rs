@@ -23,6 +23,7 @@
 //! when it is inserted or adopted, and a taken body gets a copy of its live objects'
 //! lists back.
 
+use cad_geom::sort::CollectBTree as _;
 pub(crate) mod classification;
 mod merge;
 
@@ -605,7 +606,7 @@ impl<'a> SweepStore<'a> {
                     crate::topology::loopuse::notify_ref(x).key,
                 )
             })
-            .collect();
+            .collect_btree_map();
         let mut own = (*self.attributes).clone();
         own.retain_rekeyed(&|key| names.get(&key).copied())?;
         Ok(own)

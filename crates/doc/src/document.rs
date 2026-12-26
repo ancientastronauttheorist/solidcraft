@@ -8767,8 +8767,7 @@ impl Document {
                 FeatureKind::Sketch { sketch, .. } => sketch.driven_dimension_params().into_iter().map(String::as_str).collect::<Vec<_>>(),
                 _ => Vec::new(),
             });
-            stored.chain(feature_inputs).chain(driven).collect()
-        }
+            stored.chain(feature_inputs).chain(driven).collect_btree_set()}
         let (before, after) = (names(previous), names(self));
         let mut gone = before.difference(&after);
         let mut came = after.difference(&before);

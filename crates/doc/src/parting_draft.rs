@@ -724,8 +724,7 @@ impl Side {
 
     /// The faces of the body before the feature that this side has a piece of.
     fn input_faces(&self) -> BTreeSet<usize> {
-        (0..self.cut.body.face_count()).filter_map(|k| from_face(self.cut.body.history(), k, 0)).collect()
-    }
+        (0..self.cut.body.face_count()).filter_map(|k| from_face(self.cut.body.history(), k, 0)).collect_btree_set()}
 
     /// The side tag of each face of `drafted`: `role` for a piece of a face the parting plane
     /// cuts (one in `crossing`), `None` for any other face.
@@ -842,8 +841,7 @@ pub(crate) fn evaluate(
     }
     // The kept faces of a side cut from it (faces from a kept face of the body).
     let kept_on = |piece: &Traced| -> BTreeSet<usize> {
-        (0..piece.body.face_count()).filter(|&k| from_face(piece.body.history(), k, 0).is_some_and(|f| kept_input.contains(&f))).collect()
-    };
+        (0..piece.body.face_count()).filter(|&k| from_face(piece.body.history(), k, 0).is_some_and(|f| kept_input.contains(&f))).collect_btree_set()};
 
     // Faces are refused side by side, after the cut ([`refused_on_side`]): a face's draft
     // depends on the side it is on.

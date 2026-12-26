@@ -87,6 +87,7 @@ pub use mesh::weld_distance;
 pub use solidcore_nurbs::Grid;
 pub use solidcraft_math::Aabb2;
 pub use solidcraft_math::{CollectBTree, SliceSort, btree_map_from, btree_set_from, sort_f64};
+pub use json_ser::{CollectJsonMap, json_map_from};
 pub use solidcraft_math::sort;
 pub use solidcraft_math::ArcMap;
 pub use solidcraft_math::Chain;

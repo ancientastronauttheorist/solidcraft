@@ -77,8 +77,7 @@ fn imported_items(body: &kernel::Body) -> BTreeSet<(u64, u64)> {
             FaceSource::Imported { item, producer: Some(producer), .. } => Some((*producer, *item)),
             _ => None,
         })
-        .collect()
-}
+        .collect_btree_set()}
 
 /// The components holding `issue`'s part, one per place the file puts it (several places can
 /// share one): `top`, the import's own component, when the issue names none.

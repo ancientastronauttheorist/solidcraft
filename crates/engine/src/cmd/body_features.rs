@@ -1,6 +1,7 @@
 //! Which timeline features built each body (#11945): the data behind `model.body_features` and
 //! the Browser's optional features-under-bodies tree.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -65,8 +66,7 @@ impl Session {
             .bodies
             .iter()
             .map(|b| (b.name.clone(), before.get(&b.name).map(|(_, _, list)| list.clone()).unwrap_or_else(|| vec![b.feature])))
-            .collect()
-    }
+            .collect_btree_map()}
 }
 
 /// `list` with the features of what was consumed and the feature `id` added, once each, in

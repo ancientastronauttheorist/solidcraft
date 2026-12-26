@@ -3,6 +3,7 @@
 //! (fixed, drawn purple, updated when the upstream geometry changes). Break Link turns them into
 //! normal geometry.
 
+use solidcraft_geom::CollectBTree as _;
 use cad_values::{Plane, Vec2, Vec3};
 use serde_json::{Value, json};
 use solidcraft_doc::project::resolve_at;
@@ -1230,8 +1231,7 @@ pub(super) fn link_pieces(
             };
             (link.id, pieces)
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// Add a link for `src` to sketch `id` in `doc` (not stored in the session), reading the exact
 /// `placement` of another component when given. Returns the link id.

@@ -5,6 +5,7 @@
 //! list of common finishes) through one `component.metadata.set`
 //! per definition, sending only the fields that were edited. The toolbar's Bill of Materials (`ui.start` of `assembly.bom`) opens it.
 
+use solidcraft_geom::CollectJsonMap as _;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -174,7 +175,7 @@ fn apply(app: &mut SolveApp, d: &mut BomPanel, row: &Value) {
         let known = d.opened.get(&c.to_string());
         let sent = |at: usize, now: &String| known.and_then(|k| k.get(at)) != Some(now);
         let params: Map<String, Value> =
-            edit_keys().zip(&d.fields).enumerate().filter(|(at, (_, v))| sent(*at, v)).map(|(_, (k, v))| (k.to_string(), json!(v))).collect();
+            edit_keys().zip(&d.fields).enumerate().filter(|(at, (_, v))| sent(*at, v)).map(|(_, (k, v))| (k.to_string(), json!(v))).collect_json_map();
         if params.is_empty() {
             continue;
         }

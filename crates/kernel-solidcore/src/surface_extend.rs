@@ -1022,8 +1022,7 @@ fn neighbours(r: &brep::Brep, f: usize) -> BTreeSet<usize> {
         .filter(|e| e.uses.iter().any(|u| u.face as usize == f))
         .flat_map(|e| e.uses.iter().map(|u| u.face as usize))
         .filter(|g| *g != f)
-        .collect()
-}
+        .collect_btree_set()}
 
 /// Refuses `piece` (face `f` of `body`, grown or cut alone) where it crosses a face of `body`, but
 /// those in `skip`, or ends on it: SMLib's imprint of each by the other ([`meet`]) makes an edge

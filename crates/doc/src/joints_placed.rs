@@ -592,8 +592,7 @@ impl Document {
     /// design that links this one records as [`LinkTree::nested`].
     pub fn flexible_at_any_depth(&self) -> BTreeSet<u64> {
         let trees = self.links.values().filter_map(|link| link.tree.as_ref());
-        trees.flat_map(|tree| tree.flexible.keys().chain(tree.nested.iter()).copied()).collect()
-    }
+        trees.flat_map(|tree| tree.flexible.keys().chain(tree.nested.iter()).copied()).collect_btree_set()}
 }
 
 /// Where a joint side is in a linked subassembly, as the joint solver takes it.
@@ -993,8 +992,7 @@ fn moving<K: Ord + Clone>(sides: &[[Option<K>; 2]]) -> BTreeSet<K> {
             todo.extend(next.get(inner).into_iter().flatten().copied());
         }
     }
-    reached.into_iter().cloned().collect()
-}
+    reached.into_iter().cloned().collect_btree_set()}
 
 /// The design as the solver takes it: every copy of an inner occurrence that a flexible
 /// occurrence's joints move has a place of its own, and each joint side on an occurrence inside

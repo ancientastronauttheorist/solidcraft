@@ -10,7 +10,7 @@
 //! the holes were picked. Esc drops the set being made and takes it off the sheet; with none, it
 //! puts the tool away. One hole is the Center Mark tool's (#25430). A hole is a circle or an arc in
 //! the model seen face on, picked and shaded with the drawing tools' shared pick ([`edge_pick`]).
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use solidcraft_engine::doc::drawing::centre_circle::HoleFit;
 use solidcraft_engine::doc::{Document, expr::Kind, ids};
 use solidcraft_engine::drawing_scene::SheetObject;
@@ -222,7 +222,7 @@ fn removes_of(reply: &Value) -> Vec<(&'static str, Value)> {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .map(move |id| (remove, Value::Object(Map::from_iter([(key.to_owned(), id.clone())]))))
+                .map(move |id| (remove, Value::Object(solidcraft_geom::json_map_from([(key.to_owned(), id.clone())]))))
         })
         .collect()
 }

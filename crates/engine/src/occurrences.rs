@@ -1863,8 +1863,7 @@ impl Session {
             .into_iter()
             .filter(|(_, source, _, _, _)| removed.contains(source))
             .map(|(world, ..)| world)
-            .collect()
-    }
+            .collect_btree_set()}
 
     /// Drops occurrence `id`'s pending move, its records and an exploded view's record of it, as
     /// [`Session::clear_pending_moves_of`] does for several.

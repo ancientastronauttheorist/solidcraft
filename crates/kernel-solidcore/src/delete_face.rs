@@ -369,7 +369,7 @@ fn wraps_loops(
             _ => false,
         })
     };
-    let borders = |u: &AUse| -> BTreeSet<usize> { efaces.get(&u.edge).into_iter().flatten().copied().filter(|x| del.contains(x)).collect() };
+    let borders = |u: &AUse| -> BTreeSet<usize> { efaces.get(&u.edge).into_iter().flatten().copied().filter(|x| del.contains(x)).collect_btree_set()};
     let mut ends: Option<(f64, f64)> = None;
     for l in loops {
         let on: Vec<usize> = (0..l.len()).filter(|k| l.get(*k).is_some_and(|u| gap_edge(u.edge))).collect();

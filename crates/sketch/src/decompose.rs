@@ -638,8 +638,8 @@ impl<'a> Graph<'a> {
             };
             if let Some((v, frame)) = offset {
                 let base = g.at(lo).unwrap_or_default();
-                let pts = BTreeMap::from([(lo, base), (hi, base + v)]);
-                pairs.push(Some(Cluster { frame, pts, via: BTreeMap::from([(lo, ends.0), (hi, ends.1)]), fresh: vec![lo, hi] }));
+                let pts = solidcraft_geom::sort::btree_map_from([(lo, base), (hi, base + v)]);
+                pairs.push(Some(Cluster { frame, pts, via: solidcraft_geom::sort::btree_map_from([(lo, ends.0), (hi, ends.1)]), fresh: vec![lo, hi] }));
             }
             if pairs.len() > MAX_CLUSTERS {
                 return None;

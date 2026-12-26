@@ -1,6 +1,7 @@
 //! Versioned design packages. Entries are never extracted to filesystem paths. The optional
 //! model cache is only read back by the build that wrote it, for the exact document it was
 //! written with.
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -190,8 +191,7 @@ pub fn is_design_container(bytes: &[u8]) -> bool {
 }
 
 fn fields(pairs: impl IntoIterator<Item = (&'static str, Value)>) -> Map<String, Value> {
-    pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
-}
+    pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect_json_map()}
 
 /// A design container's budgets ([`crate::limits`]).
 const LIMITS: Limits = Limits {

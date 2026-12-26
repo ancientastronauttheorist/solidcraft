@@ -1,4 +1,5 @@
 //! Manage configuration table. Commands and cell decoding remain in dialogs_motion.
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::CollectBTree as _;
 use super::{cell_value, column_parts, configuration_rules_ui, table, unit_of};
 use crate::ui_kit::BackingTooltipExt as _;
@@ -383,7 +384,7 @@ pub(super) fn configurations_rows(
                         new_row.trim().to_string()
                     };
                     let values: serde_json::Map<String, Value> =
-                        rule_editor.new_values.iter().map(|(col, text)| (col.clone(), cell_value(col, text))).collect();
+                        rule_editor.new_values.iter().map(|(col, text)| (col.clone(), cell_value(col, text))).collect_json_map();
                     let mut params = json!({"name":name});
                     if !values.is_empty() {
                         params["values"] = Value::Object(values);

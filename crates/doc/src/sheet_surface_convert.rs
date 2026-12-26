@@ -2003,8 +2003,7 @@ fn read_surfaces(
                 let sh = shape(h).ok()?;
                 (matches!(sh, Shape::Plane { .. }) && smooth(e, &sg, &sh)).then_some(h)
             })
-            .collect()
-    };
+            .collect_btree_set()};
     // Faces `g` and `h` of one cylinder between the same two planes: pieces of one bend that
     // cut-outs across it parted.
     let one_bend = |g: usize, h: usize| -> bool {
@@ -2022,8 +2021,7 @@ fn read_surfaces(
             .iter()
             .copied()
             .filter_map(|(e, h)| (h != g && side.contains(&h) && shape(h).is_ok_and(|sh| smooth(e, &sg, &sh))).then_some(h))
-            .collect()
-    };
+            .collect_btree_set()};
     // A modelled bend picked on its roll across the thickness from the faces picked: its outside
     // where they are its inside, or the other way round. Converting, every face taken is a panel
     // (see `behinds`), so that roll and the faces it runs into would be panels of the other side,

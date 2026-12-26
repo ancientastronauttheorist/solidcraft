@@ -286,8 +286,7 @@ fn views_moved(drawing: &Drawing, owners: &[u64], way: Vec2) -> BTreeMap<u64, Ve
             moved.extend(views);
         }
     }
-    moved.into_iter().filter_map(|view| Some((view, draft.view_centre(view).ok()? - drawing.view_centre(view).ok()?))).collect()
-}
+    moved.into_iter().filter_map(|view| Some((view, draft.view_centre(view).ok()? - drawing.view_centre(view).ok()?))).collect_btree_map()}
 
 /// What a sheet drag shown as a preview moves, and how far, as the one `drawing.object.move` on
 /// release moves it: each way with the objects of `objects` that go it. The first goes the whole

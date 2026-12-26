@@ -30,6 +30,7 @@
 
 #![allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-refusing tests, kept as written
 
+use cad_geom::sort::CollectBTree as _;
 use cad_geom::sort::SliceSort as _;
 use crate::math::det;
 use std::collections::BTreeSet;
@@ -711,8 +712,8 @@ fn certificate(k: &Kernel, b: &Brep, size: f64, frame: &Frame, tol: f64) -> Opti
     let mut controls = 262_144usize;
     // the cap reading, the support reading and their <= 8 tol comparison, beside the walls'
     let mut corridor = tol * 16.0;
-    let top_edges: BTreeSet<EdgeId> = face_edges(&faces.get(top.0)?.walk).collect();
-    let bottom_edges: BTreeSet<EdgeId> = face_edges(&faces.get(bottom.0)?.walk).collect();
+    let top_edges: BTreeSet<EdgeId> = face_edges(&faces.get(top.0)?.walk).collect_btree_set();
+    let bottom_edges: BTreeSet<EdgeId> = face_edges(&faces.get(bottom.0)?.walk).collect_btree_set();
     for &wall in &walls {
         let info = faces.get(wall)?;
         let surface = b.face(info.id).ok()?.surface.as_ref()?;

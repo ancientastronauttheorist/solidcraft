@@ -345,8 +345,7 @@ pub fn known_buttons(device: &str) -> Vec<u8> {
 /// The measured long-press jobs of `device` (the Enterprise's T, R and F give the opposite views).
 pub fn default_long_button_jobs(device: &str) -> std::collections::BTreeMap<u8, ButtonJob> {
     let table = measured_ids(device).and_then(|(vendor, product)| solidcraft_space_mouse::buttons::long_defaults(vendor, product));
-    table.unwrap_or_default().into_iter().filter_map(|(number, action)| Some((number, job_of(action)?))).collect()
-}
+    table.unwrap_or_default().into_iter().filter_map(|(number, action)| Some((number, job_of(action)?))).collect_btree_map()}
 
 /// Whether a button may do anything now: only where navigation and the keyboard shortcuts would
 /// work (`navigate_frame`, `toolbar::shortcuts`), so a press in the background, with a picker open

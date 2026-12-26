@@ -156,8 +156,7 @@ impl Drawing {
     /// The image files something in the drawing uses: the one list of what keeps a file. Anything new
     /// that shows a file adds its own here.
     pub fn images_in_use(&self) -> BTreeSet<u64> {
-        self.sheet_images.iter().map(|placement| placement.image).chain(self.logos()).collect()
-    }
+        self.sheet_images.iter().map(|placement| placement.image).chain(self.logos()).collect_btree_set()}
 
     /// The image files the sheets' title blocks show, once for each cell that shows one.
     pub fn logos(&self) -> impl Iterator<Item = u64> + '_ {

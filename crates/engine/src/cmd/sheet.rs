@@ -1,6 +1,7 @@
 //! Sheet metal: rules, Flange (base, edge, contour), Path Flange, Tab, Hem, Unfold/Refold, Convert to Sheet Metal,
 //! the flat pattern (outline, bend lines, bend table) and its DXF export.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Vec2, Vec3};
@@ -378,8 +379,7 @@ pub(crate) fn then_list(v: Option<&Value>) -> std::result::Result<Vec<ThenStep>,
 
 /// How many panels each sheet made from surfaces has: what a feature added is past them.
 fn surface_panel_counts(s: &Session) -> std::collections::BTreeMap<String, usize> {
-    s.model.state().surface_sheets.iter().map(|sk| (sk.body.clone(), sk.sheet.panels.len())).collect()
-}
+    s.model.state().surface_sheets.iter().map(|sk| (sk.body.clone(), sk.sheet.panels.len())).collect_btree_map()}
 
 /// Draw the profile sketch a flange from a profile starts with (#3516): the flange `plain` would
 /// be, as a rectangle on its panel's face on the sheet's surface, its bottom line on the line the

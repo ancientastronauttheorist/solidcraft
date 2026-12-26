@@ -28,8 +28,7 @@ pub(crate) fn component_tips(doc: &Document, model: &Model) -> BTreeMap<u64, Sta
             let warning = solidcraft_ui_text::format(key, &[("count", &parts.to_string())]);
             Some((id, tip(name, warning, &issues)))
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// The row's name, the sentence, then each note as the import words it.
 fn tip(head: &str, warning: String, issues: &[&ImportIssue]) -> StatusTip {

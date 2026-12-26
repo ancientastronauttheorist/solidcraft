@@ -43,6 +43,7 @@
 //!
 //! The same files drive the live app over the control channel for screenshots.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use solidcraft_engine::geom::prelude::*;
@@ -72,7 +73,7 @@ fn with_dir(v: Value, dir: &str) -> Value {
     match v {
         Value::String(t) => Value::String(t.replace("$DIR", dir)),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| with_dir(x, dir)).collect()),
-        Value::Object(o) => Value::Object(o.into_iter().map(|(k, x)| (k, with_dir(x, dir))).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, x)| (k, with_dir(x, dir))).collect_json_map()),
         other => other,
     }
 }

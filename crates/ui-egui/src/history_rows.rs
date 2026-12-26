@@ -194,8 +194,7 @@ fn folder_starts(features: &[HistoryFeature], folders: &[TimelineGroup]) -> BTre
             }
         }
     }
-    first.into_values().collect()
-}
+    first.into_values().collect_btree_set()}
 
 #[cfg(test)]
 mod tests {

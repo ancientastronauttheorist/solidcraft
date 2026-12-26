@@ -32,13 +32,11 @@ fn measured(sk: &Sketch) -> BTreeMap<String, Value> {
             let v = v.filter(|v| v.is_finite())?;
             Some((name.to_string(), if is_angle { Value::angle(v) } else { Value::length(v) }))
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// Every parameter's name and the names its expression refers to.
 pub(crate) fn reference_map(doc: &Document) -> BTreeMap<String, Vec<String>> {
-    doc.all_param_exprs().into_iter().map(|(name, e, _)| (name, expr::references(&e))).collect()
-}
+    doc.all_param_exprs().into_iter().map(|(name, e, _)| (name, expr::references(&e))).collect_btree_map()}
 
 /// The names `start` reaches through parameter expressions, `start` included.
 pub(crate) fn reached<'a>(refs: &BTreeMap<String, Vec<String>>, start: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {

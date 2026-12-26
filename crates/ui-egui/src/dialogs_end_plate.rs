@@ -2,6 +2,7 @@
 //! the member ends it is on, picked in the view. A new type runs `frame.end_plate`; an edited one
 //! `timeline.redefine`, so picking ends while it is open is how a type goes on more ends. The
 //! preview also inspects the type, for its mark, variant and checks.
+use solidcraft_geom::CollectJsonMap as _;
 use crate::{
     SolveApp,
     dialogs::{Kind, tool_body::ToolBody},
@@ -242,7 +243,7 @@ fn fill_plate(params: &mut Value, inspect: &Value, generated: &mut Option<Value>
             }
         }
     } else if let Some(m) = params.as_object_mut() {
-        let chamfer: Map<String, Value> = CHAMFERS.iter().map(|k| ((*k).to_string(), json!("0 mm"))).collect();
+        let chamfer: Map<String, Value> = CHAMFERS.iter().map(|k| ((*k).to_string(), json!("0 mm"))).collect_json_map();
         let mut plate = sides;
         if let Some(p) = plate.as_object_mut() {
             p.insert("thickness".into(), json!("10 mm"));

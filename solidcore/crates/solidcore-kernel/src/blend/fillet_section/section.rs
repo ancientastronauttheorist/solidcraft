@@ -21,6 +21,7 @@
 //! C1 there ([`c1_at`], #30754), the net's rows the same curves to rounding; the fork's
 //! `sm_HermiteKnots` holds every inner one three times, as the net and the seeds still do.
 
+use cad_geom::sort::CollectBTree as _;
 use cad_geom::sort::SliceSort as _;
 use super::certificate::{
     arc_rows, gn_certify_span_reusing, law_series, CertifiedLevel, GnLaw, GnVarying, NurbsCurve,
@@ -3243,8 +3244,7 @@ fn sampled_errors_ahead(
                 },
             )
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// The blend counts a worker's kernel added from `before` (its copy of the caller's, as
 /// [`Kernel::metadata_view`] starts it) to `after`; the most Newton steps of one solve is

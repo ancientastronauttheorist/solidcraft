@@ -300,8 +300,7 @@ impl Topology {
 
     fn neighbours(&self, face: usize) -> BTreeSet<usize> {
         let edges = self.face_edges.get(face).map_or(&[][..], Vec::as_slice);
-        edges.iter().flat_map(|&e| self.edge_faces.get(e).into_iter().flatten().copied()).filter(|&f| f != face).collect()
-    }
+        edges.iter().flat_map(|&e| self.edge_faces.get(e).into_iter().flatten().copied()).filter(|&f| f != face).collect_btree_set()}
 }
 
 /// The faces of `b` called each of `names`; `None` when a name is on no face of `b`.

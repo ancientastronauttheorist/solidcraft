@@ -16,6 +16,7 @@
 //! The merge constructor's context may differ from the primary body's context;
 //! subsequent modeling services use the actual operand contexts.
 
+use cad_geom::sort::CollectBTree as _;
 use super::super::access::{BTreeEdgeMap, SweepAccess, SweepMergeId};
 use super::{
     body_keys, body_pair_mut, entry, entry_mut, invalid, Body, BodyEntry, BodySlots, ContextId,
@@ -427,8 +428,7 @@ fn curve_keys(
                 }
             })
         })
-        .collect()
-}
+        .collect_btree_map()}
 fn curve_key(
     curves: &BTreeMap<crate::topology::EdgeId, ObjectRef>,
     identities: Identities<'_>,

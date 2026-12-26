@@ -4,6 +4,7 @@
 //! what a code means and inserts the package's design through [`Session::execute`], so the
 //! commands' own schemas, checks and undo apply (docs/formats/generator.md, RFC 0017, #22331).
 
+use solidcraft_geom::CollectJsonMap as _;
 use serde_json::{Map, Value, json};
 
 use super::CommandSpec;
@@ -97,8 +98,7 @@ fn load(s: &Session, cmd: &str, generator: &str) -> Result<Package> {
 }
 
 fn to_map(p: Params) -> Map<String, Value> {
-    p.into_iter().collect()
-}
+    p.into_iter().collect_json_map()}
 
 fn to_params(m: Map<String, Value>) -> Params {
     m.into_iter().collect()

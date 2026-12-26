@@ -5,6 +5,7 @@
 //! and joined by. The flat pattern is made of these pieces, and the folded solid of the same
 //! pieces carried back onto the panels' surfaces, edge for edge.
 
+use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use cad_geom::det::DetMath;
 use cad_values::{Loop2, Region2, Seg2, Vec2};
@@ -758,8 +759,7 @@ pub(crate) fn refuse_overlaps(
             Piece::Tab(w, p) => hang.contains_key(&p).then_some(w),
             Piece::Zone(w) => (w == z || both(w)).then_some(w),
         };
-        pieces.iter().enumerate().filter_map(|(k, (x, _))| from(*x).map(|w| (k, w))).collect()
-    };
+        pieces.iter().enumerate().filter_map(|(k, (x, _))| from(*x).map(|w| (k, w))).collect_btree_map()};
     let seamed = |p: usize, q: usize| {
         sheet.joints.iter().any(|j| matches!(j.kind, JointKind::Seam) && ((j.a.panel, j.b.panel) == (p, q) || (j.a.panel, j.b.panel) == (q, p)))
     };

@@ -13371,8 +13371,7 @@ impl CaptureStepper {
 
     pub(super) fn into_resolved_occurrences(mut self, state: &ModelState) -> BTreeMap<u64, Mat> {
         self.flush(state);
-        self.doc.occurrences.into_iter().map(|o| (o.id, o.transform)).collect()
-    }
+        self.doc.occurrences.into_iter().map(|o| (o.id, o.transform)).collect_btree_map()}
 
     fn occurrence_transforms(&self) -> Vec<Mat> {
         self.doc.occurrences.iter().map(|o| o.transform).collect()

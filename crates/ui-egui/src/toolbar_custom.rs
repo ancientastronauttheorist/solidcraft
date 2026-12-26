@@ -101,8 +101,7 @@ fn tab_names(v: &Value) -> BTreeMap<String, String> {
             let fits = !name.is_empty() && name.chars().count() <= MAX_TAB_NAME && !name.chars().any(char::is_control);
             fits.then(|| (tab.clone(), name.to_string()))
         })
-        .collect()
-}
+        .collect_btree_map()}
 
 /// The person's order of ribbon tabs, as saved: at most 64 tab ids, each once.
 fn tab_order(v: &Value) -> Vec<String> {

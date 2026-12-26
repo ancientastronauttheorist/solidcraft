@@ -373,8 +373,7 @@ pub(crate) fn rebase(h: &History, later: &Later, body: &Body) -> Option<History>
         let h_adj = face_adjacency(&h.edges, h.faces.len());
         let c_adj = face_adjacency(&chain.edges, chain.faces.len());
         let ext_sig = |faces: &[FaceProv], adj: &[Vec<usize>], i: usize, own: &BTreeSet<FaceOrigin>| -> BTreeSet<Vec<FaceOrigin>> {
-            adj.get(i).into_iter().flatten().filter_map(|&nb| faces.get(nb)).map(set).filter(|s| s != own).map(|s| s.into_iter().collect()).collect()
-        };
+            adj.get(i).into_iter().flatten().filter_map(|&nb| faces.get(nb)).map(set).filter(|s| s != own).map(|s| s.into_iter().collect()).collect_btree_set()};
         for (i, slot) in slots.iter_mut().enumerate() {
             let Slot::Match(cands) = slot else { continue };
             if cands.len() <= 1 || h.faces.get(i).is_none_or(|p| p.change != Change::Generated) {

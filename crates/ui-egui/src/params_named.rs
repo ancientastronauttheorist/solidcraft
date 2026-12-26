@@ -84,8 +84,7 @@ pub(super) fn readers(graph: &Value) -> BTreeMap<String, Vec<String>> {
             reverse.entry(read.to_owned()).or_default().insert(reader.to_owned());
         }
     }
-    reverse.into_iter().map(|(name, readers)| (name, readers.into_iter().collect())).collect()
-}
+    reverse.into_iter().map(|(name, readers)| (name, readers.into_iter().collect())).collect_btree_map()}
 
 /// Share the model revision's evaluated rows with rendering and completed asynchronous edits.
 pub(super) fn listed(app: &mut SolveApp, d: &mut ParamsDialog) -> Arc<Vec<Row>> {

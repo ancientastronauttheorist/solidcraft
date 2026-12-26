@@ -1765,7 +1765,7 @@ pub fn commands(app: &SolveApp, k: &Surf, inputs: &[SelInput], extra: &Map<Strin
                     _ => Some(json!(pts)),
                 }
             };
-            let mut p = Map::from_iter([
+            let mut p = solidcraft_geom::json_map_from([
                 ("body".into(), json!(body)),
                 ("keep".into(), points(2).ok_or_else(|| tr!(app, "ui.trim_select_keep").to_string())?),
             ]);
@@ -1819,7 +1819,7 @@ pub fn commands(app: &SolveApp, k: &Surf, inputs: &[SelInput], extra: &Map<Strin
                         return Err(tr!(app, "ui.trim_one_tool").to_string());
                     }
                     let sketch = crate::dialogs::picks_sketch(app, picks, None).ok_or_else(|| tr!(app, "ui.trim_curve_sketch").to_string())?;
-                    let mut c = Map::from_iter([("sketch".into(), json!(sketch)), ("curves".into(), json!(curves))]);
+                    let mut c = solidcraft_geom::json_map_from([("sketch".into(), json!(sketch)), ("curves".into(), json!(curves))]);
                     // What the dialog does not show is kept as the feature was made (Edit Feature).
                     if *face_normal {
                         c.insert("direction".into(), json!("face_normal"));

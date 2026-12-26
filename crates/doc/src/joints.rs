@@ -3132,7 +3132,7 @@ fn one_loop(tree: &Tree, id: u64, asm: &Assembly, linked: &BTreeSet<(u64, usize)
     if j.a.occurrence == j.b.occurrence {
         return None;
     }
-    let side = |occ: u64| -> BTreeSet<u64> { tree.path(occ).1.iter().map(|(k, _)| *k).collect() };
+    let side = |occ: u64| -> BTreeSet<u64> { tree.path(occ).1.iter().map(|(k, _)| *k).collect_btree_set()};
     let mut around: BTreeSet<u64> = side(j.a.occurrence).symmetric_difference(&side(j.b.occurrence)).copied().collect_btree_set();
     around.insert(id);
     let mut touches = link_chains(asm, tree, &around, linked).0;

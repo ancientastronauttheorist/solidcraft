@@ -1627,8 +1627,7 @@ pub(crate) fn values_at(s: &Session, m: &MotionStudy, step: f64, cmd: &str) -> R
 
 /// The values a study keys: (joint, index).
 pub(crate) fn keyed(m: &MotionStudy) -> BTreeSet<(u64, usize)> {
-    m.keys.iter().map(|k| (k.joint, k.index)).collect()
-}
+    m.keys.iter().map(|k| (k.joint, k.index)).collect_btree_set()}
 
 /// Where each occurrence is: (name, world transform).
 pub(super) fn positions(s: &Session) -> Vec<(String, Mat)> {

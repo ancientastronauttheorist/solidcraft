@@ -42,6 +42,7 @@
 //! ([`MergeEngine::from_merge`]); called before `construct` it refuses rather than
 //! default the engine's state.
 
+use cad_geom::sort::CollectBTree as _;
 use super::p1::{MergeOptions, MergeState};
 use super::p2::MergeOperand;
 use super::p4::{BooleanKernels, KernelManifoldIntersector, ManifoldState};
@@ -1085,7 +1086,7 @@ pub fn copy_component(
     let faces: std::collections::BTreeMap<u64, FaceId> = bp::faces(component, None)?
         .into_iter()
         .map(|f| (face_ref(f).key.0, f))
-        .collect();
+        .collect_btree_map();
     crate::topology::brep::p2::restore_decoded_attributes(
         component,
         core::mem::take(&mut state.attributes),

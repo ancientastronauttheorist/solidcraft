@@ -16,6 +16,7 @@
 //! sketches, one of its sketches on a body outside it, bodies moved out, a joint to one of its
 //! subcomponents) is refused.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::CollectBTree as _;
 use solidcraft_geom::SliceSort as _;
 use solidcraft_geom::prelude::*;
@@ -207,7 +208,7 @@ fn take_part_properties(source: &Document, comp: u64, metadata: &mut Metadata) {
     if c.properties.is_empty() {
         metadata.0.remove("step.properties");
     } else {
-        let properties: serde_json::Map<String, Value> = c.properties.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+        let properties: serde_json::Map<String, Value> = c.properties.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect_json_map();
         metadata.0.insert("step.properties".to_string(), Value::Object(properties));
     }
 }

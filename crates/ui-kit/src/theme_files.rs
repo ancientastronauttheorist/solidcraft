@@ -8,6 +8,7 @@
 //!  "colors": {"panel": "#282828", "axis_x": "#fb4934", "axis_y": "#b8bb26", "axis_z": "#83a598"}}
 //! ```
 
+use crate::sort::CollectBTree as _;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -1121,7 +1122,7 @@ impl OptionDef {
 /// Range values are clamped, without rounding to `step`. Inactive children retain their values.
 pub fn effective_values(theme: &ThemeFile, saved: &BTreeMap<String, OptionValue>) -> (BTreeMap<String, OptionValue>, Vec<OptionNotice>) {
     let options = usable_options(theme);
-    let mut values: BTreeMap<_, _> = options.iter().map(|o| (o.id.clone(), o.default_value())).collect();
+    let mut values: BTreeMap<_, _> = options.iter().map(|o| (o.id.clone(), o.default_value())).collect_btree_map();
     let mut notices = Vec::new();
     for (id, saved) in saved {
         let Some(option) = options.iter().find(|o| &o.id == id) else {
@@ -1403,7 +1404,7 @@ pub fn export(name: &str, base: Base, t: &Tokens, icons: Option<Palette>) -> Val
             colors.insert(k.to_string(), v);
         }
     }
-    let radii: BTreeMap<_, _> = RADIUS_KEYS.into_iter().filter_map(|key| radius_slot(&mut t, key).map(|value| (key, *value))).collect();
+    let radii: BTreeMap<_, _> = RADIUS_KEYS.into_iter().filter_map(|key| radius_slot(&mut t, key).map(|value| (key, *value))).collect_btree_map();
     let mut borders = serde_json::Map::new();
     for (key, stroke) in [
         ("primary", t.borders.primary),

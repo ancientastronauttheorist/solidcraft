@@ -3,6 +3,7 @@
 //! already uses is reported and only taken over on request; keys the app itself handles (Esc,
 //! Delete, Ctrl+Z…) can't be bound. Changes are kept between runs.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::SliceSort as _;
 use crate::ui_kit::BackingTooltipExt as _;
 use std::collections::BTreeMap;
@@ -212,7 +213,7 @@ impl Keymap {
     /// One key is saved as a string, as before a command could have several, so older versions
     /// still read it.
     pub fn prefs(&self) -> Value {
-        Value::Object(self.custom.iter().map(|(id, keys)| (id.clone(), keys_value(keys))).collect())
+        Value::Object(self.custom.iter().map(|(id, keys)| (id.clone(), keys_value(keys))).collect_json_map())
     }
     pub fn load(&mut self, v: &Value) {
         self.custom =

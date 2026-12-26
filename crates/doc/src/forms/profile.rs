@@ -257,8 +257,7 @@ impl Profile {
             return BTreeSet::new();
         }
         let [u, v] = self.segments;
-        (0..=v).flat_map(|j| (0..=u).filter(move |&i| i == 0 || i == u || j == 0 || j == v).map(move |i| j * (u + 1) + i)).collect()
-    }
+        (0..=v).flat_map(|j| (0..=u).filter(move |&i| i == 0 || i == u || j == 0 || j == v).map(move |i| j * (u + 1) + i)).collect_btree_set()}
     pub fn seed(body: &ModelBody, face: usize, segments: [usize; 2], continuity: usize) -> Result<(Self, Cage)> {
         if segments.iter().any(|n| !(1..=16).contains(n)) || continuity > 1 {
             return Err(invalid("invalid Form Surface resolution or continuity"));

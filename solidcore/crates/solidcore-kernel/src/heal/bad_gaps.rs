@@ -987,7 +987,7 @@ pub(crate) fn tighten_copied_edge_tolerances(
 
 /// Give the edge and its ends the trims the tolerance proof will check.
 fn prepare_copied_edge_trims(k: &Kernel, b: &mut Brep, candidate: EdgeId) -> Result<bool> {
-    let mut edges = BTreeSet::from([candidate]);
+    let mut edges = cad_geom::sort::btree_set_from([candidate]);
     for v in edge::vertices(b, candidate, None)?.into_iter().flatten() {
         edges.extend(vertex::edges(b, v, None)?);
     }

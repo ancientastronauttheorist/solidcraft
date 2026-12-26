@@ -156,8 +156,7 @@ impl FaceInputs {
         b.faces()
             .ids()
             .filter_map(|f| FaceInputs::of(b, f).ok().map(|inputs| (f, inputs)))
-            .collect()
-    }
+            .collect_btree_map()}
 }
 
 /// What of a B-rep a ray fire's solve may change and its B-rep cache reads: how many edge uses

@@ -419,8 +419,7 @@ fn refusal(session: &Session, file: &str) -> Option<&'static str> {
 
 /// The ids of the features that fail in `s`.
 fn failing(s: &Session) -> BTreeSet<u64> {
-    s.model.results.iter().filter(|r| r.error.is_some()).map(|r| r.id).collect()
-}
+    s.model.results.iter().filter(|r| r.error.is_some()).map(|r| r.id).collect_btree_set()}
 
 /// The features that fail `after` and did not fail `before`: one that recovers does not make up
 /// for another that newly fails.

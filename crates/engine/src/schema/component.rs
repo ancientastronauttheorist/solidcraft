@@ -1,5 +1,6 @@
 //! Contracts and result types for the commands in `cmd/component.rs`.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_geom::CollectBTree as _;
 use std::borrow::Cow;
 
@@ -1335,7 +1336,7 @@ pub(crate) fn refusal(e: crate::EngineError) -> String {
 
 /// The keys of `value` that are in `keys`, as an object.
 fn only(value: &Value, keys: &[&str]) -> Value {
-    Value::Object(value.as_object().into_iter().flatten().filter(|(k, _)| keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
+    Value::Object(value.as_object().into_iter().flatten().filter(|(k, _)| keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect_json_map())
 }
 
 /// `K` read from `value`: first from just the keys of each of `stages` in turn (the order the

@@ -898,8 +898,7 @@ fn off_room(d: &Drawing, sheet: u64, centre: Vec2) -> Option<Vec<Aabb2>> {
 
 /// [`neighbours`] of each of the views of `boxes`, by id.
 fn all_neighbours(d: &Drawing, boxes: &[(u64, Vec2, Option<Aabb2>)]) -> BTreeMap<u64, Vec<Aabb2>> {
-    boxes.iter().map(|(id, ..)| (*id, neighbours(d, *id, boxes))).collect()
-}
+    boxes.iter().map(|(id, ..)| (*id, neighbours(d, *id, boxes))).collect_btree_map()}
 
 /// The last drawn boundary relative to the view centre, when available for a thumbnail.
 pub fn cached_view_boundary(s: &Session, drawing: u64, view: u64) -> Option<Aabb2> {
@@ -5415,8 +5414,7 @@ fn step_dimensions(s: &mut Session, d: &Drawing, on: &[(u64, DrawnView, Vec2)], 
 /// never read their records, as that would make the copy; their jobs do.
 fn by_their_jobs(s: &Session, on: &[(u64, DrawnView, Vec2)]) -> BTreeSet<u64> {
     let sessions = ViewSessions::new(s);
-    on.iter().filter(|(_, view, _)| sessions.choice(view).evaluates()).map(|(id, ..)| *id).collect()
-}
+    on.iter().filter(|(_, view, _)| sessions.choice(view).evaluates()).map(|(id, ..)| *id).collect_btree_set()}
 
 /// Brings the cache to `d`, the drawing open, and `state`, before anything reads or draws from it:
 /// the lines kept when `d` closed come back, and each of the views `on` that shows the same takes
@@ -5802,8 +5800,7 @@ fn live_scene_drawings(s: &Session) -> BTreeSet<u64> {
             let drawing = owners.next()?;
             owners.next().is_none().then_some(drawing.id)
         })
-        .collect()
-}
+        .collect_btree_set()}
 
 /// Release a closed tile's world states and in-flight work, keeping the existing bounded
 /// last-line/picture fallback used when a drawing is reopened.

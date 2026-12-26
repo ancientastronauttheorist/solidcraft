@@ -16,6 +16,7 @@
 //!
 //! This is not the launcher of `update::managed_by`, which installs and updates a copy.
 
+use solidcraft_geom::CollectJsonMap as _;
 use solidcraft_engine::geom::SliceSort as _;
 use crate::SolveApp;
 use std::collections::BTreeMap;
@@ -932,8 +933,7 @@ pub fn own_values(app: &SolveApp, prefs: &mut serde_json::Map<String, serde_json
 
 /// The values in force of the preferences a mandatory value sets, by `ui.prefs` name.
 pub fn in_force(app: &SolveApp) -> serde_json::Map<String, serde_json::Value> {
-    app.policy.mandatory.settings.iter().filter_map(|(pref, setting)| Some(((*pref).to_string(), solidcraft_engine::doc::json_layout::to_value(setting).ok()?))).collect()
-}
+    app.policy.mandatory.settings.iter().filter_map(|(pref, setting)| Some(((*pref).to_string(), solidcraft_engine::doc::json_layout::to_value(setting).ok()?))).collect_json_map()}
 
 /// `value` for the preference `pref`, which the policy sets, is what `ui.prefs` reports for it:
 /// the person's stored choice (the value in force when the two agree). Sending it back is no change.

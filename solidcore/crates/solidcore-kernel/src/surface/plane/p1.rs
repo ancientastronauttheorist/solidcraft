@@ -2594,6 +2594,7 @@ impl crate::geom::content::Content for Plane {
 mod tests {
     use super::*;
     use crate::error::SM_ERR_INVALID_INPUT;
+    use crate::surface::surface::p4::NoObject;
 
     fn unit_plane() -> Plane {
         Plane::new(

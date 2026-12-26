@@ -381,6 +381,7 @@ pub fn prepare_curve_sweep(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::extent1d::Extent1d;
 
     /// A sweep without profiles is the caller's input: refused by name, of class
     /// `InvalidInput`, with the `SM_ERR` it replaced.

@@ -2741,6 +2741,7 @@ pub fn global_point_solve_starts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::solution_array::Solution;
     use crate::nurbs::b_spline_surface::LocationType;
 
     fn plane() -> Surface {

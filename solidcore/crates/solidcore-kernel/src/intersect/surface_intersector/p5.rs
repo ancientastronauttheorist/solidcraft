@@ -1879,7 +1879,7 @@ mod tests {
         let tolerances = std::cell::RefCell::new(Vec::new());
         let run = |answer: fn() -> Result<SurfaceIntersection>| {
             tolerances.borrow_mut().clear();
-            let r = on_nets_within_tolerance(&k, [&round, &round], 2.0 * bound, || {
+            let r = on_nets_within_tolerance(&k, [&round, &round], 2.0 * bound, &mut || {
                 tolerances.borrow_mut().push(NetScope::tolerance(&k));
                 if tolerances.borrow().len() == 1 {
                     answer()
@@ -1913,7 +1913,7 @@ mod tests {
         assert!(r.is_err_and(|e| e.is_cancelled()));
         assert_eq!(asked, [2.0 * bound]);
         tolerances.borrow_mut().clear();
-        let r = on_nets_within_tolerance(&k, [&round, &round], 0.5 * bound, || {
+        let r = on_nets_within_tolerance(&k, [&round, &round], 0.5 * bound, &mut || {
             tolerances.borrow_mut().push(NetScope::tolerance(&k));
             Ok(SurfaceIntersection::default())
         });

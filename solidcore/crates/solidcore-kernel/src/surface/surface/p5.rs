@@ -2931,7 +2931,7 @@ mod tests {
         let (on, off) = (line(0.0), line(1e-3));
         let (a, b) = (csi_single(0.25, 0.0, 0.0), csi_single(0.75, 1.0, 0.0));
         let leaves = |curve: &Curve, s1: &Solution<Obj>, s2: &Solution<Obj>, uv_at: usize| {
-            curve_leaves_surface_between(&k, &base, &plane, curve, s1, s2, uv_at).unwrap()
+            curve_leaves_surface_between(&k, base.tolerance_3d, &plane, curve, &s1.start, &s2.start, uv_at).unwrap()
         };
         assert!(!leaves(&on, &a, &b, 1));
         assert!(leaves(&off, &a, &b, 1));

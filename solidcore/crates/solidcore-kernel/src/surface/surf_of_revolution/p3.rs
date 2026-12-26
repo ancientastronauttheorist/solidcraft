@@ -1813,6 +1813,7 @@ mod tests {
     use super::*;
     use crate::curve::curve::CurveKind;
     use crate::curve::line::Line;
+    use crate::geom::solution_array::ObjectKind;
 
     fn k() -> Kernel {
         Kernel::default()

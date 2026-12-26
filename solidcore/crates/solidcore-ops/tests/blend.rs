@@ -35577,9 +35577,8 @@ fn issue_31041_chamfer_loft_bottom_loop_concave_corners() {
     all_fixes();
 }
 
-/// #31668: chamfering two crossed pipes that touch on one side must stay on the constant-offset
-/// solver (not switch to station-wise equal-setback solving when the teardrop loop's two ends meet
-/// at the sharp tangent-pinch corner), keeping refusal fast across all four pipe pairs and sizes;
+/// #31668: a chamfer round two crossed pipes that touch on one side is refused at once: its rim
+/// ends in a pinch, where the pipes have one tangent plane and no chamfer of one size exists;
 /// a smooth plain pipe tee (R 10 along Z and R 6 along X) must keep station-wise equal-setback
 /// solving (`ConstDist`) so a 1 mm chamfer keeps its requested setback round the loop.
 #[test]

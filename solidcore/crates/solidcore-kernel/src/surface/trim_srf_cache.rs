@@ -912,6 +912,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
 
     /// `BuildTree` inside the face containment guard; `true` when the guard was
     /// cleared (containment done).
+    #[inline(never)]
     fn build_tree_body(&mut self, k: &Kernel, face: Option<&mut dyn CacheFace<O>>) -> Result<bool> {
         // Build m_ptree surface subdivision tree when it does not exist
         if self.base.tree().is_none() {
@@ -974,6 +975,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
         result
     }
 
+    #[inline(never)]
     fn implant_face_body(&mut self, k: &Kernel, face: &mut dyn CacheFace<O>) -> Result<bool> {
         // create UVTrimCurve for every face->edge
         let created = face.create_uv_trim_curves(k);
@@ -1065,6 +1067,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
     /// Drops the construction data of a freshly built tree: the subdivision surfaces
     /// and the patches' Bezier surfaces; every node's surface becomes the cache
     /// surface.
+    #[inline(never)]
     fn clean_up_build_data(&mut self) -> Result<()> {
         self.base.subdivision_surfaces_mut().clear();
         for p in self.base.patches_mut() {
@@ -1177,7 +1180,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
         self.implant_retained_edgeuse(k, index, do_subdivision, face_extent, opt_tree_node, memo)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[inline(never)]
     fn implant_retained_edgeuse(
         &mut self,
         k: &Kernel,
@@ -1187,101 +1190,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
         opt_tree_node: Option<NodeId>,
         memo: Option<&TrimCurveMemo>,
     ) -> Result<()> {
-        let (edgeuse, geometry) = self
-            .edgeuse_curves
-            .get(index)
-            .ok_or_else(|| invalid(OP_EU, "edge use has no retained geometry"))?;
-        let edgeuse = *edgeuse;
-        let prep = prepare_edgeuse_implant(
-            k,
-            self.base.surface(),
-            self.base.uv_domain(),
-            self.base.trim_subdivision_factor,
-            geometry,
-            do_subdivision,
-        )?;
-
-        // find all tree nodes that intersect sCurveBBox - use pOptTreeNode if given
-        let nodes = match opt_tree_node {
-            None => find_uv_nodes(&mut self.base, k, &prep.curve_bbox, true)?,
-            Some(n) => vec![n],
-        };
-
-        // no work - no nodes
-        if nodes.is_empty() {
-            return Ok(());
-        }
-
-        // Create the curve cache for nonLinear EUCurves
-        let curve_cache = if prep.line.is_none() {
-            Some(trim_curve_cache(k, geometry, prep.off_axis_tolerance, memo)?)
-        } else {
-            None
-        };
-
-        // for every node that intersects the EUCurve bounding box
-        let mut stack: Vec<NodeId> = Vec::new();
-        for &start in &nodes {
-            // init stack with current node
-            stack.push(start);
-
-            // while nodes exist in the stack
-            while let Some(node) = stack.pop() {
-                // skip non-leaf nodes
-                let tree = self
-                    .base
-                    .tree()
-                    .ok_or_else(|| invalid(OP_EU, "cache has no tree"))?;
-                if tree.node(node)?.child1.is_some() {
-                    continue;
-                }
-
-                // sNodeBBox = this node's 2D bounding box
-                let node_dom = self.base.aux(node)?.uv_domain;
-
-                if !edgeuse_keep_node(node_dom, curve_cache.as_deref(), &prep)? {
-                    continue;
-                }
-
-                // When not doing subdividing, when node is small enough
-                let uv_diff = node_dom.size();
-                if !do_subdivision
-                    || uv_diff.length_squared() < prep.min_node_size_squared
-                    || uv_diff.x < prep.min_size.x
-                    || uv_diff.y < prep.min_size.y
-                {
-                    // mark the AuxData as on the boundary, add the Edgeuse to the
-                    // AuxData's curve list, propagate state change to ancestors
-                    self.set_on_boundary(node, true)?;
-                    self.aux_mut(node)?.edgeuse_list.insert(0, edgeuse);
-                    self.propagate(node)?;
-                } else {
-                    // subdivide the node's largest UV direction
-                    let dir = if uv_diff.x > uv_diff.y * prep.scale {
-                        SurfParamType::U
-                    } else {
-                        SurfParamType::V
-                    };
-
-                    // promote leaf node into a parent->Child(1,2) triplet
-                    let (c1, c2) = self.subdivide_node(k, node, dir)?;
-
-                    // put the children on the stack
-                    stack.push(c1);
-                    stack.push(c2);
-                }
-            }
-        }
-
-        // Update the domain of the face extents
-        if face_extent.is_init() || face_extent.has_negative_area() {
-            *face_extent = prep.curve_bbox;
-        } else {
-            *face_extent = prep.curve_bbox.union(face_extent);
-        }
-
-        // all done
-        Ok(())
+        implant_retained_edgeuse_inner(self, k, index, do_subdivision, face_extent, opt_tree_node, memo)
     }
 
     /// `SmSurfaceCache::SubdivideNode(node, dir, TRUE, NULL)` on this cache: the two new
@@ -1294,6 +1203,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
     /// Those of [`SurfaceCache::subdivide_node_split`]. `InvalidInput` for a polygon
     /// edge handle inserted directly into the base lists without its geometry. An
     /// edge use's `GetUVTrimCurve` is the curve it was implanted with.
+    #[inline(never)]
     fn subdivide_node(
         &mut self,
         k: &Kernel,
@@ -1437,6 +1347,7 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
     ///
     /// Those of the tree, of `Evaluate1stDerivatives` and of
     /// [`SurfaceCache::find_uv_nodes`] and `GetSingularities`.
+    #[inline(never)]
     pub fn implant_vertexuse(
         &mut self,
         k: &Kernel,
@@ -1489,6 +1400,152 @@ impl<O: Copy + PartialEq> TrimSrfCache<O> {
 }
 
 // ---- shared construction and geometry operations ------------------------------------
+
+/// Non-generic operations over `TrimSrfCache<O>` so `implant_retained_edgeuse_inner`
+/// compiles once instead of per object handle type `O`.
+trait TrimImplantOps {
+    fn prepare_edgeuse(
+        &self,
+        k: &Kernel,
+        index: usize,
+        do_subdivision: bool,
+        memo: Option<&TrimCurveMemo>,
+    ) -> Result<(EdgeuseImplantPrep, Option<Arc<CurveCache<()>>>)>;
+    fn find_uv_nodes_op(&mut self, k: &Kernel, uv_box: &Extent2d) -> Result<Vec<NodeId>>;
+    fn leaf_uv_domain(&self, node: NodeId) -> Result<Option<Extent2d>>;
+    fn attach_edgeuse(&mut self, node: NodeId, index: usize) -> Result<()>;
+    fn subdivide_node_op(
+        &mut self,
+        k: &Kernel,
+        node: NodeId,
+        dir: SurfParamType,
+    ) -> Result<(NodeId, NodeId)>;
+}
+
+impl<O: Copy + PartialEq> TrimImplantOps for TrimSrfCache<O> {
+    fn prepare_edgeuse(
+        &self,
+        k: &Kernel,
+        index: usize,
+        do_subdivision: bool,
+        memo: Option<&TrimCurveMemo>,
+    ) -> Result<(EdgeuseImplantPrep, Option<Arc<CurveCache<()>>>)> {
+        let (_, geometry) = self
+            .edgeuse_curves
+            .get(index)
+            .ok_or_else(|| invalid(OP_EU, "edge use has no retained geometry"))?;
+        let prep = prepare_edgeuse_implant(
+            k,
+            self.base.surface(),
+            self.base.uv_domain(),
+            self.base.trim_subdivision_factor,
+            geometry,
+            do_subdivision,
+        )?;
+        let curve_cache = if prep.line.is_none() {
+            Some(trim_curve_cache(k, geometry, prep.off_axis_tolerance, memo)?)
+        } else {
+            None
+        };
+        Ok((prep, curve_cache))
+    }
+
+    fn find_uv_nodes_op(&mut self, k: &Kernel, uv_box: &Extent2d) -> Result<Vec<NodeId>> {
+        find_uv_nodes(&mut self.base, k, uv_box, true)
+    }
+
+    fn leaf_uv_domain(&self, node: NodeId) -> Result<Option<Extent2d>> {
+        let tree = self
+            .base
+            .tree()
+            .ok_or_else(|| invalid(OP_EU, "cache has no tree"))?;
+        if tree.node(node)?.child1.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(self.base.aux(node)?.uv_domain))
+    }
+
+    fn attach_edgeuse(&mut self, node: NodeId, index: usize) -> Result<()> {
+        let (edgeuse, _) = self
+            .edgeuse_curves
+            .get(index)
+            .ok_or_else(|| invalid(OP_EU, "edge use has no retained geometry"))?;
+        let edgeuse = *edgeuse;
+        self.set_on_boundary(node, true)?;
+        self.aux_mut(node)?.edgeuse_list.insert(0, edgeuse);
+        self.propagate(node)
+    }
+
+    fn subdivide_node_op(
+        &mut self,
+        k: &Kernel,
+        node: NodeId,
+        dir: SurfParamType,
+    ) -> Result<(NodeId, NodeId)> {
+        self.subdivide_node(k, node, dir)
+    }
+}
+
+#[inline(never)]
+fn implant_retained_edgeuse_inner(
+    ops: &mut dyn TrimImplantOps,
+    k: &Kernel,
+    index: usize,
+    do_subdivision: bool,
+    face_extent: &mut Extent2d,
+    opt_tree_node: Option<NodeId>,
+    memo: Option<&TrimCurveMemo>,
+) -> Result<()> {
+    let (prep, curve_cache) = ops.prepare_edgeuse(k, index, do_subdivision, memo)?;
+
+    // find all tree nodes that intersect sCurveBBox - use pOptTreeNode if given
+    let nodes = match opt_tree_node {
+        None => ops.find_uv_nodes_op(k, &prep.curve_bbox)?,
+        Some(n) => vec![n],
+    };
+
+    if nodes.is_empty() {
+        return Ok(());
+    }
+
+    let mut stack: Vec<NodeId> = Vec::new();
+    for &start in &nodes {
+        stack.push(start);
+        while let Some(node) = stack.pop() {
+            let Some(node_dom) = ops.leaf_uv_domain(node)? else {
+                continue;
+            };
+            if !edgeuse_keep_node(node_dom, curve_cache.as_deref(), &prep)? {
+                continue;
+            }
+            let uv_diff = node_dom.size();
+            if !do_subdivision
+                || uv_diff.length_squared() < prep.min_node_size_squared
+                || uv_diff.x < prep.min_size.x
+                || uv_diff.y < prep.min_size.y
+            {
+                ops.attach_edgeuse(node, index)?;
+            } else {
+                let dir = if uv_diff.x > uv_diff.y * prep.scale {
+                    SurfParamType::U
+                } else {
+                    SurfParamType::V
+                };
+                let (c1, c2) = ops.subdivide_node_op(k, node, dir)?;
+                stack.push(c1);
+                stack.push(c2);
+            }
+        }
+    }
+
+    if face_extent.is_init() || face_extent.has_negative_area() {
+        *face_extent = prep.curve_bbox;
+    } else {
+        *face_extent = prep.curve_bbox.union(face_extent);
+    }
+
+    Ok(())
+}
 
 /// `SmSurfaceCache::BuildTree(&sBezierBlock)` (base class tree construction for a derived
 /// cache, which finishes it), or the tree it would build, kept on the surface

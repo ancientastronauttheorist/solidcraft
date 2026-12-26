@@ -341,100 +341,27 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         uv_domain: &Extent2d,
         check_for_poles: bool,
     ) -> Result<Vec<NodeId>> {
-        // init output
-        let mut nodes = Vec::new();
-
-        let top = self.tree_or(OP_FIND)?.top_node();
-        let mut stack: Vec<Option<NodeId>> = Vec::new();
-
-        // set up for poles
-        let mut poles: u32 = 0;
-        let (mut u_ivl, mut v_ivl) = (
-            crate::geom::extent1d::Extent1d::new(),
-            crate::geom::extent1d::Extent1d::new(),
-        );
-        let (mut u_tol, mut v_tol) = (0.0, 0.0);
-        if check_for_poles {
-            let srf_domain = self.surface().natural_uv_domain_with_nurb(k)?;
-
-            // save natural domain sizes
-            u_ivl = srf_domain.u_interval();
-            v_ivl = srf_domain.v_interval();
-            u_tol = u_ivl.length() / 100.0;
-            v_tol = v_ivl.length() / 100.0;
-
-            // list uv_domain boundaries near the surface's natural domain boundaries
-            let (dmin, dmax) = (uv_domain.min(), uv_domain.max());
-            poles = u32::from((dmin.x - u_ivl.min()).abs() < u_tol)
-                + 2 * u32::from((dmin.y - v_ivl.min()).abs() < v_tol)
-                + 4 * u32::from((dmax.x - u_ivl.max()).abs() < u_tol)
-                + 8 * u32::from((dmax.y - v_ivl.max()).abs() < v_tol);
-
-            // eliminate boundaries which are not poles
-            if poles != 0 {
-                poles &= self.surface().get_singularities(k, false, false)?.singular;
-            }
-        }
-
-        // init a node stack
-        stack.push(top);
-
-        // a tree visits each node, and each missing second child, at most once
-        let visit_limit = self
-            .tree_or(OP_FIND)?
-            .nodes()
-            .len()
-            .saturating_mul(2)
-            .saturating_add(1);
-        let mut visits = 0usize;
-
-        // while nodes remain to be processed
-        while let Some(entry) = stack.pop() {
-            visits += 1;
-            if visits > visit_limit {
-                return Err(invalid(OP_FIND, "tree node links are cyclic"));
-            }
-            // get current node
-            let Some(node) = entry else {
-                // upstream: "Error: Surface cache: Null node"
-                continue;
-            };
-            let aux_domain = match self.tree_or(OP_FIND)?.node(node)?.data {
-                NodeData::Surface(SurfaceAux { slot: Some(_), .. }) => self.aux(node)?.uv_domain,
-                _ => continue, // a null data pointer: upstream reports it and skips the node
-            };
-
-            // keep nodes which are not disjoint
-            let keep_for_position = !aux_domain.are_disjoint(uv_domain, 0.0);
-
-            // nodes near poles
-            let mut keep_for_pole = false;
-            if poles != 0 && !keep_for_position {
-                let (amin, amax) = (aux_domain.min(), aux_domain.max());
-                keep_for_pole = ((poles & SS_UMIN) != 0 && (amin.x - u_ivl.min()).abs() < u_tol)
-                    || ((poles & SS_UMAX) != 0 && (amax.x - u_ivl.max()).abs() < u_tol)
-                    || ((poles & SS_VMIN) != 0 && (amin.y - v_ivl.min()).abs() < v_tol)
-                    || ((poles & SS_VMAX) != 0 && (amax.y - v_ivl.max()).abs() < v_tol);
-            }
-
-            // skip disjoint nodes not on a pole
-            if !keep_for_position && !keep_for_pole {
-                continue;
-            }
-
-            // arrive here when node domains intersect - add to output list
-            nodes.push(node);
-
-            // if node has children - add those to stack
-            let n = self.tree_or(OP_FIND)?.node(node)?;
-            if n.child1.is_some() {
-                // Interior node
-                stack.push(n.child1);
-                stack.push(n.child2);
-            }
-        }
-
-        Ok(nodes)
+        let tree = self.tree_or(OP_FIND)?;
+        let top = tree.top_node();
+        let node_count = tree.nodes().len();
+        find_uv_nodes_built_inner(
+            k,
+            self.surface(),
+            top,
+            node_count,
+            uv_domain,
+            check_for_poles,
+            &|node| {
+                let n = tree.node(node)?;
+                let aux_domain = match n.data {
+                    NodeData::Surface(SurfaceAux { slot: Some(_), .. }) => {
+                        Some(self.aux(node)?.uv_domain)
+                    }
+                    _ => None,
+                };
+                Ok((aux_domain, n.child1, n.child2))
+            },
+        )
     }
 
     // ---- SubdivideNode --------------------------------------------------------------
@@ -482,6 +409,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// # Errors
     ///
     /// Those of [`SurfaceCache::subdivide_node`] but the implants.
+    #[inline(never)]
     pub fn subdivide_node_split(
         &mut self,
         k: &Kernel,
@@ -608,76 +536,53 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
 
         // branch on split direction to build split child shapes and set child domains
         // and their bounding boxes
-        let (dir, split_param) = if direction == SurfParamType::U {
-            // let child1 = left, child2 = right
-            self.surface_aux_mut(node, OP_NODE)?.split_dir = SplitDir::U;
-            let split_param = (uv_max.x + uv_min.x) / 2.0;
-
-            // when splitting the bezierPatch - mark child continuities across the split
-            if split_patch {
+        let (dir, split_dir, split_param) = if direction == SurfParamType::U {
+            (Direction::U, SplitDir::U, (uv_max.x + uv_min.x) / 2.0)
+        } else {
+            (Direction::V, SplitDir::V, (uv_max.y + uv_min.y) / 2.0)
+        };
+        self.surface_aux_mut(node, OP_NODE)?.split_dir = split_dir;
+        if split_patch {
+            if direction == SurfParamType::U {
                 self.patch_mut_slot(slot1)?.u_curve_conts[1] = ContinuityType::C1C2;
                 self.patch_mut_slot(slot2)?.u_curve_conts[0] = ContinuityType::C1C2;
-            }
-
-            if let Some(handle) = subdivision_surface {
-                // if possible move the split parameter to a nearby existing knot, then
-                // split the subdivision surface in two (child boxes from the halves)
-                let split_param = self.split_subdivision_surface(
-                    k,
-                    handle,
-                    [node1, node2],
-                    SurfParamType::U,
-                    split_param,
-                    uv_min,
-                    uv_max,
-                )?;
-                (Direction::U, split_param)
             } else {
-                // either an SM_AD_BEZIER_SURFACE with a Bezier patch, or embedding an
-                // edge use
-                self.aux_mut(node1)?.uv_domain =
-                    Extent2d::from_points(uv_min, Point2::new(split_param, uv_max.y));
-                self.aux_mut(node2)?.uv_domain =
-                    Extent2d::from_points(Point2::new(split_param, uv_min.y), uv_max);
-                if !split_patch {
-                    self.copy_parent_boxes(node1, node2, parent_bbox)?;
-                }
-                (Direction::U, split_param)
-            }
-        } else {
-            // let child1 = bottom, child2 = top
-            self.surface_aux_mut(node, OP_NODE)?.split_dir = SplitDir::V;
-            let split_param = (uv_max.y + uv_min.y) / 2.0;
-
-            // when splitting the bezierPatch - mark child continuities across the split
-            if split_patch {
                 self.patch_mut_slot(slot1)?.v_curve_conts[1] = ContinuityType::C1C2;
                 self.patch_mut_slot(slot2)?.v_curve_conts[0] = ContinuityType::C1C2;
             }
-
-            if let Some(handle) = subdivision_surface {
-                // if possible move the split parameter to a nearby existing knot, then
-                // split the subdivision surface in two (child boxes from the halves)
-                let split_param = self.split_subdivision_surface(
-                    k,
-                    handle,
-                    [node1, node2],
-                    SurfParamType::V,
-                    split_param,
-                    uv_min,
-                    uv_max,
-                )?;
-                (Direction::V, split_param)
+        }
+        let split_param = if let Some(handle) = subdivision_surface {
+            // if possible move the split parameter to a nearby existing knot, then
+            // split the subdivision surface in two (child boxes from the halves)
+            self.split_subdivision_surface(
+                k,
+                handle,
+                [node1, node2],
+                direction,
+                split_param,
+                uv_min,
+                uv_max,
+            )?
+        } else {
+            // either an SM_AD_BEZIER_SURFACE with a Bezier patch, or embedding an
+            // edge use
+            let (d1, d2) = if direction == SurfParamType::U {
+                (
+                    Extent2d::from_points(uv_min, Point2::new(split_param, uv_max.y)),
+                    Extent2d::from_points(Point2::new(split_param, uv_min.y), uv_max),
+                )
             } else {
-                self.aux_mut(node1)?.uv_domain =
-                    Extent2d::from_points(uv_min, Point2::new(uv_max.x, split_param));
-                self.aux_mut(node2)?.uv_domain =
-                    Extent2d::from_points(Point2::new(uv_min.x, split_param), uv_max);
-                if !split_patch {
-                    self.copy_parent_boxes(node1, node2, parent_bbox)?;
-                }
-                (Direction::V, split_param)
+                (
+                    Extent2d::from_points(uv_min, Point2::new(uv_max.x, split_param)),
+                    Extent2d::from_points(Point2::new(uv_min.x, split_param), uv_max),
+                )
+            };
+            self.aux_mut(node1)?.uv_domain = d1;
+            self.aux_mut(node2)?.uv_domain = d2;
+            if !split_patch {
+                self.copy_parent_boxes(node1, node2, parent_bbox)?;
             }
+            split_param
         };
 
         // still need bounding boxes when the node has a Bezier patch to split
@@ -736,6 +641,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// B-spline halves are kept on the nodes), sets the children's domains and their
     /// boxes from the halves; returns the split parameter used. The u split ignores
     /// the box statuses, the v split returns them (as upstream).
+    #[inline(never)]
     fn split_subdivision_surface(
         &mut self,
         k: &Kernel,
@@ -1127,6 +1033,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     ///
     /// The errors of [`SurfaceCache::build_tree_base`] and
     /// [`SurfaceCache::build_tree_top`].
+    #[inline(never)]
     pub fn build_tree(&mut self, k: &Kernel, for_derived_cache: bool) -> Result<()> {
         let scalars = self.base_tree_scalars();
         let has_handle = self.surface_handle().is_some();
@@ -1357,6 +1264,86 @@ struct SplitSubdivisionOut {
     halves: [(Surface, bool); 2],
     domains: [Extent2d; 2],
     boxes: [Option<crate::geom::extent3d::Extent3d>; 2],
+}
+
+/// Non-generic [`SurfaceCache::find_uv_nodes_built`] body shared by every `SurfaceCache<O>`.
+#[inline(never)]
+fn find_uv_nodes_built_inner(
+    k: &Kernel,
+    surface: &Surface,
+    top: Option<NodeId>,
+    node_count: usize,
+    uv_domain: &Extent2d,
+    check_for_poles: bool,
+    node_info: &dyn Fn(NodeId) -> Result<(Option<Extent2d>, Option<NodeId>, Option<NodeId>)>,
+) -> Result<Vec<NodeId>> {
+    let mut nodes = Vec::new();
+    let mut stack: Vec<Option<NodeId>> = Vec::new();
+
+    let mut poles: u32 = 0;
+    let (mut u_ivl, mut v_ivl) = (
+        crate::geom::extent1d::Extent1d::new(),
+        crate::geom::extent1d::Extent1d::new(),
+    );
+    let (mut u_tol, mut v_tol) = (0.0, 0.0);
+    if check_for_poles {
+        let srf_domain = surface.natural_uv_domain_with_nurb(k)?;
+        u_ivl = srf_domain.u_interval();
+        v_ivl = srf_domain.v_interval();
+        u_tol = u_ivl.length() / 100.0;
+        v_tol = v_ivl.length() / 100.0;
+
+        let (dmin, dmax) = (uv_domain.min(), uv_domain.max());
+        poles = u32::from((dmin.x - u_ivl.min()).abs() < u_tol)
+            + 2 * u32::from((dmin.y - v_ivl.min()).abs() < v_tol)
+            + 4 * u32::from((dmax.x - u_ivl.max()).abs() < u_tol)
+            + 8 * u32::from((dmax.y - v_ivl.max()).abs() < v_tol);
+
+        if poles != 0 {
+            poles &= surface.get_singularities(k, false, false)?.singular;
+        }
+    }
+
+    stack.push(top);
+
+    let visit_limit = node_count.saturating_mul(2).saturating_add(1);
+    let mut visits = 0usize;
+
+    while let Some(entry) = stack.pop() {
+        visits += 1;
+        if visits > visit_limit {
+            return Err(invalid(OP_FIND, "tree node links are cyclic"));
+        }
+        let Some(node) = entry else {
+            continue;
+        };
+        let (aux_domain, child1, child2) = node_info(node)?;
+        let Some(aux_domain) = aux_domain else {
+            continue;
+        };
+
+        let keep_for_position = !aux_domain.are_disjoint(uv_domain, 0.0);
+        let mut keep_for_pole = false;
+        if poles != 0 && !keep_for_position {
+            let (amin, amax) = (aux_domain.min(), aux_domain.max());
+            keep_for_pole = ((poles & SS_UMIN) != 0 && (amin.x - u_ivl.min()).abs() < u_tol)
+                || ((poles & SS_UMAX) != 0 && (amax.x - u_ivl.max()).abs() < u_tol)
+                || ((poles & SS_VMIN) != 0 && (amin.y - v_ivl.min()).abs() < v_tol)
+                || ((poles & SS_VMAX) != 0 && (amax.y - v_ivl.max()).abs() < v_tol);
+        }
+
+        if !keep_for_position && !keep_for_pole {
+            continue;
+        }
+
+        nodes.push(node);
+        if child1.is_some() {
+            stack.push(child1);
+            stack.push(child2);
+        }
+    }
+
+    Ok(nodes)
 }
 
 fn split_subdivision_surface_impl(

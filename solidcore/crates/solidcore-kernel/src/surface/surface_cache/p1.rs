@@ -1937,37 +1937,54 @@ fn assemble_mapped_cache<P>(
     }
 }
 
-/// A node's data with its object handles translated by `map`.
+/// Map a slice of object handles with a plain loop (fast-pathing empty slices and avoiding
+/// `Iterator::map` + `GenericShunt` + `SpecFromIterNested` monomorphization per `(O, P)`).
 #[inline(never)]
-fn map_aux<O: Copy, P>(
-    a: &BezierAux2d<O>,
+fn map_handle_vec<O: Copy, P>(src: &[O], map: &dyn Fn(O) -> Result<P>) -> Result<Vec<P>> {
+    if src.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::with_capacity(src.len());
+    for &o in src {
+        out.push(map(o)?);
+    }
+    Ok(out)
+}
+
+#[inline(never)]
+fn map_vertex_list<O: Copy, P>(
+    src: &[VertexListItem<O>],
     map: &dyn Fn(O) -> Result<P>,
-) -> Result<BezierAux2d<P>> {
-    let mut vertex_list = Vec::new();
-    for v in &a.vertex_list {
+) -> Result<Vec<VertexListItem<P>>> {
+    if src.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut vertex_list = Vec::with_capacity(src.len());
+    for v in src {
         vertex_list.push(VertexListItem {
             vertexuse: v.vertexuse.map(map).transpose()?,
             uv_point: v.uv_point,
             uv_tol: v.uv_tol,
         });
     }
+    Ok(vertex_list)
+}
+
+/// A node's data with its object handles translated by `map`.
+#[inline(never)]
+fn map_aux<O: Copy, P>(
+    a: &BezierAux2d<O>,
+    map: &dyn Fn(O) -> Result<P>,
+) -> Result<BezierAux2d<P>> {
     Ok(BezierAux2d {
         polar_box: a.polar_box,
         is_tess_only: a.is_tess_only,
         uv_domain: a.uv_domain,
         has_inside_part: a.has_inside_part,
         corner_nodes: a.corner_nodes,
-        vertex_list,
-        edgeuse_list: a
-            .edgeuse_list
-            .iter()
-            .map(|&o| map(o))
-            .collect::<Result<_>>()?,
-        poly_edge_list: a
-            .poly_edge_list
-            .iter()
-            .map(|&o| map(o))
-            .collect::<Result<_>>()?,
+        vertex_list: map_vertex_list(&a.vertex_list, map)?,
+        edgeuse_list: map_handle_vec(&a.edgeuse_list, map)?,
+        poly_edge_list: map_handle_vec(&a.poly_edge_list, map)?,
         chord_height_satisfied: a.chord_height_satisfied,
         angle_tol_satisfied: a.angle_tol_satisfied,
         owning_tree_node: a.owning_tree_node,
@@ -2728,6 +2745,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         &mut self.surface
     }
 
+    #[inline(never)]
     pub(super) fn install_unit_build(
         &mut self,
         out: UnitBuildOut,
@@ -2765,6 +2783,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// What the base tree build just made of this cache, to keep; `None` when it made
     /// something the parts do not hold (a subdivision surface, an alternate cache, an
     /// iso boundary curve) or named an object other than the surface (`handle`).
+    #[inline(never)]
     fn base_tree_parts(&self, handle: O) -> Result<Option<std::sync::Arc<BaseTreeParts>>> {
         let Some(tree) = &self.tree else {
             return Ok(None);
@@ -2815,6 +2834,7 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
 
     /// Makes this cache what the base tree build that `parts` was taken of would make
     /// it: the cache is as that one was before its build ([`SurfaceCache::base_tree_key`]).
+    #[inline(never)]
     fn restore_base_tree(&mut self, parts: &BaseTreeParts, handle: O) -> Result<()> {
         self.lazy_polar.clear();
         let map = |()| Ok(handle);
@@ -3635,119 +3655,32 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
     /// `InvalidInput` for a node without surface data; [`SolidError::Unported`] from
     /// the build (its other failures leave the stored box, as [`Self::polar_box`]).
     pub fn polar_box_unstored(&self, k: &Kernel, node: NodeId) -> Result<PolarBox> {
-        if self.aux(node)?.polar_box.state() == PolarBoxState::Uninitialized {
-            // (not upstream, T-3586: a box built before for this node under these kernel
-            // inputs, kept until the cache changes, [`LazyPolarBoxes`]; the memo off: built
-            // each time)
-            let inputs = crate::curve::curve::p5::CurveMemoKey::of_kernel(k)
-                .map(|key| (key, k.blend_net_tolerance.get().to_bits(), k.uncertified()));
-            let Some(inputs) = inputs else {
-                match self.build_polar_box_unstored(k, node, None) {
-                    Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                    Err(_) => {}
-                    Ok(b) => return Ok(b),
-                }
-                return Ok(self.aux(node)?.polar_box);
-            };
-            let mut lazy = self
-                .lazy_polar
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let at = if let Some(at) = lazy.iter().position(|(i, _)| *i == inputs) {
-                at
-            } else {
-                if lazy.len() >= LAZY_POLAR_INPUTS {
-                    // (the oldest inputs' boxes go first; rebuilt from an iterator, which
-                    // cannot panic, where `Vec::remove` can)
-                    *lazy = core::mem::take(&mut *lazy).into_iter().skip(1).collect();
-                }
-                lazy.push((inputs, std::collections::BTreeMap::new()));
-                lazy.len() - 1
-            };
-            let Some((_, kept)) = lazy.get_mut(at) else {
-                return Err(invalid(
-                    OP_POLAR,
-                    "a kept polar box list was just found or added",
-                ));
-            };
-            if let Some(b) = kept.get(&node) {
-                return Ok(*b);
-            }
-            match self.build_polar_box_unstored(k, node, Some(kept)) {
-                Err(e) if e.is_unported_or_cancelled() => return Err(e),
-                Err(_) => {}
-                Ok(b) => return Ok(b),
-            }
+        let stored = self.aux(node)?.polar_box;
+        if stored.state() != PolarBoxState::Uninitialized {
+            return Ok(stored);
         }
-        Ok(self.aux(node)?.polar_box)
-    }
-
-    /// The box [`Self::build_polar_box`] would store at `node`. With `kept`, the boxes built
-    /// before under the same kernel inputs ([`LazyPolarBoxes`]): the walk up stops at the
-    /// nearest ancestor it holds, as at one with a stored box (that box is the one built from
-    /// there again), and each box built is kept.
-    fn build_polar_box_unstored(
-        &self,
-        k: &Kernel,
-        node: NodeId,
-        mut kept: Option<&mut std::collections::BTreeMap<NodeId, PolarBox>>,
-    ) -> Result<PolarBox> {
-        // collect chain of nodes up the tree, as build_polar_box
-        let mut chain = vec![node];
-        let mut found_polar: Option<PolarBox> = None;
-        let mut cur = node;
         let limit = self.tree_ref(OP_POLAR)?.nodes().len();
-        loop {
-            if chain.len() > limit + 1 {
-                return Err(invalid(OP_POLAR, "tree node links are cyclic"));
-            }
-            let parent = self.tree_ref(OP_POLAR)?.node(cur)?.parent;
-            let Some(p) = parent else {
-                break; // found the root
-            };
-            chain.push(p);
-            let stored = self.aux(p)?.polar_box;
-            if stored.state() != PolarBoxState::Uninitialized {
-                found_polar = Some(stored);
-                break;
-            }
-            if let Some(b) = kept.as_deref().and_then(|m| m.get(&p)) {
-                found_polar = Some(*b);
-                break;
-            }
-            cur = p;
-        }
-
-        let last = chain
-            .pop()
-            .ok_or_else(|| invalid(OP_POLAR, "empty node chain"))?;
-        let mut last_polar = if let Some(b) = found_polar {
-            b
-        } else {
-            // the root (can't have a box, else we would have stopped when we saw it)
-            let b = match self.compute_polar_box(k, last, None)? {
-                Some(b) => b,
-                None => self.aux(last)?.polar_box,
-            };
-            if let Some(m) = kept.as_deref_mut() {
-                m.insert(last, b);
-            }
-            b
-        };
-
-        // build boxes toward the start of the array (our starting node)
-        while let Some(n) = chain.pop() {
-            let guess = (last_polar.state() != PolarBoxState::Unbounded).then_some(last_polar);
-            last_polar = match self.compute_polar_box(k, n, guess.as_ref())? {
-                Some(b) => b,
-                None => self.aux(n)?.polar_box,
-            };
-            if let Some(m) = kept.as_deref_mut() {
-                m.insert(n, last_polar);
-            }
-        }
-        Ok(last_polar)
+        polar_box_unstored_inner(
+            k,
+            &self.lazy_polar,
+            node,
+            stored,
+            limit,
+            &|cur| {
+                let parent = self.tree_ref(OP_POLAR)?.node(cur)?.parent;
+                let parent_polar = match parent {
+                    Some(p) => Some(self.aux(p)?.polar_box),
+                    None => None,
+                };
+                Ok((parent, parent_polar))
+            },
+            &|n, guess| {
+                Ok(match self.compute_polar_box(k, n, guess)? {
+                    Some(b) => b,
+                    None => self.aux(n)?.polar_box,
+                })
+            },
+        )
     }
 
     /// `mBA_pSurface->CalculateBoundingBox(m_sUVDomain, NULL, NULL, &m_sPolarBox,
@@ -4234,70 +4167,15 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
         approx_tol_3d: f64,
     ) -> Result<IsoBoundaryCurves> {
         self.lazy_polar.clear();
-        // See if crUVDomain matches the domain of the cache
-        let diff_min = uv_domain.min() - self.uv_domain.min();
-        let diff_max = uv_domain.max() - self.uv_domain.max();
-        let same_domain = !(diff_min.length_squared() > EFF_ZERO_SQ
-            || diff_max.length_squared() > EFF_ZERO_SQ
-            || approx_tol_3d < self.iso_curve_tolerance);
-
-        // If the domains match and there are cached boundary curves use them
-        if same_domain {
-            if let Some(c) = &self.iso_boundary_curves {
-                return Ok(IsoBoundaryCurves {
-                    cached: true,
-                    curves: c.clone(),
-                });
-            }
-        }
-
-        // remember the ApproxTol3d used to Create these IsoParamCurves
-        self.iso_curve_tolerance = approx_tol_3d;
-
-        // build isoParameter curves
-        let d = Some(*uv_domain);
-        let c0 = create_iso_parametric_curve(
+        iso_boundary_curves_inner(
             k,
             &self.surface,
-            SurfParamType::U,
-            uv_domain.min().x,
+            &self.uv_domain,
+            &mut self.iso_curve_tolerance,
+            &mut self.iso_boundary_curves,
+            uv_domain,
             approx_tol_3d,
-            d,
-        )?;
-        let c1 = create_iso_parametric_curve(
-            k,
-            &self.surface,
-            SurfParamType::V,
-            uv_domain.min().y,
-            approx_tol_3d,
-            d,
-        )?;
-        let c2 = create_iso_parametric_curve(
-            k,
-            &self.surface,
-            SurfParamType::U,
-            uv_domain.max().x,
-            approx_tol_3d,
-            d,
-        )?;
-        let c3 = create_iso_parametric_curve(
-            k,
-            &self.surface,
-            SurfParamType::V,
-            uv_domain.max().y,
-            approx_tol_3d,
-            d,
-        )?;
-        let curves = [c0, c1, c2, c3];
-
-        // when domain is same as cache domain - cache curves
-        if same_domain {
-            self.iso_boundary_curves = Some(curves.clone());
-        }
-        Ok(IsoBoundaryCurves {
-            cached: same_domain,
-            curves,
-        })
+        )
     }
 
     /// Side lengths and aspect ratios of the quad with corners `u0v0`, `u1v0`,
@@ -4347,6 +4225,183 @@ impl<O: Copy + PartialEq> SurfaceCache<O> {
 
 /// `SM_PC_FACE` (`SmPointClassificationType`).
 pub const POINT_CLASS_FACE: i32 = 102;
+
+/// Non-generic [`SurfaceCache::polar_box_unstored`] body shared by every `SurfaceCache<O>`.
+#[inline(never)]
+fn polar_box_unstored_inner(
+    k: &Kernel,
+    lazy_polar: &LazyPolarBoxes,
+    node: NodeId,
+    stored: PolarBox,
+    limit: usize,
+    parent_step: &dyn Fn(NodeId) -> Result<(Option<NodeId>, Option<PolarBox>)>,
+    compute_node: &dyn Fn(NodeId, Option<&PolarBox>) -> Result<PolarBox>,
+) -> Result<PolarBox> {
+    let inputs = crate::curve::curve::p5::CurveMemoKey::of_kernel(k)
+        .map(|key| (key, k.blend_net_tolerance.get().to_bits(), k.uncertified()));
+    let Some(inputs) = inputs else {
+        match build_polar_box_unstored_inner(node, limit, None, parent_step, compute_node) {
+            Err(e) if e.is_unported_or_cancelled() => return Err(e),
+            Err(_) => return Ok(stored),
+            Ok(b) => return Ok(b),
+        }
+    };
+    let mut lazy = lazy_polar
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = if let Some(at) = lazy.iter().position(|(i, _)| *i == inputs) {
+        at
+    } else {
+        if lazy.len() >= LAZY_POLAR_INPUTS {
+            *lazy = core::mem::take(&mut *lazy).into_iter().skip(1).collect();
+        }
+        lazy.push((inputs, std::collections::BTreeMap::new()));
+        lazy.len() - 1
+    };
+    let Some((_, kept)) = lazy.get_mut(at) else {
+        return Err(invalid(
+            OP_POLAR,
+            "a kept polar box list was just found or added",
+        ));
+    };
+    if let Some(b) = kept.get(&node) {
+        return Ok(*b);
+    }
+    match build_polar_box_unstored_inner(node, limit, Some(kept), parent_step, compute_node) {
+        Err(e) if e.is_unported_or_cancelled() => Err(e),
+        Err(_) => Ok(stored),
+        Ok(b) => Ok(b),
+    }
+}
+
+#[inline(never)]
+fn build_polar_box_unstored_inner(
+    node: NodeId,
+    limit: usize,
+    mut kept: Option<&mut std::collections::BTreeMap<NodeId, PolarBox>>,
+    parent_step: &dyn Fn(NodeId) -> Result<(Option<NodeId>, Option<PolarBox>)>,
+    compute_node: &dyn Fn(NodeId, Option<&PolarBox>) -> Result<PolarBox>,
+) -> Result<PolarBox> {
+    let mut chain = vec![node];
+    let mut found_polar: Option<PolarBox> = None;
+    let mut cur = node;
+    loop {
+        if chain.len() > limit + 1 {
+            return Err(invalid(OP_POLAR, "tree node links are cyclic"));
+        }
+        let (parent, parent_stored) = parent_step(cur)?;
+        let Some(p) = parent else {
+            break;
+        };
+        chain.push(p);
+        if let Some(stored) = parent_stored {
+            if stored.state() != PolarBoxState::Uninitialized {
+                found_polar = Some(stored);
+                break;
+            }
+        }
+        if let Some(b) = kept.as_deref().and_then(|m| m.get(&p)) {
+            found_polar = Some(*b);
+            break;
+        }
+        cur = p;
+    }
+
+    let last = chain
+        .pop()
+        .ok_or_else(|| invalid(OP_POLAR, "empty node chain"))?;
+    let mut last_polar = if let Some(b) = found_polar {
+        b
+    } else {
+        let b = compute_node(last, None)?;
+        if let Some(m) = kept.as_deref_mut() {
+            m.insert(last, b);
+        }
+        b
+    };
+
+    while let Some(n) = chain.pop() {
+        let guess = (last_polar.state() != PolarBoxState::Unbounded).then_some(last_polar);
+        last_polar = compute_node(n, guess.as_ref())?;
+        if let Some(m) = kept.as_deref_mut() {
+            m.insert(n, last_polar);
+        }
+    }
+    Ok(last_polar)
+}
+
+/// Non-generic [`SurfaceCache::iso_boundary_curves`] body shared by every `SurfaceCache<O>`.
+#[inline(never)]
+fn iso_boundary_curves_inner(
+    k: &Kernel,
+    surface: &Surface,
+    cache_domain: &Extent2d,
+    iso_curve_tolerance: &mut f64,
+    cached_curves: &mut Option<[Curve; 4]>,
+    uv_domain: &Extent2d,
+    approx_tol_3d: f64,
+) -> Result<IsoBoundaryCurves> {
+    let diff_min = uv_domain.min() - cache_domain.min();
+    let diff_max = uv_domain.max() - cache_domain.max();
+    let same_domain = !(diff_min.length_squared() > EFF_ZERO_SQ
+        || diff_max.length_squared() > EFF_ZERO_SQ
+        || approx_tol_3d < *iso_curve_tolerance);
+
+    if same_domain {
+        if let Some(c) = cached_curves {
+            return Ok(IsoBoundaryCurves {
+                cached: true,
+                curves: c.clone(),
+            });
+        }
+    }
+
+    *iso_curve_tolerance = approx_tol_3d;
+
+    let d = Some(*uv_domain);
+    let c0 = create_iso_parametric_curve(
+        k,
+        surface,
+        SurfParamType::U,
+        uv_domain.min().x,
+        approx_tol_3d,
+        d,
+    )?;
+    let c1 = create_iso_parametric_curve(
+        k,
+        surface,
+        SurfParamType::V,
+        uv_domain.min().y,
+        approx_tol_3d,
+        d,
+    )?;
+    let c2 = create_iso_parametric_curve(
+        k,
+        surface,
+        SurfParamType::U,
+        uv_domain.max().x,
+        approx_tol_3d,
+        d,
+    )?;
+    let c3 = create_iso_parametric_curve(
+        k,
+        surface,
+        SurfParamType::V,
+        uv_domain.max().y,
+        approx_tol_3d,
+        d,
+    )?;
+    let curves = [c0, c1, c2, c3];
+
+    if same_domain {
+        *cached_curves = Some(curves.clone());
+    }
+    Ok(IsoBoundaryCurves {
+        cached: same_domain,
+        curves,
+    })
+}
 
 /// Non-generic polar-box computation shared by every `SurfaceCache<O>`.
 fn compute_polar_box_surface(

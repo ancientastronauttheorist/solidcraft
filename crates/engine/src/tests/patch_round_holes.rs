@@ -96,3 +96,67 @@ fn a_round_hole_filled_by_0_70_0_opens_as_saved_and_says_it_came_out_differently
     let longer = area(&mut s);
     assert!((longer - 660.264463).abs() < 0.005, "on a longer sheet: {longer}");
 }
+
+/// #41578: a round opening of radius 10 whose rim is two half-ellipses lying in two slightly
+/// tilted planes meeting at (±10, 0, 20) and rising at y = ±10 must fill near its rim (area
+/// between π·10² and the two flat half-ellipses' area, height near the rim's rise) instead of
+/// blowing up into a tall dome (214 mm high for a 0.1 mm rise). One half rising 3 mm and the
+/// other falling 3 mm lies in a single plane and keeps its single planar face (327.99 mm²);
+/// `continuity: "g1"` on the 0.1 mm crease builds a smooth tangent dome cap on the cylinder.
+#[test]
+fn a_two_curve_round_opening_with_nearly_flat_tilted_halves_fills_near_its_rim() {
+    let build_tube = |r1: f64, r2: f64| -> Session {
+        let mut s = Session::default();
+        run(&mut s, "sketch.create", json!({"plane": "XY", "name": "CP1"}));
+        run(&mut s, "sketch.arc.three_point", json!({"start": [10, 0], "through": [0, 10], "end": [-10, 0]}));
+        run(&mut s, "sketch.finish", json!({}));
+        run(&mut s, "surface.extrude", json!({"sketch": "CP1", "curves": ["a1"], "distance": 40, "body_name": "P1"}));
+        run(&mut s, "surface.trim", json!({"body": "P1", "plane": {"origin": [0, 0, 20], "normal": [0.0, -r1 / 10.0, 1.0]}, "keep": [0, 10, 1]}));
+        run(&mut s, "sketch.create", json!({"plane": "XY", "name": "CP2"}));
+        run(&mut s, "sketch.arc.three_point", json!({"start": [10, 0], "through": [0, -10], "end": [-10, 0]}));
+        run(&mut s, "sketch.finish", json!({}));
+        run(&mut s, "surface.extrude", json!({"sketch": "CP2", "curves": ["a1"], "distance": 40, "body_name": "P2"}));
+        run(&mut s, "surface.trim", json!({"body": "P2", "plane": {"origin": [0, 0, 20], "normal": [0.0, r2 / 10.0, 1.0]}, "keep": [0, -10, 1]}));
+        run(&mut s, "surface.stitch", json!({"bodies": ["P1", "P2"], "allow_open": true}));
+        s
+    };
+
+    let circle_area = std::f64::consts::PI * 100.0;
+    for (r1, r2) in [(0.1_f64, 0.1_f64), (1.0, 1.0), (3.0, 1.0), (3.0, 3.0), (6.0, 6.0)] {
+        let mut s = build_tube(r1, r2);
+        run(&mut s, "surface.patch", json!({"body": "P1", "edges": [[0.0, 10.0, 20.0 + r1], [0.0, -10.0, 20.0 + r2]], "body_name": "P"}));
+        let body = s.world_state().unwrap().body("P").unwrap().body.clone();
+        assert_eq!(body.face_count(), 5, "{r1}/{r2}: ring of 5 faces");
+        let got = solidcraft_kernel::measure(&body).unwrap();
+        let bounds = body.exact_bounds().unwrap();
+        let max_area = 0.5 * circle_area * ((1.0 + (r1 / 10.0).det_powi(2)).sqrt() + (1.0 + (r2 / 10.0).det_powi(2)).sqrt());
+        let rise_max = r1.max(r2);
+        let z_min = bounds.min.z;
+        let z_max = bounds.max.z;
+        assert!(got.area >= circle_area - 1e-2 && got.area <= max_area + 1e-2, "{r1}/{r2}: area {} outside [{circle_area}, {max_area}]", got.area);
+        assert!(z_min >= 20.0 - 1e-2 && z_max <= 20.0 + rise_max + 2e-2, "{r1}/{r2}: z=[{z_min}, {z_max}]");
+    }
+
+    // One half rising 3 mm and the other falling 3 mm lies in a single tilted plane: 1 face,
+    // exact ellipse area π·10·√(10² + 3²) ≈ 327.99 mm².
+    let mut s = build_tube(3.0, -3.0);
+    run(&mut s, "surface.patch", json!({"body": "P1", "edges": [[0.0, 10.0, 23.0], [0.0, -10.0, 17.0]], "body_name": "P"}));
+    let flat = s.world_state().unwrap().body("P").unwrap().body.clone();
+    assert_eq!(flat.face_count(), 1, "+3/-3: single planar face");
+    let flat_area = solidcraft_kernel::measure(&flat).unwrap().area;
+    let exact_ellipse = circle_area * (1.0 + 0.09_f64).sqrt();
+    assert!((flat_area - exact_ellipse).abs() < 1e-2, "+3/-3: area {flat_area} against {exact_ellipse}");
+
+    // With G1 continuity on the 0.1 mm crease, both halves share the cylinder's tangent plane
+    // all round the rim (including at (±10, 0, 20), where the two boundary tangents span the
+    // same vertical tangent plane), so G1 builds a smooth tangent dome cap (5 faces, height ~7.8
+    // mm, area ~568 mm²; cf. hemisphere area 2π·10² ≈ 628.3 mm²).
+    let mut s = build_tube(0.1, 0.1);
+    run(&mut s, "surface.patch", json!({"body": "P1", "edges": [[0.0, 10.0, 20.1], [0.0, -10.0, 20.1]], "continuity": "g1", "body_name": "P"}));
+    let g1 = s.world_state().unwrap().body("P").unwrap().body.clone();
+    assert_eq!(g1.face_count(), 5, "g1 0.1/0.1: ring of 5 faces");
+    let g1_area = solidcraft_kernel::measure(&g1).unwrap().area;
+    let g1_bounds = g1.exact_bounds().unwrap();
+    assert!(g1_area > circle_area && g1_area < 2.0 * circle_area + 50.0, "g1 0.1/0.1 area {g1_area}");
+    assert!(g1_bounds.min.z >= 20.0 - 1e-2 && g1_bounds.max.z <= 30.5, "g1 0.1/0.1 z=[{}, {}]", g1_bounds.min.z, g1_bounds.max.z);
+}

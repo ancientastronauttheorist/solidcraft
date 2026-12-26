@@ -40,8 +40,13 @@ thiserror = { workspace = true }
 # and its ShapeManager/ACIS `sat` codec are not compiled in. `step` is the writer we restate through;
 # `iges` writes IGES when "Export STEP and IGES with cadmpeg" is on (no IGES import route).
 cadmpeg-core = "=0.7.3"
+cadmpeg-container = "=0.7.3"
 cadmpeg-ir = "=0.7.3"
-cadmpeg-registry = { version = "=0.7.3", default-features = false, features = ["fcstd", "iges", "rhino", "step", "usd"] }
+cadmpeg-codec-freecad = "=0.7.3"
+cadmpeg-codec-iges = "=0.7.3"
+cadmpeg-codec-rhino = "=0.7.3"
+cadmpeg-codec-step = "=0.7.3"
+cadmpeg-codec-usd = "=0.7.3"
 
 [dev-dependencies]
 png = { workspace = true }

@@ -295,8 +295,6 @@ debug-assertions = false
 # Dev builds only: the `ci` profile keeps opt-level 2 below.
 [profile.dev.package.cadmpeg-ir]
 opt-level = 1
-[profile.dev.package.cadmpeg-registry]
-opt-level = 1
 [profile.dev.package.cadmpeg-codec-freecad]
 opt-level = 1
 [profile.dev.package.cadmpeg-codec-iges]
@@ -306,8 +304,6 @@ opt-level = 1
 [profile.dev.package.cadmpeg-codec-step]
 opt-level = 1
 [profile.dev.package.cadmpeg-codec-usd]
-opt-level = 1
-[profile.dev.package.cadmpeg-measure]
 opt-level = 1
 
 [profile.dev]
@@ -333,8 +329,6 @@ debug = false
 # The `ci` profile inherits dev's per-crate settings; CI keeps cadmpeg at opt-level 2, as before.
 [profile.ci.package.cadmpeg-ir]
 opt-level = 2
-[profile.ci.package.cadmpeg-registry]
-opt-level = 2
 [profile.ci.package.cadmpeg-codec-freecad]
 opt-level = 2
 [profile.ci.package.cadmpeg-codec-iges]
@@ -344,8 +338,6 @@ opt-level = 2
 [profile.ci.package.cadmpeg-codec-step]
 opt-level = 2
 [profile.ci.package.cadmpeg-codec-usd]
-opt-level = 2
-[profile.ci.package.cadmpeg-measure]
 opt-level = 2
 
 [profile.release]

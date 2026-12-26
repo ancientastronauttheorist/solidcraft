@@ -923,39 +923,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cadmpeg-measure"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e07d6c9b10ed062ce241d799e7a576aefaa66a4d650648f77e2c2a05de02ce42"
-dependencies = [
- "cadmpeg-core",
- "cadmpeg-ir",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "cadmpeg-registry"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f55c1e041681790a62c83ae97116d628592324a3a552f1827db9bf22c39d974"
-dependencies = [
- "cadmpeg-codec-freecad",
- "cadmpeg-codec-iges",
- "cadmpeg-codec-rhino",
- "cadmpeg-codec-step",
- "cadmpeg-codec-usd",
- "cadmpeg-container",
- "cadmpeg-core",
- "cadmpeg-ir",
- "cadmpeg-measure",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml 1.1.8+spec-1.1.0",
-]
-
-[[package]]
 name = "cadmpeg-tessellate"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6677,9 +6644,14 @@ version = "0.69.0"
 dependencies = [
  "cad-geom",
  "cad-values",
+ "cadmpeg-codec-freecad",
+ "cadmpeg-codec-iges",
+ "cadmpeg-codec-rhino",
+ "cadmpeg-codec-step",
+ "cadmpeg-codec-usd",
+ "cadmpeg-container",
  "cadmpeg-core",
  "cadmpeg-ir",
- "cadmpeg-registry",
  "png",
  "serde_json",
  "solidcore-cadir",

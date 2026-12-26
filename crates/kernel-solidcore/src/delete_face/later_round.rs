@@ -494,6 +494,13 @@ fn try_heal_through_later_round(
         }
     }
 
+    // Deleting one or more rounds through a later round must leave fewer faces than the body had
+    // before: the same or more faces means a corner or piece of the old round was left in place
+    // (for example a larger top round rebuilding over a foot round).
+    if rounded.face_count() >= body.face_count() {
+        return Ok(None);
+    }
+
     // Each round put back is the later round done again only where, away from the deleted corner,
     // each of its faces is the later round's face it replaces: through the same point and on the
     // same surface. A later round with other options than this one rebuild (its own radii per

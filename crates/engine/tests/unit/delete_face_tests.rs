@@ -1275,6 +1275,47 @@ fn deleting_upright_rounds_under_curved_wall_or_partial_later_round_matches_or_r
         assert!((v - ref_vol).abs() < 1e-2, "2c ({op}) volume mismatch: got {v:.6}, want {ref_vol:.6}");
         assert_eq!(faces(&s, "P"), ref_faces, "2c ({op}) face count mismatch");
     }
+
+    // 3. Triangular boss with a foot round (1.32) and a top round (6.08) larger than the two
+    // deleted upright rounds (5.05): deleting the upright rounds must either match the part drawn
+    // without them (16 faces, 185,678.446 mm³) or refuse cleanly — never return the 22-face body
+    // with the old corner left in place.
+    let mut s_large_top = crate::session();
+    run(
+        &mut s_large_top,
+        "solid.box",
+        json!({"corner": [-30, -30, 0], "length": 130, "width": 120, "height": 10, "operation": "new", "body_name": "P"}),
+    );
+    run(&mut s_large_top, "sketch.create", json!({"plane": "XY", "offset": 10, "name": "K"}));
+    run(&mut s_large_top, "sketch.line", json!({"points": [[0, 0], [67.95, 2.26]]}));
+    run(&mut s_large_top, "sketch.line", json!({"points": [[67.95, 2.26], [31.38, 46.57]]}));
+    run(&mut s_large_top, "sketch.line", json!({"points": [[31.38, 46.57], [0, 0]]}));
+    run(&mut s_large_top, "sketch.finish", json!({}));
+    run(&mut s_large_top, "solid.extrude", json!({"sketch": "K", "distance": 20, "operation": "join", "targets": ["P"]}));
+    run(&mut s_large_top, "solid.fillet", json!({"body": "P", "edges": [[0, 0, 20], [31.38, 46.57, 20]], "radius": 5.05}));
+    run(
+        &mut s_large_top,
+        "solid.fillet",
+        json!({"body": "P", "edges": [[33.975, 1.13, 30], [49.665, 24.415, 30], [15.69, 23.285, 30]], "radius": 6.08}),
+    );
+    run(
+        &mut s_large_top,
+        "solid.fillet",
+        json!({"body": "P", "edges": [[33.975, 1.13, 10], [49.665, 24.415, 10], [15.69, 23.285, 10]], "radius": 1.32}),
+    );
+    assert_eq!(faces(&s_large_top, "P"), 22, "before delete: 22 faces");
+    if s_large_top
+        .execute(
+            "face.delete",
+            &json!({"body": "P", "faces": [[5.29353371913734, 2.930142054404866, 20], [31.544414469851983, 43.18441041837119, 20]]}),
+        )
+        .is_ok()
+    {
+        let v = volume(&mut s_large_top, "P");
+        let f = faces(&s_large_top, "P");
+        assert_eq!(f, 16, "large-top delete face count mismatch: got {f}, want 16 (vol={v:.6})");
+        assert!((v - 185_678.446).abs() < 1e-2, "large-top delete volume mismatch: got {v:.6}, want 185678.446");
+    }
 }
 
 /// #38595: `delete-face-bar-without-turning-refused-0.72.0.sc`, saved by the SolidCraft 0.72.0

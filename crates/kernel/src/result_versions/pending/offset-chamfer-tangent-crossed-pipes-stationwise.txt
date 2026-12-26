@@ -1,1 +1,1 @@
-offset: put-back reblending of non-tangent-closed teardrop chamfer chains keeps constant-offset solvers (#31668)
+offset: a chamfer put back round a rim that ends in a pinch is refused at once instead of searched (#31668)

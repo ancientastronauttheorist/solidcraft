@@ -1434,100 +1434,151 @@ impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
             return Ok(false);
         }
         let domain = leaf.domain;
-        let constant = match (is_u, side) {
-            (true, 0) => domain.min().x,
-            (true, _) => domain.max().x,
-            (false, 0) => domain.min().y,
-            (false, _) => domain.max().y,
-        };
-        let iso = implicit_iso(k, leaf.eval, dir, constant, side == 0)?;
-        if iso.is_degenerate(k, EFF_ZERO, None)? {
-            return Ok(false);
-        }
-        let iso_ivl = if is_u {
-            Extent1d::from_min_max(domain.min().y, domain.max().y)
-        } else {
-            Extent1d::from_min_max(domain.min().x, domain.max().x)
-        };
-        let tol = self.base.tolerance_3d;
-
-        // Check for coincidence with curves of low continuity or boundary curves
-        let k = self.kernel;
-        let found = leaf.line.simple_coincidence_checker::<p4::NoObject>(
+        let LsiBoundaryOut {
+            coincident,
+            straight_hit,
+            iso_len,
+        } = lsi_boundary_solve_inner(
             k,
+            self.kernel,
+            leaf.eval,
+            &leaf.line,
             &leaf.interval,
-            &iso,
-            &iso_ivl,
-            tol,
-            None,
-            Some(patch_box),
-            [None, None],
+            &domain,
+            patch_box,
+            dir,
+            side,
+            self.base.tolerance_3d,
         )?;
-        let num_found = found.len();
         let mut found_coin = false;
-        for raw_solution in found {
-            // turn TmpLine/isoCurve solution into a line:[pt,tan]/Surface solution
+        for raw_solution in coincident {
             let mut solution: Solution<O> = raw_solution.map_objects(|_| None);
-            solution.num_variables = 3;
             leaf.adopt(&mut solution);
-            if is_u {
-                let other = p(&solution.start, 1)?;
-                set_p(&mut solution.start, 2, other)?;
-                set_p(&mut solution.start, 1, constant)?;
-            } else {
-                set_p(&mut solution.start, 2, constant)?;
-            }
             if solution.solution_type == SolutionType::RangeOfValues {
                 found_coin = true;
-                if is_u {
-                    let other = p(&solution.end, 1)?;
-                    set_p(&mut solution.end, 2, other)?;
-                    set_p(&mut solution.end, 1, constant)?;
-                } else {
-                    set_p(&mut solution.end, 2, constant)?;
-                }
                 self.add_sorted_solution(&solution, SortKey::ByAllParameters, true)?;
             } else {
-                // Single valued solutions
                 let keep = self.keep_point(k, leaf, leaf.eval, &domain, &solution)?;
-                // when working with degenerate intervals we're done (v boundary only)
-                if keep
-                    && !is_u
-                    && (leaf.interval.length() < EFF_ZERO || iso_ivl.length() < EFF_ZERO)
-                {
+                if keep && !is_u && (leaf.interval.length() < EFF_ZERO || iso_len < EFF_ZERO) {
                     found_coin = true;
                 }
             }
         }
-
-        // If we found a coincidence we are done
         if found_coin {
             return Ok(true);
         }
-
-        // when the point tester found nothing look for straight intersections
-        if num_found == 0 {
-            if let Some(hit) = local_curve_intersect(
-                k,
-                &iso,
-                &iso_ivl,
-                &leaf.line,
-                &leaf.interval,
-                tol,
-                iso_ivl.evaluate(0.5),
-                leaf.interval.evaluate(0.5),
-            )? {
-                let uv = if is_u {
-                    Point2::new(constant, hit.my_param)
-                } else {
-                    Point2::new(hit.my_param, constant)
-                };
-                let solution = leaf.solution(hit.other_param, uv, hit.deviation)?;
-                self.keep_point(k, leaf, leaf.eval, &domain, &solution)?;
-            }
+        if let Some((t, uv, dev)) = straight_hit {
+            let solution = leaf.solution(t, uv, dev)?;
+            self.keep_point(k, leaf, leaf.eval, &domain, &solution)?;
         }
         Ok(false)
     }
+}
+
+struct LsiBoundaryOut {
+    coincident: Vec<Solution<p4::NoObject>>,
+    straight_hit: Option<(f64, Point2, f64)>,
+    iso_len: f64,
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn lsi_boundary_solve_inner(
+    k: &Kernel,
+    solver_kernel: &Kernel,
+    eval: &Surface,
+    line: &Curve,
+    line_interval: &Extent1d,
+    domain: &Extent2d,
+    patch_box: &crate::geom::pseudo_box::PseudoBox,
+    dir: SurfParamType,
+    side: usize,
+    tol: f64,
+) -> Result<LsiBoundaryOut> {
+    let is_u = dir == SurfParamType::U;
+    let constant = match (is_u, side) {
+        (true, 0) => domain.min().x,
+        (true, _) => domain.max().x,
+        (false, 0) => domain.min().y,
+        (false, _) => domain.max().y,
+    };
+    let iso = implicit_iso(k, eval, dir, constant, side == 0)?;
+    if iso.is_degenerate(k, EFF_ZERO, None)? {
+        return Ok(LsiBoundaryOut {
+            coincident: Vec::new(),
+            straight_hit: None,
+            iso_len: 0.0,
+        });
+    }
+    let iso_ivl = if is_u {
+        Extent1d::from_min_max(domain.min().y, domain.max().y)
+    } else {
+        Extent1d::from_min_max(domain.min().x, domain.max().x)
+    };
+    let found = line.simple_coincidence_checker::<p4::NoObject>(
+        solver_kernel,
+        line_interval,
+        &iso,
+        &iso_ivl,
+        tol,
+        None,
+        Some(patch_box),
+        [None, None],
+    )?;
+    let num_found = found.len();
+    let mut coincident = Vec::with_capacity(num_found);
+    let mut found_range = false;
+    for mut solution in found {
+        solution.num_variables = 3;
+        if is_u {
+            let other = p(&solution.start, 1)?;
+            set_p(&mut solution.start, 2, other)?;
+            set_p(&mut solution.start, 1, constant)?;
+        } else {
+            set_p(&mut solution.start, 2, constant)?;
+        }
+        if solution.solution_type == SolutionType::RangeOfValues {
+            found_range = true;
+            if is_u {
+                let other = p(&solution.end, 1)?;
+                set_p(&mut solution.end, 2, other)?;
+                set_p(&mut solution.end, 1, constant)?;
+            } else {
+                set_p(&mut solution.end, 2, constant)?;
+            }
+        }
+        coincident.push(solution);
+    }
+    let straight_hit = if !found_range && num_found == 0 {
+        local_curve_intersect(
+            solver_kernel,
+            &iso,
+            &iso_ivl,
+            line,
+            line_interval,
+            tol,
+            iso_ivl.evaluate(0.5),
+            line_interval.evaluate(0.5),
+        )?
+        .map(|hit| {
+            let uv = if is_u {
+                Point2::new(constant, hit.my_param)
+            } else {
+                Point2::new(hit.my_param, constant)
+            };
+            (hit.other_param, uv, hit.deviation)
+        })
+    } else {
+        None
+    };
+    Ok(LsiBoundaryOut {
+        coincident,
+        straight_hit,
+        iso_len: iso_ivl.length(),
+    })
+}
+
+impl<'t, 's, O: SolutionObject + 't> LsiGlobalSolver<'t, 's, O> {
 }
 
 // ---- sm_GlobalCurveIntersectCombineSolutions ---------------------------------------------------

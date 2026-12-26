@@ -425,14 +425,14 @@ impl Grid {
 
 impl Grid {
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        self.show_dyn(ui, Box::new(add_contents))
+        let (outer_ui, mut inner_ui) = self.begin_grid(ui);
+        let inner = add_contents(&mut inner_ui);
+        let response = Self::end_grid(ui, outer_ui, inner_ui);
+        InnerResponse::new(inner, response)
     }
 
-    fn show_dyn<'c, R>(
-        self,
-        ui: &mut Ui,
-        add_contents: Box<dyn FnOnce(&mut Ui) -> R + 'c>,
-    ) -> InnerResponse<R> {
+    #[inline(never)]
+    fn begin_grid(self, ui: &mut Ui) -> (Ui, Ui) {
         let Self {
             id_salt,
             num_columns,
@@ -472,33 +472,35 @@ impl Grid {
             ui_builder = ui_builder.sizing_pass().invisible();
         }
 
-        ui.scope_builder(ui_builder, |ui| {
-            ui.horizontal(|ui| {
-                let is_color = color_picker.is_some();
-                let grid = GridLayout {
-                    num_columns,
-                    color_picker,
-                    min_cell_size: vec2(min_col_width, min_row_height),
-                    max_cell_size,
-                    spacing,
-                    row: start_row,
-                    ..GridLayout::new(ui, id, prev_state)
-                };
+        let mut outer_ui = ui.begin_scope(ui_builder);
+        let mut inner_ui = outer_ui.begin_horizontal_with_main_wrap(false);
+        let is_color = color_picker.is_some();
+        let grid = GridLayout {
+            num_columns,
+            color_picker,
+            min_cell_size: vec2(min_col_width, min_row_height),
+            max_cell_size,
+            spacing,
+            row: start_row,
+            ..GridLayout::new(&inner_ui, id, prev_state)
+        };
 
-                // paint first incoming row
-                if is_color {
-                    let cursor = ui.cursor();
-                    let painter = ui.painter();
-                    grid.paint_row(&cursor, painter);
-                }
+        // paint first incoming row
+        if is_color {
+            let cursor = inner_ui.cursor();
+            let painter = inner_ui.painter();
+            grid.paint_row(&cursor, painter);
+        }
 
-                ui.set_grid(grid);
-                let r = add_contents(ui);
-                ui.save_grid();
-                r
-            })
-            .inner
-        })
+        inner_ui.set_grid(grid);
+        (outer_ui, inner_ui)
+    }
+
+    #[inline(never)]
+    fn end_grid(ui: &mut Ui, mut outer_ui: Ui, mut inner_ui: Ui) -> crate::Response {
+        inner_ui.save_grid();
+        let _ = outer_ui.end_scope(inner_ui);
+        ui.end_scope(outer_ui)
     }
 }
 

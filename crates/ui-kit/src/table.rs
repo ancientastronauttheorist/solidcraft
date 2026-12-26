@@ -1040,7 +1040,7 @@ impl TableRow<'_> {
                 out = Some(f(ui));
             }
         });
-        out.expect("cell_with_info_dyn invokes closure once")
+        out.unwrap_or_else(|| crate::layout::missing_closure_result())
     }
 
     #[inline(never)]

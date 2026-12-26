@@ -985,12 +985,14 @@ impl Container {
         self.show_frame_background(ui, frame, bounds, background, body)
     }
 
+    #[inline(never)]
     fn begin_backing(ui: &mut egui::Ui, frame: Frame) -> (Option<egui::layers::ShapeIdx>, egui::frame::Prepared) {
         let slot = (crate::blur::enabled() && crate::blur::wants_backdrop(frame.fill, ui.painter().opacity(), ui.painter().is_visible()))
             .then(|| ui.painter().add(egui::Shape::Noop));
         (slot, frame.begin(ui))
     }
 
+    #[inline(never)]
     fn end_backing(ui: &mut egui::Ui, frame: Frame, slot: Option<egui::layers::ShapeIdx>, prepared: egui::frame::Prepared) -> egui::Response {
         if let Some(slot) = slot {
             ui.painter().set(slot, crate::blur::decorate(ui.painter(), frame, prepared.content_ui.min_rect(), egui::Shape::Noop));
@@ -1012,27 +1014,44 @@ impl Container {
         painter.set(slot, if crate::blur::enabled() { crate::blur::decorate(painter, frame, content, shape) } else { shape });
     }
 
+    #[inline(never)]
+    fn reserve_central_slot(ui: &egui::Ui, frame: Frame) -> Option<BackingSlot> {
+        if !crate::blur::enabled() || !crate::blur::wants_backdrop(frame.fill, ui.painter().opacity(), ui.painter().is_visible()) {
+            return None;
+        }
+        BackingSlot::reserve(ui.ctx(), ui.layer_id())
+    }
+
     pub fn show_central<R>(
         ui: &mut egui::Ui,
         panel: egui::CentralPanel,
         frame: Frame,
         body: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<R> {
-        if !crate::blur::enabled() || !crate::blur::wants_backdrop(frame.fill, ui.painter().opacity(), ui.painter().is_visible()) {
-            return panel.frame(frame).show(ui, body);
-        }
-        let slot = BackingSlot::reserve(ui.ctx(), ui.layer_id());
-        panel.frame(frame).show(ui, |ui| match slot {
-            Some(slot) => slot.body(ui, body),
-            None => body(ui),
-        })
+        let slot = Self::reserve_central_slot(ui, frame);
+        let mut body = Some(body);
+        let mut out = None;
+        let inner = panel.frame(frame).show(ui, |ui| {
+            let run = &mut |ui: &mut egui::Ui| {
+                if let Some(f) = body.take() {
+                    out = Some(f(ui));
+                }
+            };
+            match slot {
+                Some(slot) => slot.body(ui, run),
+                None => run(ui),
+            }
+        });
+        egui::InnerResponse::new(out.unwrap_or_else(|| crate::layout::missing_closure_result()), inner.response)
     }
 
+    #[inline(never)]
     fn background(self, _ctx: &Context, frame: Frame) -> Option<Background> {
         // Keep the off path to boundary checks only: no painter, shape slot or allocation.
         if crate::blur::enabled() && !self.see_through && frame.fill.a() > 0 { Some(crate::blur::decorate) } else { None }
     }
 
+    #[inline(never)]
     fn begin_frame_background(
         ui: &mut egui::Ui,
         frame: Frame,
@@ -1042,6 +1061,7 @@ impl Container {
         (slot, frame.begin(ui))
     }
 
+    #[inline(never)]
     fn end_frame_background(
         self,
         ui: &mut egui::Ui,

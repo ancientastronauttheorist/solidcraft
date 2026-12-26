@@ -23,10 +23,20 @@ pub fn scope_grow<R>(ui: &mut Ui, key: egui::Id, add: impl FnOnce(&mut Ui) -> R)
     scope_inner(ui, Some(key), add)
 }
 
+#[inline(never)]
+fn settings_form_builder(label_width: f32) -> egui::UiBuilder {
+    egui::UiBuilder::new().ui_stack_info(egui::UiStackInfo::default().with_tag_value(FIXED_LABEL, dimension(label_width)))
+}
+
+#[cold]
+#[inline(never)]
+pub(crate) fn missing_closure_result() -> ! {
+    panic!("ui-kit callback was not invoked")
+}
+
 /// A deliberate label grid for multi-column settings, inherited by the existing shared rows.
 pub fn settings_form<R>(ui: &mut Ui, label_width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.scope_builder(egui::UiBuilder::new().ui_stack_info(egui::UiStackInfo::default().with_tag_value(FIXED_LABEL, dimension(label_width))), add)
-        .inner
+    ui.scope_builder(settings_form_builder(label_width), add).inner
 }
 
 /// Mark a form without global state: children inherit this tag through their UI stack.
@@ -411,7 +421,7 @@ pub fn sized_row<R>(ui: &mut Ui, text: &str, height: f32, control: impl FnOnce(&
             out = Some(f(ui));
         }
     });
-    out.expect("row_with_dyn invokes control once")
+    out.unwrap_or_else(|| missing_closure_result())
 }
 
 /// A row whose label also senses a drag; the control gets that drag first (None while a
@@ -424,7 +434,7 @@ fn scrub_row<R>(ui: &mut Ui, text: &str, control: impl FnOnce(&mut Ui, Option<&R
             out = Some(f(ui, drag));
         }
     });
-    out.expect("row_with_dyn invokes control once")
+    out.unwrap_or_else(|| missing_closure_result())
 }
 
 enum RowSearchMode {

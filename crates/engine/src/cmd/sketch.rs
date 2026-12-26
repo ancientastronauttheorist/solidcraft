@@ -522,25 +522,79 @@ pub static COMMANDS: &[CommandSpec] = &[
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
-#[cold]
-#[inline(never)]
-fn err_sketch_edit_twice() -> EngineError {
-    EngineError::Other("sketch edit closure ran twice".into())
-}
-
-#[cold]
-#[inline(never)]
-fn err_sketch_edit_no_result() -> EngineError {
-    EngineError::Other("sketch edit produced no result".into())
-}
-
 #[inline(never)]
 fn sketch_solve_to_value(info: Option<SketchSolve>) -> Value {
     info.and_then(|info| solidcraft_doc::json_layout::to_value(info).ok()).unwrap_or(Value::Null)
 }
 
+struct ModelEditState {
+    id: u64,
+    doc: solidcraft_doc::Document,
+    sk: Sketch,
+    steps: EditSteps,
+}
+
+enum SketchEditState {
+    Sheet(sketch_store::SheetEditState),
+    Model(ModelEditState),
+}
+
+impl SketchEditState {
+    #[inline(never)]
+    fn parts_mut(&mut self) -> (&mut Sketch, &mut solidcraft_doc::Document) {
+        match self {
+            Self::Sheet(st) => (&mut st.candidate, &mut st.source),
+            Self::Model(st) => (&mut st.sk, &mut st.doc),
+        }
+    }
+}
+
+#[inline(never)]
+fn begin_edit_solved_raw(s: &Session, id: u64, strict: bool) -> Result<ModelEditState> {
+    #[cfg(test)]
+    design_copies::record();
+    let doc = (*s.doc).clone();
+    // The next frame of a live gesture on this sketch, nothing else run since the last one: its
+    // links are as that frame projected them, from a model that hasn't changed (#3222).
+    let fresh = s
+        .live_links
+        .as_ref()
+        .is_some_and(|(sketch, after, revision)| *sketch == id && std::sync::Arc::ptr_eq(after, &s.doc) && *revision == s.revision);
+    let (sk, steps) = EditSteps::start(s, &doc, id, strict, fresh)?;
+    Ok(ModelEditState { id, doc, sk, steps })
+}
+
+#[inline(never)]
+fn finish_edit_solved_raw(s: &mut Session, mut state: ModelEditState, left: Left, analysis: Analysis) -> Result<Option<SolveReport>> {
+    let rep = state.steps.finish(&state.doc, &mut state.sk, left, analysis)?;
+    sketch_store::write(&mut state.doc, state.id, state.sk)?;
+    s.set_doc(state.doc);
+    Ok(rep)
+}
+
+#[inline(never)]
+fn begin_edit_solve(s: &Session, p: &Value, cmd: &str, strict: bool) -> Result<Box<SketchEditState>> {
+    if s.sheet_sketching() {
+        return Ok(Box::new(SketchEditState::Sheet(sketch_store::begin_edit_sheet(s, p, cmd)?)));
+    }
+    let id = sketch_store::target(s, p, cmd)?;
+    Ok(Box::new(SketchEditState::Model(begin_edit_solved_raw(s, id, strict)?)))
+}
+
+#[inline(never)]
+fn finish_edit_solve(s: &mut Session, cmd: &str, state: Box<SketchEditState>) -> Result<Option<SketchSolve>> {
+    match *state {
+        SketchEditState::Sheet(st) => sketch_store::finish_edit_sheet(s, cmd, st),
+        SketchEditState::Model(st) => {
+            let rep = finish_edit_solved_raw(s, st, Left::Unsolved, Analysis::Freedom)?;
+            Ok(rep.as_ref().map(solve_info))
+        }
+    }
+}
+
 /// Edit a sketch: clone it, apply `f`, solve with the document's dimension values and store
 /// it. With `strict`, an edit that makes the constraints unsolvable is rejected.
+#[inline]
 pub fn edit<T>(
     s: &mut Session,
     p: &Value,
@@ -553,6 +607,7 @@ pub fn edit<T>(
 }
 
 /// [`edit`] with the solve as its typed value (`None`: the edit did not solve the sketch again).
+#[inline]
 pub(super) fn edit_solve<T>(
     s: &mut Session,
     p: &Value,
@@ -560,36 +615,11 @@ pub(super) fn edit_solve<T>(
     strict: bool,
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<T>,
 ) -> Result<(T, Option<SketchSolve>)> {
-    let mut f = Some(f);
-    let mut out = None;
-    let solve = edit_solve_impl(s, p, cmd, strict, &mut |sk, doc| {
-        let Some(run) = f.take() else {
-            return Err(err_sketch_edit_twice());
-        };
-        out = Some(run(sk, doc)?);
-        Ok(())
-    })?;
-    let out = out.ok_or_else(err_sketch_edit_no_result)?;
+    let mut state = begin_edit_solve(s, p, cmd, strict)?;
+    let (sk, doc) = state.parts_mut();
+    let out = f(sk, doc)?;
+    let solve = finish_edit_solve(s, cmd, state)?;
     Ok((out, solve))
-}
-
-#[inline(never)]
-fn edit_solve_impl(
-    s: &mut Session,
-    p: &Value,
-    cmd: &str,
-    strict: bool,
-    f: &mut dyn FnMut(&mut Sketch, &mut solidcraft_doc::Document) -> Result<()>,
-) -> Result<Option<SketchSolve>> {
-    if s.sheet_sketching() {
-        return sketch_store::edit_sheet_dyn(s, p, cmd, f);
-    }
-    let id = sketch_store::target(s, p, cmd)?;
-    let rep = edit_solved_impl(s, id, strict, Analysis::Freedom, &mut |sk, doc| {
-        f(sk, doc)?;
-        Ok(Left::Unsolved)
-    })?;
-    Ok(rep.as_ref().map(solve_info))
 }
 
 /// A solve's outcome as commands return it: `dof` counts the 3D curves' freedoms too, and a
@@ -633,11 +663,22 @@ impl Left {
     }
 }
 
+#[inline(never)]
+fn begin_edit_solved(s: &Session, id: u64, strict: bool) -> Result<Box<ModelEditState>> {
+    Ok(Box::new(begin_edit_solved_raw(s, id, strict)?))
+}
+
+#[inline(never)]
+fn finish_edit_solved(s: &mut Session, state: Box<ModelEditState>, left: Left, analysis: Analysis) -> Result<Option<SolveReport>> {
+    finish_edit_solved_raw(s, *state, left, analysis)
+}
+
 /// `edit` of sketch `id` for a step that may solve the sketch itself: when it returns
 /// [`Left::Solved`] (and offsets need not be recomputed) the sketch is not solved again and the
 /// report is `None`.
 /// `analysis` must be `Full` when the report is published without a model evaluation (a live
 /// drag); command JSON only consumes freedom, and its later model evaluation publishes a full report.
+#[inline]
 pub(super) fn edit_solved<T>(
     s: &mut Session,
     id: u64,
@@ -645,43 +686,24 @@ pub(super) fn edit_solved<T>(
     analysis: Analysis,
     f: impl FnOnce(&mut Sketch, &mut solidcraft_doc::Document) -> Result<(T, Left)>,
 ) -> Result<(T, Option<SolveReport>)> {
-    let mut f = Some(f);
-    let mut out = None;
-    let rep = edit_solved_impl(s, id, strict, analysis, &mut |sk, doc| {
-        let Some(run) = f.take() else {
-            return Err(EngineError::Other("sketch edit closure ran twice".into()));
-        };
-        let (value, left) = run(sk, doc)?;
-        out = Some(value);
-        Ok(left)
-    })?;
-    let out = out.ok_or_else(|| EngineError::Other("sketch edit produced no result".into()))?;
+    let mut state = begin_edit_solved(s, id, strict)?;
+    let (out, left) = f(&mut state.sk, &mut state.doc)?;
+    let rep = finish_edit_solved(s, state, left, analysis)?;
     Ok((out, rep))
 }
 
 #[inline(never)]
-fn edit_solved_impl(
-    s: &mut Session,
-    id: u64,
-    strict: bool,
-    analysis: Analysis,
-    f: &mut dyn FnMut(&mut Sketch, &mut solidcraft_doc::Document) -> Result<Left>,
-) -> Result<Option<SolveReport>> {
-    #[cfg(test)]
-    design_copies::record();
-    let mut doc = (*s.doc).clone();
-    // The next frame of a live gesture on this sketch, nothing else run since the last one: its
-    // links are as that frame projected them, from a model that hasn't changed (#3222).
-    let fresh = s
-        .live_links
-        .as_ref()
-        .is_some_and(|(sketch, after, revision)| *sketch == id && std::sync::Arc::ptr_eq(after, &s.doc) && *revision == s.revision);
-    let (mut sk, steps) = EditSteps::start(s, &doc, id, strict, fresh)?;
-    let left = f(&mut sk, &mut doc)?;
-    let rep = steps.finish(&doc, &mut sk, left, analysis)?;
-    sketch_store::write(&mut doc, id, sk)?;
-    s.set_doc(doc);
-    Ok(rep)
+fn begin_preview_edit(s: &Session, p: &Value, cmd: &str) -> Result<Box<(Sketch, EditSteps)>> {
+    let doc = &*s.doc;
+    let id = sketch_store::target(s, p, cmd)?;
+    Ok(Box::new(EditSteps::start(s, doc, id, false, false)?))
+}
+
+#[inline(never)]
+fn finish_preview_edit(s: &Session, state: Box<(Sketch, EditSteps)>) -> Result<Value> {
+    let (mut sk, steps) = *state;
+    let rep = steps.finish(&s.doc, &mut sk, Left::Unsolved, Analysis::Freedom)?;
+    Ok(rep.as_ref().map_or(Value::Null, report_json))
 }
 
 /// What [`edit`] (not strict) of a design sketch would reply, without copying the design or
@@ -690,41 +712,19 @@ fn edit_solved_impl(
 /// the design and must not need to change it. A scratch session has no live links, so the links
 /// are always refreshed here.
 /// `Ok(None)` from `f` stops before the solve, for the caller to run the edit for real elsewhere.
+#[inline]
 pub(super) fn preview_edit<T>(
     s: &Session,
     p: &Value,
     cmd: &str,
     f: impl FnOnce(&mut Sketch, &solidcraft_doc::Document) -> Result<Option<T>>,
 ) -> Result<Option<(T, Value)>> {
-    let mut f = Some(f);
-    let mut out = None;
-    let Some(report) = preview_edit_impl(s, p, cmd, &mut |sk, doc| {
-        if let Some(run) = f.take() {
-            out = run(sk, doc)?;
-        }
-        Ok(out.is_some())
-    })?
-    else {
+    let mut state = begin_preview_edit(s, p, cmd)?;
+    let Some(value) = f(&mut state.0, &s.doc)? else {
         return Ok(None);
     };
-    Ok(out.map(|value| (value, report)))
-}
-
-#[inline(never)]
-fn preview_edit_impl(
-    s: &Session,
-    p: &Value,
-    cmd: &str,
-    f: &mut dyn FnMut(&mut Sketch, &solidcraft_doc::Document) -> Result<bool>,
-) -> Result<Option<Value>> {
-    let doc = &*s.doc;
-    let id = sketch_store::target(s, p, cmd)?;
-    let (mut sk, steps) = EditSteps::start(s, doc, id, false, false)?;
-    if !f(&mut sk, doc)? {
-        return Ok(None);
-    }
-    let rep = steps.finish(doc, &mut sk, Left::Unsolved, Analysis::Freedom)?;
-    Ok(Some(rep.as_ref().map_or(Value::Null, report_json)))
+    let report = finish_preview_edit(s, state)?;
+    Ok(Some((value, report)))
 }
 
 /// The steps of an edit of design sketch `id` around the change itself, shared by

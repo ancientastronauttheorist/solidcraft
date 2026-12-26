@@ -437,6 +437,7 @@ impl Frame {
     /// Show the given ui surrounded by this frame.
     ///
     /// The returned [`InnerResponse::response`] will have the rect of the entire frame, including margins.
+    #[inline]
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let mut prepared = self.begin(ui);
         let ret = add_contents(&mut prepared.content_ui);

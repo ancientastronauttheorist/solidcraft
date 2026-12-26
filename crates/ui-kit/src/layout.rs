@@ -19,6 +19,7 @@ const LABEL_TOOLTIP: &str = "sc_row_label_tooltip";
 /// under `key`, the width its label column needs beyond the design's 1.6x cap; the card's
 /// owner reads that before opening the card, so the card settles one frame later.
 /// Tokens: `form_label_width, font_label, dialog_label, space_4`.
+#[inline]
 pub fn scope_grow<R>(ui: &mut Ui, key: egui::Id, add: impl FnOnce(&mut Ui) -> R) -> R {
     scope_inner(ui, Some(key), add)
 }
@@ -35,12 +36,14 @@ pub(crate) fn missing_closure_result() -> ! {
 }
 
 /// A deliberate label grid for multi-column settings, inherited by the existing shared rows.
+#[inline]
 pub fn settings_form<R>(ui: &mut Ui, label_width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.scope_builder(settings_form_builder(label_width), add).inner
 }
 
 /// Mark a form without global state: children inherit this tag through their UI stack.
 /// Inherited form styling and label-column identity. Tokens: `space_4/8, form_gap_y, control_height, font_label, accent, selected_bg, dialog_rule, control_fill/border/radius, text`.
+#[inline]
 pub fn scope<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     scope_inner(ui, None, add)
 }
@@ -77,12 +80,19 @@ fn configure_form_scope(ui: &mut Ui) {
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
 }
 
+#[inline(never)]
+fn begin_form_scope(ui: &mut Ui, grow: Option<egui::Id>) -> Ui {
+    let mut child = ui.begin_scope(scope_builder_for(grow));
+    configure_form_scope(&mut child);
+    child
+}
+
+#[inline]
 fn scope_inner<R>(ui: &mut Ui, grow: Option<egui::Id>, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.scope_builder(scope_builder_for(grow), |ui| {
-        configure_form_scope(ui);
-        add(ui)
-    })
-    .inner
+    let mut child = begin_form_scope(ui, grow);
+    let ret = add(&mut child);
+    let _ = ui.end_scope(child);
+    ret
 }
 
 /// The colour egui draws selected text, a selected button's label and a focused field's outline
@@ -238,6 +248,7 @@ pub(super) fn publish(ui: &Ui, response: &Response, kind: egui::Role) {
 }
 
 /// Aligned label/control row, 28 pt. Tokens: `control_height, form_label_width, font_label, dialog_label, space_8`.
+#[inline]
 pub fn row<R>(ui: &mut Ui, text: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     sized_row(ui, text, row_height(), control)
 }
@@ -727,6 +738,7 @@ fn paint_section_heading(ui: &Ui, title: &str, rect: egui::Rect) {
     solidcraft_ui_registry::publish_rect(&format!("dialog:heading:{title}"), rect);
 }
 
+#[inline]
 pub fn section<R>(ui: &mut Ui, id: impl egui::AsIdSalt, title: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     section_count(ui, id, title, default_open, None::<usize>, add)
 }
@@ -858,6 +870,7 @@ pub fn section_method<R>(
 }
 
 /// Section heading with an optional count badge; disclosure state uses the same identity.
+#[inline]
 pub fn section_count<R>(
     ui: &mut Ui,
     id: impl egui::AsIdSalt,
@@ -870,6 +883,7 @@ pub fn section_count<R>(
 }
 
 /// Dense editor disclosure: 24 pt heading and 6 pt field gaps, with the same saved state and commands.
+#[inline]
 pub fn editor_section<R>(ui: &mut Ui, id: impl egui::AsIdSalt, title: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     section_with_badge(ui, id, title, default_open, (None, false, true), add)
 }
@@ -899,6 +913,7 @@ pub fn pending_section(ui: &mut Ui, id: impl egui::AsIdSalt, title: &str, badge:
     section_with_badge(ui, id, title, false, (Some(badge.to_owned()), true, true), |_| {});
 }
 
+#[inline]
 fn section_with_badge<R>(
     ui: &mut Ui,
     id: impl egui::AsIdSalt,
@@ -912,6 +927,7 @@ fn section_with_badge<R>(
 }
 
 /// Present a section inside a nested field scope using the disclosure identity of its host.
+#[inline]
 pub fn section_with_key<R>(ui: &mut Ui, id: egui::Id, title: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     section_with_key_and_badge(ui, id, title, default_open, (None, false, false), add)
 }
@@ -1011,6 +1027,16 @@ fn section_header_state(ui: &mut Ui, id: egui::Id, title: &str, default_open: bo
     if open { SectionState::Open } else { SectionState::Closed }
 }
 
+#[inline(never)]
+fn begin_section_scope(ui: &mut Ui, id: egui::Id, compact: bool) -> Ui {
+    let mut child = ui.begin_scope(egui::UiBuilder::new().id_salt(id));
+    if compact {
+        child.spacing_mut().item_spacing.y = Tokens::get().space_6;
+    }
+    child
+}
+
+#[inline]
 fn section_with_key_and_badge<R>(
     ui: &mut Ui,
     id: egui::Id,
@@ -1022,15 +1048,12 @@ fn section_with_key_and_badge<R>(
     let compact = badge.2;
     match section_header_state(ui, id, title, default_open, badge) {
         SectionState::Unwrapped => Some(add(ui)),
-        SectionState::Open => Some(
-            ui.push_id(id, |ui| {
-                if compact {
-                    ui.spacing_mut().item_spacing.y = Tokens::get().space_6;
-                }
-                add(ui)
-            })
-            .inner,
-        ),
+        SectionState::Open => {
+            let mut child = begin_section_scope(ui, id, compact);
+            let ret = add(&mut child);
+            let _ = ui.end_scope(child);
+            Some(ret)
+        }
         SectionState::Closed => None,
     }
 }

@@ -980,6 +980,7 @@ impl Container {
 
     /// Measure content before rounding a compact card. Reaching a dock boundary joins
     /// that edge, so a content-hugging card and a full-height card share one composition.
+    #[inline]
     pub fn show_frame<R>(self, ui: &mut egui::Ui, frame: Frame, bounds: egui::Rect, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
         let background = self.background(ui.ctx(), frame);
         self.show_frame_background(ui, frame, bounds, background, body)
@@ -1001,6 +1002,7 @@ impl Container {
     }
 
     /// Stock Frame path for backing cards; no additional inset chrome is introduced.
+    #[inline]
     pub fn show_backing<R>(ui: &mut egui::Ui, frame: Frame, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
         let (slot, mut prepared) = Self::begin_backing(ui, frame);
         let inner = body(&mut prepared.content_ui);
@@ -1091,6 +1093,7 @@ impl Container {
         response
     }
 
+    #[inline]
     pub(super) fn show_frame_background<R>(
         self,
         ui: &mut egui::Ui,

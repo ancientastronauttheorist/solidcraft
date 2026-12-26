@@ -1528,39 +1528,102 @@ impl<'a> Window<'a> {
         self
     }
 
-    /// A standard closable window for platform content and reports. Uses the same header,
-    /// bounded scrolling body and fixed outer chrome as every other system window.
-    /// Returns whether the shared header's close action was clicked.
-    pub fn show_body(self, ctx: &egui::Context, body: impl FnOnce(&mut Ui)) -> bool {
-        self.fields().actions("", "", None).show(ctx, true, body).0
+    #[inline(never)]
+    fn show_dyn(self, ctx: &egui::Context, valid: bool, body: &mut dyn FnMut(&mut Ui)) -> (bool, super::Action) {
+        self.surface_dyn(ctx, false, &mut |ui| self.content_dyn(ui, valid, body, &mut |_| {}))
     }
 
-    /// Show a temporary status window with no header dismissal or dialog shortcuts.
-    pub fn show_passive_body(mut self, ctx: &egui::Context, body: impl FnOnce(&mut Ui)) {
+    #[inline(never)]
+    fn show_with_left_dyn(
+        mut self,
+        ctx: &egui::Context,
+        valid: bool,
+        body: &mut dyn FnMut(&mut Ui),
+        left: &mut dyn FnMut(&mut Ui),
+    ) -> (bool, super::Action) {
+        self.left_slot = true;
+        self.surface_dyn(ctx, false, &mut |ui| self.content_dyn(ui, valid, body, left))
+    }
+
+    #[inline(never)]
+    fn prep_show_body(self) -> Self {
+        self.fields().actions("", "", None)
+    }
+
+    #[inline(never)]
+    fn prep_show_passive_body(mut self) -> Self {
         self.closeable = false;
         // No footer handles either key, so leave both in the shared input queue.
         self.enter_submits = true;
         self.escape_closes = true;
-        self.leave_keys_to_view().actions("", "", None).show(ctx, true, body);
+        self.leave_keys_to_view().actions("", "", None)
+    }
+
+    /// A standard closable window for platform content and reports. Uses the same header,
+    /// bounded scrolling body and fixed outer chrome as every other system window.
+    /// Returns whether the shared header's close action was clicked.
+    #[inline]
+    pub fn show_body(self, ctx: &egui::Context, body: impl FnOnce(&mut Ui)) -> bool {
+        let mut body = Some(body);
+        self.prep_show_body()
+            .show_dyn(ctx, true, &mut |ui| {
+                if let Some(body) = body.take() {
+                    body(ui);
+                }
+            })
+            .0
+    }
+
+    /// Show a temporary status window with no header dismissal or dialog shortcuts.
+    #[inline]
+    pub fn show_passive_body(self, ctx: &egui::Context, body: impl FnOnce(&mut Ui)) {
+        let mut body = Some(body);
+        self.prep_show_passive_body().show_dyn(ctx, true, &mut |ui| {
+            if let Some(body) = body.take() {
+                body(ui);
+            }
+        });
     }
 
     /// Draw shared header, content and optional footer, retaining the caller's IDs.
+    #[inline]
     pub fn show(self, ctx: &egui::Context, valid: bool, body: impl FnOnce(&mut Ui)) -> (bool, super::Action) {
-        self.surface(ctx, false, |ui| self.content(ui, valid, body, |_| {}))
+        let mut body = Some(body);
+        self.show_dyn(ctx, valid, &mut |ui| {
+            if let Some(body) = body.take() {
+                body(ui);
+            }
+        })
     }
 
     /// A pinned left action slot, independent of the right-aligned footer buttons.
+    #[inline]
     pub fn show_with_left(
-        mut self,
+        self,
         ctx: &egui::Context,
         valid: bool,
         body: impl FnOnce(&mut Ui),
         left: impl FnOnce(&mut Ui),
     ) -> (bool, super::Action) {
-        self.left_slot = true;
-        self.surface(ctx, false, |ui| self.content(ui, valid, body, left))
+        let mut body = Some(body);
+        let mut left = Some(left);
+        self.show_with_left_dyn(
+            ctx,
+            valid,
+            &mut |ui| {
+                if let Some(body) = body.take() {
+                    body(ui);
+                }
+            },
+            &mut |ui| {
+                if let Some(left) = left.take() {
+                    left(ui);
+                }
+            },
+        )
     }
 
+    #[inline]
     pub fn content(&self, ui: &mut Ui, valid: bool, body: impl FnOnce(&mut Ui), left: impl FnOnce(&mut Ui)) -> (bool, super::Action) {
         let mut body = Some(body);
         let mut left = Some(left);

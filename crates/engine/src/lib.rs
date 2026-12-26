@@ -3485,13 +3485,16 @@ impl Session {
         }
     }
 
-    fn start_edit_drawing(&self, cmd: &str) -> Result<(Arc<solidcraft_doc::drawing::Drawing>, solidcraft_doc::drawing::Drawing)> {
+    #[inline(never)]
+    fn start_edit_drawing(&self, cmd: &str) -> Result<Box<(Arc<solidcraft_doc::drawing::Drawing>, solidcraft_doc::drawing::Drawing)>> {
         let open = Arc::clone(self.drawing(cmd)?);
         let d = (*open).clone();
-        Ok((open, d))
+        Ok(Box::new((open, d)))
     }
 
-    fn finish_edit_drawing(&mut self, cmd: &str, open: &solidcraft_doc::drawing::Drawing, mut d: solidcraft_doc::drawing::Drawing) -> Result<()> {
+    #[inline(never)]
+    fn finish_edit_drawing(&mut self, cmd: &str, state: Box<(Arc<solidcraft_doc::drawing::Drawing>, solidcraft_doc::drawing::Drawing)>) -> Result<()> {
+        let (open, mut d) = *state;
         if d.id != open.id {
             return Err(params::bad(cmd, "a drawing keeps its id"));
         }
@@ -3504,7 +3507,7 @@ impl Session {
             .filter_map(|previous| d.sheet_sketch(previous.id).filter(|next| previous.sketch != next.sketch).map(|_| previous.id))
             .collect_btree_set();
         if !affected.is_empty() && !d.fills.is_empty() {
-            let mut previous = open.clone();
+            let mut previous = (*open).clone();
             previous.refresh_fill_regions(&self.doc, &affected).map_err(|error| params::bad(cmd, error.to_string()))?;
             for slot in &mut d.fills {
                 if let Some(saved) = previous.sheet_fill(slot.id)
@@ -3529,24 +3532,12 @@ impl Session {
     /// Change the drawing open, for `cmd`: kept when it still keeps the record's rules, and only
     /// when it changed (one undo step of the drawing, through `execute`; the design's other
     /// drawings shared).
+    #[inline]
     pub fn edit_drawing<T>(&mut self, cmd: &str, change: impl FnOnce(&mut solidcraft_doc::drawing::Drawing) -> Result<T>) -> Result<T> {
-        let mut change = Some(change);
-        let mut out = None;
-        self.edit_drawing_impl(cmd, &mut |d| {
-            let Some(run) = change.take() else {
-                return Err(EngineError::Other("drawing edit closure ran twice".into()));
-            };
-            out = Some(run(d)?);
-            Ok(())
-        })?;
-        out.ok_or_else(|| EngineError::Other("drawing edit produced no result".into()))
-    }
-
-    #[inline(never)]
-    fn edit_drawing_impl(&mut self, cmd: &str, change: &mut dyn FnMut(&mut solidcraft_doc::drawing::Drawing) -> Result<()>) -> Result<()> {
-        let (open, mut d) = self.start_edit_drawing(cmd)?;
-        change(&mut d)?;
-        self.finish_edit_drawing(cmd, &open, d)
+        let mut state = self.start_edit_drawing(cmd)?;
+        let out = change(&mut state.1)?;
+        self.finish_edit_drawing(cmd, state)?;
+        Ok(out)
     }
 
     /// Source parameters can change a paper sketch without editing its record.

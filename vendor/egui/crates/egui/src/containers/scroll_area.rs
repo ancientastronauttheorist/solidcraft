@@ -1060,6 +1060,7 @@ impl ScrollArea {
     /// Show the [`ScrollArea`], and add the contents to the viewport.
     ///
     /// If the inner area can be very long, consider using [`Self::show_rows`] instead.
+    #[inline]
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -1121,6 +1122,7 @@ impl ScrollArea {
     ///
     /// `add_contents` is given the viewport rectangle, which is the relative view of the content.
     /// So if the passed rect has min = zero, then show the top left content (the user has not scrolled).
+    #[inline]
     pub fn show_viewport<R>(
         self,
         ui: &mut Ui,

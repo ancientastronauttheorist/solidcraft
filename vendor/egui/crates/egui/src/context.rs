@@ -907,15 +907,31 @@ impl Context {
     }
 
     /// Do read-only (shared access) transaction on Context
+    #[inline]
     fn read<R>(&self, reader: impl FnOnce(&ContextImpl) -> R) -> R {
         let guard = self.acquire_read();
-        reader(&guard.guard)
+        let ret = reader(&guard.guard);
+        Self::release_read(guard);
+        ret
     }
 
     /// Do read-write (exclusive access) transaction on Context
+    #[inline]
     fn write<R>(&self, writer: impl FnOnce(&mut ContextImpl) -> R) -> R {
         let mut guard = self.acquire_write();
-        writer(&mut guard.guard)
+        let ret = writer(&mut guard.guard);
+        Self::release_write(guard);
+        ret
+    }
+
+    #[inline(never)]
+    fn release_read(guard: ContextReadGuard<'_>) {
+        drop(guard);
+    }
+
+    #[inline(never)]
+    fn release_write(guard: ContextWriteGuard<'_>) {
+        drop(guard);
     }
 
     #[inline(never)]
@@ -5084,19 +5100,9 @@ struct ContextReadGuard<'a> {
     _held: lock_nesting::Held,
 }
 
-impl Drop for ContextReadGuard<'_> {
-    #[inline(never)]
-    fn drop(&mut self) {}
-}
-
 struct ContextWriteGuard<'a> {
     guard: epaint::mutex::RwLockWriteGuard<'a, ContextImpl>,
     _held: lock_nesting::Held,
-}
-
-impl Drop for ContextWriteGuard<'_> {
-    #[inline(never)]
-    fn drop(&mut self) {}
 }
 
 /// SolidCraft: the [`Context`] locks each thread holds, so a nested read can go ahead of a waiting

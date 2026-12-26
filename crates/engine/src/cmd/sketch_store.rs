@@ -134,29 +134,31 @@ pub(super) fn sheet_target(s: &Session, p: &Value, cmd: &str) -> Result<std::syn
     Ok(entry.clone())
 }
 
-#[inline(never)]
-pub(super) fn edit_sheet_dyn(
-    s: &mut Session,
-    p: &Value,
-    cmd: &str,
-    change: &mut dyn FnMut(&mut Sketch, &mut Document) -> Result<()>,
-) -> Result<Option<crate::schema::frame::SketchSolve>> {
-    edit_sheet_impl(s, p, cmd, change)
+pub(super) struct SheetEditState {
+    entry: std::sync::Arc<crate::SheetSketchEdit>,
+    design: std::sync::Arc<Document>,
+    guard: Option<super::sketch_group::GroupGuard>,
+    pub(super) candidate: Sketch,
+    pub(super) source: Document,
 }
 
 #[inline(never)]
-fn edit_sheet_impl(
-    s: &mut Session,
-    p: &Value,
-    cmd: &str,
-    change: &mut dyn FnMut(&mut Sketch, &mut Document) -> Result<()>,
-) -> Result<Option<crate::schema::frame::SketchSolve>> {
+pub(super) fn begin_edit_sheet(s: &Session, p: &Value, cmd: &str) -> Result<SheetEditState> {
     let entry = sheet_target(s, p, cmd)?;
     let design = s.doc.clone();
-    let mut candidate = s.drawing(cmd)?.solve_sheet_sketch(&design, entry.sketch)?.sketch;
-    let mut source = (*design).clone();
+    let candidate = s.drawing(cmd)?.solve_sheet_sketch(&design, entry.sketch)?.sketch;
+    let source = (*design).clone();
     let guard = super::sketch_group::GroupGuard::new(&candidate);
-    change(&mut candidate, &mut source)?;
+    Ok(SheetEditState { entry, design, guard, candidate, source })
+}
+
+#[inline(never)]
+pub(super) fn finish_edit_sheet(
+    s: &mut Session,
+    cmd: &str,
+    state: SheetEditState,
+) -> Result<Option<crate::schema::frame::SketchSolve>> {
+    let SheetEditState { entry, design, guard, candidate, source } = state;
     if let Some(guard) = &guard {
         guard.check(&candidate, cmd)?;
     }
@@ -175,6 +177,19 @@ fn edit_sheet_impl(
         Ok(solved)
     })?;
     Ok(Some(super::sketch::solve_info(&solved.report)))
+}
+
+#[cfg(test)]
+pub(super) fn edit_sheet<T>(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    change: impl FnOnce(&mut Sketch, &mut Document) -> Result<T>,
+) -> Result<(T, Option<crate::schema::frame::SketchSolve>)> {
+    let mut state = begin_edit_sheet(s, p, cmd)?;
+    let out = change(&mut state.candidate, &mut state.source)?;
+    let solve = finish_edit_sheet(s, cmd, state)?;
+    Ok((out, solve))
 }
 
 #[cfg(test)]

@@ -1454,7 +1454,7 @@ impl UserParameterGroups {
     }
 
     fn namespaces(&self) -> Result<BTreeMap<String, u64>> {
-        Ok(self.tree()?.into_iter().filter(|(g, ..)| g.namespace).map(|(g, path, _)| (path, g.id)).collect())
+        Ok(self.tree()?.into_iter().filter(|(g, ..)| g.namespace).map(|(g, path, _)| (path, g.id)).collect_btree_map())
     }
 
     pub(crate) fn bind(&mut self, name: &str, namespace: Option<u64>) {

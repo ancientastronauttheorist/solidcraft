@@ -4284,13 +4284,13 @@ fn calibrations_that_read<'de, D: serde::Deserializer<'de>>(
                 None
             }
         })
-        .collect())
+        .collect_btree_map())
 }
 
 /// The saved set of devices that read as text; anything else in it is dropped, not the whole set.
 fn devices_that_read<'de, D: serde::Deserializer<'de>>(saved: D) -> Result<std::collections::BTreeSet<String>, D::Error> {
     let saved = Vec::<serde_json::Value>::deserialize(saved)?;
-    Ok(saved.into_iter().filter_map(|device| device.as_str().map(str::to_owned)).collect())
+    Ok(saved.into_iter().filter_map(|device| device.as_str().map(str::to_owned)).collect_btree_set())
 }
 
 /// The saved button jobs that still read. A job this version doesn't know (from a newer release)
@@ -4318,10 +4318,10 @@ fn button_jobs_that_read<'de, D: serde::Deserializer<'de>>(
                     }
                     read
                 })
-                .collect();
+                .collect_btree_map();
             Some((device, jobs))
         })
-        .collect())
+        .collect_btree_map())
 }
 
 /// Every theme the Theme list offers, as (id, name): Light and Dark first, then the built-in,

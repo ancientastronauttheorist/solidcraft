@@ -1973,7 +1973,7 @@ fn appearance_list(s: &mut Session, p: &Value) -> Result<Value> {
     let in_design = used.entries;
     let mut out = AppearanceListResult {
         in_design,
-        bodies: a.bodies.iter().filter(|&(b, _)| include_body(b)).map(|(b, l)| (b.clone(), LookReply::from(l))).collect(),
+        bodies: a.bodies.iter().filter(|&(b, _)| include_body(b)).map(|(b, l)| (b.clone(), LookReply::from(l))).collect_btree_map(),
         faces: a
             .faces
             .iter()

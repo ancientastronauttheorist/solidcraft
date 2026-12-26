@@ -72,7 +72,7 @@ fn id_lists(v: &Value) -> BTreeMap<String, Vec<String>> {
                     let ids: Vec<String> = v.as_array()?.iter().take(100).filter_map(|x| x.as_str().map(str::to_string)).collect();
                     Some((k.clone(), ids))
                 })
-                .collect()
+                .collect_btree_map()
         })
         .unwrap_or_default()
 }

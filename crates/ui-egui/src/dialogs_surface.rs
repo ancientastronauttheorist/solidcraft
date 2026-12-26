@@ -1065,7 +1065,7 @@ pub(crate) fn split_curve_cards(app: &SolveApp, d: &mut crate::dialogs::Dialog, 
             let label = crate::dialogs::selection_label(s, names, d, inp, x);
             Some(Card {
                 at,
-                key: format!("split_curve:{x:?}"),
+                key: format!("split_curve:{}", solidcraft_engine::doc::json_layout::to_compact_json(x).unwrap_or_default()),
                 target: format!("dialog:list:{}:{label}:remove", inp.label),
                 label,
                 removed: false,

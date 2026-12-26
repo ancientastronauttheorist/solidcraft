@@ -3182,7 +3182,7 @@ pub(super) fn reply_from<T: serde::de::DeserializeOwned>(reply: Value, from: &st
 }
 
 /// What `sketch.insert_dxf` and `sketch.insert_svg` reply, as far as `doc.open` passes it on.
-#[derive(serde::Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct DrawingInserted {
     sketch: u64,
     #[serde(default)]
@@ -3194,7 +3194,7 @@ struct DrawingInserted {
 }
 
 /// What `pointcloud.insert` replies, as far as `doc.open` passes it on.
-#[derive(serde::Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct CloudInserted {
     cloud: solidcraft_doc::ids::ObjectId,
     points: usize,
@@ -3205,7 +3205,7 @@ struct CloudInserted {
 }
 
 /// What an import (`add_step`, `add_mesh`) replies, as far as `doc.open` passes it on.
-#[derive(serde::Deserialize)]
+#[derive(solidcraft_derive::DeserializePath)]
 struct ImportedFile {
     bodies: Vec<String>,
     warnings: Vec<String>,
@@ -4793,7 +4793,7 @@ fn package(s: &mut Session, p: &Value) -> Result<Value> {
         (unlinked.session, Vec::new(), Vec::new(), Vec::new())
     } else {
         use super::package_flatten::{BodyKind, FlattenOptions, flattened};
-        let bodies = as_mesh.into_iter().map(|name| (name, BodyKind::Mesh)).collect();
+        let bodies = as_mesh.into_iter().map(|name| (name, BodyKind::Mesh)).collect_btree_map();
         let flat = flattened(&unlinked.session, &FlattenOptions { default: BodyKind::Brep, bodies, quality: quality.quality, joints: None })?;
         (flat.session, flat.breps, flat.meshes, flat.left_out)
     };

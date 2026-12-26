@@ -2832,7 +2832,7 @@ fn names_with(
 /// earlier one. A step whose angle doesn't evaluate with `vals` turns nothing (it reports why
 /// itself, `check_turn`): an earlier step for the line, if any, stands.
 pub fn member_turns(doc: &Document, vals: &BTreeMap<String, Value>, frame: FeatureId) -> BTreeMap<String, (Expr, f64)> {
-    turn_steps(doc, frame).filter_map(|(line, e)| Some((line.to_string(), (e.clone(), turn_angle(vals, e).ok()?)))).collect()
+    turn_steps(doc, frame).filter_map(|(line, e)| Some((line.to_string(), (e.clone(), turn_angle(vals, e).ok()?)))).collect_btree_map()
 }
 
 /// The active Rotate steps of the frame member `frame`, in timeline order: each one's line id and

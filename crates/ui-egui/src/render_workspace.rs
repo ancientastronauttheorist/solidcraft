@@ -329,7 +329,7 @@ pub fn load_setup_seconds(value: &serde_json::Value) -> std::collections::BTreeM
         .flatten()
         .filter_map(|(k, v)| Some((k.clone(), v.as_f64().filter(|s| s.is_finite() && (0.0..=86_400.0).contains(s))?)))
         .take(MAX_SETUP_TIMES)
-        .collect()
+        .collect_btree_map()
 }
 
 /// Minutes and seconds, as `1:05`.

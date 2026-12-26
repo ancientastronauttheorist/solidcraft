@@ -325,7 +325,7 @@ pub fn plan(n: &SplineNumbers) -> Result<SplinePlan, SplineRefusal> {
     type Kept = Vec<(String, Result<SplinePlan, SplineRefusal>)>;
     static KEPT: Mutex<Kept> = Mutex::new(Vec::new());
     // Every number in full.
-    let key = format!("{n:?}");
+    let key = solidcraft_geom::json_ser::to_compact_json_dyn(n).unwrap_or_default();
     let hit = KEPT.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(k, _)| *k == key).map(|(_, made)| made.clone());
     if let Some(made) = hit {
         return made;

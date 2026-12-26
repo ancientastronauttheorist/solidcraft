@@ -435,11 +435,13 @@ fn same_place_slack(body: &Body, record_tolerance: f64) -> Result<f64> {
 
 /// The faces an edge of the record lies between.
 fn faces_of(record: &Record, edge: usize) -> std::collections::BTreeSet<usize> {
-    record
-        .edges
-        .get(edge)
-        .map(|e| e.uses.iter().map(|u| u.face as usize).collect())
-        .unwrap_or_default()
+    let mut out = std::collections::BTreeSet::new();
+    if let Some(e) = record.edges.get(edge) {
+        for u in &e.uses {
+            out.insert(u.face as usize);
+        }
+    }
+    out
 }
 
 /// A periodic face's own seam: an edge all of whose two or more uses are on one face.

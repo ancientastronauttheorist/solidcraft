@@ -74,7 +74,7 @@ impl Links {
     /// The faces that have any of `points` as a corner.
     fn touching<'a>(&self, points: impl IntoIterator<Item = &'a usize>) -> BTreeSet<usize> {
         let around = points.into_iter().filter_map(|&v| self.around.get(v));
-        around.flatten().copied().collect()
+        around.flatten().copied().collect_btree_set()
     }
 
     /// The points of every ring of `faces`: those the surface over them is made of.
@@ -160,7 +160,7 @@ impl ControlCage {
     /// The corners of `faces`.
     fn corners<'a>(&self, faces: impl IntoIterator<Item = &'a usize>) -> BTreeSet<usize> {
         let faces = faces.into_iter().filter_map(|&f| self.faces.get(f));
-        faces.flatten().copied().collect()
+        faces.flatten().copied().collect_btree_set()
     }
 
     /// The first face of the refined cage that came from `face`; the others follow it, one a

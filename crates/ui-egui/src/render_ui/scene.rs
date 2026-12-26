@@ -415,7 +415,7 @@ pub(crate) fn objects(app: &mut SolveApp, rows: &mut Rows<'_>, hover_bodies: &mu
         return false;
     }
     for (index, group) in groups(app).into_iter().enumerate() {
-        let key = format!("render:look:{:?}", group.look);
+        let key = format!("render:look:{}", solidcraft_engine::doc::json_layout::to_compact_json(&group.look).unwrap_or_default());
         if app.tree.reveal.as_ref().is_some_and(|b| group.objects.contains(b)) {
             app.tree.collapsed.remove(&key);
         }

@@ -285,6 +285,7 @@ fn secondary(pos: Pos2, pressed: bool) -> Event {
 
 /// Saved jobs, each kept only if this version can read it.
 pub(crate) fn jobs_that_read<'de, D: serde::Deserializer<'de>>(saved: D) -> Result<BTreeMap<PenButton, PenJob>, D::Error> {
+    use solidcraft_engine::geom::CollectBTree as _;
     let saved = BTreeMap::<String, serde_json::Value>::deserialize(saved)?;
     Ok(saved
         .into_iter()
@@ -295,7 +296,7 @@ pub(crate) fn jobs_that_read<'de, D: serde::Deserializer<'de>>(saved: D) -> Resu
             }
             read
         })
-        .collect())
+        .collect_btree_map())
 }
 
 #[cfg(test)]

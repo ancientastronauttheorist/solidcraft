@@ -247,7 +247,11 @@ impl OffsetExecutive {
         let status = self.remove_branches_in(kernel, original, &mut result, &events, notifications);
         self.set_offset_brep(result);
         status?;
-        Ok(events.into_iter().flat_map(|e| e.faces).collect())
+        let mut out = BTreeSet::new();
+        for e in events {
+            out.extend(e.faces);
+        }
+        Ok(out)
     }
 
     fn branch_is_empty(

@@ -702,7 +702,7 @@ fn operands_of(h: Option<&History>, face: usize) -> BTreeSet<usize> {
                     FaceOrigin::Face { operand, .. } | FaceOrigin::Offset { operand, .. } | FaceOrigin::Edge { operand, .. } => Some(operand),
                     _ => None,
                 })
-                .collect()
+                .collect_btree_set()
         })
         .unwrap_or_default()
 }

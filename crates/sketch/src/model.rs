@@ -1253,9 +1253,29 @@ impl Sketch {
             view: _,
             frame,
         } = self;
-        format!(
-            "{points:?}{curves:?}{patterns:?}{groups:?}{links:?}{offsets:?}{freeform_offsets:?}{freeform_chain_offsets:?}{wires:?}{wire_constraints:?}{wires_joined:?}{equations:?}{frame:?}"
-        )
+        use solidcraft_geom::json_ser::EmitJson;
+        let frame_coords = frame.0.map(|p| [p.origin.x, p.origin.y, p.origin.z, p.x.x, p.x.y, p.x.z, p.y.x, p.y.y, p.y.z]);
+        let parts: [&dyn EmitJson; 13] = [
+            points,
+            curves,
+            patterns,
+            groups,
+            links,
+            offsets,
+            freeform_offsets,
+            freeform_chain_offsets,
+            wires,
+            wire_constraints,
+            wires_joined,
+            equations,
+            &frame_coords,
+        ];
+        let mut out = String::new();
+        for part in parts {
+            out.push_str(&solidcraft_geom::json_ser::to_compact_json_dyn(part).unwrap_or_default());
+            out.push('|');
+        }
+        out
     }
 }
 

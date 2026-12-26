@@ -246,7 +246,7 @@ fn rows(app: &SolveApp, d: &mut Dialog, host: &mut impl ToolBody, i: usize) -> b
             let name = &curve.name;
             CurveDraft {
                 id: format!("{label}:{name}"),
-                key: format!("boundary:{i}:{:?}", sels.first()),
+                key: format!("boundary:{i}:{}", solidcraft_engine::doc::json_layout::to_compact_json(&sels.first()).unwrap_or_default()),
                 delete_target: format!("dialog:list:{label}:{name}:remove"),
                 summary: format!("{name}  {}", describe(s, &curve.chain)),
                 continuity_id: format!("bo_cont_{name}"),

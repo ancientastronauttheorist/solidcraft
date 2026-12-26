@@ -3081,7 +3081,7 @@ pub(super) fn member_pins(s: &Session, fid: u64) -> Option<BTreeMap<String, Stri
             return None;
         }
     }
-    Some(lines.into_iter().zip(made).collect())
+    Some(lines.into_iter().zip(made).collect_btree_map())
 }
 
 /// Whether the `i`-th new body of `f` is numbered by the body counter (`BodyN`): it has no stored

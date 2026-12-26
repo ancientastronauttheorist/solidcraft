@@ -4572,7 +4572,7 @@ fn free_properties(metadata: &solidcraft_doc::Metadata) -> std::collections::BTr
     metadata
         .get("step.properties")
         .and_then(Value::as_object)
-        .map(|object| object.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect())
+        .map(|object| object.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string()))).collect_btree_map())
         .unwrap_or_default()
 }
 

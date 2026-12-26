@@ -1281,7 +1281,7 @@ pub struct WeldSpansParams {
 
 /// One length of an intermittent row set on its own; start and length accept length expressions
 /// in mm, the start from the path's start.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WeldSectionParams {
     pub number: u32,
@@ -1333,7 +1333,7 @@ pub struct WeldPathParams {
 }
 
 /// A fixed point, or an edge/face with a body name and exact topology index.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, solidcraft_derive::DeserializePath, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WeldPickParams {
     /// Fixed point in mm; cannot have body/index or edge/face.

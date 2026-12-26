@@ -315,6 +315,33 @@ fn circle_map(
     out
 }
 
+/// A point on spline `c` near its middle, evaluated on the curve itself rather than at a
+/// control-point index (which shifts when knots are inserted or degree changes).
+fn spline_middle(c: &LCurve, pts: &[Vec2]) -> Option<Vec2> {
+    let LCurve::Spline(a, b, f, n, control, degree, periodic, nurbs) = c else { return None };
+    let mut cp = Vec::with_capacity(*n + 2);
+    cp.push(*pts.get(*a)?);
+    for i in *f..*f + *n {
+        cp.push(*pts.get(i)?);
+    }
+    cp.push(*pts.get(*b)?);
+    if *control && let Some(nu) = nurbs {
+        return nu.point(&cp, *degree, 0.5);
+    }
+    let poly = crate::curves::spline_polyline_mode(&cp, *control, *degree, *periodic, nurbs.as_ref());
+    poly.get(poly.len() / 2).copied()
+}
+
+/// How `match_curve` matched an old curve to a fresh one.
+#[derive(Clone, Copy)]
+struct CurveMatch {
+    fresh: usize,
+    /// Only a piece of the old curve (a line piece or an arc folded into a whole circle).
+    piece: bool,
+    /// Matched via the box-relative spline fallback rather than exact point correspondence.
+    spline_fallback: bool,
+}
+
 /// The new curve (an index into `lay.curves`) old curve `k` of `cur` becomes, and whether it is
 /// only a piece of the line it was: for a circle the one `circles` gives it ([`circle_map`]);
 /// else the curve of the same kind on the points its points became, for an arc without one the
@@ -332,10 +359,10 @@ fn match_curve(
     lay: &Layout,
     boxes: &(Aabb2, Aabb2),
     same_loop: &dyn Fn(usize, usize) -> bool,
-) -> Option<(usize, bool)> {
+) -> Option<CurveMatch> {
     let c = cur.get(k)?;
     if let LCurve::Circle(..) = c {
-        return circles.get(&k).filter(|j| same_loop(k, **j)).map(|j| (*j, false));
+        return circles.get(&k).filter(|j| same_loop(k, **j)).map(|&fresh| CurveMatch { fresh, piece: false, spline_fallback: false });
     }
     let mapped: Option<Vec<usize>> = curve_points(c).iter().map(|p| map.get(*p).copied().flatten()).collect();
     if let Some(m) = &mapped {
@@ -343,46 +370,59 @@ fn match_curve(
             let at = curve_points(n);
             same_loop(k, *j) && same_shape(c, n) && (at == *m || matches!(c, LCurve::Line(..)) && at.iter().rev().eq(m.iter()))
         }));
-        if let Some((j, _)) = hit {
-            return Some((j, false));
+        if let Some((fresh, _)) = hit {
+            return Some(CurveMatch { fresh, piece: false, spline_fallback: false });
         }
     }
     // A spline whose control-point count changed still runs between its start and end in the same
-    // sense (a closed spline also keeps the way its control polygon turns, so an offset never
-    // flips). Matching endpoints in box-relative coordinates handles seams where two spline ends
-    // sit at the same place without being bit-identical (#41430).
-    if let LCurve::Spline(a, b, f, n_in, ..) = *c
-        && let (Some(&p0), Some(&p1)) = (old.get(a), old.get(b))
+    // sense: closed splines keep the way their control polygon turns, and open splines keep their
+    // chord direction and forward endpoint order so a small reversed spline in a large link never
+    // silently flips an offset. Comparing evaluated on-curve midpoints handles knot insertion and
+    // degree elevation, and box-relative endpoints handle non-bit-identical seams (#41430).
+    if let LCurve::Spline(a, b, ..) = *c
+        && let (Some(&p0), Some(&p1), Some(mid_old)) = (old.get(a), old.get(b), spline_middle(c, old))
     {
         let (old_box, new_box) = boxes;
         let near = |p: Vec2, q: Vec2| p.dist(q) <= TOL * (1.0 + p.len().max(q.len()));
         let closed = near(p0, p1);
-        let mid_old = if n_in > 0 { old.get(f + n_in / 2).copied().unwrap_or(p0.lerp(p1, 0.5)) } else { p0.lerp(p1, 0.5) };
+        let was = p1 - p0;
         let (r0, r1, rm) = (old_box.relative(p0), old_box.relative(p1), old_box.relative(mid_old));
         let hit = only(lay.curves.iter().enumerate().filter(|(j, n)| {
-            let LCurve::Spline(na, nb, nf, nn, ..) = n else { return false };
+            let LCurve::Spline(na, nb, ..) = n else { return false };
             if !same_loop(k, *j) {
                 return false;
             }
-            let (Some(&q0), Some(&q1)) = (lay.pts.get(*na), lay.pts.get(*nb)) else { return false };
+            let (Some(&q0), Some(&q1), Some(mid_new)) = (lay.pts.get(*na), lay.pts.get(*nb), spline_middle(n, &lay.pts)) else {
+                return false;
+            };
             if closed != near(q0, q1) {
                 return false;
             }
-            if closed && !spline_turn(c, old).zip(spline_turn(n, &lay.pts)).is_some_and(|(was, now)| was * now > 0.0) {
-                return false;
+            if closed {
+                if !spline_turn(c, old).zip(spline_turn(n, &lay.pts)).is_some_and(|(w, now)| w * now > 0.0) {
+                    return false;
+                }
+            } else {
+                let now = q1 - q0;
+                if !cad_geom::vector::angle_between([was.x, was.y, 0.0], [now.x, now.y, 0.0], TOL * TOL)
+                    .is_some_and(|angle| angle < FRAC_PI_2 - PERPENDICULAR)
+                {
+                    return false;
+                }
             }
-            let mid_new = if *nn > 0 { lay.pts.get(*nf + *nn / 2).copied().unwrap_or(q0.lerp(q1, 0.5)) } else { q0.lerp(q1, 0.5) };
-            new_box.relative(q0).dist(r0) < 0.1 && new_box.relative(q1).dist(r1) < 0.1 && new_box.relative(mid_new).dist(rm) < 0.25
+            let (d0, d1) = (new_box.relative(q0).dist(r0), new_box.relative(q1).dist(r1));
+            let forward_closer = closed || d0 + d1 < new_box.relative(q1).dist(r0) + new_box.relative(q0).dist(r1);
+            d0 < 0.1 && d1 < 0.1 && forward_closer && new_box.relative(mid_new).dist(rm) < 0.25
         }));
-        if let Some((j, _)) = hit {
-            return Some((j, false));
+        if let Some((fresh, _)) = hit {
+            return Some(CurveMatch { fresh, piece: false, spline_fallback: true });
         }
     }
-    if let Some(j) = arc_about_same_centre(c, old, map, lay).filter(|j| same_loop(k, *j)) {
-        return Some((j, false));
+    if let Some(fresh) = arc_about_same_centre(c, old, map, lay).filter(|j| same_loop(k, *j)) {
+        return Some(CurveMatch { fresh, piece: false, spline_fallback: false });
     }
-    if let Some(j) = circle_of_arc(c, old, map, lay).filter(|j| same_loop(k, *j)) {
-        return Some((j, true));
+    if let Some(fresh) = circle_of_arc(c, old, map, lay).filter(|j| same_loop(k, *j)) {
+        return Some(CurveMatch { fresh, piece: true, spline_fallback: false });
     }
     let LCurve::Line(a, b) = *c else { return None };
     let (p, q) = (*old.get(a)?, *old.get(b)?);
@@ -399,7 +439,7 @@ fn match_curve(
             best = Some((j, along));
         }
     }
-    best.map(|(j, _)| (j, true))
+    best.map(|(fresh, _)| CurveMatch { fresh, piece: true, spline_fallback: false })
 }
 
 /// Does `k` depend on where line `c` ends, not only on the line it lies on? It cannot move to a
@@ -691,12 +731,28 @@ impl Sketch {
                     BTreeMap::new()
                 };
                 let boxes: (Aabb2, Aabb2) = (old_pos.iter().copied().collect(), lay.pts.iter().copied().collect());
-                let curve_map: BTreeMap<usize, (usize, bool)> = needed_geom
+                // A spline fallback match only stands when no exact match or other fallback curve
+                // claims the same fresh curve, so two splines never collapse onto one (#41430).
+                let held_matches: Vec<(usize, CurveMatch)> = needed_geom
                     .iter()
-                    .filter_map(|k| {
-                        let (j, piece) = match_curve(*k, cur, &circles, &old_pos, &map, lay, &boxes, &same_loop)?;
-                        (!named_fresh.contains(&j)).then_some((*k, (j, piece)))
+                    .filter_map(|&k| {
+                        let m = match_curve(k, cur, &circles, &old_pos, &map, lay, &boxes, &same_loop)?;
+                        (!named_fresh.contains(&m.fresh)).then_some((k, m))
                     })
+                    .collect();
+                let mut exact_claims: BTreeSet<usize> = BTreeSet::new();
+                let mut fallback_counts: BTreeMap<usize, usize> = BTreeMap::new();
+                for &(_, m) in &held_matches {
+                    if m.spline_fallback {
+                        *fallback_counts.entry(m.fresh).or_default() += 1;
+                    } else {
+                        exact_claims.insert(m.fresh);
+                    }
+                }
+                let curve_map: BTreeMap<usize, (usize, bool)> = held_matches
+                    .into_iter()
+                    .filter(|&(_, m)| !m.spline_fallback || (!exact_claims.contains(&m.fresh) && fallback_counts.get(&m.fresh) == Some(&1)))
+                    .map(|(k, m)| (k, (m.fresh, m.piece)))
                     .collect();
                 // A new point a held one became is no candidate any more.
                 for i in map.iter().flatten() {
@@ -719,18 +775,28 @@ impl Sketch {
                 let free: BTreeSet<usize> = (0..cur.len()).filter(|k| !taken_old.contains(k)).collect();
                 let none = BTreeSet::new();
                 let id_circles = if within { circle_map(cur, &old_pos, &id_points, lay, &free, &none, &taken_old, &taken) } else { BTreeMap::new() };
-                // (a piece, old curve, new curve): whole matches take their curve first.
-                let mut found: Vec<(bool, usize, usize)> = free
+                // (a piece, spline_fallback, old curve, new curve): whole exact matches take their
+                // curve first; ambiguous spline fallback rivals claim none.
+                let mut found: Vec<(bool, bool, usize, usize)> = free
                     .iter()
                     .filter(|_| within)
                     .filter_map(|&k| {
-                        let (j, piece) = match_curve(k, cur, &id_circles, &old_pos, &id_points, lay, &boxes, &same_loop)?;
-                        Some((piece, k, j))
+                        let m = match_curve(k, cur, &id_circles, &old_pos, &id_points, lay, &boxes, &same_loop)?;
+                        Some((m.piece, m.spline_fallback, k, m.fresh))
                     })
                     .collect();
-                found.sort_by_key(|f| f.0);
+                let mut free_fallback_counts: BTreeMap<usize, usize> = BTreeMap::new();
+                for &(_, fb, _, j) in &found {
+                    if fb {
+                        *free_fallback_counts.entry(j).or_default() += 1;
+                    }
+                }
+                found.sort_by_key(|&(piece, fb, _, _)| (piece, fb));
                 let mut id_curves: BTreeMap<usize, usize> = BTreeMap::new();
-                for (_, k, j) in found {
+                for (_, fb, k, j) in found {
+                    if fb && free_fallback_counts.get(&j) != Some(&1) {
+                        continue;
+                    }
                     if taken.insert(j) {
                         id_curves.insert(k, j);
                     }

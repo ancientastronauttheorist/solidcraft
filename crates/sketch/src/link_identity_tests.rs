@@ -3078,4 +3078,84 @@ fn intersected_splines_keep_ids_and_offsets_when_control_point_count_changes() {
     sk.add_constraint(ConstraintKind::Coincident { p: pin, q: node }, None).unwrap();
     sk.update_link_named(&link, &bigger, &face_names).unwrap();
     assert!(sk.refresh_offsets().is_err(), "constrained output node must not silently change role");
+
+    // 3. Unnamed spline fallback safety controls:
+    // (a) Degree elevation changes control-point index n/2 from (10,10) to (5,10) while keeping
+    // the exact on-curve midpoint (5, 7.5): the curve still keeps its id.
+    let cubic = LinkGeom::Spline {
+        pts: vec![Vec2::new(0.0, 0.0), Vec2::new(0.0, 10.0), Vec2::new(10.0, 10.0), Vec2::new(10.0, 0.0)],
+        control: true,
+        degree: 3,
+        periodic: false,
+        nurbs: None,
+    };
+    let quartic = LinkGeom::Spline {
+        pts: vec![Vec2::new(0.0, 0.0), Vec2::new(0.0, 7.5), Vec2::new(5.0, 10.0), Vec2::new(7.5, 7.5), Vec2::new(10.0, 0.0)],
+        control: true,
+        degree: 4,
+        periodic: false,
+        nurbs: None,
+    };
+    let mut deg_sk = Sketch::new();
+    let deg_link = deg_sk.add_link(LinkKind::Intersect, LinkSource::Body { body: "Deg".into() }, &[cubic]).unwrap();
+    let deg_id = deg_sk.curves[deg_sk.link_curves(&deg_link)[0]].id.clone();
+    deg_sk.update_link_detail(&deg_link, &[quartic]).unwrap();
+    assert_eq!(deg_sk.curves[deg_sk.link_curves(&deg_link)[0]].id, deg_id, "on-curve midpoint matches across degree elevation");
+
+    // (b) A small reversed unnamed spline alongside a long line (tiny box-relative endpoint
+    // distance) must NOT keep its id or silently flip its offset direction.
+    let small_fwd = LinkGeom::Spline {
+        pts: vec![Vec2::new(0.0, 0.0), Vec2::new(0.3, 1.0), Vec2::new(0.7, 1.0), Vec2::new(1.0, 0.0)],
+        control: true,
+        degree: 3,
+        periodic: false,
+        nurbs: Some(crate::Nurbs { knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], weights: vec![1.0; 4] }),
+    };
+    let small_rev = LinkGeom::Spline {
+        pts: vec![Vec2::new(1.0, 0.0), Vec2::new(0.85, 0.5), Vec2::new(0.5, 1.0), Vec2::new(0.15, 0.5), Vec2::new(0.0, 0.0)],
+        control: true,
+        degree: 3,
+        periodic: false,
+        nurbs: Some(crate::Nurbs { knots: vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], weights: vec![1.0; 5] }),
+    };
+    let long_line = LinkGeom::Line(Vec2::new(0.0, -10.0), Vec2::new(100.0, -10.0));
+    let mut rev_sk = Sketch::new();
+    let rev_link = rev_sk.add_link(LinkKind::Intersect, LinkSource::Body { body: "Rev".into() }, &[small_fwd, long_line.clone()]).unwrap();
+    let small_idx = rev_sk.link_curves(&rev_link).into_iter().find(|&c| matches!(rev_sk.curves[c].kind, CurveKind::Spline { .. })).unwrap();
+    let small_id = rev_sk.curves[small_idx].id.clone();
+    let made = rev_sk.offset_freeform_chain(&[(small_idx, true)], 0.2).unwrap();
+    rev_sk.record_freeform_chain_offset(&[(small_idx, true)], &made, 0.2).unwrap();
+    rev_sk.update_link_detail(&rev_link, &[small_rev, long_line]).unwrap();
+    assert!(rev_sk.curve_index(&small_id).is_none(), "reversed small unnamed spline must not claim old id");
+    assert!(rev_sk.refresh_offsets().is_err(), "offset must report vanished instead of flipping side");
+
+    // (c) Two nearby held unnamed splines where one disappears must NOT both attach their
+    // PointOnCurve constraints onto the single surviving spline.
+    let sp_a = LinkGeom::Spline {
+        pts: vec![Vec2::new(0.0, 0.0), Vec2::new(0.5, 1.0), Vec2::new(1.0, 0.0)],
+        control: false,
+        degree: 3,
+        periodic: false,
+        nurbs: None,
+    };
+    let sp_b = LinkGeom::Spline {
+        pts: vec![Vec2::new(0.0, 0.5), Vec2::new(0.5, 1.5), Vec2::new(1.0, 0.5)],
+        control: false,
+        degree: 3,
+        periodic: false,
+        nurbs: None,
+    };
+    let frame = LinkGeom::Line(Vec2::new(0.0, -50.0), Vec2::new(100.0, -50.0));
+    let mut two_sk = Sketch::new();
+    let two_link = two_sk.add_link(LinkKind::Intersect, LinkSource::Body { body: "Two".into() }, &[sp_a.clone(), sp_b, frame.clone()]).unwrap();
+    let spls: Vec<usize> = two_sk.link_curves(&two_link).into_iter().filter(|&c| matches!(two_sk.curves[c].kind, CurveKind::Spline { .. })).collect();
+    assert_eq!(spls.len(), 2);
+    let p_a = two_sk.add_point(Vec2::new(0.5, 1.0), None).unwrap();
+    let p_b = two_sk.add_point(Vec2::new(0.5, 1.5), None).unwrap();
+    let k_a = two_sk.add_constraint(ConstraintKind::PointOnCurve { p: p_a, c: spls[0] }, None).unwrap();
+    let k_b = two_sk.add_constraint(ConstraintKind::PointOnCurve { p: p_b, c: spls[1] }, None).unwrap();
+    let upd = two_sk.update_link_detail(&two_link, &[sp_a, frame]).unwrap();
+    assert!(two_sk.constraints.iter().any(|k| k.id == k_a), "surviving spline keeps its exact constraint");
+    assert!(!two_sk.constraints.iter().any(|k| k.id == k_b), "vanished spline's constraint must not jump to the surviving spline");
+    assert!(upd.dropped.contains(&k_b));
 }

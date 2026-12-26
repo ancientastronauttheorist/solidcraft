@@ -1734,9 +1734,111 @@ fn own_edge_concave(k: &Kernel, target: &mut Brep, inputs: &Inputs) -> Result<bo
     Ok(edge_bounds_material(target, inputs.edge)? && is_concave_edge(k, target, inputs.edge)?)
 }
 
-/// Whether a face of `inputs` has a sharp convex far edge the round may roll onto: a
-/// non-tangent edge with a face beyond, convex as seen from the round ([`convex_far_edge`]),
-/// for a concave round only.
+/// The most connected split pieces of a single analytic support walked when looking for a sharp
+/// far edge past a face split.
+const MAX_SPLIT_PIECES: usize = 64;
+
+/// Whether two analytic supports (`Plane` or `Cylinder`) lie on the same geometric surface within
+/// `tol`.
+fn same_analytic_support(a: Support, b: Support, tol: f64) -> bool {
+    match (a, b) {
+        (Support::Plane(o0, n0), Support::Plane(o1, n1)) => {
+            n0.cross(n1).length() <= SAME_AXIS && (o1 - o0).dot(n0).abs() <= tol
+        }
+        (Support::Cylinder(o0, a0, r0), Support::Cylinder(o1, a1, r1)) => {
+            a0.cross(a1).length() <= SAME_AXIS
+                && (o1 - o0).cross(a0).length() <= tol
+                && (r0 - r1).abs() <= tol
+        }
+        _ => false,
+    }
+}
+
+/// `start` and every face it connects to across smooth edges that shares the same analytic support
+/// (coplanar plane or coaxial equal-radius cylinder), each paired with whether its surface normal
+/// is opposite `start`'s. Used when a face is split along its length so the round sees the far
+/// edges of the whole surface, not only the piece beside the filleted edge.
+fn same_support_pieces(
+    k: &Kernel,
+    target: &mut Brep,
+    start: FaceId,
+    tangency_tol_rad: f64,
+) -> Result<Vec<(FaceId, bool)>> {
+    let mut pieces = vec![(start, false)];
+    let Some(base) = support_of(target, start)? else {
+        return Ok(pieces);
+    };
+    let tol = target.tolerance();
+    let mut cursor = 0;
+    while cursor < pieces.len() && pieces.len() < MAX_SPLIT_PIECES {
+        let Some(&(face, flip)) = pieces.get(cursor) else {
+            break;
+        };
+        cursor += 1;
+        for e in face_p4::edges(target, face, None, false, None)? {
+            let faces = edge::faces(target, e, None)?;
+            let Some(&beyond) = faces.iter().find(|&&f| f != face) else {
+                continue;
+            };
+            if pieces.iter().any(|&(f, _)| f == beyond) {
+                continue;
+            }
+            let Some(other) = support_of(target, beyond)? else {
+                continue;
+            };
+            if !same_analytic_support(base, other, tol) {
+                continue;
+            }
+            let Some((true, opposite)) = probe(test_manifold_tangent_rollover(
+                k,
+                target,
+                e,
+                tangency_tol_rad,
+            ))?
+            else {
+                continue;
+            };
+            pieces.push((beyond, flip != opposite));
+            if pieces.len() >= MAX_SPLIT_PIECES {
+                break;
+            }
+        }
+    }
+    Ok(pieces)
+}
+
+/// Whether `point` (a 3D contact on `start`'s surface) classifies off `piece` (another piece on
+/// the same analytic support as `start`) within `tolerance`.
+fn point_off_piece(
+    k: &Kernel,
+    target: &mut Brep,
+    piece: FaceId,
+    point: Point3,
+    tolerance: f64,
+) -> Result<bool> {
+    let Some(surface) = crate::topology::face::p2::surface(target, piece)? else {
+        return Ok(true);
+    };
+    let surface = surface.clone_for_evaluation()?;
+    let domain = surface.natural_uv_domain_with_nurb(k)?;
+    let dropped =
+        surface.drop_point::<NoObject>(k, point, &domain, &DropPointOptions::default())?;
+    if !dropped.success || dropped.gap > tolerance {
+        return Ok(true);
+    }
+    Ok(off(classify(
+        k,
+        target,
+        piece,
+        dropped.result_uv,
+        tolerance,
+    )?))
+}
+
+/// Whether a face of `inputs` (including any coplanar or same-cylinder pieces a face split left
+/// joined smoothly to it) has a sharp convex far edge the round may roll onto: a non-tangent edge
+/// with a face beyond, convex as seen from the round ([`convex_far_edge`]), for a concave round
+/// only.
 ///
 /// # Errors
 /// Those of the topology queries and the tangency and convexity tests.
@@ -1753,22 +1855,27 @@ fn sharp_far_edge(
         return Ok(false);
     }
     for &face in &inputs.faces {
-        for e in face_p4::edges(target, face, None, false, None)? {
-            if e == inputs.edge {
-                continue;
-            }
-            let Some((tangent, _)) = probe(test_manifold_tangent_rollover(
-                k,
-                target,
-                e,
-                inputs.tangency,
-            ))?
-            else {
-                continue;
-            };
-            let has_beyond = edge::faces(target, e, None)?.iter().any(|&f| f != face);
-            if !tangent && has_beyond && convex_far_edge(k, target, e)? {
-                return Ok(true);
+        let pieces = same_support_pieces(k, target, face, inputs.tangency)?;
+        for &(piece, _) in &pieces {
+            for e in face_p4::edges(target, piece, None, false, None)? {
+                if e == inputs.edge {
+                    continue;
+                }
+                let Some((tangent, _)) = probe(test_manifold_tangent_rollover(
+                    k,
+                    target,
+                    e,
+                    inputs.tangency,
+                ))?
+                else {
+                    continue;
+                };
+                let has_beyond = edge::faces(target, e, None)?
+                    .iter()
+                    .any(|&f| !pieces.iter().any(|&(p, _)| p == f));
+                if !tangent && has_beyond && convex_far_edge(k, target, e)? {
+                    return Ok(true);
+                }
             }
         }
     }
@@ -1803,57 +1910,81 @@ fn sides_wholly_off(
     // whether the round's own edge is concave, once asked: only then may it roll onto an edge
     let mut concave: Option<bool> = None;
     let mut candidates: [Vec<Rollover>; 2] = [Vec::new(), Vec::new()];
-    for (found, &face) in candidates.iter_mut().zip(&inputs.faces) {
+    let mut split_pieces: [Vec<(FaceId, bool)>; 2] = [Vec::new(), Vec::new()];
+    for ((found, pieces_slot), &face) in candidates
+        .iter_mut()
+        .zip(&mut split_pieces)
+        .zip(&inputs.faces)
+    {
         // (#6478) a chamfer rolls over smooth edges only, and so does a convex round: each reads
         // just those
         let mut smooth_only = inputs.chamfer || concave == Some(false);
-        let edges = if smooth_only {
-            Rc::from([])
+        let pieces = if smooth_only {
+            vec![(face, false)]
         } else {
-            listed(k, target, face, tangency)?
+            let copy = tangency.concavity_copy(k, target)?;
+            same_support_pieces(k, copy, face, inputs.tangency)?
         };
-        for &e in edges.iter() {
-            if e == inputs.edge {
-                continue;
+        pieces_slot.clone_from(&pieces);
+        for &(piece_face, piece_flip) in &pieces {
+            if smooth_only {
+                break;
             }
-            let Some((tangent, opposite_normals)) =
-                tangency_of(k, target, e, inputs.tangency, tangency)?
-            else {
-                continue;
-            };
-            let Some(&beyond) = edge::faces(target, e, None)?.iter().find(|&&f| f != face) else {
-                continue;
-            };
-            if !tangent {
-                // the concavity tests build edge uses' UV trims: asked on the pass's copy
-                let copy = tangency.concavity_copy(k, target)?;
-                let own = match concave {
-                    Some(c) => c,
-                    None => *concave.insert(own_edge_concave(k, copy, inputs)?),
-                };
-                if !own {
-                    smooth_only = true;
-                    break;
+            let edges = listed(k, target, piece_face, tangency)?;
+            for &e in edges.iter() {
+                if e == inputs.edge {
+                    continue;
                 }
-                if !convex_far_edge(k, copy, e)? {
+                let Some((tangent, opposite_normals)) =
+                    tangency_of(k, target, e, inputs.tangency, tangency)?
+                else {
+                    continue;
+                };
+                let Some(&beyond) = edge::faces(target, e, None)?
+                    .iter()
+                    .find(|&&f| f != piece_face)
+                else {
+                    continue;
+                };
+                if !tangent {
+                    if pieces.iter().any(|&(p, _)| p == beyond) {
+                        continue;
+                    }
+                    // the concavity tests build edge uses' UV trims: asked on the pass's copy
+                    let copy = tangency.concavity_copy(k, target)?;
+                    let own = match concave {
+                        Some(c) => c,
+                        None => *concave.insert(own_edge_concave(k, copy, inputs)?),
+                    };
+                    if !own {
+                        smooth_only = true;
+                        break;
+                    }
+                    if !convex_far_edge(k, copy, e)? {
+                        continue;
+                    }
+                    if !found.iter().any(|r| r.onto_edge && r.edge == e) {
+                        found.push(Rollover {
+                            edge: e,
+                            face: beyond,
+                            opposite_normals: false,
+                            prismatic_beyond: false,
+                            onto_edge: true,
+                        });
+                    }
+                    continue;
+                }
+                if beyond == face || found.iter().any(|r| !r.onto_edge && r.face == beyond) {
                     continue;
                 }
                 found.push(Rollover {
                     edge: e,
                     face: beyond,
-                    opposite_normals: false,
+                    opposite_normals: piece_flip != opposite_normals,
                     prismatic_beyond: false,
-                    onto_edge: true,
+                    onto_edge: false,
                 });
-                continue;
             }
-            found.push(Rollover {
-                edge: e,
-                face: beyond,
-                opposite_normals,
-                prismatic_beyond: false,
-                onto_edge: false,
-            });
         }
         if !smooth_only {
             continue;
@@ -2028,7 +2159,8 @@ fn sides_wholly_off(
                 } else {
                     &mut *target
                 };
-                let cl = classify(k, on, face, section.uv_pos(side_of(rail)), tolerance)?;
+                let uv = section.uv_pos(side_of(rail));
+                let cl = classify(k, on, face, uv, tolerance)?;
                 // an end's contact on the face's edge onto a face beyond: the edge split where
                 // the contact crosses a tangent seam ([`crate::blend::contact_crossings`])
                 let at_end = index == 0 || index == last;
@@ -2042,9 +2174,28 @@ fn sides_wholly_off(
                         inputs,
                         rail,
                         candidates.get(rail).map_or(&[][..], Vec::as_slice),
-                        section.uv_pos(side_of(rail)),
+                        uv,
                     )?;
-                *off_face = off(cl) || on_far_edge;
+                let mut is_off = off(cl) || on_far_edge;
+                // When rolling onto a sharp edge across split pieces of the same surface, the
+                // contact must lie off every piece of that surface too (not land on a split piece).
+                if is_off && onto_edge_only {
+                    if let Some(pieces) = split_pieces.get(rail) {
+                        if pieces.len() > 1 {
+                            if let Some(slot) = solver.base().surface(rail)? {
+                                let pt =
+                                    slot.surface.surface.base_point_extending_for_call(k, uv)?;
+                                for &(piece, _) in pieces.iter().skip(1) {
+                                    if !point_off_piece(k, on, piece, pt, tolerance)? {
+                                        is_off = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                *off_face = is_off;
             }
         }
         if wholly_off.iter().all(|&w| !w) {
@@ -2302,7 +2453,12 @@ fn edge_pipe_support(
     rail: usize,
     rollover: Rollover,
 ) -> Result<Option<EdgeSupport>> {
-    let (Some(&offset), Some(&rolled_off)) = (inputs.offsets.get(rail), inputs.faces.get(rail))
+    let Some(&offset) = inputs.offsets.get(rail) else {
+        return Ok(None);
+    };
+    let Some(&rolled_off) = edge::faces(target, rollover.edge, None)?
+        .iter()
+        .find(|&&f| f != rollover.face)
     else {
         return Ok(None);
     };
@@ -2518,8 +2674,11 @@ fn carried_rolled(
                 // the ball is held to the faces' own normals at its contact instead; a torus's
                 // or a cylinder's fan is the faces' all along
                 let (n0, n1) = if *swept {
-                    let n0 = match inputs.faces.get(rail) {
-                        Some(&rolled_off) => outward_normal_near(k, target, rolled_off, contact)?,
+                    let n0 = match edge::faces(target, rollover.edge, None)?
+                        .into_iter()
+                        .find(|&f| f != rollover.face)
+                    {
+                        Some(rolled_off) => outward_normal_near(k, target, rolled_off, contact)?,
                         None => None,
                     };
                     let n1 = outward_normal_near(k, target, rollover.face, contact)?;

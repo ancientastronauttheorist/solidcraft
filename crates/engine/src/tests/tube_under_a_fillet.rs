@@ -772,6 +772,59 @@ fn a_shallow_hole_in_a_lip_on_a_long_plate_does_not_change_its_foot_s_round() {
     holes_in_a_lip_on_a_long_plate("solid.fillet", &json!({"edges": [[2, 0, 0]], "radius": 10}));
 }
 
+/// #41502: a fillet at the foot of a 6 mm low wall rolls onto the wall's sharp top edge whether
+/// the wall face is whole, split along its length below the top (once at z = 4.2, or twice at
+/// z = 2.0 and z = 4.2), or also has a hole in the wall (below the split, above it, or crossing
+/// the split). Without the fix the split wall built a ledge at its top (56994.963 mm³ instead of
+/// 56871.430 mm³ without a hole, and +1.62 mm³ too much with a hole).
+#[test]
+fn a_split_low_wall_s_foot_round_keeps_no_ledge_with_or_without_a_hole() {
+    let run_case = |splits: &[f64], hole_z: Option<f64>| -> f64 {
+        let mut s = Session::default();
+        run(&mut s, "solid.box", json!({"corner": [0, -60, -20], "length": 40, "width": 68, "height": 20, "operation": "new", "body_name": "P"}));
+        run(&mut s, "solid.box", json!({"corner": [0, 0, -20], "length": 40, "width": 8, "height": 26, "operation": "join", "targets": ["P"]}));
+        for &z in splits {
+            // pick the wall piece spanning z
+            run(
+                &mut s,
+                "solid.split_face",
+                json!({"faces": [[2.0, 0.0, z]], "body": "P", "plane": {"origin": [0.0, 0.0, z], "normal": [0.0, 0.0, 1.0]}}),
+            );
+        }
+        if let Some(hz) = hole_z {
+            run(
+                &mut s,
+                "solid.cylinder",
+                json!({"base": [20.0, 10.0, hz], "axis": [0, -1, 0], "radius": 1.0, "height": 20.0, "operation": "cut", "targets": ["P"]}),
+            );
+        }
+        run(&mut s, "solid.fillet", json!({"edges": [[2, 0, 0]], "radius": 9}));
+        volume(&mut s)
+    };
+
+    // Analytic closed-form volume for r = 9 on wall height h = 6 (length 40):
+    // base + wall = 56320; circle of radius 9 tangent to floor z = 0 through top rim (0, 6)
+    let r = 9.0_f64;
+    let h = 6.0_f64;
+    let yc = (r * r - (r - h) * (r - h)).sqrt();
+    let expected = 56_320.0 + 40.0 * (yc * r - 0.5 * r * r * ((r - h) / r).det_acos() - 0.5 * yc * (r - h));
+    assert!((expected - 56_871.430_156).abs() < 1e-5, "{expected}");
+
+    for splits in [&[][..], &[4.2][..], &[2.0, 4.2][..]] {
+        let got = run_case(splits, None);
+        assert!((got - expected).abs() < 1e-4, "splits={splits:?}: {got} against {expected}");
+    }
+
+    // With a hole of radius 1.0 in the wall: below the split (z = 2.5), crossing it (z = 4.2),
+    // and above a lower split (z = 4.5 with split at 2.0). Each must match the unsplit wall with
+    // the same hole.
+    for (splits, hz) in [(&[4.2][..], 2.5), (&[4.2][..], 4.2), (&[2.0][..], 4.5)] {
+        let whole = run_case(&[], Some(hz));
+        let split = run_case(splits, Some(hz));
+        assert!((split - whole).abs() < 1e-4, "splits={splits:?} hole_z={hz}: {split} against {whole}");
+    }
+}
+
 /// #39498: the opening the round has over a hole that leans by 0.3 degrees runs along the hole's axis,
 /// not straight out of the wall (0.195 mm³ apart here), however shallow the hole is.
 #[test]

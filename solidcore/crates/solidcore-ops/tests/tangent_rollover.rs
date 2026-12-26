@@ -10247,3 +10247,90 @@ mod seam_beside_a_slanted_end {
         }
     }
 }
+
+/// #41502: a concave round of radius 9 at the foot of a 6 mm low wall whose face is split along
+/// its length (once at z = 4.2, or twice at z = 2.0 and z = 4.2) rolls onto the wall's sharp top
+/// rim at z = 6.0 just like the unsplit wall (56871.430156 mm³), and a smaller round (r = 5.0)
+/// lands cleanly on the upper split piece (56320 + 40 * (25 - 25 pi / 4) mm³).
+#[test]
+fn a_round_at_a_split_low_wall_s_foot_rolls_onto_its_sharp_top_rim() {
+    use solidcore_ops::split::{split_faces, Tool};
+    use solidcore_record::brep::Surface as RecordSurface;
+
+    let make_part = || {
+        fixes();
+        let base = make_box([0.0, -60.0, -20.0], [40.0, 68.0, 20.0]).unwrap();
+        let wall = make_box([0.0, 0.0, -20.0], [40.0, 8.0, 26.0]).unwrap();
+        boolean(base, wall, BooleanOp::Union).unwrap().unwrap()
+    };
+    let split_wall = |b: &Body, z: f64| -> Body {
+        let (record, order) = b.to_record().unwrap();
+        // find the wall face at y = 0 spanning z in record index order
+        let wall_face = {
+            let mut k = solidcore::Kernel::default();
+            let (brep, rec_order) =
+                solidcore_convert::brep::to_kernel(&mut k, &record, true).unwrap();
+            rec_order
+                .faces
+                .iter()
+                .position(|&fid| {
+                    let bb = solidcore::query::api_queries::face_bounding_box(&k, &brep, fid, true)
+                        .unwrap();
+                    bb.max().y.abs() < 1e-6
+                        && bb.min().y.abs() < 1e-6
+                        && bb.min().z <= z - 1e-6
+                        && bb.max().z >= z + 1e-6
+                })
+                .expect("wall face spanning z")
+        };
+        let tool = Tool {
+            surface: RecordSurface::Plane {
+                origin: [0.0, 0.0, z],
+                u_axis: [1.0, 0.0, 0.0],
+                v_axis: [0.0, 1.0, 0.0],
+            },
+            domain: [[-100.0, 100.0]; 2],
+        };
+        split_faces(b, &order, &[wall_face], &[tool])
+            .unwrap()
+            .expect("split_faces splits the wall")
+            .0
+    };
+
+    // Analytic closed-form volume for r = 9 on wall height h = 6 (length 40):
+    // base+wall = 40*68*20 + 40*8*6 = 56320;
+    // circle of radius 9 tangent to z = 0 and passing through (0, 6) has centre (-sqrt(72), 9):
+    // added section = sqrt(72)*9 - 0.5*81*acos(1/3) - 0.5*sqrt(72)*3
+    let r = 9.0_f64;
+    let h = 6.0_f64;
+    let yc = (r * r - (r - h) * (r - h)).sqrt();
+    let expected_r9 =
+        56_320.0 + 40.0 * (yc * r - 0.5 * r * r * ((r - h) / r).acos() - 0.5 * yc * (r - h));
+    assert!((expected_r9 - 56_871.430_156).abs() < 1e-5, "{expected_r9}");
+
+    // Analytic closed-form volume for r = 5 on wall height h = 6 (full quarter circle):
+    let expected_r5 = 56_320.0 + 40.0 * (25.0 - 25.0 * PI / 4.0);
+
+    for (label, splits) in [
+        ("unsplit", &[][..]),
+        ("split-4.2", &[4.2][..]),
+        ("split-2.0-and-4.2", &[2.0, 4.2][..]),
+    ] {
+        for (radius, expected) in [(9.0, expected_r9), (5.0, expected_r5)] {
+            let mut b = make_part();
+            for &z in splits {
+                b = split_wall(&b, z);
+            }
+            let e = edge_at(&b, [2.0, 0.0, 0.0]);
+            blend(&b, Blend::Round, &[e], &[radius], &[], Corners::Filled)
+                .unwrap_or_else(|err| panic!("{label} r={radius}: {err:?}"));
+            let report = b.check(CheckLevel::All).unwrap();
+            assert!(report.is_valid(), "{label} r={radius}: {report}");
+            let vol = b.volume(1e-10).unwrap();
+            assert!(
+                (vol - expected).abs() < 1e-5,
+                "{label} r={radius}: volume {vol}, expected {expected}"
+            );
+        }
+    }
+}

@@ -794,6 +794,88 @@ pub fn run_on_in_plane(k: &Kernel, b: &mut Brep, c: &CarriedFace) -> Result<Vec<
     Ok(faces)
 }
 
+/// Chains directed boundary edges `(e, way, face)` of a multi-piece planar face into closed loops,
+/// matching each edge's directed end vertex to the next edge's directed start vertex.
+fn chain_boundary_loops(
+    b: &Brep,
+    edges: &[(EdgeId, OrientType, FaceId)],
+) -> Result<Vec<Vec<(EdgeId, OrientType, FaceId)>>> {
+    let mut endpoints = Vec::new();
+    for &(e, way, _) in edges {
+        let s = edge::start_vertex(b, e)?;
+        let t = edge::end_vertex(b, e)?;
+        let directed = if way == OrientType::Same {
+            (s, t)
+        } else {
+            (t, s)
+        };
+        endpoints.push(directed);
+    }
+    let mut used: Vec<bool> = edges.iter().map(|_| false).collect();
+    let mut loops = Vec::new();
+    for start in 0..edges.len() {
+        if used.get(start).copied().unwrap_or(true) {
+            continue;
+        }
+        let Some(&(Some(loop_start), Some(mut cur_end))) = endpoints.get(start) else {
+            continue;
+        };
+        if let Some(u) = used.get_mut(start) {
+            *u = true;
+        }
+        let Some(&first_item) = edges.get(start) else {
+            continue;
+        };
+        let mut chain = vec![first_item];
+        while cur_end != loop_start {
+            let mut next_idx = None;
+            for (j, &(js, _)) in endpoints.iter().enumerate() {
+                if !used.get(j).copied().unwrap_or(true) && js == Some(cur_end) {
+                    next_idx = Some(j);
+                    break;
+                }
+            }
+            let Some(j) = next_idx else {
+                break;
+            };
+            if let Some(u) = used.get_mut(j) {
+                *u = true;
+            }
+            if let Some(&item) = edges.get(j) {
+                chain.push(item);
+            }
+            let Some(&(_, Some(nt))) = endpoints.get(j) else {
+                break;
+            };
+            cur_end = nt;
+        }
+        if cur_end == loop_start {
+            loops.push(chain);
+        }
+    }
+    Ok(loops)
+}
+
+/// Evaluates `short` and `ledge` for an outer boundary loop `rim` of `c`.
+fn outer_short_and_ledge(
+    k: &Kernel,
+    b: &Brep,
+    c: &CarriedFace,
+    rim: &[(EdgeId, OrientType)],
+) -> Result<(bool, bool)> {
+    let mut sides = Vec::new();
+    for &side in rim {
+        let side = foot_outline(k, b, c, &[side])?;
+        sides.push(side.segs.iter().map(|s| s.point_at(0.0)).collect());
+    }
+    let outline = without_bites(&sides, b.tolerance().max(MIN_SECTION_TOL));
+    let [contact, level] = c.contact;
+    Ok((
+        ends_short(c, &outline, contact),
+        level > 0.0 && ends_short(c, &outline, level),
+    ))
+}
+
 /// What stands up on the face of `c` and the faces it runs on into in its plane
 /// ([`run_on_in_plane`]): the inner loops whose every edge rises from it (a pin's or a
 /// boss's foot, sharp or rounded; a hole's rim falls away), but not a loop that holds `picked`,
@@ -816,25 +898,29 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
     };
     let mut feet: Vec<Loop2> = Vec::new();
     let mut mouths: Vec<Mouth> = Vec::new();
+    let mut outer_boundary: Vec<(EdgeId, OrientType, FaceId)> = Vec::new();
     for &face in &faces {
         let loops = face_get_boundary_loops(b, face)?;
         let mut uses = loops.edges.into_iter().zip(loops.orientations);
         // the first loop is the face's outer one
         for (i, &count) in loops.edge_counts.iter().enumerate() {
             let rim: Vec<(EdgeId, OrientType)> = uses.by_ref().take(count).collect();
-            // (a face in several pieces ends where they do together, not where one of them does)
-            if i == 0 && faces.len() == 1 {
-                let mut sides = Vec::new();
-                for &side in &rim {
-                    let side = foot_outline(k, b, c, &[side])?;
-                    sides.push(side.segs.iter().map(|s| s.point_at(0.0)).collect());
+            if i == 0 {
+                if faces.len() == 1 {
+                    let (short, ledge) = outer_short_and_ledge(k, b, c, &rim)?;
+                    out.short = short;
+                    out.ledge = ledge;
+                } else {
+                    for &(e, way) in &rim {
+                        let beyond = edge::faces(b, e, None)?;
+                        if !beyond.iter().all(|f| faces.contains(f)) {
+                            outer_boundary.push((e, way, face));
+                        }
+                    }
                 }
-                let outline = without_bites(&sides, b.tolerance().max(MIN_SECTION_TOL));
-                let [contact, level] = c.contact;
-                out.short = ends_short(c, &outline, contact);
-                out.ledge = level > 0.0 && ends_short(c, &outline, level);
+                continue;
             }
-            if i == 0 || rim.is_empty() || rim.iter().any(|&(e, _)| e == picked) {
+            if rim.is_empty() || rim.iter().any(|&(e, _)| e == picked) {
                 continue;
             }
             let mut rises = true;
@@ -856,6 +942,32 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
                 let piece = CarriedFace { face, ..*c };
                 mouths.push(Mouth {
                     piece,
+                    rim,
+                    outline,
+                });
+            }
+        }
+    }
+    if faces.len() > 1 {
+        for cloop in chain_boundary_loops(b, &outer_boundary)? {
+            let rim: Vec<(EdgeId, OrientType)> = cloop.iter().map(|&(e, w, _)| (e, w)).collect();
+            if rim.iter().any(|&(e, _)| e == picked) {
+                let (short, ledge) = outer_short_and_ledge(k, b, c, &rim)?;
+                out.short = short;
+                out.ledge = ledge;
+                continue;
+            }
+            let mut rises = true;
+            for &(e, _, face) in &cloop {
+                rises = rises && (is_concave_edge(k, b, e)? || foot_rises(k, b, face, c, e, up)?);
+            }
+            if rises {
+                feet.push(foot_outline(k, b, c, &rim)?);
+                out.rims.extend(rim.into_iter().map(|(e, _)| e));
+            } else {
+                let outline = foot_outline(k, b, c, &rim)?;
+                mouths.push(Mouth {
+                    piece: *c,
                     rim,
                     outline,
                 });
@@ -934,7 +1046,7 @@ pub fn raised(k: &Kernel, b: &mut Brep, c: &CarriedFace, picked: EdgeId) -> Resu
         });
         // the axis tells a small lean however shallow the hole is, up to the angle `still` lets by
         // over half the depth
-        let leans = hole_axis(k, b, piece, rim)?.filter(|a| {
+        let leans = hole_axis(k, b, piece, &faces, rim)?.filter(|a| {
             let aside = a.cross(up).length();
             aside > SQUARE && aside <= 2.0 * BORE_ASIDE
         });
@@ -1041,6 +1153,7 @@ fn hole_axis(
     k: &Kernel,
     b: &Brep,
     c: &CarriedFace,
+    faces: &[FaceId],
     rim: &[(EdgeId, OrientType)],
 ) -> Result<Option<Vec3>> {
     let mut axis: Option<Vec3> = None;
@@ -1048,7 +1161,7 @@ fn hole_axis(
     for &(e, _) in rim {
         for wall in edge::faces(b, e, None)?
             .into_iter()
-            .filter(|&f| f != c.face)
+            .filter(|f| !faces.contains(f))
         {
             let here = match wall_support(k, b, wall)? {
                 Some(AnalyticSupport::Plane { placement, .. }) => {

@@ -2100,7 +2100,7 @@ impl FilletSession<'_> {
         for index in 0..edges.len() {
             let size = value(OP_ALONG, sizes, index)?;
             let mut anchored = false;
-            let mut ends: Vec<Option<crate::topology::VertexId>> = Vec::new();
+            let mut ends: Vec<Option<VertexId>> = Vec::new();
             for other in 0..edges.len() {
                 if chains.get(index) != chains.get(other)
                     || knife.get(other).copied().unwrap_or(false)

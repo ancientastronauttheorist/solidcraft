@@ -172,8 +172,10 @@ pub fn chains_among(
     chains_and_run_on_ends(k, b, edges, tangency).map(|(chains, _)| chains)
 }
 
-/// [`chains_among`], with every end at which one of `edges` runs on into another of them: the
-/// edge's place in `edges` and the vertex.
+/// The ends at which edges run on into each other: the edge's place in its list and the vertex.
+pub(crate) type RunOnEnds = HashSet<(usize, VertexId)>;
+
+/// [`chains_among`], with every end at which one of `edges` runs on into another of them.
 ///
 /// # Errors
 /// Those of [`edge::blend_edgeuse`] and [`continuing_edges`].
@@ -182,7 +184,7 @@ pub(crate) fn chains_and_run_on_ends(
     b: &mut Brep,
     edges: &[EdgeId],
     tangency: f64,
-) -> Result<(Vec<usize>, HashSet<(usize, VertexId)>)> {
+) -> Result<(Vec<usize>, RunOnEnds)> {
     let mut run_on = HashSet::new();
     let mut dsu = ChainDsu::new(edges.len());
     let mut ends: Vec<[Option<VertexId>; 2]> = Vec::new();

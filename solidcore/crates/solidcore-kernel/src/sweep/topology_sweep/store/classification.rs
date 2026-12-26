@@ -17,21 +17,84 @@
 use crate::curve::curve::Curve;
 use crate::error::{EntityRef, Result};
 use crate::geom::object::ObjectRef;
+use crate::geom::solution_array::OperandObject;
 use crate::intersect::curve_class::p1::CurveClassification;
 use crate::intersect::curve_class::p5::ClassGeometryMut;
-use crate::intersect::point_class::{ClassGeometry, PointClassType};
+use crate::intersect::point_class::{
+    curve_on_classify_mut_operand, ClassGeometry, ClassObjectKind, PointClassType,
+};
 use crate::kernel::Kernel;
 use crate::math::Point3;
-use crate::query::face::p2::{
-    curve_on_classify_mut, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep,
-};
+use crate::query::face::p2::{CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep};
 use crate::surface::surface::Surface;
 use crate::surface::volume::Volume;
-use crate::topology::brep::p1::HealLoopHandle;
-use crate::topology::{Brep, EdgeId, EdgeuseId, FaceId, LoopId, VertexId, VertexuseId};
+use crate::topology::{
+    Brep, EdgeId, EdgeuseId, FaceId, FaceuseId, LoopId, LoopuseId, RegionId, ShellId, VertexId,
+    VertexuseId,
+};
 
-type Handle = HealLoopHandle;
-const AXIS_HANDLE: Handle = HealLoopHandle::Curve(false);
+type Handle = OperandObject;
+
+const TAG_AXIS: u8 = 1;
+const TAG_EDGE_CURVE: u8 = 2;
+const TAG_TRIM: u8 = 3;
+const TAG_SURFACE: u8 = 4;
+const TAG_FACE: u8 = 5;
+const TAG_EDGE: u8 = 6;
+const TAG_VERTEX: u8 = 7;
+const TAG_LOOP: u8 = 8;
+const TAG_FACEUSE: u8 = 9;
+const TAG_LOOPUSE: u8 = 10;
+const TAG_EDGEUSE: u8 = 11;
+const TAG_VERTEXUSE: u8 = 12;
+const TAG_REGION: u8 = 13;
+const TAG_SHELL: u8 = 14;
+const TAG_BREP: u8 = 15;
+
+const fn pack(tag: u8, id: u32, kind: ClassObjectKind) -> Handle {
+    OperandObject::keyed(((tag as u64) << 32) | (id as u64), kind, None)
+}
+
+const fn unpack(o: Handle) -> (u8, u32) {
+    let raw = o.tag();
+    (((raw >> 32) & 0xff) as u8, (raw & 0xffff_ffff) as u32)
+}
+
+const AXIS_HANDLE: Handle = pack(TAG_AXIS, 0, ClassObjectKind::Curve);
+
+const fn topo_handle(e: EntityRef) -> Handle {
+    match e {
+        EntityRef::Face(id) => pack(TAG_FACE, id.index(), ClassObjectKind::Face),
+        EntityRef::Edge(id) => pack(TAG_EDGE, id.index(), ClassObjectKind::Edge),
+        EntityRef::Vertex(id) => pack(TAG_VERTEX, id.index(), ClassObjectKind::Vertex),
+        EntityRef::Loop(id) => pack(TAG_LOOP, id.index(), ClassObjectKind::Loop),
+        EntityRef::Faceuse(id) => pack(TAG_FACEUSE, id.index(), ClassObjectKind::Faceuse),
+        EntityRef::Loopuse(id) => pack(TAG_LOOPUSE, id.index(), ClassObjectKind::Loopuse),
+        EntityRef::Edgeuse(id) => pack(TAG_EDGEUSE, id.index(), ClassObjectKind::Edgeuse),
+        EntityRef::Vertexuse(id) => pack(TAG_VERTEXUSE, id.index(), ClassObjectKind::Vertexuse),
+        EntityRef::Region(id) => pack(TAG_REGION, id.index(), ClassObjectKind::Region),
+        EntityRef::Shell(id) => pack(TAG_SHELL, id.index(), ClassObjectKind::Other),
+        EntityRef::Brep(id) => pack(TAG_BREP, id.index(), ClassObjectKind::Other),
+    }
+}
+
+const fn handle_topo(o: Handle) -> Option<EntityRef> {
+    let (tag, id) = unpack(o);
+    match tag {
+        TAG_FACE => Some(EntityRef::Face(FaceId::from_index(id))),
+        TAG_EDGE => Some(EntityRef::Edge(EdgeId::from_index(id))),
+        TAG_VERTEX => Some(EntityRef::Vertex(VertexId::from_index(id))),
+        TAG_LOOP => Some(EntityRef::Loop(LoopId::from_index(id))),
+        TAG_FACEUSE => Some(EntityRef::Faceuse(FaceuseId::from_index(id))),
+        TAG_LOOPUSE => Some(EntityRef::Loopuse(LoopuseId::from_index(id))),
+        TAG_EDGEUSE => Some(EntityRef::Edgeuse(EdgeuseId::from_index(id))),
+        TAG_VERTEXUSE => Some(EntityRef::Vertexuse(VertexuseId::from_index(id))),
+        TAG_REGION => Some(EntityRef::Region(RegionId::from_index(id))),
+        TAG_SHELL => Some(EntityRef::Shell(ShellId::from_index(id))),
+        TAG_BREP => Some(EntityRef::Brep(crate::topology::BrepId::from_index(id))),
+        _ => None,
+    }
+}
 
 struct Geometry<'a> {
     kernel: &'a Kernel,
@@ -41,11 +104,11 @@ struct Geometry<'a> {
 
 impl ClassGeometry<Handle> for Geometry<'_> {
     fn curve(&self, o: Handle) -> Option<&Curve> {
-        match o {
-            AXIS_HANDLE => Some(self.axis),
-            HealLoopHandle::EdgeCurve(e) => self.brep.edge(e).ok()?.curve.as_ref(),
-            HealLoopHandle::Trim(eu) => {
-                crate::topology::edgeuse::p1::uv_trim_curve(&*self.brep, eu)
+        match unpack(o) {
+            (TAG_AXIS, 0) => Some(self.axis),
+            (TAG_EDGE_CURVE, e) => self.brep.edge(EdgeId::from_index(e)).ok()?.curve.as_ref(),
+            (TAG_TRIM, eu) => {
+                crate::topology::edgeuse::p1::uv_trim_curve(&*self.brep, EdgeuseId::from_index(eu))
                     .ok()?
                     .0
             }
@@ -53,8 +116,8 @@ impl ClassGeometry<Handle> for Geometry<'_> {
         }
     }
     fn surface(&self, o: Handle) -> Option<&Surface> {
-        if let HealLoopHandle::Surface(f) = o {
-            self.brep.face(f).ok()?.surface.as_ref()
+        if let (TAG_SURFACE, f) = unpack(o) {
+            self.brep.face(FaceId::from_index(f)).ok()?.surface.as_ref()
         } else {
             None
         }
@@ -66,29 +129,25 @@ impl ClassGeometry<Handle> for Geometry<'_> {
         None
     }
     fn classification_vertex_point(&self, o: Handle) -> Option<Point3> {
-        if let HealLoopHandle::Topo(EntityRef::Vertex(v)) = o {
+        if let Some(EntityRef::Vertex(v)) = handle_topo(o) {
             Some(self.brep.vertex(v).ok()?.point)
         } else {
             None
         }
     }
     fn topology_zone_tol_3d(&self, o: Handle) -> Option<f64> {
-        match o {
-            HealLoopHandle::Topo(EntityRef::Vertex(v)) => Some(self.brep.vertex(v).ok()?.tolerance),
-            HealLoopHandle::Topo(EntityRef::Edge(e)) => Some(self.brep.edge(e).ok()?.tolerance),
-            HealLoopHandle::Topo(EntityRef::Face(f)) => Some(self.brep.face(f).ok()?.tolerance),
+        match handle_topo(o) {
+            Some(EntityRef::Vertex(v)) => Some(self.brep.vertex(v).ok()?.tolerance),
+            Some(EntityRef::Edge(e)) => Some(self.brep.edge(e).ok()?.tolerance),
+            Some(EntityRef::Face(f)) => Some(self.brep.face(f).ok()?.tolerance),
             _ => None,
         }
     }
     fn topology_entity(&self, o: Handle) -> Option<(&Brep, EntityRef)> {
-        if let HealLoopHandle::Topo(e) = o {
-            Some((&*self.brep, e))
-        } else {
-            None
-        }
+        handle_topo(o).map(|e| (&*self.brep, e))
     }
     fn topology_handle(&self, e: EntityRef) -> Option<Handle> {
-        Some(HealLoopHandle::Topo(e))
+        Some(topo_handle(e))
     }
     fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
         // Owner topology resolves directly through topology_entity/handle. Curves
@@ -97,10 +156,10 @@ impl ClassGeometry<Handle> for Geometry<'_> {
         None
     }
     fn vertex_face_gap(&self, vertex: Handle, _: &Surface, face: Option<Handle>) -> Option<f64> {
-        let HealLoopHandle::Topo(EntityRef::Vertex(v)) = vertex else {
+        let Some(EntityRef::Vertex(v)) = handle_topo(vertex) else {
             return None;
         };
-        let HealLoopHandle::Topo(EntityRef::Face(f)) = face? else {
+        let Some(EntityRef::Face(f)) = handle_topo(face?) else {
             return None;
         };
         for &vu in &self.brep.vertex(v).ok()?.vertexuses {
@@ -128,25 +187,25 @@ impl ClassGeometry<Handle> for Geometry<'_> {
 
 impl CurveOnClassifyObjects<Handle> for Geometry<'_> {
     fn face(&self, f: FaceId) -> Handle {
-        HealLoopHandle::Topo(EntityRef::Face(f))
+        topo_handle(EntityRef::Face(f))
     }
     fn vertex(&self, v: VertexId) -> Handle {
-        HealLoopHandle::Topo(EntityRef::Vertex(v))
+        topo_handle(EntityRef::Vertex(v))
     }
     fn edge(&self, e: EdgeId) -> Handle {
-        HealLoopHandle::Topo(EntityRef::Edge(e))
+        topo_handle(EntityRef::Edge(e))
     }
     fn vertexuse(&self, v: VertexuseId) -> Handle {
-        HealLoopHandle::Topo(EntityRef::Vertexuse(v))
+        topo_handle(EntityRef::Vertexuse(v))
     }
     fn edgeuse(&self, e: EdgeuseId) -> Handle {
-        HealLoopHandle::Topo(EntityRef::Edgeuse(e))
+        topo_handle(EntityRef::Edgeuse(e))
     }
     fn edge_curve(&self, e: EdgeId) -> Handle {
-        HealLoopHandle::EdgeCurve(e)
+        pack(TAG_EDGE_CURVE, e.index(), ClassObjectKind::Curve)
     }
     fn trim_curve(&self, e: EdgeuseId) -> Handle {
-        HealLoopHandle::Trim(e)
+        pack(TAG_TRIM, e.index(), ClassObjectKind::Curve)
     }
     fn face_surface(&self, f: FaceId) -> Option<Handle> {
         self.brep
@@ -154,10 +213,10 @@ impl CurveOnClassifyObjects<Handle> for Geometry<'_> {
             .ok()?
             .surface
             .as_ref()
-            .map(|_| HealLoopHandle::Surface(f))
+            .map(|_| pack(TAG_SURFACE, f.index(), ClassObjectKind::Surface))
     }
     fn loop_id(&self, o: Handle) -> Option<LoopId> {
-        if let HealLoopHandle::Topo(EntityRef::Loop(l)) = o {
+        if let Some(EntityRef::Loop(l)) = handle_topo(o) {
             Some(l)
         } else {
             None
@@ -206,7 +265,16 @@ pub(crate) fn axis_inside_face(
         axis.natural_interval(),
         tolerance,
     );
-    curve_on_classify_mut(k, face, &mut geometry, true, &mut cc, false, true, true)?;
+    curve_on_classify_mut_operand(
+        k,
+        face,
+        &mut geometry,
+        true,
+        &mut cc,
+        false,
+        true,
+        true,
+    )?;
     Ok(cc
         .intervals()
         .iter()

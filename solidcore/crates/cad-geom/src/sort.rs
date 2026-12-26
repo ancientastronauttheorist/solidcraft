@@ -161,6 +161,24 @@ pub fn f64_usize_total(slice: &mut [(f64, usize)]) {
     slice.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 }
 
+/// Shared non-generic `usize` unstable sort (one `ipnsort<usize>` symbol across the crate graph).
+#[inline(never)]
+pub fn usize_ord(slice: &mut [usize]) {
+    slice.sort_unstable();
+}
+
+/// Shared non-generic `u32` unstable sort (one `ipnsort<u32>` symbol across the crate graph).
+#[inline(never)]
+pub fn u32_ord(slice: &mut [u32]) {
+    slice.sort_unstable();
+}
+
+/// Shared non-generic `u64` unstable sort (one `ipnsort<u64>` symbol across the crate graph).
+#[inline(never)]
+pub fn u64_ord(slice: &mut [u64]) {
+    slice.sort_unstable();
+}
+
 /// Stably sort `slice` with comparator `cmp` without monomorphizing drift-sort per `(T, F)`.
 pub fn by<T, F: FnMut(&T, &T) -> Ordering>(slice: &mut [T], mut cmp: F) {
     let rank = compute_ranks(slice.len(), &mut |a, b| match (slice.get(a), slice.get(b)) {

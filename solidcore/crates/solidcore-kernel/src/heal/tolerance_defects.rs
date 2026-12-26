@@ -2181,7 +2181,7 @@ pub fn collapse_coincident_two_edge_faces(
             .as_ref()
             .is_some_and(|s| matches!(s.kind(), SurfaceKind::Plane(_)));
         let mut surviving_faces: Vec<FaceId> = gaps.iter().map(|(g, _)| *g).collect();
-        surviving_faces.sort_unstable();
+        cad_geom::sort::SliceSort::sort_erased(surviving_faces.as_mut_slice());
         surviving_faces.dedup();
         match try_certified_edit(
             k,

@@ -107,7 +107,9 @@ use crate::nurbs::b_spline_curve_n_lib::TrimMode;
 use crate::nurbs::knots::Side;
 use crate::primitive::primitive_creation::p1::PrimitiveCreation;
 use crate::query::face::p1::point_on_face;
-use crate::query::face::p2::{curve_on_classify_cached, CurveOnClassifyCache};
+use solidcore_kernel::intersect::point_class::{
+    curve_on_classify_cached_intersect, SnapshotClassifyCache as CurveOnClassifyCache,
+};
 use crate::surface::surface::p2::TsectCurveType;
 use crate::surface::surface::p4::NoObject;
 use crate::surface::surface::Surface;
@@ -293,7 +295,7 @@ fn pieces_in_face(
             ..ResetOptions::default()
         },
     )?;
-    curve_on_classify_cached(
+    curve_on_classify_cached_intersect(
         k, b, f, &objects, true, &mut class, true, false, true, cache,
     )?;
     let closed = curve.is_closed(k, &natural, tol)?;

@@ -127,7 +127,7 @@ impl SpatialIndex {
                 }
             }
         }
-        result.sort_unstable();
+        cad_geom::sort::usize_ord(&mut result);
         result
     }
     pub(crate) fn boxes_in_box(&self, bbox: &Extent3d, tol: f64) -> Vec<usize> {

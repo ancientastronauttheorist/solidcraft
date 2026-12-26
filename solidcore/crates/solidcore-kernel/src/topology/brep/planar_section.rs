@@ -424,7 +424,7 @@ pub fn create_planar_section_curves(
     // whole-body section linear in the number of faces
     let subset: Option<Vec<FaceId>> = opts.subset_faces.as_ref().map(|selected| {
         let mut sorted = selected.clone();
-        sorted.sort_unstable();
+        cad_geom::sort::SliceSort::sort_erased(sorted.as_mut_slice());
         sorted.dedup();
         sorted
     });

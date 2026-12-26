@@ -896,7 +896,7 @@ fn body_keys(
             .iter()
             .filter_map(|(_, e)| e.curve.as_ref().and_then(Curve::notify_key)),
     );
-    keys.sort_unstable();
+    cad_geom::sort::SliceSort::sort_erased(keys.as_mut_slice());
     keys.dedup();
     keys
 }

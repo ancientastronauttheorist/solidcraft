@@ -6,9 +6,7 @@ use super::{
     InsertionGeometry, ObjectRef, OperandObject, Point3, Result, Surface, Volume,
 };
 use crate::intersect::curve_class::{p5::ClassGeometryMut, CurveClassification};
-use crate::query::face::p2::{
-    curve_on_classify_mut, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep,
-};
+use crate::query::face::p2::{CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep};
 use crate::topology::{EdgeId, EdgeuseId, LoopId, VertexId, VertexuseId};
 
 struct FaceObjects<'view, 'bodies> {
@@ -239,7 +237,7 @@ pub(super) fn classify(
     };
     geometry.body(role).face(face)?;
     let mut objects = FaceObjectsMut { geometry, role };
-    curve_on_classify_mut(
+    solidcore_kernel::intersect::point_class::curve_on_classify_mut_operand(
         k,
         face,
         &mut objects,
@@ -266,7 +264,7 @@ pub(super) fn classify_readonly(
     };
     geometry.body(role).face(face)?;
     let objects = FaceObjects { geometry, role };
-    crate::query::face::p2::curve_on_classify(
+    solidcore_kernel::intersect::point_class::curve_on_classify_operand(
         k,
         geometry.body(role),
         face,

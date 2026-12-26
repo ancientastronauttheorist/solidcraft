@@ -151,7 +151,7 @@ pub fn certify(k: &Kernel, b: &mut Brep, t: &Template) -> Result<bool> {
     // the strips: two sides of every edge, in opposite senses
     let mut strips = Ivl::from(0.0);
     let mut edges: Vec<EdgeId> = sides.iter().map(|s| s.0).collect();
-    edges.sort_unstable();
+    cad_geom::sort::SliceSort::sort_erased(edges.as_mut_slice());
     edges.dedup();
     for e in edges {
         let mine: Vec<&Side> = sides.iter().filter(|s| s.0 == e).map(|s| &s.1).collect();

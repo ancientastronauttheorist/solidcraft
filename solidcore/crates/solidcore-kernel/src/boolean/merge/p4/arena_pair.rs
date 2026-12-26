@@ -46,8 +46,7 @@ use crate::nurbs::b_spline_curve::p2::BoundingBoxRequest;
 use crate::nurbs::b_spline_surface_n_lib::p2::OrientType;
 use crate::query::brep::BrepQuery;
 use crate::query::face::p2::{
-    curve_on_classify, curve_on_classify_mut, point_classify, CurveOnClassifyBrep,
-    CurveOnClassifyObjects, FaceBrep, PointClassifyOptions,
+    point_classify, CurveOnClassifyBrep, CurveOnClassifyObjects, FaceBrep, PointClassifyOptions,
 };
 use crate::surface::surface::Surface;
 use crate::surface::volume::Volume;
@@ -1089,7 +1088,7 @@ impl ProtoBrep<H> for ArenaPair<'_> {
     ) -> crate::Result<bool> {
         let b = self.brep_r(face)?;
         let objs = Objs::new(self, h_b(face));
-        curve_on_classify(
+        crate::intersect::point_class::curve_on_classify_operand(
             k,
             b,
             fid(face),
@@ -1114,7 +1113,7 @@ impl ProtoBrep<H> for ArenaPair<'_> {
     ) -> crate::Result<bool> {
         self.brep_r(face)?;
         let mut objs = Objs::new(self, h_b(face));
-        curve_on_classify_mut(
+        crate::intersect::point_class::curve_on_classify_mut_operand(
             k,
             fid(face),
             &mut objs,

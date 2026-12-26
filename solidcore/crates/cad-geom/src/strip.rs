@@ -73,7 +73,7 @@ pub fn strips(mesh: &Mesh) -> Strips {
     let spans = side_by_side(mesh, &found);
     let mut out = Strips {
         corners: Vec::with_capacity(mesh.triangles.len()),
-        widths: spans.iter().map(|(f, s)| (*f, s.width)).collect(),
+        widths: spans.iter().map(|(f, s)| (*f, s.width)).collect_btree_map(),
         length: None,
     };
     let mut least = f64::INFINITY;
@@ -237,7 +237,7 @@ pub fn along(mesh: &Mesh, course: &Course) -> Strips {
             .iter()
             .map(|t| Some(mesh.tri(t)?.map(place)))
             .collect(),
-        widths: mesh.tri_face.iter().map(|f| (*f, 2.0 * half)).collect(),
+        widths: mesh.tri_face.iter().map(|f| (*f, 2.0 * half)).collect_btree_map(),
         length: None,
     }
 }
@@ -333,7 +333,7 @@ fn patch(mesh: &Mesh) -> Option<Strips> {
     };
     Some(Strips {
         corners: tris.iter().map(|t| t.map(|t| t.map(place))).collect(),
-        widths: curved.iter().map(|f| (*f, 2.0 * half)).collect(),
+        widths: curved.iter().map(|f| (*f, 2.0 * half)).collect_btree_map(),
         length: Some(end - start),
     })
 }
@@ -593,7 +593,7 @@ fn outlines(mesh: &Mesh) -> BTreeMap<u32, Outline> {
     by_face
         .into_iter()
         .filter_map(|(f, edges)| Some((f, outline(mesh, edges)?)))
-        .collect()
+        .collect_btree_map()
 }
 
 fn outline(mesh: &Mesh, edges: Vec<usize>) -> Option<Outline> {

@@ -593,6 +593,350 @@ impl<O> ClassGeometryMut<O> for &mut dyn ClassGeometryMut<O> {
     }
 }
 
+/// Type-erased wrapper for [`crate::query::face::p2::CurveOnClassifyBrep`] adapters, collapsing
+/// per-adapter monomorphizations of `curve_on_classify_mut` and `CurveClassification::intersect_edges_mut`
+/// down to one concrete `G` per handle type `O`.
+pub struct DynCurveOnClassifyBrep<'a, O: ClassObject>(
+    pub &'a mut dyn crate::query::face::p2::CurveOnClassifyBrep<O>,
+);
+
+impl<O: ClassObject> ClassGeometry<O> for DynCurveOnClassifyBrep<'_, O> {
+    fn curve(&self, o: O) -> Option<&Curve> {
+        self.0.curve(o)
+    }
+    fn intersect_curve(&self, o: O) -> Option<&Curve> {
+        self.0.intersect_curve(o)
+    }
+    fn surface(&self, o: O) -> Option<&Surface> {
+        self.0.surface(o)
+    }
+    fn volume(&self, o: O) -> Option<&Volume> {
+        self.0.volume(o)
+    }
+    fn point(&self, o: O) -> Option<Point3> {
+        self.0.point(o)
+    }
+    fn classification_vertex_point(&self, vertex: O) -> Option<Point3> {
+        self.0.classification_vertex_point(vertex)
+    }
+    fn topology_zone_tol_3d(&self, object: O) -> Option<f64> {
+        self.0.topology_zone_tol_3d(object)
+    }
+    fn vertex_face_gap(&self, vertex: O, surface: &Surface, face: Option<O>) -> Option<f64> {
+        self.0.vertex_face_gap(vertex, surface, face)
+    }
+    fn topology_entity(&self, object: O) -> Option<(&Brep, EntityRef)> {
+        self.0.topology_entity(object)
+    }
+    fn topology_handle(&self, entity: EntityRef) -> Option<O> {
+        self.0.topology_handle(entity)
+    }
+    fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<O> {
+        self.0.topology_handle_in(brep, entity)
+    }
+    fn topology_intersector_mate(&self, ti: O, entity: O) -> Option<Option<O>> {
+        self.0.topology_intersector_mate(ti, entity)
+    }
+    fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
+        self.0.brep_id(brep)
+    }
+    fn owner_entity(&self, owner: ObjectRef) -> Option<(&Brep, EntityRef)> {
+        self.0.owner_entity(owner)
+    }
+    fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
+        self.0.owner_of(owner)
+    }
+}
+
+impl<O: ClassObject> ClassGeometryMut<O> for DynCurveOnClassifyBrep<'_, O> {
+    fn curve_mut(&mut self, o: O) -> Option<&mut Curve> {
+        self.0.curve_mut(o)
+    }
+    fn topology_entity_mut(&mut self, o: O) -> Option<(&mut Brep, EntityRef)> {
+        self.0.topology_entity_mut(o)
+    }
+    fn set_filleting_edge_curve(&mut self, edge: O, curve: Curve) -> Result<()> {
+        self.0.set_filleting_edge_curve(edge, curve)
+    }
+    fn topology_entity_for_query(&mut self, o: O) -> Option<(&mut Brep, EntityRef)> {
+        self.0.topology_entity_for_query(o)
+    }
+}
+
+impl<O: ClassObject> crate::query::face::p2::FaceBrep for DynCurveOnClassifyBrep<'_, O> {
+    fn brep(&self) -> &Brep {
+        self.0.brep()
+    }
+}
+
+impl<O: ClassObject> crate::query::face::p2::CurveOnClassifyObjects<O>
+    for DynCurveOnClassifyBrep<'_, O>
+{
+    fn face(&self, f: FaceId) -> O {
+        self.0.face(f)
+    }
+    fn vertex(&self, v: crate::topology::VertexId) -> O {
+        self.0.vertex(v)
+    }
+    fn edge(&self, e: EdgeId) -> O {
+        self.0.edge(e)
+    }
+    fn vertexuse(&self, vu: crate::topology::VertexuseId) -> O {
+        self.0.vertexuse(vu)
+    }
+    fn edgeuse(&self, eu: crate::topology::EdgeuseId) -> O {
+        self.0.edgeuse(eu)
+    }
+    fn edge_curve(&self, e: EdgeId) -> O {
+        self.0.edge_curve(e)
+    }
+    fn trim_curve(&self, eu: crate::topology::EdgeuseId) -> O {
+        self.0.trim_curve(eu)
+    }
+    fn face_surface(&self, f: FaceId) -> Option<O> {
+        self.0.face_surface(f)
+    }
+    fn loop_id(&self, tgt_loop: O) -> Option<crate::topology::LoopId> {
+        self.0.loop_id(tgt_loop)
+    }
+}
+
+impl<O: ClassObject> crate::query::face::p2::CurveOnClassifyBrep<O>
+    for DynCurveOnClassifyBrep<'_, O>
+{
+    fn brep_mut(&mut self) -> &mut Brep {
+        self.0.brep_mut()
+    }
+    fn classify_surface(&self, f: FaceId) -> Result<Option<&Surface>> {
+        self.0.classify_surface(f)
+    }
+    fn keeps_made_trim(&self, eu: crate::topology::EdgeuseId) -> Result<bool> {
+        self.0.keeps_made_trim(eu)
+    }
+}
+
+/// Type-erased wrapper for [`crate::query::face::p2::CurveOnClassifyObjects`] adapters so
+/// snapshot classifications share the single [`DynCurveOnClassifyBrep`] monomorphization.
+pub struct DynCurveOnClassifyObjects<'a, O: ClassObject>(
+    pub &'a dyn crate::query::face::p2::CurveOnClassifyObjects<O>,
+);
+
+impl<O: ClassObject> ClassGeometry<O> for DynCurveOnClassifyObjects<'_, O> {
+    fn curve(&self, o: O) -> Option<&Curve> {
+        self.0.curve(o)
+    }
+    fn intersect_curve(&self, o: O) -> Option<&Curve> {
+        self.0.intersect_curve(o)
+    }
+    fn surface(&self, o: O) -> Option<&Surface> {
+        self.0.surface(o)
+    }
+    fn volume(&self, o: O) -> Option<&Volume> {
+        self.0.volume(o)
+    }
+    fn point(&self, o: O) -> Option<Point3> {
+        self.0.point(o)
+    }
+    fn classification_vertex_point(&self, vertex: O) -> Option<Point3> {
+        self.0.classification_vertex_point(vertex)
+    }
+    fn topology_zone_tol_3d(&self, object: O) -> Option<f64> {
+        self.0.topology_zone_tol_3d(object)
+    }
+    fn vertex_face_gap(&self, vertex: O, surface: &Surface, face: Option<O>) -> Option<f64> {
+        self.0.vertex_face_gap(vertex, surface, face)
+    }
+    fn topology_entity(&self, object: O) -> Option<(&Brep, EntityRef)> {
+        self.0.topology_entity(object)
+    }
+    fn topology_handle(&self, entity: EntityRef) -> Option<O> {
+        self.0.topology_handle(entity)
+    }
+    fn topology_handle_in(&self, brep: &Brep, entity: EntityRef) -> Option<O> {
+        self.0.topology_handle_in(brep, entity)
+    }
+    fn topology_intersector_mate(&self, ti: O, entity: O) -> Option<Option<O>> {
+        self.0.topology_intersector_mate(ti, entity)
+    }
+    fn brep_id(&self, brep: &Brep) -> Option<BrepId> {
+        self.0.brep_id(brep)
+    }
+    fn owner_entity(&self, owner: ObjectRef) -> Option<(&Brep, EntityRef)> {
+        self.0.owner_entity(owner)
+    }
+    fn owner_of(&self, owner: ObjectRef) -> Option<ObjectRef> {
+        self.0.owner_of(owner)
+    }
+}
+
+impl<O: ClassObject> crate::query::face::p2::CurveOnClassifyObjects<O>
+    for DynCurveOnClassifyObjects<'_, O>
+{
+    fn face(&self, f: FaceId) -> O {
+        self.0.face(f)
+    }
+    fn vertex(&self, v: crate::topology::VertexId) -> O {
+        self.0.vertex(v)
+    }
+    fn edge(&self, e: EdgeId) -> O {
+        self.0.edge(e)
+    }
+    fn vertexuse(&self, vu: crate::topology::VertexuseId) -> O {
+        self.0.vertexuse(vu)
+    }
+    fn edgeuse(&self, eu: crate::topology::EdgeuseId) -> O {
+        self.0.edgeuse(eu)
+    }
+    fn edge_curve(&self, e: EdgeId) -> O {
+        self.0.edge_curve(e)
+    }
+    fn trim_curve(&self, eu: crate::topology::EdgeuseId) -> O {
+        self.0.trim_curve(eu)
+    }
+    fn face_surface(&self, f: FaceId) -> Option<O> {
+        self.0.face_surface(f)
+    }
+    fn loop_id(&self, tgt_loop: O) -> Option<crate::topology::LoopId> {
+        self.0.loop_id(tgt_loop)
+    }
+}
+
+/// Reusable snapshot cache for non-generic `curve_on_classify_*` helpers, matching
+/// [`crate::query::face::p2::CurveOnClassifyCache`] semantics and work counters.
+#[derive(Default)]
+pub struct SnapshotClassifyCache {
+    snapshot: Option<Brep>,
+}
+
+/// Non-generic `curve_on_classify_mut` for [`crate::geom::solution_array::OperandObject`] so
+/// internal and downstream crates share a single monomorphization.
+#[inline(never)]
+#[allow(clippy::fn_params_excessive_bools)]
+pub fn curve_on_classify_mut_operand(
+    k: &Kernel,
+    f: FaceId,
+    objects: &mut dyn crate::query::face::p2::CurveOnClassifyBrep<
+        crate::geom::solution_array::OperandObject,
+    >,
+    do_point_classify: bool,
+    cc: &mut crate::intersect::curve_class::p1::CurveClassification<
+        crate::geom::solution_array::OperandObject,
+    >,
+    has_big_gaps: bool,
+    do_check_3d: bool,
+    uv_space_okay: bool,
+) -> Result<bool> {
+    crate::query::face::p2::curve_on_classify_mut(
+        k,
+        f,
+        &mut DynCurveOnClassifyBrep(objects),
+        do_point_classify,
+        cc,
+        has_big_gaps,
+        do_check_3d,
+        uv_space_okay,
+    )
+}
+
+/// Non-generic snapshot `curve_on_classify` for [`crate::geom::solution_array::OperandObject`],
+/// routed through the shared [`curve_on_classify_mut_operand`] monomorphization.
+#[inline(never)]
+#[allow(clippy::fn_params_excessive_bools)]
+pub fn curve_on_classify_operand(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    objects: &dyn crate::query::face::p2::CurveOnClassifyObjects<
+        crate::geom::solution_array::OperandObject,
+    >,
+    do_point_classify: bool,
+    cc: &mut crate::intersect::curve_class::p1::CurveClassification<
+        crate::geom::solution_array::OperandObject,
+    >,
+    has_big_gaps: bool,
+    do_check_3d: bool,
+    uv_space_okay: bool,
+) -> Result<bool> {
+    k.work_counters.add_classification_snapshot();
+    let mut snapshot = b.clone_sharing_surface_caches();
+    let dyn_obj = DynCurveOnClassifyObjects(objects);
+    let mut snap = crate::query::face::p2::SnapshotObjects::new(&dyn_obj, b, &mut snapshot);
+    curve_on_classify_mut_operand(
+        k,
+        f,
+        &mut snap,
+        do_point_classify,
+        cc,
+        has_big_gaps,
+        do_check_3d,
+        uv_space_okay,
+    )
+}
+
+/// Non-generic `curve_on_classify_mut` for [`face::p3::IntersectObject`] so
+/// internal and downstream crates share a single monomorphization.
+#[inline(never)]
+#[allow(clippy::fn_params_excessive_bools)]
+pub fn curve_on_classify_mut_intersect(
+    k: &Kernel,
+    f: FaceId,
+    objects: &mut dyn crate::query::face::p2::CurveOnClassifyBrep<face::p3::IntersectObject>,
+    do_point_classify: bool,
+    cc: &mut crate::intersect::curve_class::p1::CurveClassification<face::p3::IntersectObject>,
+    has_big_gaps: bool,
+    do_check_3d: bool,
+    uv_space_okay: bool,
+) -> Result<bool> {
+    crate::query::face::p2::curve_on_classify_mut(
+        k,
+        f,
+        &mut DynCurveOnClassifyBrep(objects),
+        do_point_classify,
+        cc,
+        has_big_gaps,
+        do_check_3d,
+        uv_space_okay,
+    )
+}
+
+/// Non-generic cached snapshot `curve_on_classify` for
+/// [`face::p3::IntersectObject`], routed through the shared
+/// [`curve_on_classify_mut_intersect`] monomorphization.
+#[inline(never)]
+#[allow(clippy::fn_params_excessive_bools)]
+pub fn curve_on_classify_cached_intersect(
+    k: &Kernel,
+    b: &Brep,
+    f: FaceId,
+    objects: &dyn crate::query::face::p2::CurveOnClassifyObjects<face::p3::IntersectObject>,
+    do_point_classify: bool,
+    cc: &mut crate::intersect::curve_class::p1::CurveClassification<face::p3::IntersectObject>,
+    has_big_gaps: bool,
+    do_check_3d: bool,
+    uv_space_okay: bool,
+    cache: &mut SnapshotClassifyCache,
+) -> Result<bool> {
+    let snapshot = match &mut cache.snapshot {
+        Some(s) => s,
+        None => {
+            k.work_counters.add_classification_snapshot();
+            cache.snapshot.insert(b.clone_sharing_surface_caches())
+        }
+    };
+    let dyn_obj = DynCurveOnClassifyObjects(objects);
+    let mut snap = crate::query::face::p2::SnapshotObjects::new(&dyn_obj, b, snapshot);
+    curve_on_classify_mut_intersect(
+        k,
+        f,
+        &mut snap,
+        do_point_classify,
+        cc,
+        has_big_gaps,
+        do_check_3d,
+        uv_space_okay,
+    )
+}
+
 /// Which operand of [`PointClassification::combine`] takes precedence (upstream
 /// returns a reference to it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -3106,7 +3106,7 @@ impl Curve {
                     .filter_map(|&m| ranges.get(m).copied()),
             );
         }
-        gone.sort_unstable();
+        cad_geom::sort::usize_ord(&mut gone);
         Ok(ContactEdits { replaced, gone })
     }
 

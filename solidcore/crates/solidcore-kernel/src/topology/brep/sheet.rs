@@ -427,7 +427,7 @@ pub fn merged_faces(k: &mut Kernel, b: &Brep) -> Result<Merged> {
         .collect_btree_map();
     for on in removed {
         let mut groups: Vec<usize> = on.iter().filter_map(|f| label.get(f).copied()).collect();
-        groups.sort_unstable();
+        cad_geom::sort::usize_ord(&mut groups);
         groups.dedup();
         if let Some((&keep, rest)) = groups.split_first() {
             for v in label.values_mut() {

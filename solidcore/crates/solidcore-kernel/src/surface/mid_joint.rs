@@ -1630,7 +1630,7 @@ pub fn joint_lines(
     let mut out = Vec::new();
     for (point, along, mut candidates) in lines {
         kernel.check_cancelled(LINES)?;
-        candidates.sort_unstable();
+        cad_geom::sort::usize_ord(&mut candidates);
         candidates.dedup();
         let mut read: Vec<(usize, Reading)> = Vec::new();
         for i in candidates {
@@ -1698,7 +1698,7 @@ pub fn joint_lines(
             }
         }
         for mut p in pieces {
-            p.sheets.sort_unstable();
+            cad_geom::sort::usize_ord(&mut p.sheets);
             p.sheets.dedup();
             out.push(JointLine {
                 sheets: p.sheets,

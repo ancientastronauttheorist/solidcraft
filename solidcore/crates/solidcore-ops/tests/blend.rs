@@ -35979,7 +35979,7 @@ fn a_chamfer_round_a_teardrop_hole_in_a_bar_keeps_its_size() {
             },
         ];
         let tool = extrude(&hole, [0.0, 0.0, 1.0], 80.0, 0.0, straight(), true).unwrap();
-        let body = boolean(body, tool, BooleanOp::Difference).unwrap().unwrap();
+        let body = boolean(body, tool, BooleanOp::Subtract).unwrap().unwrap();
         // how far a point is from the outline, and the outline's normal there
         let line = |p: [f64; 3]| {
             let (c, s) = (turned.cos(), turned.sin());

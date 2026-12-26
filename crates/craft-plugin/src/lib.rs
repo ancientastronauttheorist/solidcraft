@@ -1673,14 +1673,16 @@ pub fn parse_manifest_with_layouts(
     // Shared field definitions are inlined first; a manifest without them keeps its exact
     // deserialization (and error positions).
     let layout_files = parsed.as_mut().map(|value| ui::resolve_layout_files(value, &mut read)).transpose()?.unwrap_or_default();
-    let schemas_expanded = parsed.as_mut().map(schema_refs::expand).transpose()?.unwrap_or(false);
-    let expanded = if schemas_expanded || !layout_files.is_empty() { parsed } else { None };
-    let mut manifest: Manifest = match expanded {
+    let _schemas_expanded = parsed.as_mut().map(schema_refs::expand).transpose()?.unwrap_or(false);
+    let mut manifest: Manifest = match parsed {
         Some(mut value) => {
             schema_order::take_orders(&mut value);
             serde_json::from_value(value)
         }
-        None => serde_json::from_str(text_str),
+        None => {
+            let value: Value = serde_json::from_str(text_str).map_err(|error| invalid("manifest", error.to_string()))?;
+            serde_json::from_value(value)
+        }
     }
     .map_err(|error| invalid("manifest", error.to_string()))?;
     manifest.name = manifest.name.trim().to_string();

@@ -1211,7 +1211,7 @@ pub fn structured_error(text: &str) -> Option<Value> {
     if text.len() > 4096 {
         return None;
     }
-    serde_json::from_str::<PanelError>(text).ok().and_then(|reason| value(error(reason.rule, reason.detail)).ok())
+    solidcraft_geom::path_de::from_json_str::<PanelError>(text).ok().and_then(|reason| value(error(reason.rule, reason.detail)).ok())
 }
 
 pub fn sequential_failure(index: usize, command: Option<&str>, text: String, results: Vec<Value>) -> Value {

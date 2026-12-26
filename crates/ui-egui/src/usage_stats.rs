@@ -146,7 +146,7 @@ pub struct Store {
 impl Store {
     /// The stored text as a store; anything unreadable is a new one.
     pub fn from_stored(text: Option<&str>) -> Store {
-        let mut store: Store = text.and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+        let mut store: Store = text.and_then(|text| solidcraft_engine::geom::path_de::from_json_str(text).ok()).unwrap_or_default();
         if !valid_id(&store.install_id) {
             store.install_id.clear();
         }

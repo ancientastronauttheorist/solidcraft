@@ -49,7 +49,7 @@ fn descriptor(text: &str) -> Option<Capabilities> {
     if text.len() > 262_144 {
         return None;
     }
-    let collections: Vec<Collection> = serde_json::from_str(text).ok()?;
+    let collections: Vec<Collection> = solidcraft_engine::geom::path_de::from_json_str(text).ok()?;
     let mut caps = Capabilities::default();
     let mut found = false;
     let mut pending: Vec<_> = collections.iter().map(|c| (c, false)).collect();
@@ -122,7 +122,7 @@ fn signals(text: &str) -> Vec<Signal> {
     if text.len() > 262_144 {
         return Vec::new();
     }
-    let Ok(collections) = serde_json::from_str::<Vec<Collection>>(text) else {
+    let Ok(collections) = solidcraft_engine::geom::path_de::from_json_str::<Vec<Collection>>(text) else {
         return Vec::new();
     };
     // Identify pen-owned fields before assigning offsets in top-level reports.

@@ -308,14 +308,16 @@ fn check_json_budget(json: &[u8], max_items: usize, mut max_values: usize) -> st
     }
     // Let Serde check the syntax (including trailing data) without materializing
     // the document or converting numbers in values the typed decoder can skip.
-    solidcraft_doc::json_layout::from_json_bytes::<de::IgnoredAny>(json).map(|_| ())
+    let text = std::str::from_utf8(json).map_err(|why| serde_json::Error::io(std::io::Error::new(std::io::ErrorKind::InvalidData, why)))?;
+    serde_json::from_str::<de::IgnoredAny>(text).map(|_| ())
 }
 
 /// The checked glTF document.
 fn parse_document(json: &[u8]) -> Result<gltf::Document> {
     check_json_budget(json, MAX_JSON_ITEMS, MAX_JSON_VALUES).map_err(|e| IoError::Invalid(format!("not a glTF file: {e}")))?;
+    let text = std::str::from_utf8(json).map_err(|e| IoError::Invalid(format!("not a glTF file: {e}")))?;
     let parsed = solidcraft_kernel::guard("glTF", || {
-        let mut root: gltf::json::Root = match gltf::json::deserialize::from_slice(json) {
+        let mut root: gltf::json::Root = match gltf::json::deserialize::from_str(text) {
             Ok(r) => r,
             Err(e) => return Ok(Err(format!("not a glTF file: {e}"))),
         };

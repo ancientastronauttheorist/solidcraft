@@ -1448,7 +1448,8 @@ pub fn read_design_link_paths_bytes(bytes: &[u8]) -> Result<Vec<String>> {
     let links: ComponentLinks = if is_design_container(bytes) {
         read_package_component_links(&mut PackageReader::new(Cursor::new(bytes))?)?
     } else {
-        serde_json::from_slice(bytes).map_err(invalid)?
+        let text = std::str::from_utf8(bytes).map_err(invalid)?;
+        serde_json::from_str(text).map_err(invalid)?
     };
     links.paths()
 }
@@ -1474,7 +1475,10 @@ pub fn inspect_design_links_and_content_sha256(bytes: &[u8]) -> (Result<Vec<Stri
         };
         let document = reader.document(max_design()).map_err(IoError::from);
         let link_paths = match &document {
-            Ok(doc) => serde_json::from_slice::<ComponentLinks>(doc).map_err(invalid).and_then(ComponentLinks::paths),
+            Ok(doc) => std::str::from_utf8(doc)
+                .map_err(invalid)
+                .and_then(|text| serde_json::from_str::<ComponentLinks>(text).map_err(invalid))
+                .and_then(ComponentLinks::paths),
             Err(e) => Err(IoError::Invalid(e.to_string())),
         };
         let content_sha256 = (|| -> Result<String> {
@@ -1486,7 +1490,10 @@ pub fn inspect_design_links_and_content_sha256(bytes: &[u8]) -> (Result<Vec<Stri
         })();
         (link_paths, content_sha256)
     } else {
-        let link_paths = serde_json::from_slice::<ComponentLinks>(bytes).map_err(invalid).and_then(ComponentLinks::paths);
+        let link_paths = std::str::from_utf8(bytes)
+            .map_err(invalid)
+            .and_then(|text| serde_json::from_str::<ComponentLinks>(text).map_err(invalid))
+            .and_then(ComponentLinks::paths);
         let content_sha256 = hash_plain_json_content(bytes);
         (link_paths, content_sha256)
     }
@@ -1686,14 +1693,16 @@ pub fn read_design_link_paths(path: &str) -> Result<Vec<String>> {
         }
         // Read where the reader keeps it: the document's bytes are not copied again.
         let document = reader.document(max_design())?;
-        serde_json::from_slice(&document).map_err(invalid)?
+        let text = std::str::from_utf8(&document).map_err(invalid)?;
+        serde_json::from_str(text).map_err(invalid)?
     } else {
         let mut bytes = Vec::new();
         source.take((max_design() as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(invalid)?;
         if bytes.len() > max_design() {
             return Err(invalid("design too large"));
         }
-        serde_json::from_slice(&bytes).map_err(invalid)?
+        let text = std::str::from_utf8(&bytes).map_err(invalid)?;
+        serde_json::from_str(text).map_err(invalid)?
     };
     Ok(links.links.into_values().map(|link| link.path).filter(|path| !path.is_empty()).collect())
 }
@@ -1918,7 +1927,8 @@ fn parse_import_records(text: &[u8]) -> Result<solidcraft_kernel::ImportRecords>
         native: bool,
     }
 
-    let wire: Wire = serde_json::from_slice(text).map_err(invalid)?;
+    let text = std::str::from_utf8(text).map_err(invalid)?;
+    let wire: Wire = serde_json::from_str(text).map_err(invalid)?;
     let tree: Vec<solidcraft_kernel::StepNode> = solidcraft_geom::path_de::from_value_ref(&wire.tree).map_err(invalid)?;
     let mut records = solidcraft_kernel::ImportRecords::new(wire.bodies, tree, wire.warnings, wire.system);
     records.native = wire.native;
@@ -1937,7 +1947,8 @@ fn records_read_whole(text: &[u8]) -> Result<()> {
 
 /// [`records_read_whole`] for records already read from `text`.
 fn records_whole(text: &[u8], records: &solidcraft_kernel::ImportRecords) -> Result<()> {
-    let original: Value = serde_json::from_slice(text).map_err(invalid)?;
+    let text = std::str::from_utf8(text).map_err(invalid)?;
+    let original: Value = serde_json::from_str(text).map_err(invalid)?;
     let again: Value = serde_json::from_str(&solidcraft_kernel::records_text(records)?).map_err(invalid)?;
     if again != original {
         return Err(invalid("records with fields this build does not read"));
@@ -3101,7 +3112,8 @@ fn check_hdr_manifest(bytes: &[u8]) -> Result<()> {
         }
         d.deserialize_map(Resources)
     }
-    let Metadata { render: Render { resources: () } } = serde_json::from_slice(bytes).map_err(invalid)?;
+    let text = std::str::from_utf8(bytes).map_err(invalid)?;
+    let Metadata { render: Render { resources: () } } = serde_json::from_str(text).map_err(invalid)?;
     Ok(())
 }
 
@@ -3198,7 +3210,7 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         if raw.get().len() > 48 * 1024 {
             return Err(serde::de::Error::custom("texture provenance exceeds its budget"));
         }
-        let value: TextureProvenance = serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)?;
+        let value: TextureProvenance = solidcraft_geom::path_de::from_json_str(raw.get()).map_err(serde::de::Error::custom)?;
         value.validate().map_err(serde::de::Error::custom)
     }
     #[derive(Deserialize)]
@@ -3233,7 +3245,8 @@ fn check_texture_manifest(bytes: &[u8]) -> Result<()> {
         }
         d.deserialize_map(Resources)
     }
-    let Metadata { render: Render { texture_resources: () } } = serde_json::from_slice(bytes).map_err(invalid)?;
+    let text = std::str::from_utf8(bytes).map_err(invalid)?;
+    let Metadata { render: Render { texture_resources: () } } = serde_json::from_str(text).map_err(invalid)?;
     Ok(())
 }
 /// Takes each texture's part out for the reader (`parts`), as [`hydrate_hdr_resources`].

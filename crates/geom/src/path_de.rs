@@ -218,6 +218,21 @@ pub fn from_value_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Error> {
     T::deserialize(ValuePathDeserializer { value })
 }
 
+/// Deserialize `T` from JSON text through `serde_json::from_str::<Value>` and
+/// [`ValuePathDeserializer`] so callers share one `Value` parser instead of monomorphizing
+/// `serde_json::de::Deserializer<StrRead>` per type.
+pub fn from_json_str<T: DeserializeOwned>(s: &str) -> Result<T, Error> {
+    let value: Value = serde_json::from_str(s)?;
+    from_value_ref(&value)
+}
+
+/// Deserialize `T` from UTF-8 JSON bytes through [`from_json_str`], avoiding per-type
+/// `SliceRead` and `StrRead` monomorphizations.
+pub fn from_json_bytes<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    let text = std::str::from_utf8(bytes).map_err(|why| Error::io(std::io::Error::new(std::io::ErrorKind::InvalidData, why)))?;
+    from_json_str(text)
+}
+
 /// Concrete function pointer for deserializing a field through [`ValuePathDeserializer`].
 /// Using a function pointer instead of a generic closure type prevents per-field closure
 /// monomorphization across hundreds of `#[serde(deserialize_with = "...")]` sites.

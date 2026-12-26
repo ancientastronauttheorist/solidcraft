@@ -388,10 +388,14 @@ pub(super) fn take_back_typed(
             return Err(DocError::Invalid(format!("unknown field `{LOGOS}`")));
         }
         if let Some(raw) = legacy_images {
-            drawing.images = serde_json::from_str(raw.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+            drawing.images =
+                crate::json_budget::from_str_bounded_typed(raw.get(), crate::json_budget::MAX_VALUE_MEMORY_BYTES)
+                    .map_err(|e| DocError::Invalid(e.to_string()))?;
         }
         if let Some(raw) = legacy_sheet_images {
-            drawing.sheet_images = serde_json::from_str(raw.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+            drawing.sheet_images =
+                crate::json_budget::from_str_bounded_typed(raw.get(), crate::json_budget::MAX_VALUE_MEMORY_BYTES)
+                    .map_err(|e| DocError::Invalid(e.to_string()))?;
         }
         return Ok(());
     };
@@ -407,7 +411,7 @@ pub(super) fn take_back_typed(
             sheet: Option<String>,
         }
         for item in items {
-            let on_sheet = serde_json::from_str::<SheetPeek>(item.get())
+            let on_sheet = crate::json_budget::from_str_bounded_typed::<SheetPeek>(item.get(), crate::json_budget::MAX_SMALL_VALUE_BYTES)
                 .ok()
                 .and_then(|p| p.sheet)
                 .and_then(|s| ids::decode(&s))
@@ -415,7 +419,9 @@ pub(super) fn take_back_typed(
             if !on_sheet {
                 continue;
             }
-            let placed: SheetImage = serde_json::from_str(item.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+            let placed: SheetImage =
+                crate::json_budget::from_str_bounded_typed(item.get(), crate::json_budget::MAX_SMALL_VALUE_BYTES)
+                    .map_err(|e| DocError::Invalid(e.to_string()))?;
             used.insert(placed.image);
             placed_out.push(Arc::new(placed));
         }
@@ -433,7 +439,9 @@ pub(super) fn take_back_typed(
             image: Option<String>,
         }
         for item in items {
-            let Ok(LogoPeek { sheet: Some(sheet_s), cell: Some(cell_name), image: Some(image_s) }) = serde_json::from_str(item.get()) else {
+            let Ok(LogoPeek { sheet: Some(sheet_s), cell: Some(cell_name), image: Some(image_s) }) =
+                crate::json_budget::from_str_bounded_typed(item.get(), crate::json_budget::MAX_SMALL_VALUE_BYTES)
+            else {
                 continue;
             };
             let Some(sheet_id) = ids::decode(&sheet_s) else { continue };
@@ -463,12 +471,17 @@ pub(super) fn take_back_typed(
             id: Option<String>,
         }
         for item in items {
-            let needed =
-                serde_json::from_str::<IdPeek>(item.get()).ok().and_then(|p| p.id).and_then(|s| ids::decode(&s)).is_some_and(|id| used.contains(&id));
+            let needed = crate::json_budget::from_str_bounded_typed::<IdPeek>(item.get(), crate::json_budget::MAX_SMALL_VALUE_BYTES)
+                .ok()
+                .and_then(|p| p.id)
+                .and_then(|s| ids::decode(&s))
+                .is_some_and(|id| used.contains(&id));
             if !needed {
                 continue;
             }
-            let file: ImageFile = serde_json::from_str(item.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+            let file: ImageFile =
+                crate::json_budget::from_str_bounded_typed(item.get(), crate::json_budget::MAX_VALUE_MEMORY_BYTES)
+                    .map_err(|e| DocError::Invalid(e.to_string()))?;
             files_out.push(Arc::new(file));
         }
     }
@@ -476,13 +489,17 @@ pub(super) fn take_back_typed(
         drawing.images = super::by_id::ById::default();
         drawing.images.extend(files_out);
     } else if let Some(raw) = legacy_images {
-        drawing.images = serde_json::from_str(raw.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+        drawing.images =
+            crate::json_budget::from_str_bounded_typed(raw.get(), crate::json_budget::MAX_VALUE_MEMORY_BYTES)
+                .map_err(|e| DocError::Invalid(e.to_string()))?;
     }
     if !placed_out.is_empty() {
         drawing.sheet_images = super::by_id::ById::default();
         drawing.sheet_images.extend(placed_out);
     } else if let Some(raw) = legacy_sheet_images {
-        drawing.sheet_images = serde_json::from_str(raw.get()).map_err(|e| DocError::Invalid(e.to_string()))?;
+        drawing.sheet_images =
+            crate::json_budget::from_str_bounded_typed(raw.get(), crate::json_budget::MAX_VALUE_MEMORY_BYTES)
+                .map_err(|e| DocError::Invalid(e.to_string()))?;
     }
     Ok(())
 }

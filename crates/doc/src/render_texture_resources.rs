@@ -393,7 +393,8 @@ impl<'de> DeserializeSeed<'de> for ResourceBudget {
                             if raw.get().len() > MAX_PROVENANCE_JSON {
                                 return Err(serde::de::Error::custom("texture provenance exceeds its budget"));
                             }
-                            let value: TextureProvenance = serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)?;
+                            let value: TextureProvenance =
+                                solidcraft_geom::path_de::from_json_str(raw.get()).map_err(serde::de::Error::custom)?;
                             value.validate().map_err(serde::de::Error::custom)?;
                             provenance = true;
                         }

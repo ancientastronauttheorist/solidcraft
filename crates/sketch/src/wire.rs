@@ -4,7 +4,6 @@
 
 use cad_geom::det::DetMath;
 use cad_values::{Plane, Vec2, Vec3};
-use serde::Deserialize;
 use solidcraft_geom::prelude::*;
 
 use crate::link::{Link, LinkGeom, LinkKind, LinkSource};
@@ -67,7 +66,7 @@ pub struct WireControl {
     pub degree: u8,
 }
 
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Wire {
     pub id: String,
     /// Polyline in `space` coordinates.

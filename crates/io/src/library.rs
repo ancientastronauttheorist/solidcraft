@@ -1027,7 +1027,7 @@ struct Curated {
 /// card's designation and its density the card's density. Its look is a built-in appearance's.
 fn curated_entry(file: &str, json: &str, built_in: &[Listed], provenance: Provenance) -> Listed {
     use solidcraft_doc::physical_material::PropertyData;
-    let state = serde_json::from_str::<Curated>(json).map_err(|e| Reason::Invalid(e.to_string())).and_then(|curated| {
+    let state = solidcraft_geom::path_de::from_json_str::<Curated>(json).map_err(|e| Reason::Invalid(e.to_string())).and_then(|curated| {
         let card = curated.card.card();
         let name = card.designation.clone();
         let density = card

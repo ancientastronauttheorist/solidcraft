@@ -28,7 +28,7 @@ fn announced_file() -> Option<std::path::PathBuf> {
 }
 
 fn read_announced(path: &std::path::Path) -> Vec<String> {
-    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(path).ok().and_then(|s| solidcraft_engine::geom::path_de::from_json_str(&s).ok()).unwrap_or_default()
 }
 
 /// The clients in `added` that were not announced before, and the list to save.

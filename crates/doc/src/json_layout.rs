@@ -25,11 +25,11 @@ pub fn write_compact<T: ?Sized + serde::Serialize>(writer: &mut dyn Write, value
     json_ser::write_compact_dyn(writer, &value)
 }
 
-/// Deserialize JSON from UTF-8 bytes through `serde_json::from_str` so callers share the
-/// canonical `StrRead` deserializer instead of monomorphizing `SliceRead` duplicates.
-pub fn from_json_bytes<'de, T: serde::Deserialize<'de>>(bytes: &'de [u8]) -> serde_json::Result<T> {
-    let text = std::str::from_utf8(bytes).map_err(|why| serde_json::Error::io(io::Error::new(io::ErrorKind::InvalidData, why)))?;
-    serde_json::from_str(text)
+/// Deserialize JSON from UTF-8 bytes through `solidcraft_geom::path_de::from_json_bytes` so
+/// callers share one `Value` parser and `ValuePathDeserializer` instead of monomorphizing
+/// `SliceRead` or `StrRead` per type.
+pub fn from_json_bytes<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+    solidcraft_geom::path_de::from_json_bytes(bytes)
 }
 
 #[inline(never)]

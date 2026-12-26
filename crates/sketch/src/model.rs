@@ -1178,7 +1178,7 @@ impl<'a, T: Clone> IntoIterator for &'a mut SharedVec<T> {
 }
 
 /// A 2D sketch. Point 0 is always the fixed sketch origin (id `origin`).
-#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, Deserialize)]
+#[derive(Clone, Debug, PartialEq, solidcraft_derive::SerializeJson, solidcraft_derive::DeserializePath)]
 pub struct Sketch {
     pub points: SharedVec<SPoint>,
     #[serde(deserialize_with = "deserialize_sketch_curves")]

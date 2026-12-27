@@ -121,53 +121,92 @@ fn render_strip_is_excluded_while_real_windows_are_still_measured() {
 
 #[test]
 fn command_dialogs_shrink_to_their_content_within_limits() {
-    let mut h = fresh();
-    let mut bad = Vec::new();
     // The frame border and shadow add a little to the content limits.
     let slack = 4.0;
     // `file.gpg_keys` opens no window: it runs this computer's GnuPG to list the user's keys, and
     // GnuPG can leave a background process holding the test's output open (#25939).
-    for spec in solidcraft_engine::command_specs().into_iter().filter(|spec| spec.id != "file.gpg_keys") {
-        h.call("ui.start", json!({"command": spec.id}));
-        h.frames(4);
-        for (layer, w) in window_widths(&h) {
-            // Floating windows a command opened (Parameters…) have their own limit.
-            let limit = kit_table_limit(&h, layer).unwrap_or(if h.app.dialog.is_some() {
-                DIALOG_MAX_W
-            } else {
-                solidcraft_theme::Tokens::get().form_card_width * 3.0
-            });
-            if w > limit + slack {
-                bad.push(format!("{} ({layer:?}): {w} px", spec.id));
-            }
-            if layer == egui::Id::unique("sc_params_dialog") {
-                assert_parameter_header_fits(&h);
-            }
+    let specs: Vec<_> = solidcraft_engine::command_specs().into_iter().filter(|spec| spec.id != "file.gpg_keys").collect();
+    let bad = std::sync::Mutex::new(Vec::<String>::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(specs.len()).min(8).max(1);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        let mut h = fresh();
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(spec) = specs.get(idx) else { break };
+                            h.call("ui.start", json!({"command": spec.id}));
+                            h.frames(4);
+                            let windows = window_widths(&h);
+                            let mut local_bad = Vec::new();
+                            for &(layer, w) in &windows {
+                                // Floating windows a command opened (Parameters…) have their own limit.
+                                let limit = kit_table_limit(&h, layer).unwrap_or(if h.app.dialog.is_some() {
+                                    DIALOG_MAX_W
+                                } else {
+                                    solidcraft_theme::Tokens::get().form_card_width * 3.0
+                                });
+                                if w > limit + slack {
+                                    local_bad.push(format!("{} ({layer:?}): {w} px", spec.id));
+                                }
+                                if layer == egui::Id::unique("sc_params_dialog") {
+                                    assert_parameter_header_fits(&h);
+                                }
+                            }
+                            // The docked dialog shrinks to its content: most dialogs stay well under the maximum.
+                            if let Some(rect) = solidcraft_ui_egui::scenario::rect_of("dialog:outer").filter(|_| h.app.dialog.is_some()) {
+                                let w = rect.width();
+                                if w < DIALOG_MIN_W - slack {
+                                    local_bad.push(format!("{}: active dialog {w} px is narrower than {DIALOG_MIN_W}", spec.id));
+                                }
+                            }
+                            if !local_bad.is_empty() {
+                                bad.lock().unwrap().extend(local_bad);
+                            }
+                            let needs_settle = !windows.is_empty()
+                                || h.app.dialog.is_some()
+                                || h.app.params.is_some()
+                                || h.app.design_properties.is_some()
+                                || h.app.sketch_report.is_some()
+                                || h.app.design_report.is_some()
+                                || h.app.bom.is_some()
+                                || h.app.menu.props.is_some()
+                                || h.app.tool.is_some()
+                                || h.app.session.active_sketch.is_some()
+                                || spec.id == "material.properties.validate";
+                            h.app.dialog = None;
+                            h.app.params = None;
+                            h.app.design_properties = None;
+                            h.app.sketch_report = None;
+                            h.app.design_report = None;
+                            h.app.bom = None;
+                            // Properties (Inspect → Measure) opens the Properties card.
+                            h.app.menu.props = None;
+                            if spec.id == "material.properties.validate" {
+                                h.step(&json!({"click":{"handle":"dialog:close"}})).unwrap();
+                            }
+                            h.app.tool = None;
+                            if h.app.session.active_sketch.is_some() {
+                                h.app.finish_sketch();
+                            }
+                            if needs_settle {
+                                h.frames(2);
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
         }
-        // The docked dialog shrinks to its content: most dialogs stay well under the maximum.
-        if let Some(rect) = solidcraft_ui_egui::scenario::rect_of("dialog:outer").filter(|_| h.app.dialog.is_some()) {
-            let w = rect.width();
-            if w < DIALOG_MIN_W - slack {
-                bad.push(format!("{}: active dialog {w} px is narrower than {DIALOG_MIN_W}", spec.id));
-            }
+        for handle in handles {
+            handle.join().unwrap();
         }
-        h.app.dialog = None;
-        h.app.params = None;
-        h.app.design_properties = None;
-        h.app.sketch_report = None;
-        h.app.design_report = None;
-        h.app.bom = None;
-        // Properties (Inspect → Measure) opens the Properties card.
-        h.app.menu.props = None;
-        if spec.id == "material.properties.validate" {
-            h.step(&json!({"click":{"handle":"dialog:close"}})).unwrap();
-        }
-        h.app.tool = None;
-        if h.app.session.active_sketch.is_some() {
-            h.app.finish_sketch();
-        }
-        h.frames(2);
-    }
+    });
+    let bad = bad.into_inner().unwrap();
     assert!(bad.is_empty(), "windows too wide or too narrow:\n{}", bad.join("\n"));
 }
 

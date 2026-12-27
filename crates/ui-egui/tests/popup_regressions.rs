@@ -98,93 +98,118 @@ const REPORT: &str = "20261018-210412-bb60791ed6692f1d";
 
 #[test]
 fn crash_card_has_no_horizontal_bar_but_long_reports_still_scroll_vertically() {
+    let mut cases = Vec::with_capacity(8);
     for dark in [false, true] {
-        for ppp in [1.0, 2.0] {
+        for ppp in [1.0_f32, 2.0] {
             for long in [false, true] {
-                let mut h = setup(dark, ppp);
-                let folder = h.dir.join("crashes");
-                // Diagnostic previews are bounded now. Overflow comes from several cards,
-                // including one with a long line and hundreds of diagnostic lines.
-                for index in 0..if long { 12 } else { 1 } {
-                    let id = if index == 0 { REPORT.to_owned() } else { format!("202610{:02}-210412-bb60791ed6692f1d", 18 - index) };
-                    let message = if long && index == 0 {
-                        format!("{}\n{}", "Long report line. ".repeat(100), "Diagnostic frame.\n".repeat(800))
-                    } else {
-                        "The radius produced a degenerate face while rebuilding Fillet2.".to_owned()
-                    };
-                    std::fs::create_dir_all(folder.join(&id)).unwrap();
-                    std::fs::write(
-                        folder.join(&id).join("report.json"),
-                        json!({"format":"solidcraft-crash/1", "id":id, "kind":"command_panic", "count":3,
-                            "first_seen":format!("2026-10-{:02}T21:04:12Z", 18 - index), "message":message,
-                            "command":{"command":"solid.fillet","params":{"radius":2}}, "backtrace":[],
-                            "app":{"version":"0.16.1"}, "system":{}})
-                        .to_string(),
-                    )
-                    .unwrap();
-                }
-                h.app.crashes.folder = Some(folder);
-                h.call("ui.help", json!({"item":"crashes"}));
-                for expanded in [false, true] {
-                    if expanded {
-                        h.step(&json!({"click":{"handle":format!("dialog:card:{REPORT}:toggle")}})).unwrap();
-                    }
-                    let (image, out) = capture(&mut h, &format!("crash-{dark}-{ppp}x-expanded-{expanded}-long-{long}"));
-                    let viewport = scenario::rect_of("dialog:list:reports:viewport").unwrap();
-                    let card = scenario::rect_of(&format!("dialog:card:{REPORT}")).unwrap();
-                    let toggle = scenario::rect_of(&format!("dialog:card:{REPORT}:toggle")).unwrap();
-                    let t = Tokens::get();
-                    assert!(card.left() >= viewport.left() - 1.0 && card.right() <= viewport.right() + 1.0);
-                    assert!(scenario::count_of("dialog:list:reports:content_width").unwrap() <= f64::from(viewport.width().ceil()));
-                    for action in ["report", "delete"] {
-                        let rect = scenario::rect_of(&format!("dialog:card:{REPORT}:{action}")).unwrap();
-                        assert!(card.contains_rect(rect));
-                        assert!(!toggle.intersects(rect), "actions stay outside the disclosure target");
-                    }
-                    if expanded {
-                        for field in ["version", "command", "code", "copy", "copy_details"] {
-                            assert!(card.contains_rect(scenario::rect_of(&format!("dialog:card:{REPORT}:{field}")).unwrap()), "{field}");
-                        }
-                        let code = scenario::rect_of(&format!("dialog:card:{REPORT}:code")).unwrap();
-                        assert!(code.height() < t.control_height * 3.0, "long diagnostics stay a bounded preview");
-                    } else {
-                        assert!(scenario::rect_of(&format!("dialog:card:{REPORT}:code")).is_none());
-                        assert!(card.height() < t.control_height * 2.0, "collapsed cards stay compact");
-                    }
-                    if long {
-                        let next = scenario::rect_of("dialog:card:20261017-210412-bb60791ed6692f1d").unwrap();
-                        assert!((next.top() - card.bottom() - t.space_8).abs() <= 1.0);
-                    }
-                    // Check the scrollbar primitive rather than glyph pixels in the new
-                    // summary's second line: labels and action icons may also use form_ink.
-                    assert!(
-                        !out.shapes.iter().any(|shape| matches!(&shape.shape,
-                            egui::Shape::Rect(rect) if rect.fill == t.form_ink
-                                && viewport.intersects(rect.rect) && rect.rect.width() > rect.rect.height()
-                                && rect.rect.width() > t.control_height
-                        )),
-                        "no horizontal scrollbar: dark={dark}, ppp={ppp}, long={long}, expanded={expanded}"
-                    );
-                    let right =
-                        Rect::from_min_max(pos2(viewport.right() - 4.0, viewport.top() + 2.0), pos2(viewport.right(), viewport.bottom() - 2.0));
-                    let bar_pixels = crop(&image, right, ppp).pixels().filter(|p| p.0 == t.form_ink.to_array()).count();
-                    assert_eq!(
-                        bar_pixels > 0,
-                        long,
-                        "vertical scrollbar pixels: {bar_pixels}, long={long}, dark={dark}, ppp={ppp}, expanded={expanded}"
-                    );
-                    if expanded {
-                        h.call("ui.scroll", json!({"x":viewport.center().x,"y":viewport.center().y,"delta":-120}));
-                        h.frames(30);
-                        let moved = scenario::rect_of(&format!("dialog:card:{REPORT}")).unwrap();
-                        if long {
-                            assert!(moved.top() < card.top() - 1.0, "the card list responds to vertical scrolling");
-                        } else {
-                            assert!((moved.top() - card.top()).abs() <= 1.0, "a fitting card does not scroll");
-                        }
-                    }
-                }
+                cases.push((dark, ppp, long));
             }
         }
     }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(dark, ppp, long)) = cases.get(idx) else { break };
+                            let mut h = setup(dark, ppp);
+                            let folder = h.dir.join("crashes");
+                            // Diagnostic previews are bounded now. Overflow comes from several cards,
+                            // including one with a long line and hundreds of diagnostic lines.
+                            for index in 0..if long { 12 } else { 1 } {
+                                let id = if index == 0 { REPORT.to_owned() } else { format!("202610{:02}-210412-bb60791ed6692f1d", 18 - index) };
+                                let message = if long && index == 0 {
+                                    format!("{}\n{}", "Long report line. ".repeat(100), "Diagnostic frame.\n".repeat(800))
+                                } else {
+                                    "The radius produced a degenerate face while rebuilding Fillet2.".to_owned()
+                                };
+                                std::fs::create_dir_all(folder.join(&id)).unwrap();
+                                std::fs::write(
+                                    folder.join(&id).join("report.json"),
+                                    json!({"format":"solidcraft-crash/1", "id":id, "kind":"command_panic", "count":3,
+                                        "first_seen":format!("2026-10-{:02}T21:04:12Z", 18 - index), "message":message,
+                                        "command":{"command":"solid.fillet","params":{"radius":2}}, "backtrace":[],
+                                        "app":{"version":"0.16.1"}, "system":{}})
+                                    .to_string(),
+                                )
+                                .unwrap();
+                            }
+                            h.app.crashes.folder = Some(folder);
+                            h.call("ui.help", json!({"item":"crashes"}));
+                            for expanded in [false, true] {
+                                if expanded {
+                                    h.step(&json!({"click":{"handle":format!("dialog:card:{REPORT}:toggle")}})).unwrap();
+                                }
+                                let (image, out) = capture(&mut h, &format!("crash-{dark}-{ppp}x-expanded-{expanded}-long-{long}"));
+                                let viewport = scenario::rect_of("dialog:list:reports:viewport").unwrap();
+                                let card = scenario::rect_of(&format!("dialog:card:{REPORT}")).unwrap();
+                                let toggle = scenario::rect_of(&format!("dialog:card:{REPORT}:toggle")).unwrap();
+                                let t = Tokens::get();
+                                assert!(card.left() >= viewport.left() - 1.0 && card.right() <= viewport.right() + 1.0);
+                                assert!(scenario::count_of("dialog:list:reports:content_width").unwrap() <= f64::from(viewport.width().ceil()));
+                                for action in ["report", "delete"] {
+                                    let rect = scenario::rect_of(&format!("dialog:card:{REPORT}:{action}")).unwrap();
+                                    assert!(card.contains_rect(rect));
+                                    assert!(!toggle.intersects(rect), "actions stay outside the disclosure target");
+                                }
+                                if expanded {
+                                    for field in ["version", "command", "code", "copy", "copy_details"] {
+                                        assert!(card.contains_rect(scenario::rect_of(&format!("dialog:card:{REPORT}:{field}")).unwrap()), "{field}");
+                                    }
+                                    let code = scenario::rect_of(&format!("dialog:card:{REPORT}:code")).unwrap();
+                                    assert!(code.height() < t.control_height * 3.0, "long diagnostics stay a bounded preview");
+                                } else {
+                                    assert!(scenario::rect_of(&format!("dialog:card:{REPORT}:code")).is_none());
+                                    assert!(card.height() < t.control_height * 2.0, "collapsed cards stay compact");
+                                }
+                                if long {
+                                    let next = scenario::rect_of("dialog:card:20261017-210412-bb60791ed6692f1d").unwrap();
+                                    assert!((next.top() - card.bottom() - t.space_8).abs() <= 1.0);
+                                }
+                                // Check the scrollbar primitive rather than glyph pixels in the new
+                                // summary's second line: labels and action icons may also use form_ink.
+                                assert!(
+                                    !out.shapes.iter().any(|shape| matches!(&shape.shape,
+                                        egui::Shape::Rect(rect) if rect.fill == t.form_ink
+                                            && viewport.intersects(rect.rect) && rect.rect.width() > rect.rect.height()
+                                            && rect.rect.width() > t.control_height
+                                    )),
+                                    "no horizontal scrollbar: dark={dark}, ppp={ppp}, long={long}, expanded={expanded}"
+                                );
+                                let right = Rect::from_min_max(
+                                    pos2(viewport.right() - 4.0, viewport.top() + 2.0),
+                                    pos2(viewport.right(), viewport.bottom() - 2.0),
+                                );
+                                let bar_pixels = crop(&image, right, ppp).pixels().filter(|p| p.0 == t.form_ink.to_array()).count();
+                                assert_eq!(
+                                    bar_pixels > 0,
+                                    long,
+                                    "vertical scrollbar pixels: {bar_pixels}, long={long}, dark={dark}, ppp={ppp}, expanded={expanded}"
+                                );
+                                if expanded {
+                                    h.call("ui.scroll", json!({"x":viewport.center().x,"y":viewport.center().y,"delta":-120}));
+                                    h.frames(30);
+                                    let moved = scenario::rect_of(&format!("dialog:card:{REPORT}")).unwrap();
+                                    if long {
+                                        assert!(moved.top() < card.top() - 1.0, "the card list responds to vertical scrolling");
+                                    } else {
+                                        assert!((moved.top() - card.top()).abs() <= 1.0, "a fitting card does not scroll");
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    });
 }

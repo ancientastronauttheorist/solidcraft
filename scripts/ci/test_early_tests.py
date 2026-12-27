@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of early_tests.py with a stand-in for cargo: `python3 -I scripts/ci/test_early_tests.py`."""
+import concurrent.futures
 import json
 import os
 import stat
@@ -12,14 +13,19 @@ import xml.etree.ElementTree as ET
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "early_tests.py")
 # `cargo` for the tests: plan.json says what the build makes, what nextest lists and how the parts end.
 CARGO = r'''#!%s
+import concurrent.futures
 import json, os, subprocess, sys, time
 plan = json.load(open("plan.json")); a = sys.argv[1:]
 log = lambda x: open("log", "a").write(x + "\n")
 def ask(name):
     """Asks a test program for its tests, as nextest does; it hangs as often as the plan says."""
-    hangs = open("log").read().count("asked " + name + " ") < plan.get("stuck", {}).get(name, 0)
-    if name in plan.get("stuck", {}): log("asked " + name + " " + ("hangs" if hangs else "answers"))
-    code = subprocess.run([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(plan.get("slow", {}).get(name, 0))]).returncode
+    stuck = plan.get("stuck", {})
+    slow = plan.get("slow", {})
+    if name not in stuck and name not in slow:
+        return
+    hangs = open("log").read().count("asked " + name + " ") < stuck.get(name, 0)
+    if name in stuck: log("asked " + name + " " + ("hangs" if hangs else "answers"))
+    code = subprocess.run([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(slow.get(name, 0))]).returncode
     if code: sys.exit(104)
 if a[0] == "metadata":
     print("{}")
@@ -70,15 +76,16 @@ BUILT = [("cli 1", "bin", "cli", False, "/t/ci/cli"), *((f"{n} 1", "rlib", n, Tr
 
 
 class EarlyTests(unittest.TestCase):
-    def go(self, saved=None, what=("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml"), **plan):
-        """Runs the script; returns (exit code, the log's lines, the parts in the report)."""
+    def _run_go(self, saved=None, what=("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml"), **plan):
+        """Thread-safe runner; returns (exit code, log lines, report names, report, stdout, saved)."""
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(f"{d}/bin"), os.makedirs(f"{d}/.config"), os.makedirs(f"{d}/target")
             with open(f"{d}/bin/cargo", "w", encoding="utf-8") as f:
                 f.write(CARGO)
             os.chmod(f"{d}/bin/cargo", stat.S_IRWXU)
-            if "slow" in plan:  # writing the threads down takes longer than the slow program
-                for name, text in (("gdb", "sleep 3"), ("sudo", 'shift; exec "$@"')):
+            if "slow" in plan or "stuck" in plan:  # stub gdb/sudo so hang tests never invoke system apt-get/gdb
+                gdb_cmd = "sleep 0.45" if "slow" in plan else "true"
+                for name, text in (("gdb", gdb_cmd), ("sudo", 'shift; exec "$@"')):
                     with open(f"{d}/bin/{name}", "w", encoding="utf-8") as f:
                         f.write(f"#!/bin/sh\n{text}\n")
                     os.chmod(f"{d}/bin/{name}", stat.S_IRWXU)
@@ -92,11 +99,20 @@ class EarlyTests(unittest.TestCase):
                                capture_output=True, text=True, timeout=90)
             log = read(f"{d}/log").splitlines()
             text = read(f"{d}/out/junit.xml")
-            self.report = ET.fromstring(text) if text else None
-            reports = sorted(x.get("name") for x in self.report) if text else []
-            self.out = r.stdout
-            self.saved = read(f"{d}/target/.test-binaries.json")
-            return r.returncode, log, reports
+            report = ET.fromstring(text) if text else None
+            reports = sorted(x.get("name") for x in report) if text else []
+            return r.returncode, log, reports, report, r.stdout, read(f"{d}/target/.test-binaries.json")
+
+    def go(self, saved=None, what=("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml"), **plan):
+        """Runs the script; returns (exit code, the log's lines, the parts in the report)."""
+        code, log, reports, self.report, self.out, self.saved = self._run_go(saved, what, **plan)
+        return code, log, reports
+
+    def go_many(self, calls):
+        """Runs independent `(saved, what, plan)` cases in parallel."""
+        workers = max(1, min(len(calls), os.cpu_count() or 1))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(lambda c: self._run_go(c[0], c[1], **c[2]), calls))
 
     EARLY = "run early solidcraft-cli::integration solidcraft-doc"
     LATE = "run late solidcraft-engine solidcraft-ui-egui"
@@ -116,8 +132,10 @@ class EarlyTests(unittest.TestCase):
             odd[-1]["rust-build-meta"]["build-script-info"] = scripts
         odd.append(listing(*ALL))
         odd[-1]["rust-build-meta"]["build-script-out-dirs"] = ["cli 1"]
-        for saved in (None, "", "{", "[]", "{}", listing(), *odd):
-            self.assertEqual(self.go(saved), (0, ["built", self.WHOLE], sorted(ALL)), saved)
+        cases = (None, "", "{", "[]", "{}", listing(), *odd)
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        for saved, res in zip(cases, self.go_many([(s, default_what, {}) for s in cases])):
+            self.assertEqual(res[:3], (0, ["built", self.WHOLE], sorted(ALL)), saved)
 
     def test_a_binary_that_is_no_longer_built_starts_nothing_early(self):
         self.assertEqual(self.go(listing(*ALL, "solidcraft-gone")), (0, ["built", self.WHOLE], sorted(ALL)))
@@ -132,12 +150,13 @@ class EarlyTests(unittest.TestCase):
 
     def test_a_test_that_did_not_run_fails_the_job_by_name(self):
         # A whole program, and one of a program's two tests; in the early part and in the late one.
-        for program in ("solidcraft-doc", "solidcraft-engine"):
-            for tests in ("tu", "u"):
-                for ends in ({}, {"early": 100}):
-                    code, _, _ = self.go(listing(*ALL), wait=True, lost=[[program, t] for t in tests], **ends)
-                    want = f"::error title=Tests did not run::{len(tests)} selected tests are not in the report" + "".join(f"\n  {program} {t}" for t in tests) + "\n"
-                    self.assertEqual((code, want in self.out), (1, True), (program, tests, ends))
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        specs = [(p, t, e) for p in ("solidcraft-doc", "solidcraft-engine") for t in ("tu", "u") for e in ({}, {"early": 100})]
+        results = self.go_many([(listing(*ALL), default_what, {"wait": True, "lost": [[p, t] for t in tests], **ends}) for p, tests, ends in specs])
+        for (program, tests, ends), res in zip(specs, results):
+            code, out = res[0], res[4]
+            want = f"::error title=Tests did not run::{len(tests)} selected tests are not in the report" + "".join(f"\n  {program} {t}" for t in tests) + "\n"
+            self.assertEqual((code, want in out), (1, True), (program, tests, ends))
 
     def test_a_build_made_another_way_throws_the_early_results_away(self):
         moved = self.moved()
@@ -213,30 +232,36 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual((code, log), (101, [self.EARLY, "built"]))
 
     def test_a_failure_in_either_part_is_the_result(self):
-        for ends, want in (({"early": 100}, 100), ({"late": 100}, 100), ({"early": 100, "late": 4}, 4), ({"early": 96, "late": 100}, 96)):
-            self.assertEqual(self.go(listing(*ALL), wait=True, **ends)[0], want, ends)
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        cases = (({"early": 100}, 100), ({"late": 100}, 100), ({"early": 100, "late": 4}, 4), ({"early": 96, "late": 100}, 96))
+        results = self.go_many([(listing(*ALL), default_what, {"wait": True, **ends}) for ends, _ in cases])
+        for (ends, want), res in zip(cases, results):
+            self.assertEqual(res[0], want, ends)
 
-    HANGS = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml", "--list-limit", "1")
+    HANGS = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml", "--list-limit", "0.15")
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_when_asked_for_its_tests_is_shown_and_asked_once_more(self):
-        for name in ("early", "late", "all"):
-            code, log, reports = self.go(listing(*ALL), self.HANGS, wait=True, stuck={name: 1})
-            self.assertEqual((code, reports, [x for x in log if x.startswith("asked")]), (0, sorted(ALL), [f"asked {name} hangs", f"asked {name} answers"]), self.out)
-            self.assertEqual((self.out.count("did not list its tests in 1 seconds"), self.out.count("::group::Threads of process")), (1, 1), name)
+        names = ("early", "late", "all")
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 1}}) for name in names])
+        for name, (code, log, reports, _, out, _) in zip(names, results):
+            self.assertEqual((code, reports, [x for x in log if x.startswith("asked")]), (0, sorted(ALL), [f"asked {name} hangs", f"asked {name} answers"]), out)
+            self.assertEqual((out.count("did not list its tests in 0.15 seconds"), out.count("::group::Threads of process")), (1, 1), name)
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_twice_fails_the_job(self):
-        for name in ("early", "late", "all"):
-            code, log, _ = self.go(listing(*ALL), self.HANGS, wait=True, stuck={name: 9})
-            self.assertEqual((code, [x for x in log if x.startswith("asked")]), (104, [f"asked {name} hangs"] * 2), self.out)
+        names = ("early", "late", "all")
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 9}}) for name in names])
+        for name, (code, log, _, _, out, _) in zip(names, results):
+            self.assertEqual((code, [x for x in log if x.startswith("asked")]), (104, [f"asked {name} hangs"] * 2), out)
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_answers_while_it_is_shown_keeps_its_first_result(self):
-        for name in ("early", "late"):
-            code, log, reports = self.go(listing(*ALL), self.HANGS, wait=True, slow={name: 2.5}, **{name: 100})
-            self.assertEqual((code, reports, [x.split()[1] for x in log if x.startswith("run ")]), (100, sorted(ALL), ["early", "late"]), self.out)
-            self.assertEqual((self.out.count("did not list its tests in 1 seconds"), self.out.count("starting it once more")), (1, 0), name)
+        names = ("early", "late")
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "slow": {name: 0.35}, name: 100}) for name in names])
+        for name, (code, log, reports, _, out, _) in zip(names, results):
+            self.assertEqual((code, reports, [x.split()[1] for x in log if x.startswith("run ")]), (100, sorted(ALL), ["early", "late"]), out)
+            self.assertEqual((out.count("did not list its tests in 0.15 seconds"), out.count("starting it once more")), (1, 0), name)
 
     def test_save_keeps_the_real_list(self):
         self.assertEqual(self.go(what=("save",))[0], 0)

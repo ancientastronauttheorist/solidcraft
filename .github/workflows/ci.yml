@@ -900,104 +900,26 @@ jobs:
         with:
           key: repo-checks
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' }}
-      - name: Format
-        run: cargo fmt --all -- --check
-      # Here too, not only in SolidCore's lint: a push says so, and no full run starts with it.
-      - name: Format (solidcore)
-        run: cd solidcore && cargo fmt --all --check
-      - name: Asset attribution
-        run: cargo xtask assets
-      - name: UI icon standards and review tool
-        run: cargo xtask icons
-      - name: Licences
-        run: cargo xtask licences --check
-      - name: Package includes
-        run: |
-          cargo xtask package-includes
-          cargo test -p xtask package_includes --locked
-      - name: Dependency layers
-        run: cargo xtask layers
-      - name: Universal UI containers
-        run: |
-          cargo xtask ui-containers
-          cargo test -p xtask ui_containers --locked
-          cargo xtask ui-modules
-          cargo test -p xtask ui_modules --locked
-      - name: Sorted lists
-        run: cargo xtask lists
-      # New UI text must reach every complete catalog; report it here, before review (#8542).
-      # Catalog coverage only: the command labels need the app's command table, which this job
-      # never builds (a release build of the CLI took 9-15 minutes). The `tests` job checks them
-      # against the CLI it builds anyway.
-      - name: Translations in the complete catalogs
-        run: cargo xtask i18n --check --no-registry
-      - name: Model decisions use exact geometry, not meshes
-        run: |
-          cargo xtask mesh-decisions
-          cargo test -p xtask mesh_decisions --locked
-      - name: Apps compute no geometry
-        run: |
-          cargo xtask app-geometry
-          cargo test -p xtask app_geometry --locked
-      - name: Engine files go through the shared file rules
-        run: |
-          cargo xtask raw-files
-          cargo test -p xtask raw_files --locked
-      - name: Maths is not copied out of SolidCore
-        run: |
-          cargo xtask maths-copies
-          cargo test -p xtask maths_copies --locked
-      # #20255: new code reads UI text with `tr!`; branches opened before it only warn.
-      - name: UI text is read by checked ids
-        run: |
-          cargo xtask ui-text-ids
-          cargo test -p xtask ui_text_ids --locked
-      - name: Agent router and skills cite real files
-        run: |
-          cargo xtask skills
-          cargo test -p xtask skills --locked
-      - name: Design format pending changes
-        run: bash scripts/test-format-pending.sh
-      - name: Kernel result pending changes
-        run: bash scripts/test-result-versions-pending.sh
+      # Covers both the root workspace and solidcore in parallel across available cores, and builds
+      # the xtask binary once so the parallel repository checks below reuse it without cargo lock
+      # contention.
+      - name: Format (workspace and solidcore)
+        run: cargo xtask fmt --check
+      - name: Repository checks
+        run: python3 -I scripts/ci/run_repo_checks.py --phase xtask
+      - name: xtask self-tests
+        run: >-
+          cargo test -p xtask --locked --
+          package_includes ui_containers ui_modules mesh_decisions app_geometry
+          raw_files maths_copies ui_text_ids skills rustfmt
       - name: Web app offline use and updates (headless Chrome)
         # Not blocking while #14591 is open: the check "the open v3 page was given another build's
         # file after the update" fails in about one queue batch in a few, with no PR to blame. A
         # failure is reported as a warning (and still printed in this step's log), not as a failure.
         run: |
           cargo xtask web-offline-test || echo "::warning title=Web app offline test failed (non-blocking, #14591)::cargo xtask web-offline-test failed; see this step's log. Tracked in #14591."
-      - name: Affected-package selection self-test
-        run: python3 -I scripts/ci/test_affected.py
-      - name: Windows shader job selection self-test
-        run: python3 -I scripts/ci/test_windows_shaders.py
-      - name: Build disk file times self-test
-        run: python3 -I scripts/ci/test_warm_target.py
-      - name: Merge onto main self-test
-        run: python3 -I scripts/ci/test_merge_main.py
-      - name: Merge-of-main detection self-test
-        run: python3 -I scripts/ci/test_main_merge.py
-      - name: SolidCore result check self-test
-        run: python3 -I scripts/ci/test_solidcore_result.py
-      - name: Early start of the tests
-        run: python3 -I scripts/ci/test_early_tests.py
-      - name: Release version PR detection self-test
-        run: python3 -I scripts/ci/test_release_pr.py
-      - name: macOS change detection self-test
-        run: python3 -I scripts/ci/test_names_macos.py
-      - name: SolidCore publish-list self-test
-        run: python3 -I scripts/ci/test_solidcore_publish.py
-      # Static acceptance recipes are checked on every non-draft CI run; tests/fixtures
-      # are introduced by separate Drawing PRs, so run each validator when present.
-      - name: Drawing acceptance fixture contracts
-        run: |
-          if test -f tests/fixtures/w23a-drawing-updates/validate.py; then
-            python3 -I tests/fixtures/w23a-drawing-updates/validate.py
-          fi
-          if test -f tests/fixtures/w23-assembly-sheet/validate.py; then
-            python3 -I tests/fixtures/w23-assembly-sheet/validate.py
-          fi
-      - name: Claim, triage and PR-check bot tests
-        run: node --test scripts/claim/*.test.js scripts/triage/*.test.js scripts/pr-checks/*.test.js
+      - name: CI, format-version, drawing-fixture and bot self-tests
+        run: python3 -I scripts/ci/run_repo_checks.py --phase scripts
 
   # `checks` for every run but a pull request's (see there). Not on a push to main the merge queue
   # (or a batch) already tested and passed: nothing changed.

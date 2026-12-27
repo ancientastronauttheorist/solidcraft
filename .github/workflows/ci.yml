@@ -258,7 +258,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # Commits and trees without historical blobs: Select checks diffs trees and reads only the
+          # few blobs changed by the diff (fetched on demand), matching kernel-rig.yml's plan job.
+          # Schedule and workflow_dispatch need no history at all.
+          fetch-depth: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
+          filter: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || 'blob:none' }}
       - id: paths
         name: Detect code and CI changes
         env:

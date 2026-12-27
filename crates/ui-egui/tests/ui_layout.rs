@@ -292,7 +292,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
         capture
     }
 
-    for (width, height) in [(1280, 720), (960, 640)] {
+    let run_size = |width: u32, height: u32| {
         let mut h = Harness::new();
         h.app.home.open = false;
         h.app.preferences.drawing_sheets_visibility = "multiple".into();
@@ -397,7 +397,12 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
             .unwrap();
         h.frames(4);
         assert!(rect_of("drawing:margins:edit").is_none(), "a borderless sheet has no margins to edit");
-    }
+    };
+    std::thread::scope(|scope| {
+        let h = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn_scoped(scope, || run_size(960, 640)).unwrap();
+        run_size(1280, 720);
+        h.join().unwrap();
+    });
 }
 
 /// Windows that are not command dialogs: each fits on screen.
@@ -421,7 +426,7 @@ fn other_windows_fit_on_screen() {
 #[test]
 fn docked_ribbon_geometry_and_search() {
     use solidcraft_ui_egui::{scenario::handle_at, toolbar};
-    for theme in ["light", "dark"] {
+    let run_theme = |theme: &str| {
         let mut h = harness();
         h.call("ui.set", json!({"layout":"docked"}));
         h.app.preferences.theme = theme.into();
@@ -506,7 +511,12 @@ fn docked_ribbon_geometry_and_search() {
         h.step(&json!({"key":"Escape"})).unwrap();
         h.step(&json!({"click":{"handle":"ribbon:workspace"}})).unwrap();
         assert!(h.app.viewport.context_menu.is_some());
-    }
+    };
+    std::thread::scope(|scope| {
+        let h = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn_scoped(scope, || run_theme("dark")).unwrap();
+        run_theme("light");
+        h.join().unwrap();
+    });
 }
 
 #[test]
@@ -544,9 +554,11 @@ fn finish_sketch_stays_at_the_right_when_groups_collapse() {
 /// Pick the rectangle of a real image, move the placement on paper, then delete and undo it.
 #[test]
 fn a_placed_sheet_image_can_be_picked_dragged_deleted_and_restored() {
-    for (width, height) in [(1280, 720), (960, 640)] {
-        placed_sheet_image_interactions(width, height);
-    }
+    std::thread::scope(|scope| {
+        let h = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn_scoped(scope, || placed_sheet_image_interactions(960, 640)).unwrap();
+        placed_sheet_image_interactions(1280, 720);
+        h.join().unwrap();
+    });
 }
 
 fn placed_sheet_image_interactions(width: u32, height: u32) {

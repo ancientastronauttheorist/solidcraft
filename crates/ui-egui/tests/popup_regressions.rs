@@ -60,38 +60,60 @@ fn crop(image: &image::RgbaImage, rect: Rect, ppp: f32) -> image::RgbaImage {
 
 #[test]
 fn parameter_transfer_buttons_use_existing_distinct_tray_arrows_at_1x_and_2x() {
-    for dark in [false, true] {
-        for ppp in [1.0, 2.0] {
-            let mut h = setup(dark, ppp);
-            h.app.start("parameters.change");
-            let (image, out) = capture(&mut h, &format!("parameters-{dark}-{ppp}x"));
-            let meshes = h.ctx.tessellate(out.shapes, ppp);
-            let t = Tokens::get();
-            for (label, id, handle) in [
-                ("Import", "import_tray", "params:import"),
-                ("Export CSV", "export_tray", "params:export_csv"),
-                ("Export JSON", "export_tray", "params:export_json"),
-            ] {
-                let button = scenario::rect_of(handle).unwrap();
-                // Narrow headers use the kit's icon-only button; labelled actions keep 14 pt icons.
-                let icon_side = if button.width() <= t.control_height { button.width() - 2.0 * t.form_icon_inset } else { t.space_14 };
-                let expected = format!("icon:{id}:{}", (icon_side * ppp) as u32);
-                assert_ne!(solidcraft_ui_egui::icon_svg::resolve(id).master, "placeholder");
-                assert!(
-                    meshes.iter().any(|clipped| match &clipped.primitive {
-                        egui::epaint::Primitive::Mesh(mesh) =>
-                            h.ctx.tex_manager().read().meta(mesh.texture_id).is_some_and(|meta| meta.name == expected)
-                                && mesh.vertices.iter().any(|v| button.contains(v.pos)),
-                        _ => false,
-                    }),
-                    "{label} must render {expected} inside its own button"
-                );
-                let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/popup-regressions");
-                crop(&image, button, ppp).save(dir.join(format!("{id}-{label}-{dark}-{ppp}x.png"))).unwrap();
-            }
-            assert_ne!(solidcraft_ui_egui::icon_svg::resolve("import_tray").master, solidcraft_ui_egui::icon_svg::resolve("export_tray").master);
+    let cases = [(false, 1.0_f32), (false, 2.0), (true, 1.0), (true, 2.0)];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(dark, ppp)) = cases.get(idx) else { break };
+                            let mut h = setup(dark, ppp);
+                            h.app.start("parameters.change");
+                            let (image, out) = capture(&mut h, &format!("parameters-{dark}-{ppp}x"));
+                            let meshes = h.ctx.tessellate(out.shapes, ppp);
+                            let t = Tokens::get();
+                            for (label, id, handle) in [
+                                ("Import", "import_tray", "params:import"),
+                                ("Export CSV", "export_tray", "params:export_csv"),
+                                ("Export JSON", "export_tray", "params:export_json"),
+                            ] {
+                                let button = scenario::rect_of(handle).unwrap();
+                                // Narrow headers use the kit's icon-only button; labelled actions keep 14 pt icons.
+                                let icon_side =
+                                    if button.width() <= t.control_height { button.width() - 2.0 * t.form_icon_inset } else { t.space_14 };
+                                let expected = format!("icon:{id}:{}", (icon_side * ppp) as u32);
+                                assert_ne!(solidcraft_ui_egui::icon_svg::resolve(id).master, "placeholder");
+                                assert!(
+                                    meshes.iter().any(|clipped| match &clipped.primitive {
+                                        egui::epaint::Primitive::Mesh(mesh) =>
+                                            h.ctx.tex_manager().read().meta(mesh.texture_id).is_some_and(|meta| meta.name == expected)
+                                                && mesh.vertices.iter().any(|v| button.contains(v.pos)),
+                                        _ => false,
+                                    }),
+                                    "{label} must render {expected} inside its own button"
+                                );
+                                let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/popup-regressions");
+                                crop(&image, button, ppp).save(dir.join(format!("{id}-{label}-{dark}-{ppp}x.png"))).unwrap();
+                            }
+                            assert_ne!(
+                                solidcraft_ui_egui::icon_svg::resolve("import_tray").master,
+                                solidcraft_ui_egui::icon_svg::resolve("export_tray").master
+                            );
+                        }
+                    })
+                    .unwrap(),
+            );
         }
-    }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+    });
 }
 
 const REPORT: &str = "20261018-210412-bb60791ed6692f1d";

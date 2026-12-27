@@ -83,89 +83,116 @@ fn joint_move_has_readable_rotation_and_translation_in_both_themes() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/joint-move-review");
     std::fs::create_dir_all(&dir).unwrap();
     solidcraft_ui_egui::gpu::install_cpu_picture_renderer();
-    for dark in [false, true] {
-        for (kind, name) in [("revolute", "rotation"), ("slider", "translation"), ("cylindrical", "combined")] {
-            let (mut h, joint) = bearing(kind);
-            h.app.ui.dark = dark;
-            h.app.preferences.theme = if dark { "dark" } else { "light" }.into();
-            h.ctx = egui::Context::default();
-            solidcraft_ui_egui::fonts::setup_fonts(&h.ctx);
-            solidcraft_theme::set_dark(dark);
-            solidcraft_theme::apply(&h.ctx);
-            let mut textures = HashMap::new();
-            raster::paint(&mut h, &mut textures, vec![]);
-            // Move opens the Move/Copy panel; its Joint Handles button shows the handles.
-            h.app.start("occurrence.move");
-            h.frames(3);
-            h.step(&json!({"click":{"handle":"dialog:joint_handles"}})).unwrap();
-            for _ in 0..8 {
-                frame(&mut h, &mut textures, vec![]);
-            }
-            let idle = frame(&mut h, &mut textures, vec![]);
-            let heads: Vec<_> = idle
-                .shapes
-                .iter()
-                .filter_map(|s| match &s.shape {
-                    egui::Shape::Path(path) if path.points.len() == 3 && path.fill == solidcraft_theme::Tokens::get().joint_manipulator => {
-                        Some(&path.points)
-                    }
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(heads.len(), if kind == "cylindrical" { 4 } else { 2 }, "two large heads per movable axis");
-            for p in heads {
-                let u = p[1] - p[0];
-                let v = p[2] - p[0];
-                assert!((u.x * v.y - u.y * v.x).abs() * 0.5 >= 400.0, "legible arrowhead, independent of arc tessellation");
-            }
-            save_frame(&mut h, &mut textures, idle, &dir.join(format!("{}-{name}-idle.png", if dark { "dark" } else { "light" })));
-            if kind == "revolute" && !dark {
-                for (label, distance) in [("zoom-in", 120.0), ("zoom-out", 480.0)] {
-                    h.app.cam.distance = distance;
-                    for _ in 0..4 {
-                        frame(&mut h, &mut textures, vec![]);
-                    }
-                    let zoomed = frame(&mut h, &mut textures, vec![]);
-                    save_frame(&mut h, &mut textures, zoomed, &dir.join(format!("light-rotation-{label}.png")));
-                }
-                h.app.cam.distance = 240.0;
-                for _ in 0..4 {
-                    frame(&mut h, &mut textures, vec![]);
-                }
-            }
-            let from = scenario::handle_at(&format!("joint-move:{joint}:0")).expect("Move handle");
-            let rect = h.app.viewport.rect.unwrap();
-            let proj = viewport::projection(&h.app, rect);
-            let to = if kind != "slider" {
-                let origin = Vec3::new(0., -20., 40.);
-                let axis = Vec3::Y;
-                let (o, d) = proj.ray(from);
-                let q = o + d * ((origin - o).dot(axis) / d.dot(axis)) - origin;
-                let angle = 27.0_f64.to_radians();
-                proj.to_screen(origin + q * angle.det_cos() + axis.cross(q) * angle.det_sin()).unwrap()
-            } else {
-                from + (proj.to_screen(Vec3::Y * 18.75).unwrap() - proj.to_screen(Vec3::ZERO).unwrap())
-            };
-            frame(
-                &mut h,
-                &mut textures,
-                vec![
-                    Event::PointerMoved(from),
-                    Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
-                ],
+    let cases = [
+        (false, "revolute", "rotation"),
+        (false, "slider", "translation"),
+        (false, "cylindrical", "combined"),
+        (true, "revolute", "rotation"),
+        (true, "slider", "translation"),
+        (true, "cylindrical", "combined"),
+    ];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(dark, kind, name)) = cases.get(idx) else { break };
+                            let (mut h, joint) = bearing(kind);
+                            h.app.ui.dark = dark;
+                            h.app.preferences.theme = if dark { "dark" } else { "light" }.into();
+                            h.ctx = egui::Context::default();
+                            solidcraft_ui_egui::fonts::setup_fonts(&h.ctx);
+                            solidcraft_theme::set_dark(dark);
+                            solidcraft_theme::apply(&h.ctx);
+                            let mut textures = HashMap::new();
+                            raster::paint(&mut h, &mut textures, vec![]);
+                            // Move opens the Move/Copy panel; its Joint Handles button shows the handles.
+                            h.app.start("occurrence.move");
+                            h.frames(3);
+                            h.step(&json!({"click":{"handle":"dialog:joint_handles"}})).unwrap();
+                            for _ in 0..8 {
+                                frame(&mut h, &mut textures, vec![]);
+                            }
+                            let idle = frame(&mut h, &mut textures, vec![]);
+                            let heads: Vec<_> = idle
+                                .shapes
+                                .iter()
+                                .filter_map(|s| match &s.shape {
+                                    egui::Shape::Path(path)
+                                        if path.points.len() == 3 && path.fill == solidcraft_theme::Tokens::get().joint_manipulator =>
+                                    {
+                                        Some(&path.points)
+                                    }
+                                    _ => None,
+                                })
+                                .collect();
+                            assert_eq!(heads.len(), if kind == "cylindrical" { 4 } else { 2 }, "two large heads per movable axis");
+                            for p in heads {
+                                let u = p[1] - p[0];
+                                let v = p[2] - p[0];
+                                assert!((u.x * v.y - u.y * v.x).abs() * 0.5 >= 400.0, "legible arrowhead, independent of arc tessellation");
+                            }
+                            save_frame(&mut h, &mut textures, idle, &dir.join(format!("{}-{name}-idle.png", if dark { "dark" } else { "light" })));
+                            if kind == "revolute" && !dark {
+                                for (label, distance) in [("zoom-in", 120.0), ("zoom-out", 480.0)] {
+                                    h.app.cam.distance = distance;
+                                    for _ in 0..4 {
+                                        frame(&mut h, &mut textures, vec![]);
+                                    }
+                                    let zoomed = frame(&mut h, &mut textures, vec![]);
+                                    save_frame(&mut h, &mut textures, zoomed, &dir.join(format!("light-rotation-{label}.png")));
+                                }
+                                h.app.cam.distance = 240.0;
+                                for _ in 0..4 {
+                                    frame(&mut h, &mut textures, vec![]);
+                                }
+                            }
+                            let from = scenario::handle_at(&format!("joint-move:{joint}:0")).expect("Move handle");
+                            let rect = h.app.viewport.rect.unwrap();
+                            let proj = viewport::projection(&h.app, rect);
+                            let to = if kind != "slider" {
+                                let origin = Vec3::new(0., -20., 40.);
+                                let axis = Vec3::Y;
+                                let (o, d) = proj.ray(from);
+                                let q = o + d * ((origin - o).dot(axis) / d.dot(axis)) - origin;
+                                let angle = 27.0_f64.to_radians();
+                                proj.to_screen(origin + q * angle.det_cos() + axis.cross(q) * angle.det_sin()).unwrap()
+                            } else {
+                                from + (proj.to_screen(Vec3::Y * 18.75).unwrap() - proj.to_screen(Vec3::ZERO).unwrap())
+                            };
+                            frame(
+                                &mut h,
+                                &mut textures,
+                                vec![
+                                    Event::PointerMoved(from),
+                                    Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                                ],
+                            );
+                            for k in 1..=12 {
+                                frame(&mut h, &mut textures, vec![Event::PointerMoved(from + (to - from) * (k as f32 / 12.))]);
+                            }
+                            let out = frame(&mut h, &mut textures, vec![]);
+                            let readout = if kind != "slider" { "開始位置からの回転角" } else { "開始位置からの移動距離" };
+                            assert!(
+                                out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains(readout))),
+                                "visible relative readout"
+                            );
+                            save_frame(&mut h, &mut textures, out, &dir.join(format!("{}-{name}.png", if dark { "dark" } else { "light" })));
+                        }
+                    })
+                    .unwrap(),
             );
-            for k in 1..=12 {
-                frame(&mut h, &mut textures, vec![Event::PointerMoved(from + (to - from) * (k as f32 / 12.))]);
-            }
-            let out = frame(&mut h, &mut textures, vec![]);
-            let readout = if kind != "slider" { "開始位置からの回転角" } else { "開始位置からの移動距離" };
-            assert!(
-                out.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().contains(readout))),
-                "visible relative readout"
-            );
-            save_frame(&mut h, &mut textures, out, &dir.join(format!("{}-{name}.png", if dark { "dark" } else { "light" })));
         }
-    }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]

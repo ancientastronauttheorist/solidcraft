@@ -228,7 +228,7 @@ pub fn scan(root: &Path, idents: &[String], public: &[String]) -> Result<BTreeMa
     files.sort();
     let scanned = crate::parallel::map(&files, |f| {
         let source = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        if !source.contains("solidcore") {
+        if !idents.iter().any(|id| source.contains(id.as_str())) {
             return Ok::<_, String>(None);
         }
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");

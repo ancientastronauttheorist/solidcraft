@@ -275,9 +275,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
     // Both trees are parsed together: most files are the same in both. What the base has to say
     // waits until this tree and its lists are read, so a failure is reported in that order.
     let extracted = extract_base(root, base_ref.as_deref(), &crates);
-    let mut trees = vec![(root, false)];
-    trees.extend(extracted.iter().map(|b| (b.dir.0.as_path(), true)));
-    let parsed = Parsed::read(&trees, &crates);
+    let parsed = Parsed::read_with_base(root, extracted.as_ref().ok(), &crates);
     let found = scan(root, &crates, false, &parsed)?;
     let text = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
     let ceilings = match std::fs::read_to_string(root.join(EXCEPTIONS)) {
@@ -285,7 +283,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ceilings::new(),
         Err(e) => return Err(format!("{EXCEPTIONS}: {e}")),
     };
-    let base = match extracted.and_then(|b| b.scan(&crates, &parsed)) {
+    let base = match extracted.and_then(|b| b.scan(root, &crates, &parsed)) {
         Ok(b) => {
             println!("app-geometry: judging what this tree adds to {}", b.rev);
             Some(b)
@@ -319,32 +317,40 @@ struct Base<'a> {
     list: Option<&'a str>,
 }
 
-/// The base's Rust, extracted and not scanned yet.
-struct ExtractedBase {
-    rev: String,
-    list: Option<String>,
-    dir: TempDir,
-}
-
-impl ExtractedBase {
-    fn scan(self, crates: &[AppCrate], parsed: &Parsed) -> Result<BaseTree, String> {
-        let sites = scan(&self.dir.0, crates, true, parsed)?.into_keys().collect();
-        Ok(BaseTree { rev: self.rev, sites, list: self.list })
-    }
-}
-
 /// A directory removed when it goes out of scope.
+#[cfg(test)]
 struct TempDir(PathBuf);
 
+#[cfg(test)]
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
+/// The base's Rust differences against the working tree, held in memory without extracting
+/// unchanged files to disk.
+struct ExtractedBase {
+    rev: String,
+    list: Option<String>,
+    /// Files that differ between the working tree and `rev`, keyed by `/`-separated path relative
+    /// to `root`: `Some(text)` is the content at `rev`; `None` means the file did not exist at
+    /// `rev` (added or untracked in the working tree). Every `.rs` path absent from `overlay` is
+    /// identical to the working tree.
+    overlay: HashMap<String, Option<String>>,
+}
+
+impl ExtractedBase {
+    fn scan(self, root: &Path, crates: &[AppCrate], parsed: &Parsed) -> Result<BaseTree, String> {
+        let sites = scan_base(root, &self.overlay, crates, parsed)?.into_keys().collect();
+        Ok(BaseTree { rev: self.rev, sites, list: self.list })
+    }
+}
+
 /// The base this tree started from and its ledger: `git merge-base HEAD <base_ref>` when a base is
-/// given, else the first of `git merge-base HEAD origin/main` and `HEAD~1` that git has, its crates
-/// read with `git archive`.
+/// given, else the first of `git merge-base HEAD origin/main` and `HEAD~1` that git has. Reads only
+/// the `.rs` files that differ between the base revision and the working tree via `git diff` +
+/// `git cat-file --batch`, avoiding full-tree archive extraction.
 fn extract_base(root: &Path, base_ref: Option<&str>, crates: &[AppCrate]) -> Result<ExtractedBase, String> {
     let git = |args: &[&str]| -> Option<String> {
         let out = Command::new("git").arg("-C").arg(root).args(args).stderr(Stdio::null()).output().ok()?;
@@ -359,55 +365,121 @@ fn extract_base(root: &Path, base_ref: Option<&str>, crates: &[AppCrate]) -> Res
             .or_else(|| git(&["rev-parse", "--verify", "-q", "HEAD~1^{commit}"]).map(|r| (r, "HEAD~1".to_string())))
             .ok_or("neither `git merge-base HEAD origin/main` nor HEAD~1 is available")?,
     };
-    // One directory per call: tests in one process call this side by side, and a shared directory
-    // would be emptied under the other call.
-    static CALLS: AtomicUsize = AtomicUsize::new(0);
-    let call = CALLS.fetch_add(1, Ordering::Relaxed);
-    let dir = TempDir(std::env::temp_dir().join(format!("xtask-app-geometry-{}-{call}", std::process::id())));
-    extract(root, &rev, &dir.0, crates)?;
+    let overlay = read_base_overlay(root, &rev, crates)?;
     let list = git(&["show", &format!("{rev}:{LIST}")]);
-    Ok(ExtractedBase { rev: format!("{} ({how})", &rev[..rev.len().min(10)]), list, dir })
+    Ok(ExtractedBase { rev: format!("{} ({how})", &rev[..rev.len().min(10)]), list, overlay })
 }
 
-/// Extracts the Rust of revision `rev` into `dir`. The crates are today's: a crate the revision does
-/// not have yet is skipped.
-fn extract(root: &Path, rev: &str, dir: &Path, crates: &[AppCrate]) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+/// Builds an in-memory map of `.rs` files under `crates`'s top-level dirs + `assets` whose content
+/// at `rev` differs from the working tree.
+fn read_base_overlay(root: &Path, rev: &str, crates: &[AppCrate]) -> Result<HashMap<String, Option<String>>, String> {
+    use std::io::Write;
     let mut tops: Vec<&str> = crates.iter().filter_map(|c| c.dir.split('/').next()).collect();
-    // The assets' Rust that `#[path]` modules include.
     tops.push("assets");
     tops.sort_unstable();
     tops.dedup();
-    // `git archive` fails on a pathspec that matches nothing.
-    let present = |c: &&str| {
-        Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(["cat-file", "-e", &format!("{rev}:{c}")])
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    };
-    let mut archive = Command::new("git")
+
+    let mut diff_cmd = Command::new("git");
+    diff_cmd.arg("-C").arg(root).args(["diff", "--name-status", "--no-renames", "-z", rev, "--"]).args(&tops).stderr(Stdio::null());
+    let diff_out = diff_cmd.output().map_err(|e| format!("git diff: {e}"))?;
+    if !diff_out.status.success() {
+        return Err(format!("cannot diff against {rev}"));
+    }
+
+    let mut overlay: HashMap<String, Option<String>> = HashMap::new();
+    let mut need_from_git: Vec<String> = Vec::new();
+    let mut parts = diff_out.stdout.split(|&b| b == 0);
+    while let Some(status) = parts.next() {
+        if status.is_empty() {
+            break;
+        }
+        let Some(path_bytes) = parts.next() else { break };
+        let path = String::from_utf8_lossy(path_bytes).replace('\\', "/");
+        if !path.ends_with(".rs") {
+            continue;
+        }
+        if status == b"A" {
+            overlay.insert(path, None);
+        } else {
+            need_from_git.push(path);
+        }
+    }
+
+    // Untracked `.rs` files in the working tree do not exist at `rev`.
+    let untracked_out = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["archive", "--format=tar", rev, "--"])
-        .args(tops.iter().copied().filter(present).map(|c| format!(":(glob){c}/**/*.rs")))
-        .stdout(Stdio::piped())
+        .args(["ls-files", "--others", "--exclude-standard", "-z", "--"])
+        .args(&tops)
         .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("git archive: {e}"))?;
-    let stdout = archive.stdout.take().ok_or("git archive: no output")?;
-    let tar = Command::new("tar").arg("-x").arg("-C").arg(dir).stdin(stdout).status().map_err(|e| format!("tar: {e}"))?;
-    let archived = archive.wait().map_err(|e| format!("git archive: {e}"))?;
-    if !archived.success() || !tar.success() {
-        return Err(format!("cannot read the crates at {rev}"));
+        .output()
+        .map_err(|e| format!("git ls-files: {e}"))?;
+    if untracked_out.status.success() {
+        for p in untracked_out.stdout.split(|&b| b == 0).filter(|b| !b.is_empty()) {
+            let path = String::from_utf8_lossy(p).replace('\\', "/");
+            if path.ends_with(".rs") {
+                overlay.insert(path, None);
+            }
+        }
     }
-    Ok(())
+
+    if !need_from_git.is_empty() {
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("git cat-file: {e}"))?;
+        let stdin = child.stdin.take();
+        let out = std::thread::scope(|s| {
+            let writer = s.spawn(|| -> Result<(), String> {
+                if let Some(mut stdin) = stdin {
+                    for p in &need_from_git {
+                        writeln!(stdin, "{rev}:{p}").map_err(|e| format!("git cat-file write: {e}"))?;
+                    }
+                }
+                Ok(())
+            });
+            let out = child.wait_with_output().map_err(|e| format!("git cat-file: {e}"))?;
+            writer.join().map_err(|_| "git cat-file writer panicked".to_string())??;
+            Ok::<_, String>(out)
+        })?;
+        if !out.status.success() {
+            return Err(format!("cannot read files at {rev}"));
+        }
+        let buf = out.stdout;
+        let mut pos = 0usize;
+        for p in need_from_git {
+            let Some(nl) = buf[pos..].iter().position(|&b| b == b'\n') else {
+                return Err(format!("git cat-file: truncated header for {p}"));
+            };
+            let header = std::str::from_utf8(&buf[pos..pos + nl]).map_err(|e| format!("git cat-file: {e}"))?;
+            pos += nl + 1;
+            if header.ends_with(" missing") {
+                overlay.insert(p, None);
+                continue;
+            }
+            let size: usize =
+                header.split_whitespace().nth(2).and_then(|s| s.parse().ok()).ok_or_else(|| format!("git cat-file: bad header `{header}`"))?;
+            if pos + size > buf.len() {
+                return Err(format!("git cat-file: truncated body for {p}"));
+            }
+            let text = String::from_utf8(buf[pos..pos + size].to_vec()).map_err(|e| format!("{p} at {rev}: {e}"))?;
+            pos += size;
+            if buf.get(pos) == Some(&b'\n') {
+                pos += 1;
+            }
+            overlay.insert(p, Some(text));
+        }
+    }
+    Ok(overlay)
 }
 
-/// How many threads parse: several pushes check at once on one machine.
-const PARSE_THREADS: usize = 4;
+/// How many threads parse: bounded to avoid over-subscribing large CI runners.
+const PARSE_THREADS: usize = 8;
 
 /// The out-of-line modules a file declares, each with whether it owns its directory.
 type Modules = Vec<ModuleFile>;
@@ -426,6 +498,8 @@ type FileResult = Result<(Modules, Arc<Sites>), String>;
 #[derive(Default)]
 struct Parsed {
     files: HashMap<ModuleFile, FileResult>,
+    /// Separate parsed entries for base-revision files whose text differs from the working tree.
+    base_files: HashMap<(String, bool), FileResult>,
 }
 
 impl Parsed {
@@ -463,6 +537,70 @@ impl Parsed {
         out
     }
 
+    /// Reads the working tree and only the base-revision files that differ from it.
+    fn read_with_base(root: &Path, base: Option<&ExtractedBase>, crates: &[AppCrate]) -> Parsed {
+        let mut out = Self::read(&[(root, false)], crates);
+        let Some(base) = base else { return out };
+        if base.overlay.is_empty() {
+            return out;
+        }
+        // Walk the base module graph; unchanged files reuse `out.files`, changed files come from
+        // `base.overlay` (and any deleted subtrees whose files only exist in `base.overlay`).
+        let mut seen = HashSet::new();
+        let mut next: Vec<(String, bool)> =
+            crates.iter().flat_map(|c| c.roots.iter()).filter(|r| base_exists(root, &base.overlay, r)).map(|r| (r.clone(), true)).collect();
+        while !next.is_empty() {
+            let mut to_parse: Vec<(String, Modules)> = Vec::new();
+            let mut by_text: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
+            for (rel, owns) in std::mem::take(&mut next) {
+                if !seen.insert((rel.clone(), owns)) {
+                    continue;
+                }
+                if let Some(entry) = base.overlay.get(&rel) {
+                    if let Some(text) = entry {
+                        by_text.entry(text.clone()).or_default().push((rel, owns));
+                    }
+                } else {
+                    let full = root.join(&rel);
+                    if let Some(Ok((modules, _))) = out.files.get(&(full.clone(), owns)) {
+                        for (child, c_owns) in modules {
+                            let c_rel = relative(root, child);
+                            if base_exists(root, &base.overlay, &c_rel) {
+                                next.push((c_rel, *c_owns));
+                            }
+                        }
+                    } else if full.is_file() {
+                        // A file present in both working tree and base that was only reached through
+                        // a modified/deleted parent module at `rev`.
+                        match std::fs::read_to_string(&full) {
+                            Ok(text) => by_text.entry(text).or_default().push((rel, owns)),
+                            Err(e) => {
+                                out.base_files.insert((rel, owns), Err(format!("{}: {e}", full.display())));
+                            }
+                        }
+                    }
+                }
+            }
+            for (text, rels) in by_text {
+                let mods: Modules = rels.into_iter().map(|(r, o)| (root.join(r), o)).collect();
+                to_parse.push((text, mods));
+            }
+            for ((full, owns), result) in parse_all(&to_parse) {
+                let rel = relative(root, &full);
+                if let Ok((modules, _)) = &result {
+                    for (child, c_owns) in modules {
+                        let c_rel = relative(root, child);
+                        if base_exists(root, &base.overlay, &c_rel) {
+                            next.push((c_rel, *c_owns));
+                        }
+                    }
+                }
+                out.base_files.insert((rel, owns), result);
+            }
+        }
+        out
+    }
+
     /// The files of `file`'s module tree, `file` first, or the first error on the way.
     fn module_files(&self, file: &Path, owns_dir: bool, out: &mut Modules) -> Result<(), String> {
         let key = (file.to_path_buf(), owns_dir);
@@ -473,6 +611,60 @@ impl Parsed {
         }
         Ok(())
     }
+
+    fn base_module_files(
+        &self,
+        root: &Path,
+        overlay: &HashMap<String, Option<String>>,
+        rel: &str,
+        owns_dir: bool,
+        out: &mut Vec<(String, bool)>,
+    ) -> Result<(), String> {
+        let key = (rel.to_owned(), owns_dir);
+        let res = if let Some(r) = self.base_files.get(&key) {
+            r
+        } else {
+            self.files.get(&(root.join(rel), owns_dir)).ok_or_else(|| format!("{rel}: not read"))?
+        };
+        let (modules, _) = res.as_ref().map_err(Clone::clone)?;
+        out.push(key);
+        for (child, owns) in modules {
+            let c_rel = relative(root, child);
+            if base_exists(root, overlay, &c_rel) {
+                self.base_module_files(root, overlay, &c_rel, *owns, out)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn base_exists(root: &Path, overlay: &HashMap<String, Option<String>>, rel: &str) -> bool {
+    match overlay.get(rel) {
+        Some(Some(_)) => true,
+        Some(None) => false,
+        None => root.join(rel).is_file(),
+    }
+}
+
+/// Every site at the base revision, using `parsed.base_files` for modified/deleted files and
+/// `parsed.files` directly for unchanged files.
+fn scan_base(root: &Path, overlay: &HashMap<String, Option<String>>, crates: &[AppCrate], parsed: &Parsed) -> Result<BTreeMap<String, Ops>, String> {
+    let mut files = Vec::new();
+    for r in crates.iter().flat_map(|c| c.roots.iter()) {
+        if base_exists(root, overlay, r) {
+            parsed.base_module_files(root, overlay, r, true, &mut files)?;
+        }
+    }
+    files.sort();
+    files.dedup();
+    let mut found = BTreeMap::new();
+    for key in files {
+        let res = parsed.base_files.get(&key).or_else(|| parsed.files.get(&(root.join(&key.0), key.1)));
+        if let Some(Ok((_, sites))) = res {
+            found.extend(sites.iter().map(|(function, ops)| (format!("{}:{function}", key.0), ops.clone())));
+        }
+    }
+    Ok(found)
 }
 
 /// Parses each text once, on up to [`PARSE_THREADS`] threads, for every file that holds it.

@@ -399,8 +399,61 @@ impl<'ast> syn::visit::Visit<'ast> for ArrayGuard {
     }
 }
 
+/// Conservative lossless pre-filter for [`ArrayGuard`]: true only if `source` contains a whole-word
+/// `const` or `static` declaration whose type annotation starts with `[` (e.g. `const X: [T; N]`).
+/// Skips files that only have `const fn`, `const` in comments, slice types `&[...]`, or indexing.
+fn may_have_array_const_or_static(source: &str) -> bool {
+    let b = source.as_bytes();
+    let is_id = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut i = 0;
+    while i < b.len() {
+        let kw_len = if b[i..].starts_with(b"const") && (i == 0 || !is_id(b[i - 1])) && b.get(i + 5).is_none_or(|&c| !is_id(c)) {
+            5
+        } else if b[i..].starts_with(b"static") && (i == 0 || !is_id(b[i - 1])) && b.get(i + 6).is_none_or(|&c| !is_id(c)) {
+            6
+        } else {
+            i += 1;
+            continue;
+        };
+        let mut j = i + kw_len;
+        while j < b.len() && b[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        // Optional `mut` after `static`.
+        if kw_len == 6 && b[j..].starts_with(b"mut") && b.get(j + 3).is_none_or(|&c| !is_id(c)) {
+            j += 3;
+            while j < b.len() && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+        }
+        // Item name identifier (rules out `const fn`, `const {`, `const unsafe`, etc.).
+        let name_start = j;
+        while j < b.len() && is_id(b[j]) {
+            j += 1;
+        }
+        if j == name_start || matches!(&b[name_start..j], b"fn" | b"unsafe" | b"extern" | b"impl" | b"trait") {
+            i += kw_len;
+            continue;
+        }
+        while j < b.len() && b[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        if b.get(j) == Some(&b':') {
+            j += 1;
+            while j < b.len() && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'[') {
+                return true;
+            }
+        }
+        i += kw_len;
+    }
+    false
+}
+
 fn array_violations(source: &str) -> Result<Vec<String>, String> {
-    if (!source.contains("const") && !source.contains("static")) || !source.contains('[') {
+    if !may_have_array_const_or_static(source) {
         return Ok(Vec::new());
     }
     use syn::visit::Visit;

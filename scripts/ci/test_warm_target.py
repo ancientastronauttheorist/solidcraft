@@ -3,6 +3,7 @@
 
 Each test replays CI runs on one disk: a new checkout at the same path, `prepare`, some builds.
 """
+import concurrent.futures
 import os
 import re
 import shutil
@@ -196,16 +197,79 @@ class WarmTarget(unittest.TestCase):
 
     def test_damaged_times_are_replaced(self):
         self.run_ci(MAIN, writer=True)
-        times = os.path.join(self.disk, ".warm-times")
-        for text in ("", "{", "[]", "{}", '{"files": {"a": ["x"]}, "dirs": {}}', '{"files": {"a": ["x", "y"]}, "dirs": {}}', '{"files": {}, "dirs": {".": null}}',
-                     '{"files": {}, "dirs": {".": -1}}', '{"files": {}, "dirs": {".": 1e309}}'):
-            with open(times, "w", encoding="utf-8") as f:
+        bad_payloads = (
+            "", "{", "[]", "{}",
+            '{"files": {"a": ["x"]}, "dirs": {}}',
+            '{"files": {"a": ["x", "y"]}, "dirs": {}}',
+            '{"files": {}, "dirs": {".": null}}',
+            '{"files": {}, "dirs": {".": -1}}',
+            '{"files": {}, "dirs": {".": 1e309}}',
+        )
+
+        def check_payload(text):
+            sub = tempfile.mkdtemp(dir=self.dir)
+            work = os.path.join(sub, "work")
+            self.git("clone", "-q", self.repo, work, at=sub)
+            self.git("checkout", "-q", "HEAD", at=work)
+            target = os.path.join(work, "target")
+            subprocess.run(["cp", "-a", self.disk, target], check=True)
+            with open(os.path.join(target, ".warm-times"), "w", encoding="utf-8") as f:
                 f.write(text)
-            self.assertEqual(self.run_ci(MAIN), [(0, {"base", "other", "user"})], text)
-            self.assertTrue(self.warm)
+            out = os.path.join(sub, "output")
+            open(out, "w", encoding="utf-8").close()
+            subprocess.run(
+                [sys.executable, "-I", SCRIPT, "prepare", "--target", "target"],
+                cwd=work, check=True, capture_output=True, env={**os.environ, "GITHUB_OUTPUT": out},
+            )
+            with open(out, encoding="utf-8") as f:
+                warm = f.read().strip() == "warm=true"
+            env = {k: v for k, v in os.environ.items() if k not in ("CARGO_TARGET_DIR", "RUSTC_WRAPPER")}
+            env["CARGO_TERM_COLOR"] = "never"
+            env["CARGO_INCREMENTAL"] = "1"
+            r = subprocess.run(["cargo", *MAIN, "--offline"], cwd=work, capture_output=True, text=True, env=env)
+            built = set(re.findall(r"Compiling (\w+) v", r.stderr))
+            shutil.rmtree(sub, ignore_errors=True)
+            return text, r.returncode, built, warm
+
+        workers = min(len(bad_payloads), max(1, os.cpu_count() or 2))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            for text, rc, built, warm in pool.map(check_payload, bad_payloads):
+                self.assertEqual((rc, built), (0, {"base", "other", "user"}), text)
+                self.assertTrue(warm, text)
+        with open(os.path.join(self.disk, ".warm-times"), "w", encoding="utf-8") as f:
+            f.write("{")
         self.assertEqual(self.run_ci(MAIN, writer=True), [(0, {"base", "other", "user"})])
         self.assertEqual(self.run_ci(MAIN), [(0, set())])
 
 
+def _run_parallel_suite() -> int:
+    loader = unittest.defaultTestLoader
+    names = loader.getTestCaseNames(WarmTarget)
+    workers = min(len(names), max(1, os.cpu_count() or 2))
+
+    def run_one(name):
+        res = unittest.TestResult()
+        WarmTarget(name).run(res)
+        return name, res
+
+    failures = []
+    errors = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for name, res in pool.map(run_one, names):
+            failures.extend(res.failures)
+            errors.extend(res.errors)
+            sys.stderr.write("." if res.wasSuccessful() else ("E" if res.errors else "F"))
+            sys.stderr.flush()
+    sys.stderr.write(f"\nRan {len(names)} tests\n")
+    for test, tb in failures + errors:
+        sys.stderr.write(f"\nFAIL/ERROR: {test}\n{tb}\n")
+    if failures or errors:
+        return 1
+    sys.stderr.write("OK\n")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        raise SystemExit(_run_parallel_suite())
     unittest.main()

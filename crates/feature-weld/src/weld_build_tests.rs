@@ -2208,20 +2208,59 @@ fn rounded_box(r: f64) -> Body {
 fn a_fillet_all_around_a_foot_with_its_corners_wrapped_is_laid_in_passes() {
     let volume = |b: &[Body]| b.iter().map(|b| b.volume_at(1e-9).unwrap()).sum::<f64>();
     let standing = rounded_box;
-    for r in [0.0, 3.0] {
+    let build = |r: f64, there: bool, process: Option<&str>| {
         let what = if r == 0.0 { "a block" } else { "rounded corners" };
-        let build = |there: bool, process: Option<&str>| {
-            let [web, base] = placed([standing(r), block([-40.0, -40.0, 0.0], [40.0, 40.0, 8.0])], there);
-            let (w, b) = (at([4.0, 0.0, 20.0], there), at([25.0, 0.0, 8.0], there));
-            let line = vec![face("web", face_at(&web, dir([1.0, 0.0, 0.0], there), w), w), face("base", face_at(&base, dir(UP, there), b), b)];
-            let s = saved("fillet", &[("z", 12.0)], vec![("line", line)], |s| {
-                (s.face, s.size_by_leg, s.all_around, s.process) = ("flat".into(), true, true, process.map(Into::into));
-            });
-            build_weld(&s, &[("web", &web), ("base", &base)]).unwrap_or_else(|e| panic!("{what}: {e}"))
-        };
-        let whole = build(false, Some("141"));
+        let [web, base] = placed([standing(r), block([-40.0, -40.0, 0.0], [40.0, 40.0, 8.0])], there);
+        let (w, b) = (at([4.0, 0.0, 20.0], there), at([25.0, 0.0, 8.0], there));
+        let line = vec![face("web", face_at(&web, dir([1.0, 0.0, 0.0], there), w), w), face("base", face_at(&base, dir(UP, there), b), b)];
+        let s = saved("fillet", &[("z", 12.0)], vec![("line", line)], |s| {
+            (s.face, s.size_by_leg, s.all_around, s.process) = ("flat".into(), true, true, process.map(Into::into));
+        });
+        build_weld(&s, &[("web", &web), ("base", &base)]).unwrap_or_else(|e| panic!("{what}: {e}"))
+    };
+    let specs: [(f64, bool, Option<&str>); 7] = [
+        (0.0, false, Some("141")),
+        (0.0, false, Some("135")),
+        (0.0, true, Some("135")),
+        (3.0, false, Some("141")),
+        (3.0, false, Some("135")),
+        (3.0, true, Some("141")),
+        (3.0, true, Some("135")),
+    ];
+    let slots: Vec<std::sync::Mutex<Option<BuiltWeld>>> = (0..specs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(specs.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(r, there, process)) = specs.get(idx) else { break };
+                            *slots[idx].lock().unwrap() = Some(build(r, there, process));
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let mut built: Vec<BuiltWeld> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
+    let r3_passes_there = built.pop().unwrap();
+    let r3_bead_there = built.pop().unwrap();
+    let r3_laid = built.pop().unwrap();
+    let r3_whole = built.pop().unwrap();
+    let r0_laid_there = built.pop().unwrap();
+    let r0_laid = built.pop().unwrap();
+    let r0_whole = built.pop().unwrap();
+
+    for (what, whole, laid) in [("a block", &r0_whole, &r0_laid), ("rounded corners", &r3_whole, &r3_laid)] {
         assert_eq!(whole.bodies.len(), 1, "{what}: one bead all around");
-        let laid = build(false, Some("135"));
         assert!(!laid.notices.contains(&WeldNotice::PassesNotShown), "{what}: {:?}", laid.notices);
         assert!(laid.notices.contains(&WeldNotice::PassLayout { layout: vec![1, 2] }), "{what}: {:?}", laid.notices);
         assert_eq!(laid.bodies.len(), 3, "{what}");
@@ -2234,18 +2273,14 @@ fn a_fillet_all_around_a_foot_with_its_corners_wrapped_is_laid_in_passes() {
         }
         let root = laid.bodies[0].exact_bounds().unwrap();
         assert!((root.min.z - 8.0).abs() < 1e-6 && root.max.z < 18.0 && root.max.x < 14.0, "{what}: {root:?}");
-        if r == 0.0 {
-            same_moved(&laid.bodies, &build(true, Some("135")).bodies, what);
-            continue;
-        }
-        // shortcut: read back, the bead round rounded corners is built with legs 9, not 12
-        // (SizeReduced 0.75, the bead builder's, pg2-5c probe 1); until that is fixed, the
-        // passes are held to the bead read back: three, adding up to it
-        let (bead, passes) = (build(true, Some("141")), build(true, Some("135")));
-        assert_eq!(passes.bodies.len(), 3, "{what} read back: {:?}", passes.notices);
-        let (got, want) = (volume(&passes.bodies), volume(&bead.bodies));
-        assert!((got - want).abs() <= 1e-4 * want, "{what} read back: passes {got}, bead {want}");
     }
+    same_moved(&r0_laid.bodies, &r0_laid_there.bodies, "a block");
+    // shortcut: read back, the bead round rounded corners is built with legs 9, not 12
+    // (SizeReduced 0.75, the bead builder's, pg2-5c probe 1); until that is fixed, the
+    // passes are held to the bead read back: three, adding up to it
+    assert_eq!(r3_passes_there.bodies.len(), 3, "rounded corners read back: {:?}", r3_passes_there.notices);
+    let (got, want) = (volume(&r3_passes_there.bodies), volume(&r3_bead_there.bodies));
+    assert!((got - want).abs() <= 1e-4 * want, "rounded corners read back: passes {got}, bead {want}");
 }
 
 /// pg2 group 5c: a fillet along one rounded corner of a box standing on a plate (radius 3, an

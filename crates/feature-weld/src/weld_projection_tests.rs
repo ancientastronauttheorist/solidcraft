@@ -343,20 +343,49 @@ fn on_flat_sheets_the_weld_from_the_picks_is_the_site_s_weld() {
         Projection { at: [10.0, 0.0, 2.5], shape: ProjectionShape::Elongated { b1: 4.0, l1: 10.0, along: [1.0, 0.0, 0.0] } },
         Projection { at: [0.0, 10.0, 2.5], shape: ProjectionShape::Ring { d1: 4.0, di: 2.0 } },
     ];
-    for (picked, dimple) in
-        [(vec![round(-10.0), round(10.0)], Some(SpotSide::Lower)), (vec![round(0.0)], None), (mixed.to_vec(), Some(SpotSide::Upper))]
-    {
-        let s = site(&picked).unwrap();
-        let want = projection_weld(&ProjectionWeld {
-            projections: s.projections,
-            normal: s.normal,
-            thicknesses: s.sheets.iter().map(|x| x.thickness).collect(),
-            dimple,
-        })
-        .unwrap();
-        let got = projection_weld_on(&[&lower, &upper], 1, face, &picked, dimple).unwrap();
+    let cases = [(vec![round(-10.0), round(10.0)], Some(SpotSide::Lower)), (vec![round(0.0)], None), (mixed.to_vec(), Some(SpotSide::Upper))];
+    let jobs: Vec<(usize, bool)> = (0..cases.len()).flat_map(|i| [(i, false), (i, true)]).collect();
+    let slots: Vec<std::sync::Mutex<Option<Vec<Vec<SpotPiece>>>>> = (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(case_idx, from_picks)) = jobs.get(idx) else { break };
+                            let (picked, dimple) = &cases[case_idx];
+                            let out = if from_picks {
+                                projection_weld_on(&[&lower, &upper], 1, face, picked, *dimple).unwrap()
+                            } else {
+                                let s = site(picked).unwrap();
+                                projection_weld(&ProjectionWeld {
+                                    projections: s.projections,
+                                    normal: s.normal,
+                                    thicknesses: s.sheets.iter().map(|x| x.thickness).collect(),
+                                    dimple: *dimple,
+                                })
+                                .unwrap()
+                            };
+                            *slots[idx].lock().unwrap() = Some(out);
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let mut results: Vec<Vec<Vec<SpotPiece>>> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
+    for pair in results.chunks_exact_mut(2) {
+        let (want, got) = (&pair[0], &pair[1]);
         assert_eq!(got.len(), want.len());
-        for (g, w) in got.iter().zip(&want) {
+        for (g, w) in got.iter().zip(want) {
             assert_eq!(g.len(), w.len());
             for (a, b) in g.iter().zip(w) {
                 assert_eq!((a.zone, a.side), (b.zone, b.side));

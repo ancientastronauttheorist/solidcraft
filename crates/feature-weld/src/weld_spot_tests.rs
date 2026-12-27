@@ -916,22 +916,45 @@ fn a_footprint_s_short_column_cuts_what_a_long_one_does() {
     let dir = radial(0.25, 1.0);
     let on_dome = first_hit(&dome_up, dir.map(|v| 60.0 * v), dir.map(|v| -v));
     let on_pipe = first_hit(&pipe_low, [0.0; 3], [1.25_f64.det_cos(), 1.25_f64.det_sin(), 0.0]);
+    let mut jobs = Vec::new();
     for (both, picked, (face, p), d) in [([&dome_low, &dome_up], 1, on_dome, D), ([&pipe_low, &pipe_up], 0, on_pipe, 1.2)] {
         let site = spot_site_curved(&both, picked, face, p, d).unwrap();
         let (at, u) = (site.at, site.normal);
         for s in &site.sheets {
             for f in [s.near, s.far] {
-                let sheet = face_sheet(both[s.sheet], f, tol).unwrap();
-                for r in [d / 2.0, d] {
-                    let short = footprint(&sheet, at, u, r).unwrap().expect("a footprint");
-                    let long = cylinder(v3(along(at, u, -1000.0)), v3(u), r, 2000.0).unwrap();
-                    let long = boolean(&sheet, &long, BoolOp::Intersect).unwrap().expect("a footprint");
-                    let (a, b) = (area(&short), area(&long));
-                    assert!((a - b).abs() <= 1e-6 * b, "sheet {} face {f} r {r}: {a} != {b}", s.sheet);
-                }
+                jobs.push((both[s.sheet], s.sheet, f, at, u, d));
             }
         }
     }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(body, sheet_idx, f, at, u, d)) = jobs.get(idx) else { break };
+                            let sheet = face_sheet(body, f, tol).unwrap();
+                            for r in [d / 2.0, d] {
+                                let short = footprint(&sheet, at, u, r).unwrap().expect("a footprint");
+                                let long = cylinder(v3(along(at, u, -1000.0)), v3(u), r, 2000.0).unwrap();
+                                let long = boolean(&sheet, &long, BoolOp::Intersect).unwrap().expect("a footprint");
+                                let (a, b) = (area(&short), area(&long));
+                                assert!((a - b).abs() <= 1e-6 * b, "sheet {sheet_idx} face {f} r {r}: {a} != {b}");
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// `∫ 2πρ h dρ` from `a` to `b` of the height `h(ρ) = s (√(rf² - ρ²) - rf)` off its tangent plane

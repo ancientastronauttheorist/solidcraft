@@ -144,31 +144,76 @@ fn the_marks_lie_on_both_outer_faces_as_core_band_and_edge() {
     }
 }
 
+/// Runs `cases` across available threads (8 MiB stack each for kernel calls) via dynamic work
+/// stealing so every independent geometry case finishes without serial tail latency.
+fn run_cases_parallel<T: Sync>(cases: &[T], f: impl Fn(&T) + Sync) {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len().max(1));
+    if workers <= 1 {
+        for case in cases {
+            f(case);
+        }
+        return;
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let f = &f;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(case) = cases.get(i) else { break };
+                            f(case);
+                        }
+                    })
+                    .expect("spawn weld test worker")
+            })
+            .collect();
+        for h in handles {
+            if let Err(p) = h.join() {
+                std::panic::resume_unwind(p);
+            }
+        }
+    });
+}
+
 /// Every style at every size in `SIZES` against its closed form: balls, pins, the dished pin ends
 /// as spherical caps, the dished marks, and marks only where the ball is hidden.
 #[test]
 fn every_style_has_its_closed_form_volume() {
+    let mut cases = Vec::with_capacity(SIZES.len() * STYLES.len());
     for size in SIZES {
         for (i, style) in STYLES.iter().enumerate() {
-            let got: f64 = pieces(&sized(*style, size)).iter().map(|p| volume(&p.body)).sum();
-            close(got, style_volume(style, size), &format!("style {i} at {size:?}"));
+            cases.push((size, i, *style));
         }
     }
+    run_cases_parallel(&cases, |&(size, i, style)| {
+        let got: f64 = pieces(&sized(style, size)).iter().map(|p| volume(&p.body)).sum();
+        close(got, style_volume(&style, size), &format!("style {i} at {size:?}"));
+    });
 }
 
 /// Every body of every style passes the kernel's check, at every size in `SIZES`, on the axis and
 /// moved to a spot with a tilted normal.
 #[test]
 fn every_body_of_every_style_passes_the_check() {
-    for (at, normal) in [([0.0; 3], [0.0, 0.0, 1.0]), ([10.0, -3.0, 7.0], [1.0, 2.0, -2.0])] {
+    let poses = [([0.0; 3], [0.0, 0.0, 1.0]), ([10.0, -3.0, 7.0], [1.0, 2.0, -2.0])];
+    let mut cases = Vec::with_capacity(poses.len() * SIZES.len() * STYLES.len());
+    for (at, normal) in poses {
         for size in SIZES {
             for (i, style) in STYLES.iter().enumerate() {
-                for piece in pieces(&SpotWeld { at, normal, ..sized(*style, size) }) {
-                    check(&piece.body, &format!("style {i} at {size:?} {at:?} {:?}/{:?}", piece.zone, piece.side));
-                }
+                cases.push((at, normal, size, i, *style));
             }
         }
     }
+    run_cases_parallel(&cases, |&(at, normal, size, i, style)| {
+        for piece in pieces(&SpotWeld { at, normal, ..sized(style, size) }) {
+            check(&piece.body, &format!("style {i} at {size:?} {at:?} {:?}/{:?}", piece.zone, piece.side));
+        }
+    });
 }
 
 /// A ball of the spot diameter shows on a face only where its radius passes that sheet: on two

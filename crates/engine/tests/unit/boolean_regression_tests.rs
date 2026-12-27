@@ -16,9 +16,25 @@ use crate::Session;
 fn partial_face_contact_pattern_has_analytic_material() {
     // Repeated construction exposes re-imprinting a cylinder through both of its
     // side faces, which can create a redundant arc along the first imprint.
-    for _ in 0..8 {
-        check_partial_face_contact_pattern();
-    }
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        while next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+                            check_partial_face_contact_pattern();
+                        }
+                    })
+                    .expect("spawn pattern check worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("pattern check worker panicked");
+        }
+    });
 }
 
 fn check_partial_face_contact_pattern() {
@@ -141,31 +157,61 @@ fn a_thin_hole_revolved_far_from_the_origin_measures() {
 #[test]
 fn a_hole_a_hair_inside_a_rounds_edge_far_from_the_origin_builds() {
     let far = [100000.0, -200000.0, 50000.0];
-    for (at, ring, up, by_hand) in [
-        (far, 0.00002, false, 48156636807227.806),
-        (far, 0.00003, false, 48156636831757.36),
-        (far, 0.0001, false, 48156637003464.25),
-        ([0.0; 3], 0.00002, false, 48156636807227.806),
-        (far, 0.00002, true, 48156636807227.806),
-        ([0.0; 3], 0.00002, true, 48156636807227.806),
-    ] {
+    let build_base = |at: [f64; 3]| {
         let [x, y, z] = at;
-        let (from, down) = if up { (z, 1.0) } else { (z + 32000.0, -1.0) };
         let script = json!({"commands": [
             {"command": "solid.cylinder", "params": {"radius": 40000.0, "height": 8000.0, "base": at, "axis": [0, 0, 1], "operation": "new", "name": "A", "body_name": "A"}},
             {"command": "solid.cone", "params": {"radius": 20000.0, "top_radius": 14600.0, "height": 24000.0, "base": [x, y, z + 8000.0], "axis": [0, 0, 1], "operation": "join", "name": "B", "targets": ["A"]}},
             {"command": "solid.fillet", "params": {"edges": [[x + 12000.0, y + 16000.0, z + 8000.0]], "radius": 4000.0, "body": "A"}},
-            {"command": "solid.fillet", "params": {"edges": [[x + 8760.0, y + 11680.0, z + 32000.0]], "radius": 3000.0, "body": "A"}},
-            {"command": "solid.hole", "params": {"position": [x, y, from], "direction": [0.0, 0.0, down], "diameter": 24400.0 - 2.0 * ring, "targets": ["A"], "type": "simple"}}
+            {"command": "solid.fillet", "params": {"edges": [[x + 8760.0, y + 11680.0, z + 32000.0]], "radius": 3000.0, "body": "A"}}
         ]});
         let mut s = crate::session();
-        if let Err(e) = s.run_script(&script) {
-            panic!("ring {ring} at {at:?}, drilled up {up}: {e}");
+        s.run_script(&script).unwrap_or_else(|e| panic!("base at {at:?}: {e}"));
+        s
+    };
+    // Build the two shared filleted bases once each in parallel, then drill all 6 holes in parallel.
+    let (base_far, base_origin) = std::thread::scope(|scope| {
+        let h_far = std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build_base(far)).expect("spawn far base");
+        let origin = build_base([0.0; 3]);
+        (h_far.join().expect("far base panicked"), origin)
+    });
+    let cases = [
+        (far, 0.00002, false, 48156636807227.806, base_far.scratch()),
+        (far, 0.00003, false, 48156636831757.36, base_far.scratch()),
+        (far, 0.0001, false, 48156637003464.25, base_far.scratch()),
+        ([0.0; 3], 0.00002, false, 48156636807227.806, base_origin.scratch()),
+        (far, 0.00002, true, 48156636807227.806, base_far),
+        ([0.0; 3], 0.00002, true, 48156636807227.806, base_origin),
+    ];
+    let queue = std::sync::Mutex::new(cases.into_iter());
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(6);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let next = queue.lock().unwrap().next();
+                            let Some((at, ring, up, by_hand, mut s)) = next else { break };
+                            let [x, y, z] = at;
+                            let (from, down) = if up { (z, 1.0) } else { (z + 32000.0, -1.0) };
+                            let params = json!({"position": [x, y, from], "direction": [0.0, 0.0, down], "diameter": 24400.0 - 2.0 * ring, "targets": ["A"], "type": "simple"});
+                            if let Err(e) = s.execute("solid.hole", &params) {
+                                panic!("ring {ring} at {at:?}, drilled up {up}: {e}");
+                            }
+                            assert_eq!(s.model.state().bodies.len(), 1, "ring {ring} at {at:?}, drilled up {up}");
+                            let got = volume(&s, "A");
+                            assert!((got - by_hand).abs() <= 1e-12 * by_hand, "ring {ring} at {at:?}, drilled up {up}: volume {got}, by hand {by_hand}");
+                        }
+                    })
+                    .expect("spawn hole worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("hole worker panicked");
         }
-        assert_eq!(s.model.state().bodies.len(), 1, "ring {ring} at {at:?}, drilled up {up}");
-        let got = volume(&s, "A");
-        assert!((got - by_hand).abs() <= 1e-12 * by_hand, "ring {ring} at {at:?}, drilled up {up}: volume {got}, by hand {by_hand}");
-    }
+    });
 }
 
 /// Beside #29904: ordinary round features in a 60 by 60 by 10 plate build at the origin and about
@@ -2995,15 +3041,29 @@ fn joined_loft_frames_reference_mesh_covers_each_face_once() {
 /// the volume per wall must fall by the same amount from 0.3 to 0.5 as from 0.5 to 0.7.
 #[test]
 fn a_frame_of_lofted_tubes_is_hollowed_open_at_its_head() {
-    let mut per_wall = Vec::new();
-    for (wall, want) in [(0.3, 103_992.251_1), (0.5, 172_713.483_8), (0.7, 240_949.443)] {
-        let mut s = replay(include_str!("../../../../examples/regressions/front_triangle_hull_triangle.json"));
-        s.execute("solid.shell", &json!({"faces": [[452.6996427211344, 15.383256196922314, 634.9373942556024]], "thickness": wall})).unwrap();
-        let m = s.execute("inspect.measure", &json!({})).unwrap();
-        let got = m["bodies"][0]["volume_mm3"].as_f64().unwrap();
-        assert!((got - want).abs() < 1e-6 * want, "wall {wall}: {got} against {want}");
-        per_wall.push(got / wall);
-    }
+    // Replay the lofted bicycle frame once, clone its evaluated session via `scratch()`, and shell
+    // all three wall thicknesses concurrently on 8 MiB worker stacks.
+    let base = replay(include_str!("../../../../examples/regressions/front_triangle_hull_triangle.json"));
+    let tasks = [(0.3, 103_992.251_1, base.scratch()), (0.5, 172_713.483_8, base.scratch()), (0.7, 240_949.443, base)];
+    let per_wall: Vec<f64> = std::thread::scope(|scope| {
+        let handles: Vec<_> = tasks
+            .into_iter()
+            .map(|(wall, want, mut s)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        s.execute("solid.shell", &json!({"faces": [[452.6996427211344, 15.383256196922314, 634.9373942556024]], "thickness": wall}))
+                            .unwrap();
+                        let m = s.execute("inspect.measure", &json!({})).unwrap();
+                        let got = m["bodies"][0]["volume_mm3"].as_f64().unwrap();
+                        assert!((got - want).abs() < 1e-6 * want, "wall {wall}: {got} against {want}");
+                        got / wall
+                    })
+                    .expect("spawn frame shell worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().expect("frame shell worker panicked")).collect()
+    });
     let [thin, middle, thick] = per_wall[..] else { panic!("three walls") };
     assert!(((thin - middle) - (middle - thick)).abs() < 0.01 * (thin - middle), "{per_wall:?}");
 }

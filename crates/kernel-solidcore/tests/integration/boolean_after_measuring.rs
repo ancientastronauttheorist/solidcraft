@@ -8,14 +8,14 @@ use solidcraft_kernel_solidcore::{Body, BoolOp, Validation, boolean, box_solid, 
 /// A prism 14.9434 mm high whose straight edges are bowed 0.00819 mm off their faces, so the
 /// import gives them a tolerance of twice that. Its base is the parallelogram on the two sides
 /// below, from the origin.
-const PRISM: &str = include_str!("fixtures/edges-off-their-faces.step");
+const PRISM: &str = include_str!("../fixtures/edges-off-their-faces.step");
 const SIDES: [[f64; 2]; 2] = [[4.177784, 19.558786], [-7.951541, 1.69846]];
 
 /// A four-sided prism 19.1981 mm high, four of its edges bowed up to 0.0035 mm off their faces.
-const FOUR_SIDED: &str = include_str!("fixtures/four-sided-prism-edges-off-their-faces.step");
+const FOUR_SIDED: &str = include_str!("../fixtures/four-sided-prism-edges-off-their-faces.step");
 
 /// A block, eight of its edges bowed up to 0.00415 mm off their faces.
-const BLOCK: &str = include_str!("fixtures/block-edges-bowed-off-their-faces.step");
+const BLOCK: &str = include_str!("../fixtures/block-edges-bowed-off-their-faces.step");
 
 /// `tool` combined with the part of `text` as a feature of a design does it, at `rigor`: the
 /// result's volume, its tolerance, and the widest tolerance of its edges and vertices.

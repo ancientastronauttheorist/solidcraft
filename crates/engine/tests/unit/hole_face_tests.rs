@@ -2675,50 +2675,70 @@ fn a_start_is_on_a_face_by_the_same_fixed_lengths_at_every_size() {
     let torus = json!({"cmd": "solid.torus", "major": 20, "minor": 5});
     cases.push(("torus inner side".into(), vec![torus.clone()], Vec3::new(15.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), false));
     cases.push(("torus outer side".into(), vec![torus], Vec3::new(25.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0), true));
-    for (kind, solids, face, dir, convex) in &cases {
-        for (off, expect) in [
-            (1e-7, "on"),
-            (-1e-7, "on"),
-            (1e-4, if *convex { "moved" } else { "in" }),
-            (1e-2, if *convex { "moved" } else { "in" }),
-            (0.5, "in"),
-            (3.0, "in"),
-            (-1e-3, "moved"),
-            (-3.0, "moved"),
-        ] {
-            let what = format!("{kind}, start {off} mm inside");
-            let mut s = crate::session();
-            for solid in solids {
-                let mut solid = solid.clone();
-                let cmd = solid.as_object_mut().and_then(|o| o.remove("cmd")).unwrap();
-                run(&mut s, cmd.as_str().unwrap(), solid);
-            }
-            let start = *face + *dir * off;
-            let hole = json!({"position": [start.x, start.y, start.z], "direction": [dir.x, dir.y, dir.z], "diameter": 4, "depth": 3, "name": "H"});
-            match s.execute("solid.hole", &hole) {
-                Err(e) => {
-                    assert_eq!(expect, "in", "{what}: refused: {e}");
-                    assert!(e.to_string().contains("is not on a face of a body"), "{what}: {e}");
-                }
-                Ok(reply) => {
-                    assert_ne!(expect, "in", "{what}: accepted ({reply}), so a start in the material was taken onto the face");
-                    assert_eq!(said(&s, "H"), "", "{what}");
-                    let note = reply["note"].as_str().unwrap_or_default();
-                    if expect == "on" {
-                        assert!(note.is_empty(), "{what}: {reply}");
-                    } else {
-                        assert!(note.contains(&format!("Start moved {} mm", off.abs())), "{what}: {reply}");
-                    }
-                    let (empty, solid) = (*face + *dir * 2.99, *face + *dir * 3.01);
-                    assert!(!solid_at(&s, empty.x, empty.y, empty.z) && solid_at(&s, solid.x, solid.y, solid.z), "{what}: the bore ends 3 deep");
-                    run(&mut s, "timeline.suppress", json!({"feature": "H"}));
-                    let f = s.doc.find_feature("H").unwrap().clone();
-                    let at = solidcraft_doc::hole_start(&s.model.state(), &f, start, *dir);
-                    assert!(at.dist(*face) < 1e-6, "{what}: the hole starts at {at:?}, not on the face at {face:?}");
-                }
-            }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((kind, solids, face, dir, convex)) = cases.get(idx) else { break };
+                            let mut base = crate::session();
+                            for solid in solids {
+                                let mut solid = solid.clone();
+                                let cmd = solid.as_object_mut().and_then(|o| o.remove("cmd")).unwrap();
+                                run(&mut base, cmd.as_str().unwrap(), solid);
+                            }
+                            for (off, expect) in [
+                                (1e-7, "on"),
+                                (-1e-7, "on"),
+                                (1e-4, if *convex { "moved" } else { "in" }),
+                                (1e-2, if *convex { "moved" } else { "in" }),
+                                (0.5, "in"),
+                                (3.0, "in"),
+                                (-1e-3, "moved"),
+                                (-3.0, "moved"),
+                            ] {
+                                let what = format!("{kind}, start {off} mm inside");
+                                let mut s = base.scratch();
+                                let start = *face + *dir * off;
+                                let hole = json!({"position": [start.x, start.y, start.z], "direction": [dir.x, dir.y, dir.z], "diameter": 4, "depth": 3, "name": "H"});
+                                match s.execute("solid.hole", &hole) {
+                                    Err(e) => {
+                                        assert_eq!(expect, "in", "{what}: refused: {e}");
+                                        assert!(e.to_string().contains("is not on a face of a body"), "{what}: {e}");
+                                    }
+                                    Ok(reply) => {
+                                        assert_ne!(expect, "in", "{what}: accepted ({reply}), so a start in the material was taken onto the face");
+                                        assert_eq!(said(&s, "H"), "", "{what}");
+                                        let note = reply["note"].as_str().unwrap_or_default();
+                                        if expect == "on" {
+                                            assert!(note.is_empty(), "{what}: {reply}");
+                                        } else {
+                                            assert!(note.contains(&format!("Start moved {} mm", off.abs())), "{what}: {reply}");
+                                        }
+                                        let (empty, solid) = (*face + *dir * 2.99, *face + *dir * 3.01);
+                                        assert!(!solid_at(&s, empty.x, empty.y, empty.z) && solid_at(&s, solid.x, solid.y, solid.z), "{what}: the bore ends 3 deep");
+                                        run(&mut s, "timeline.suppress", json!({"feature": "H"}));
+                                        let f = s.doc.find_feature("H").unwrap().clone();
+                                        let at = solidcraft_doc::hole_start(&s.model.state(), &f, start, *dir);
+                                        assert!(at.dist(*face) < 1e-6, "{what}: the hole starts at {at:?}, not on the face at {face:?}");
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
         }
-    }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A pocket 4 x 4 x 2 cut from the top (z = 0) of a 10 x 10 x 10 block (z -10..0), then a drilled

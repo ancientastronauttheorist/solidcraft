@@ -3017,7 +3017,7 @@ fn rounded_combine_corner_patches_keep_their_own_names() {
     assert!(faces.iter().any(|f| f["name"] == floor), "the unsplit pocket floor keeps {floor}: {after}");
 }
 
-fn symmetric_thicken_skin_copy() -> Session {
+fn symmetric_thicken_loft() -> Session {
     let mut s = Session::default();
     for (command, params) in [
         ("sketch.create", json!({"plane": "XY", "name": "Low"})),
@@ -3027,6 +3027,15 @@ fn symmetric_thicken_skin_copy() -> Session {
         ("sketch.line", json!({"points": [[0, 20], [0, -20]]})),
         ("sketch.finish", json!({})),
         ("surface.loft", json!({"sections": [{"sketch": "Low", "curves": ["l1"]}, {"sketch": "High", "curves": ["l1"]}]})),
+    ] {
+        run(&mut s, command, params);
+    }
+    s
+}
+
+fn symmetric_thicken_skin_copy() -> Session {
+    let mut s = symmetric_thicken_loft();
+    for (command, params) in [
         ("surface.thicken", json!({"bodies": ["Body1"], "thickness": "3 mm", "symmetric": true, "body_name": "Vane"})),
         ("solid.move", json!({"bodies": ["Vane"], "angle": "90 deg", "origin": [0, 0, 25], "copy": true})),
     ] {
@@ -3097,43 +3106,66 @@ fn saved_symmetric_thicken_skin_names_survive_a_copy_and_reopen() {
 /// An inner copy suffix belongs to the source face; only the outer one is an instance.
 #[test]
 fn saved_symmetric_thicken_skin_names_nested_copy() {
-    let mut doc = (*symmetric_thicken_skin_copy().doc).clone();
-    doc.features.truncate(3);
-    let mut s = Session::new(doc);
+    let mut s = symmetric_thicken_loft();
     run(&mut s, "solid.move", json!({"bodies": ["Body1"], "angle": "90 deg", "copy": true}));
     run(&mut s, "surface.thicken", json!({"bodies": ["Body1 (2)"], "thickness": "3 mm", "symmetric": true, "body_name": "Nested"}));
     run(&mut s, "solid.move", json!({"bodies": ["Nested"], "angle": "90 deg", "copy": true}));
     let copy = s.doc.features[3].id;
     let thicken = s.doc.features[4].id;
     let outer = s.doc.features[5].id;
-    for format in ["solidcraft/83", "solidcraft/85"] {
-        for (body, suffix) in [("Nested", String::new()), ("Nested (2)", format!("@F{outer}.1"))] {
-            let mut saved: Value = serde_json::from_str(&s.doc.to_json()).unwrap();
-            saved["features"].as_array_mut().unwrap().push(json!({
-                "id": 100, "name": "SavedShell", "type": "shell", "suppressed": false,
-                "body": body, "thickness": "3 mm", "faces": [[0, 0, 25], [0, 0, 25]],
-                "face_names": [format!("F{thicken}:inner(F3:side:l1@F{copy}.1)#1{suffix}"),
-                               format!("F{thicken}:inner(F3:side:l1@F{copy}.1)#2{suffix}")]
-            }));
-            saved["next_id"] = json!(101);
-            saved.as_object_mut().unwrap().remove("format_pending");
-            saved["format"] = json!(format);
-            let reopened = solidcraft_doc::Document::from_json(&saved.to_string()).unwrap();
-            let migrated: Value = serde_json::from_str(&reopened.to_json()).unwrap();
-            let refs = &migrated["features"].as_array().unwrap().last().unwrap()["face_names"];
-            let mut actual: Vec<_> = refs.as_array().unwrap().iter().map(|name| name.as_str().unwrap().to_owned()).collect();
-            actual.sort();
-            let mut expected = vec![format!("F3:side:l1@F{copy}.1{suffix}"), format!("F{thicken}:inner(F3:side:l1@F{copy}.1){suffix}")];
-            expected.sort();
-            assert_eq!(actual, expected, "{format}: {body}");
-            let mut cold = Session::new(reopened);
-            run(&mut cold, "model.faces", json!({"body": body}));
-            assert_eq!(error(&cold, "SavedShell"), None, "{format}: {body}");
-            let state = cold.model.state();
-            let built = state.body(body).unwrap();
-            assert!(solidcraft_kernel::measure(&built.body).unwrap().volume > 0.0);
+    let base_json = s.doc.to_json();
+    let cases = [
+        ("solidcraft/83", "Nested", String::new()),
+        ("solidcraft/83", "Nested (2)", format!("@F{outer}.1")),
+        ("solidcraft/85", "Nested", String::new()),
+        ("solidcraft/85", "Nested (2)", format!("@F{outer}.1")),
+    ];
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((format, body, suffix)) = cases.get(idx) else { break };
+                            let mut saved: Value = serde_json::from_str(&base_json).unwrap();
+                            saved["features"].as_array_mut().unwrap().push(json!({
+                                "id": 100, "name": "SavedShell", "type": "shell", "suppressed": false,
+                                "body": body, "thickness": "3 mm", "faces": [[0, 0, 25], [0, 0, 25]],
+                                "face_names": [format!("F{thicken}:inner(F3:side:l1@F{copy}.1)#1{suffix}"),
+                                               format!("F{thicken}:inner(F3:side:l1@F{copy}.1)#2{suffix}")]
+                            }));
+                            saved["next_id"] = json!(101);
+                            saved.as_object_mut().unwrap().remove("format_pending");
+                            saved["format"] = json!(format);
+                            let reopened = solidcraft_doc::Document::from_json(&saved.to_string()).unwrap();
+                            let migrated: Value = serde_json::from_str(&reopened.to_json()).unwrap();
+                            let refs = &migrated["features"].as_array().unwrap().last().unwrap()["face_names"];
+                            let mut actual: Vec<_> = refs.as_array().unwrap().iter().map(|name| name.as_str().unwrap().to_owned()).collect();
+                            actual.sort();
+                            let mut expected =
+                                vec![format!("F3:side:l1@F{copy}.1{suffix}"), format!("F{thicken}:inner(F3:side:l1@F{copy}.1){suffix}")];
+                            expected.sort();
+                            assert_eq!(actual, expected, "{format}: {body}");
+                            let mut cold = Session::new(reopened);
+                            run(&mut cold, "model.faces", json!({"body": body}));
+                            assert_eq!(error(&cold, "SavedShell"), None, "{format}: {body}");
+                            let state = cold.model.state();
+                            let built = state.body(body).unwrap();
+                            assert!(solidcraft_kernel::measure(&built.body).unwrap().volume > 0.0);
+                        }
+                    })
+                    .unwrap(),
+            );
         }
-    }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #7595: old offset-cut names numbered both the wall and the two `top` caps.

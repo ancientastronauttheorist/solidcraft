@@ -478,30 +478,49 @@ fn editing_a_double_helical_gear_mirrors_the_new_half_not_the_old_gear() {
     // An edit first builds the saved gear in a throwaway copy of the design, which still holds the
     // old gear, to learn its feature kinds. A mirror naming the first body in the design united the
     // old whole gear with its own mirror image there, and left the copy's new gear one half high.
-    let mut twin = crate::session();
-    run(&mut twin, "gear.insert", json!({"module": 2, "teeth": 20, "face_width": 10}));
-    let straight = volume(&mut twin);
-    let mut s = crate::session();
     let gear = json!({"module": 2, "teeth": 20, "face_width": 10, "helix_angle": 20, "double_helical": true, "name": "G"});
-    run(&mut s, "gear.insert", gear.clone());
+    let gear_init = gear.clone();
+    let spawn = |f: Box<dyn FnOnce() + Send>| std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn(f).unwrap();
+    let (tx20, rx20) = std::sync::mpsc::channel();
+    let (tx22, rx22) = std::sync::mpsc::channel();
+    let h20 = spawn(Box::new(move || {
+        let mut twin = crate::session();
+        run(&mut twin, "gear.insert", json!({"module": 2, "teeth": 20, "face_width": 10}));
+        tx20.send(volume(&mut twin)).unwrap();
+    }));
+    let h22 = spawn(Box::new(move || {
+        let mut twin = crate::session();
+        run(&mut twin, "gear.insert", json!({"module": 2, "teeth": 22, "face_width": 10}));
+        tx22.send(volume(&mut twin)).unwrap();
+    }));
+    let mut s = crate::session();
+    run(&mut s, "gear.insert", gear_init);
     // What the edit's probe builds: the same gear again beside the whole old one. Each is both
     // halves, the straight twin's volume over the whole face width.
     let mut probe = s.scratch();
-    run(&mut probe, "gear.insert", gear);
-    let both = volumes_and_heights(&mut probe);
-    assert_eq!(both.len(), 2, "{both:?}");
-    for (v, low, top) in both {
-        assert!((v - straight).abs() < 0.005 * straight && low.abs() < 1e-6 && (top - 10.0).abs() < 1e-6, "{v} {low}..{top} vs {straight}");
-    }
+    let (tx_probe, rx_probe) = std::sync::mpsc::channel();
+    let h_probe = spawn(Box::new(move || {
+        run(&mut probe, "gear.insert", gear);
+        tx_probe.send(volumes_and_heights(&mut probe)).unwrap();
+    }));
     // And the edit itself: 22 teeth, both halves, the old teeth gone.
-    let mut twin = crate::session();
-    run(&mut twin, "gear.insert", json!({"module": 2, "teeth": 22, "face_width": 10}));
-    let straight = volume(&mut twin);
     run(&mut s, "gear.edit", json!({"component": "G", "teeth": 22}));
     let edited = volumes_and_heights(&mut s);
+
+    h20.join().unwrap();
+    h22.join().unwrap();
+    h_probe.join().unwrap();
+    let straight_20 = rx20.recv().unwrap();
+    let straight_22 = rx22.recv().unwrap();
+    let both = rx_probe.recv().unwrap();
+
+    assert_eq!(both.len(), 2, "{both:?}");
+    for (v, low, top) in both {
+        assert!((v - straight_20).abs() < 0.005 * straight_20 && low.abs() < 1e-6 && (top - 10.0).abs() < 1e-6, "{v} {low}..{top} vs {straight_20}");
+    }
     assert_eq!(edited.len(), 1, "{edited:?}");
     let (v, low, top) = edited[0];
-    assert!((v - straight).abs() < 0.005 * straight && low.abs() < 1e-6 && (top - 10.0).abs() < 1e-6, "{v} {low}..{top} vs {straight}");
+    assert!((v - straight_22).abs() < 0.005 * straight_22 && low.abs() < 1e-6 && (top - 10.0).abs() < 1e-6, "{v} {low}..{top} vs {straight_22}");
 }
 
 #[test]

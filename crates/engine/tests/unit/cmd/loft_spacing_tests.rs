@@ -388,7 +388,7 @@ fn a_new_loft_between_coaxial_circles_is_round_and_a_saved_one_stays_as_it_was()
 #[test]
 fn a_loft_the_new_spacing_cannot_make_is_made_with_the_old_one() {
     type Section = (f64, &'static [[f64; 2]]);
-    let lofts: [(&str, &[Section], f64); 3] = [
+    let lofts: [(&'static str, &'static [Section], f64); 3] = [
         (
             "Gaping",
             &[
@@ -420,30 +420,8 @@ fn a_loft_the_new_spacing_cannot_make_is_made_with_the_old_one() {
             59092.05252133777,
         ),
     ];
-    let mut s = crate::session();
-    for (body, sections, _) in &lofts {
-        let solid = *body != "Sheet";
-        let mut picked = vec![];
-        for (i, (z, points)) in sections.iter().enumerate() {
-            let name = format!("{body} {i}");
-            run(&mut s, "sketch.create", json!({"name": name, "plane": {"origin": [0, 0, z], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}));
-            match points {
-                [start, through, end] => {
-                    run(&mut s, "sketch.arc.three_point", json!({"start": start, "through": through, "end": end, "id": "wall"}));
-                    if solid {
-                        run(&mut s, "sketch.line", json!({"points": [end, start]}));
-                    }
-                }
-                line => drop(run(&mut s, "sketch.line", json!({"points": line, "ids": ["wall"]}))),
-            }
-            run(&mut s, "sketch.finish", json!({}));
-            picked.push(if solid { json!({"sketch": name}) } else { json!({"sketch": name, "curves": ["wall"]}) });
-        }
-        let command = if solid { "solid.loft" } else { "surface.loft" };
-        run(&mut s, command, json!({"sections": picked, "body_name": body, "name": format!("{body} loft")}));
-    }
     type Circle = (f64, [f64; 2], f64);
-    let rounds: [(&str, [Circle; 4], f64); 2] = [
+    let rounds: [(&'static str, [Circle; 4], f64); 2] = [
         ("Kinked", [(0.0, [0.0, 0.0], 18.0), (12.5, [0.0, 0.0], 7.4), (22.4, [0.0, 0.0], 4.3), (23.5, [0.0, 0.0], 12.7)], 7346.008483689958),
         (
             "Inside out",
@@ -451,38 +429,90 @@ fn a_loft_the_new_spacing_cannot_make_is_made_with_the_old_one() {
             36743.49052508235,
         ),
     ];
-    for (body, sections, _) in &rounds {
-        let mut picked = vec![];
-        for (i, (z, center, radius)) in sections.iter().enumerate() {
-            let name = format!("{body} {i}");
-            run(&mut s, "sketch.create", json!({"name": name, "plane": {"origin": [0, 0, z], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}));
-            run(&mut s, "sketch.circle.center", json!({"center": center, "radius": radius}));
-            run(&mut s, "sketch.finish", json!({}));
-            picked.push(json!({"sketch": name}));
-        }
-        run(&mut s, "solid.loft", json!({"sections": picked, "body_name": body, "name": format!("{body} loft")}));
+    enum Job {
+        Arc(&'static str, &'static [Section], f64),
+        Round(&'static str, [Circle; 4], f64),
     }
-    let made: Vec<(&str, f64)> =
-        lofts.iter().map(|(body, _, made)| (*body, *made)).chain(rounds.iter().map(|(body, _, made)| (*body, *made))).collect();
-    let mut again = Session::new(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap());
-    for s in [&mut s, &mut again] {
-        for &(body, made) in &made {
-            assert!(measured(s, &format!("{body} loft")), "{body} is a new loft");
-            close(size(s, body), made, body);
-            let check = solidcraft_kernel::validity(&s.world_state().unwrap().body(body).unwrap().body);
-            assert!(check.ok(), "{body}: {check:?}");
+    let jobs: Vec<Job> =
+        lofts.into_iter().map(|(b, sec, m)| Job::Arc(b, sec, m)).chain(rounds.into_iter().map(|(b, sec, m)| Job::Round(b, sec, m))).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(job) = jobs.get(idx) else { break };
+                            let (body, made, mut s) = match job {
+                                Job::Arc(body, sections, made) => {
+                                    let mut s = crate::session();
+                                    let solid = *body != "Sheet";
+                                    let mut picked = vec![];
+                                    for (i, (z, points)) in sections.iter().enumerate() {
+                                        let name = format!("{body} {i}");
+                                        run(&mut s, "sketch.create", json!({"name": name, "plane": {"origin": [0, 0, z], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}));
+                                        match points {
+                                            [start, through, end] => {
+                                                run(&mut s, "sketch.arc.three_point", json!({"start": start, "through": through, "end": end, "id": "wall"}));
+                                                if solid {
+                                                    run(&mut s, "sketch.line", json!({"points": [end, start]}));
+                                                }
+                                            }
+                                            line => drop(run(&mut s, "sketch.line", json!({"points": line, "ids": ["wall"]}))),
+                                        }
+                                        run(&mut s, "sketch.finish", json!({}));
+                                        picked.push(if solid { json!({"sketch": name}) } else { json!({"sketch": name, "curves": ["wall"]}) });
+                                    }
+                                    let command = if solid { "solid.loft" } else { "surface.loft" };
+                                    run(&mut s, command, json!({"sections": picked, "body_name": body, "name": format!("{body} loft")}));
+                                    (*body, *made, s)
+                                }
+                                Job::Round(body, sections, made) => {
+                                    let mut s = crate::session();
+                                    let mut picked = vec![];
+                                    for (i, (z, center, radius)) in sections.iter().enumerate() {
+                                        let name = format!("{body} {i}");
+                                        run(&mut s, "sketch.create", json!({"name": name, "plane": {"origin": [0, 0, z], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}));
+                                        run(&mut s, "sketch.circle.center", json!({"center": center, "radius": radius}));
+                                        run(&mut s, "sketch.finish", json!({}));
+                                        picked.push(json!({"sketch": name}));
+                                    }
+                                    run(&mut s, "solid.loft", json!({"sections": picked, "body_name": body, "name": format!("{body} loft")}));
+                                    (*body, *made, s)
+                                }
+                            };
+                            let doc_json = s.doc.to_json();
+                            let mut again = Session::new(solidcraft_doc::Document::from_json(&doc_json).unwrap());
+                            for sess in [&mut s, &mut again] {
+                                assert!(measured(sess, &format!("{body} loft")), "{body} is a new loft");
+                                close(size(sess, body), made, body);
+                                let check = solidcraft_kernel::validity(&sess.world_state().unwrap().body(body).unwrap().body);
+                                assert!(check.ok(), "{body}: {check:?}");
+                            }
+                            if body == "Kinked" {
+                                // One that an older version saved can be edited: the edit first makes it as a new loft.
+                                let mut old = serde_json::from_str::<Value>(&doc_json).unwrap();
+                                old_spacing(&mut old);
+                                let mut old = Session::new(solidcraft_doc::Document::from_json(&old.to_string()).unwrap());
+                                let params = json!({"sections": (0..4).map(|i| json!({"sketch": format!("Kinked {i}")})).collect::<Vec<_>>(), "body_name": "Kinked"});
+                                assert!(!measured(&old, "Kinked loft"));
+                                run(&mut old, "timeline.redefine", json!({"feature": "Kinked loft", "command": "solid.loft", "params": params}));
+                                assert!(!measured(&old, "Kinked loft"));
+                                close(size(&mut old, "Kinked"), 7346.008483689958, "Kinked, edited");
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
         }
-    }
-
-    // One that an older version saved can be edited: the edit first makes it as a new loft.
-    let mut old = serde_json::from_str::<Value>(&s.doc.to_json()).unwrap();
-    old_spacing(&mut old);
-    let mut old = Session::new(solidcraft_doc::Document::from_json(&old.to_string()).unwrap());
-    let params = json!({"sections": (0..4).map(|i| json!({"sketch": format!("Kinked {i}")})).collect::<Vec<_>>(), "body_name": "Kinked"});
-    assert!(!measured(&old, "Kinked loft"));
-    run(&mut old, "timeline.redefine", json!({"feature": "Kinked loft", "command": "solid.loft", "params": params}));
-    assert!(!measured(&old, "Kinked loft"));
-    close(size(&mut old, "Kinked"), 7346.008483689958, "Kinked, edited");
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The old spacing is taken only for a solid that has its sections. Through these circles and

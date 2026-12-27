@@ -213,14 +213,60 @@ fn a_top_round_ending_just_outside_a_bore_builds_at_every_gap() {
 fn a_posts_rims_round_beside_the_round_of_a_boss_foot() {
     let post = cylinder(Vec3::ZERO, Vec3::Z, 10.0, 20.0).unwrap();
     let volume = |b: &Body| measure(b).unwrap().volume;
-    for (boss, foot, rim) in [(5.0, 4.0, 1.5), (5.0, 4.0, 2.3), (4.0, 4.0, 2.8)] {
+    let build_footed = |boss: f64, foot: f64| -> (Body, f64) {
         let side = cylinder(Vec3::Z * 10.0, -Vec3::Y, boss, 20.0).unwrap();
         let joined = boolean(&post, &side, BoolOp::Union).unwrap().unwrap();
         let footed = fillet(&joined, &[Vec3::new(0.0, -10.0, 10.0 + boss)], foot).unwrap();
-        let (top, bottom) = (Vec3::new(-8.0, 6.0, 20.0), Vec3::new(-8.0, 6.0, 0.0));
-        let taken = |rims: &[Vec3]| volume(&footed) - volume(&fillet(&footed, rims, rim).unwrap());
-        let (one, other, both) = (taken(&[top]), taken(&[bottom]), taken(&[top, bottom]));
-        let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+        let vol = volume(&footed);
+        (footed, vol)
+    };
+    let (footed_5, footed_4) = std::thread::scope(|scope| {
+        let h = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn_scoped(scope, || build_footed(4.0, 4.0)).unwrap();
+        let f5 = build_footed(5.0, 4.0);
+        (f5, h.join().unwrap())
+    });
+    let bases = [footed_5, footed_4];
+    let cases = [(0usize, 5.0_f64, 4.0_f64, 1.5_f64), (0, 5.0, 4.0, 2.3), (1, 4.0, 4.0, 2.8)];
+    let (top, bottom) = (Vec3::new(-8.0, 6.0, 20.0), Vec3::new(-8.0, 6.0, 0.0));
+    let rim_sets: [&[Vec3]; 3] = [&[top], &[bottom], &[top, bottom]];
+    // 3 cases x 3 rim sets = 9 independent rim-fillet jobs (heaviest both-rims jobs first).
+    let mut jobs: Vec<(usize, usize)> = Vec::with_capacity(9);
+    for rim_idx in [2usize, 0, 1] {
+        for case_idx in 0..cases.len() {
+            jobs.push((case_idx, rim_idx));
+        }
+    }
+    let results: Vec<std::sync::Mutex<Option<f64>>> = (0..9).map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(case_idx, rim_idx)) = jobs.get(j) else { break };
+                            let (base_idx, _, _, rim) = cases[case_idx];
+                            let (ref footed, base_vol) = bases[base_idx];
+                            let taken = base_vol - volume(&fillet(footed, rim_sets[rim_idx], rim).unwrap());
+                            *results[case_idx * 3 + rim_idx].lock().unwrap() = Some(taken);
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    for (case_idx, &(_, boss, foot, rim)) in cases.iter().enumerate() {
+        let one = results[case_idx * 3].lock().unwrap().unwrap();
+        let other = results[case_idx * 3 + 1].lock().unwrap().unwrap();
+        let both = results[case_idx * 3 + 2].lock().unwrap().unwrap();
         assert!(one > 0.0 && near(one, other) && near(both, 2.0 * one), "boss {boss}, foot {foot}, rim {rim}: {one}, {other}, {both}");
     }
 }

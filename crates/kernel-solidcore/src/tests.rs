@@ -1669,19 +1669,6 @@ fn sweep_pipe_3d_corner_after_arc_builds_at_every_diameter() {
         let t = axis.cross(a - center).normalized().unwrap();
         Plane::from_normal(a, if angle >= 0.0 { t } else { -t }).unwrap()
     };
-    for (tag, plane1) in [("pipe", plane1_pipe), ("custom", plane1_custom)] {
-        for d in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 30.0] {
-            let r = d * 0.5;
-            let disc = Region2 { outer: Loop2::circle(Vec2::ZERO, r), holes: vec![] };
-            let body = sweep(&plane1, &disc, &path1).unwrap_or_else(|e| panic!("case1[{tag}] d={d}: {e}"));
-            let chk = body.smlib().unwrap().check(solidcraft_smlib::CheckLevel::All).unwrap();
-            assert!(chk.is_valid(), "case1[{tag}] d={d} invalid: {}", chk.text);
-            let vol = measure(&body).unwrap().volume;
-            let expected = std::f64::consts::PI * r * r * len1;
-            assert!(rel(vol, expected) < 1e-3, "case1[{tag}] d={d}: vol={vol} vs expected={expected}");
-        }
-    }
-
     // Case 2 (#30355): line + quarter arc R 50 + 90° corner + line + quarter arc R 50.
     let path2 = [
         PathSeg::Line { a: Vec3::new(0.0, 0.0, 0.0), b: Vec3::new(100.0, 0.0, 0.0) },
@@ -1690,14 +1677,67 @@ fn sweep_pipe_3d_corner_after_arc_builds_at_every_diameter() {
         arc_from_3(Vec3::new(150.0, 80.0, 50.0), Vec3::new(150.0, 95.355, 64.645), Vec3::new(150.0, 130.0, 100.0)),
     ];
     let plane2 = Plane::from_normal(Vec3::ZERO, Vec3::X).unwrap();
+    let case1_ds = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 30.0];
+    let case2_ds = [40.0, 44.0, 46.0, 48.0, 50.0, 51.0, 52.0, 54.0, 56.0, 58.0, 60.0, 62.0, 64.0, 70.0, 80.0];
+    enum Job {
+        Case1(&'static str, Plane, f64),
+        Case2(usize, f64),
+    }
+    let mut jobs = Vec::with_capacity(case1_ds.len() * 2 + case2_ds.len());
+    for (i, &d) in case2_ds.iter().enumerate() {
+        jobs.push(Job::Case2(i, d));
+    }
+    for (tag, plane1) in [("pipe", plane1_pipe), ("custom", plane1_custom)] {
+        for &d in &case1_ds {
+            jobs.push(Job::Case1(tag, plane1, d));
+        }
+    }
+    let case2_vols: Vec<std::sync::Mutex<Option<f64>>> = (0..case2_ds.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(job) = jobs.get(idx) else { break };
+                            match *job {
+                                Job::Case1(tag, plane1, d) => {
+                                    let r = d * 0.5;
+                                    let disc = Region2 { outer: Loop2::circle(Vec2::ZERO, r), holes: vec![] };
+                                    let body = sweep(&plane1, &disc, &path1).unwrap_or_else(|e| panic!("case1[{tag}] d={d}: {e}"));
+                                    let chk = body.smlib().unwrap().check(solidcraft_smlib::CheckLevel::All).unwrap();
+                                    assert!(chk.is_valid(), "case1[{tag}] d={d} invalid: {}", chk.text);
+                                    let vol = measure(&body).unwrap().volume;
+                                    let expected = std::f64::consts::PI * r * r * len1;
+                                    assert!(rel(vol, expected) < 1e-3, "case1[{tag}] d={d}: vol={vol} vs expected={expected}");
+                                }
+                                Job::Case2(slot, d) => {
+                                    let r = d * 0.5;
+                                    let disc = Region2 { outer: Loop2::circle(Vec2::ZERO, r), holes: vec![] };
+                                    let body = sweep(&plane2, &disc, &path2).unwrap_or_else(|e| panic!("case2 d={d}: {e}"));
+                                    let chk = body.smlib().unwrap().check(solidcraft_smlib::CheckLevel::All).unwrap();
+                                    assert!(chk.is_valid(), "case2 d={d} invalid: {}", chk.text);
+                                    let vol = measure(&body).unwrap().volume;
+                                    *case2_vols[slot].lock().unwrap() = Some(vol);
+                                }
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
     let mut prev_vol = 0.0_f64;
-    for d in [40.0, 44.0, 46.0, 48.0, 50.0, 51.0, 52.0, 54.0, 56.0, 58.0, 60.0, 62.0, 64.0, 70.0, 80.0] {
-        let r = d * 0.5;
-        let disc = Region2 { outer: Loop2::circle(Vec2::ZERO, r), holes: vec![] };
-        let body = sweep(&plane2, &disc, &path2).unwrap_or_else(|e| panic!("case2 d={d}: {e}"));
-        let chk = body.smlib().unwrap().check(solidcraft_smlib::CheckLevel::All).unwrap();
-        assert!(chk.is_valid(), "case2 d={d} invalid: {}", chk.text);
-        let vol = measure(&body).unwrap().volume;
+    for (slot, &d) in case2_ds.iter().enumerate() {
+        let vol = case2_vols[slot].lock().unwrap().unwrap();
         assert!(vol > prev_vol, "case2 d={d}: vol={vol} did not grow past {prev_vol}");
         prev_vol = vol;
     }
@@ -7470,116 +7510,161 @@ fn a_saved_moved_copy_whose_history_is_not_one_to_one_is_refused() {
 #[test]
 fn issue_34643_holes_overlapping_by_2e_5_far_from_origin() {
     let lens_area = |r: f64, d: f64| -> f64 { 2.0 * r * r * cad_geom::det::acos(d / (2.0 * r)) - 0.5 * d * (4.0 * r * r - d * d).sqrt() };
-    let mut failed = Vec::new();
-    // Repro 1: linear
-    let (r, h, spacing) = (4.0, 10.0, 7.99998);
-    let want_lin = 120.0 * 40.0 * h - h * (5.0 * std::f64::consts::PI * r * r - 4.0 * lens_area(r, spacing));
-    for (label, c) in [("origin", Vec3::ZERO), ("10k", Vec3::new(10_000.0, -20_000.0, 5_000.0)), ("100k", Vec3::new(100_000.0, -200_000.0, 50_000.0))]
-    {
-        let mut body = box_solid(c, c + Vec3::new(120.0, 40.0, h)).unwrap();
-        let mut ok = true;
-        for i in 0u32..5 {
-            let hole = cylinder(c + Vec3::new(44.00004 + f64::from(i) * spacing, 20.0, 0.0), Vec3::Z, r, h).unwrap();
-            match boolean(&body, &hole, BoolOp::Cut) {
-                Ok(Some(next)) => body = next,
-                Ok(None) => {
-                    failed.push(format!("lin {label} i={i}: empty"));
-                    ok = false;
-                    break;
-                }
-                Err(e) => {
-                    failed.push(format!("lin {label} i={i}: {e}"));
-                    ok = false;
-                    break;
-                }
-            }
-        }
-        if ok {
-            let m = crate::measure(&body).unwrap();
-            let rel = (m.volume - want_lin).abs() / want_lin;
-            if !body.validity().is_empty() || !rel.is_finite() || rel > 1e-5 {
-                failed.push(format!("lin {label}: valid={} rel={rel:.3e}", body.validity().is_empty()));
-            }
-        }
-    }
-    // Repro 2: circular
+    let (r_lin, h_lin, spacing) = (4.0, 10.0, 7.99998);
+    let want_lin = 120.0 * 40.0 * h_lin - h_lin * (5.0 * std::f64::consts::PI * r_lin * r_lin - 4.0 * lens_area(r_lin, spacing));
     let (rc, hc, ring) = (0.05, 0.1, 0.09998);
     let want_circ = hc * (std::f64::consts::PI * 0.4 * 0.4 - 6.0 * std::f64::consts::PI * rc * rc + 6.0 * lens_area(rc, ring));
-    for (label, c) in [("origin", Vec3::ZERO), ("1k", Vec3::new(1_000.0, -2_000.0, 500.0)), ("100k", Vec3::new(100_000.0, -200_000.0, 50_000.0))] {
-        let mut body = cylinder(c, Vec3::Z, 0.4, hc).unwrap();
-        let mut ok = true;
-        for i in 0u32..6 {
-            let ang = f64::from(i) * std::f64::consts::PI / 3.0;
-            let hole = cylinder(c + Vec3::new(ring * cad_geom::det::cos(ang), ring * cad_geom::det::sin(ang), 0.0), Vec3::Z, rc, hc).unwrap();
-            match boolean(&body, &hole, BoolOp::Cut) {
-                Ok(Some(next)) => body = next,
-                Ok(None) => {
-                    failed.push(format!("circ {label} i={i}: empty"));
-                    ok = false;
-                    break;
-                }
-                Err(e) => {
-                    failed.push(format!("circ {label} i={i}: {e}"));
-                    ok = false;
-                    break;
-                }
-            }
-        }
-        if ok {
-            let m = crate::measure(&body).unwrap();
-            let rel = (m.volume - want_circ).abs() / want_circ;
-            if !body.validity().is_empty() || !rel.is_finite() || rel > 1e-5 {
-                failed.push(format!("circ {label}: valid={} rel={rel:.3e}", body.validity().is_empty()));
-            }
-        }
+    enum Job {
+        Linear(&'static str, Vec3),
+        Circular(&'static str, Vec3),
+        Split(&'static str, Vec3, f64, f64, f64),
     }
-    // Repro 3 (PR #35423 review): Split Body of a cylinder by a parallel cylinder's open wall
-    // at 2.2e-5 and 3e-5 mm overlap must succeed with exact lens and remainder volumes; at
-    // 1.5e-5 mm it must give either those exact volumes or a refusal, never a wrong body.
+    let mut jobs = Vec::with_capacity(24);
+    for (label, c) in [("origin", Vec3::ZERO), ("10k", Vec3::new(10_000.0, -20_000.0, 5_000.0)), ("100k", Vec3::new(100_000.0, -200_000.0, 50_000.0))]
+    {
+        jobs.push(Job::Linear(label, c));
+    }
+    for (label, c) in [("origin", Vec3::ZERO), ("1k", Vec3::new(1_000.0, -2_000.0, 500.0)), ("100k", Vec3::new(100_000.0, -200_000.0, 50_000.0))] {
+        jobs.push(Job::Circular(label, c));
+    }
     for (label, c) in [("origin", Vec3::ZERO), ("10k", Vec3::new(10_000.0, -20_000.0, 5_000.0))] {
         for (r, h) in [(4.0_f64, 10.0_f64), (0.05, 1.0), (50.0, 10.0)] {
-            let full_vol = std::f64::consts::PI * r * r * h;
             for overlap in [3.0e-5_f64, 2.2e-5, 1.5e-5] {
-                let d = 2.0 * r - overlap;
-                let lens_vol = h * lens_area(r, d);
-                let rest_vol = full_vol - lens_vol;
-                let a = cylinder(c, Vec3::Z, r, h).unwrap();
-                let b = cylinder(c + Vec3::new(d, 0.0, 0.0), Vec3::Z, r, h).unwrap();
-                let side = b.faces(0.01).unwrap().iter().position(|f| f.plane_normal.is_none()).unwrap();
-                let res = crate::split_body(&a, &crate::SplitTool::Face { body: &b, face: side });
-                match res {
-                    Ok(parts) if parts.len() == 2 => {
-                        let mut vols: Vec<f64> = parts.iter().map(|p| crate::measure(p).unwrap().volume).collect();
-                        vols.sort_by(f64::total_cmp);
-                        let valid = parts.iter().all(|p| p.validity().is_empty());
-                        let rel_lens = (vols[0] - lens_vol).abs() / lens_vol;
-                        let rel_rest = (vols[1] - rest_vol).abs() / rest_vol;
-                        if !valid || !rel_lens.is_finite() || rel_lens > 1e-2 || !rel_rest.is_finite() || rel_rest > 1e-5 {
-                            failed.push(format!("split {label} r={r} ov={overlap:e}: valid={valid} vols={vols:?} want=[{lens_vol:e}, {rest_vol:e}]"));
-                        }
-                    }
-                    Ok(parts) => {
-                        if overlap >= 2.0e-5 {
-                            failed.push(format!("split {label} r={r} ov={overlap:e}: expected 2 parts, got {}", parts.len()));
-                        } else if parts.len() == 1 {
-                            let v = crate::measure(&parts[0]).unwrap().volume;
-                            let rel_full = (v - full_vol).abs() / full_vol;
-                            if !parts[0].validity().is_empty() || rel_full > 1e-5 {
-                                failed.push(format!("split {label} r={r} ov={overlap:e}: 1-part wrong body v={v:e}"));
-                            }
-                        } else {
-                            failed.push(format!("split {label} r={r} ov={overlap:e}: unexpected {} parts", parts.len()));
-                        }
-                    }
-                    Err(e) => {
-                        if overlap >= 2.0e-5 {
-                            failed.push(format!("split {label} r={r} ov={overlap:e}: refused: {e}"));
-                        }
-                    }
-                }
+                jobs.push(Job::Split(label, c, r, h, overlap));
             }
         }
     }
+    let failed = std::sync::Mutex::new(Vec::<String>::new());
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(job) = jobs.get(idx) else { break };
+                            let err: Option<String> = match *job {
+                                Job::Linear(label, c) => {
+                                    let mut body = box_solid(c, c + Vec3::new(120.0, 40.0, h_lin)).unwrap();
+                                    let mut out = None;
+                                    for i in 0u32..5 {
+                                        let hole =
+                                            cylinder(c + Vec3::new(44.00004 + f64::from(i) * spacing, 20.0, 0.0), Vec3::Z, r_lin, h_lin).unwrap();
+                                        match boolean(&body, &hole, BoolOp::Cut) {
+                                            Ok(Some(next)) => body = next,
+                                            Ok(None) => {
+                                                out = Some(format!("lin {label} i={i}: empty"));
+                                                break;
+                                            }
+                                            Err(e) => {
+                                                out = Some(format!("lin {label} i={i}: {e}"));
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if out.is_none() {
+                                        let m = crate::measure(&body).unwrap();
+                                        let rel = (m.volume - want_lin).abs() / want_lin;
+                                        if !body.validity().is_empty() || !rel.is_finite() || rel > 1e-5 {
+                                            out = Some(format!("lin {label}: valid={} rel={rel:.3e}", body.validity().is_empty()));
+                                        }
+                                    }
+                                    out
+                                }
+                                Job::Circular(label, c) => {
+                                    let mut body = cylinder(c, Vec3::Z, 0.4, hc).unwrap();
+                                    let mut out = None;
+                                    for i in 0u32..6 {
+                                        let ang = f64::from(i) * std::f64::consts::PI / 3.0;
+                                        let hole =
+                                            cylinder(c + Vec3::new(ring * cad_geom::det::cos(ang), ring * cad_geom::det::sin(ang), 0.0), Vec3::Z, rc, hc)
+                                                .unwrap();
+                                        match boolean(&body, &hole, BoolOp::Cut) {
+                                            Ok(Some(next)) => body = next,
+                                            Ok(None) => {
+                                                out = Some(format!("circ {label} i={i}: empty"));
+                                                break;
+                                            }
+                                            Err(e) => {
+                                                out = Some(format!("circ {label} i={i}: {e}"));
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if out.is_none() {
+                                        let m = crate::measure(&body).unwrap();
+                                        let rel = (m.volume - want_circ).abs() / want_circ;
+                                        if !body.validity().is_empty() || !rel.is_finite() || rel > 1e-5 {
+                                            out = Some(format!("circ {label}: valid={} rel={rel:.3e}", body.validity().is_empty()));
+                                        }
+                                    }
+                                    out
+                                }
+                                Job::Split(label, c, r, h, overlap) => {
+                                    let full_vol = std::f64::consts::PI * r * r * h;
+                                    let d = 2.0 * r - overlap;
+                                    let lens_vol = h * lens_area(r, d);
+                                    let rest_vol = full_vol - lens_vol;
+                                    let a = cylinder(c, Vec3::Z, r, h).unwrap();
+                                    let b = cylinder(c + Vec3::new(d, 0.0, 0.0), Vec3::Z, r, h).unwrap();
+                                    let side = b.faces(0.01).unwrap().iter().position(|f| f.plane_normal.is_none()).unwrap();
+                                    match crate::split_body(&a, &crate::SplitTool::Face { body: &b, face: side }) {
+                                        Ok(parts) if parts.len() == 2 => {
+                                            let mut vols: Vec<f64> = parts.iter().map(|p| crate::measure(p).unwrap().volume).collect();
+                                            vols.sort_by(f64::total_cmp);
+                                            let valid = parts.iter().all(|p| p.validity().is_empty());
+                                            let rel_lens = (vols[0] - lens_vol).abs() / lens_vol;
+                                            let rel_rest = (vols[1] - rest_vol).abs() / rest_vol;
+                                            if !valid || !rel_lens.is_finite() || rel_lens > 1e-2 || !rel_rest.is_finite() || rel_rest > 1e-5 {
+                                                Some(format!(
+                                                    "split {label} r={r} ov={overlap:e}: valid={valid} vols={vols:?} want=[{lens_vol:e}, {rest_vol:e}]"
+                                                ))
+                                            } else {
+                                                None
+                                            }
+                                        }
+                                        Ok(parts) => {
+                                            if overlap >= 2.0e-5 {
+                                                Some(format!("split {label} r={r} ov={overlap:e}: expected 2 parts, got {}", parts.len()))
+                                            } else if parts.len() == 1 {
+                                                let v = crate::measure(&parts[0]).unwrap().volume;
+                                                let rel_full = (v - full_vol).abs() / full_vol;
+                                                if !parts[0].validity().is_empty() || rel_full > 1e-5 {
+                                                    Some(format!("split {label} r={r} ov={overlap:e}: 1-part wrong body v={v:e}"))
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                Some(format!("split {label} r={r} ov={overlap:e}: unexpected {} parts", parts.len()))
+                                            }
+                                        }
+                                        Err(e) => {
+                                            if overlap >= 2.0e-5 {
+                                                Some(format!("split {label} r={r} ov={overlap:e}: refused: {e}"))
+                                            } else {
+                                                None
+                                            }
+                                        }
+                                    }
+                                }
+                            };
+                            if let Some(msg) = err {
+                                failed.lock().unwrap().push(msg);
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let failed = failed.into_inner().unwrap();
     assert!(failed.is_empty(), "#34643 failures ({}):\n{}", failed.len(), failed.join("\n"));
 }
 

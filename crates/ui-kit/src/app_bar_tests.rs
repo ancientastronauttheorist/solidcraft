@@ -2514,24 +2514,49 @@ fn assert_sound(spec: &Spec, placed: &Placed) {
         if v.is_nan() { 0.0 } else { v.clamp(0.0, crate::app_bar_layout::MAX_WIDTH) }
     };
     let (left, right) = (clamp(spec.captions_left), clamp(spec.width) - clamp(spec.captions_right));
+    let right_bound = right.max(left) + EPS;
+    let left_bound = left - EPS;
     assert_eq!(placed.placements.len(), spec.items.len());
-    let mut spans: Vec<(f32, f32, String)> = Vec::new();
+    // Stack buffer when item count fits (the common case, <= 72 items): zero heap allocations.
+    let mut stack_buf: [(f32, f32, &str); 80] = [(0.0, 0.0, ""); 80];
+    let mut heap_buf: Vec<(f32, f32, &str)> = Vec::new();
+    let use_heap = spec.items.len() + 1 > stack_buf.len();
+    if use_heap {
+        heap_buf.reserve(spec.items.len() + 1);
+    }
+    let mut len = 0usize;
     for (p, item) in placed.placements.iter().zip(&spec.items) {
         if let Some(p) = p {
             assert!(p.width.is_finite() && p.width >= 0.0 && p.x.is_finite(), "{}: {p:?}", item.id);
-            spans.push((p.x, p.right(), item.id.clone()));
+            let r = p.right();
+            // An item narrower than the tolerance takes no room (its width is lost in the float rounding
+            // of a wide neighbour), so it may sit anywhere inside the others' span.
+            if r - p.x > EPS {
+                if use_heap {
+                    heap_buf.push((p.x, r, item.id.as_str()));
+                } else {
+                    stack_buf[len] = (p.x, r, item.id.as_str());
+                    len += 1;
+                }
+            }
         }
     }
     if let Some((x, w)) = placed.overflow_button {
         assert!(w >= 0.0 && x.is_finite());
-        spans.push((x, x + w, "overflow".into()));
+        let r = x + w;
+        if r - x > EPS {
+            if use_heap {
+                heap_buf.push((x, r, "overflow"));
+            } else {
+                stack_buf[len] = (x, r, "overflow");
+                len += 1;
+            }
+        }
     }
-    // An item narrower than the tolerance takes no room (its width is lost in the float rounding
-    // of a wide neighbour), so it may sit anywhere inside the others' span.
-    spans.retain(|(x, r, _)| r - x > EPS);
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (x, r, id) in &spans {
-        assert!(*x >= left - EPS && *r <= right.max(left) + EPS, "{id} spans {x}..{r} outside {left}..{right}");
+    let spans: &mut [(f32, f32, &str)] = if use_heap { &mut heap_buf } else { &mut stack_buf[..len] };
+    spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    for &(x, r, id) in spans.iter() {
+        assert!(x >= left_bound && r <= right_bound, "{id} spans {x}..{r} outside {left}..{right}");
     }
     for pair in spans.windows(2) {
         assert!(pair[0].1 <= pair[1].0 + EPS, "{} ({}) overlaps {} ({})", pair[0].2, pair[0].1, pair[1].2, pair[1].0);
@@ -3042,23 +3067,35 @@ fn app_bar_application_never_overlaps_at_any_width() {
         }
     }
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = combinations.len().div_ceil(threads);
+    let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        for part in combinations.chunks(chunk) {
+        for _ in 0..threads {
+            let combinations = &combinations;
+            let next = &next;
             scope.spawn(move || {
-                for &(left, quick, bits) in part {
-                    let mut last = (200, application_bar_at(left, quick, bits, 200));
-                    for width in (200 + WIDTH_STEP..=3840).step_by(WIDTH_STEP as usize).chain([3840]) {
-                        if width <= last.0 {
-                            continue;
-                        }
-                        let shown = application_bar_at(left, quick, bits, width);
-                        if shown != last.1 {
-                            for between in last.0 + 1..width {
-                                application_bar_at(left, quick, bits, between);
+                loop {
+                    let start = next.fetch_add(16, std::sync::atomic::Ordering::Relaxed);
+                    if start >= combinations.len() {
+                        break;
+                    }
+                    let end = (start + 16).min(combinations.len());
+                    for &(left, quick, bits) in &combinations[start..end] {
+                        // Build the combination's Spec once; only `spec.width` varies across widths.
+                        let mut spec = application_bar_spec(left, quick, bits, 200);
+                        let idxs = ApplicationBarIndices::new(&spec);
+                        let mut last = (200, check_application_bar_at(&mut spec, &idxs, quick, bits, 200));
+                        for width in (200 + WIDTH_STEP..=3840).step_by(WIDTH_STEP as usize).chain([3840]) {
+                            if width <= last.0 {
+                                continue;
                             }
+                            let shown = check_application_bar_at(&mut spec, &idxs, quick, bits, width);
+                            if shown != last.1 {
+                                for between in last.0 + 1..width {
+                                    check_application_bar_at(&mut spec, &idxs, quick, bits, between);
+                                }
+                            }
+                            last = (width, shown);
                         }
-                        last = (width, shown);
                     }
                 }
             });
@@ -3070,13 +3107,37 @@ fn app_bar_application_never_overlaps_at_any_width() {
 /// what the bar shows changes.
 const WIDTH_STEP: u32 = 8;
 
-/// What the application bar shows at one width: which items are placed, which overflow, and how
-/// many quick buttons it keeps.
-type Shown = (Vec<bool>, Vec<String>, usize);
+/// Lossless bitmask fingerprint of what the application bar shows at one width: which items are
+/// placed (`u128` bitmask), how many overflow, which items overflow (exact hash/count), and how
+/// many quick buttons it keeps. `spec.items.len() <= 72`, so `u128` covers every item losslessly.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Shown {
+    placed_mask: u128,
+    overflow_len: usize,
+    overflow_hash: u64,
+    quick_count: usize,
+}
 
-/// Lays out the application bar for one combination of options (`bits`) at `width`, checks it,
-/// and says what it shows.
-fn application_bar_at(left: f32, quick: usize, bits: u32, width: u32) -> Shown {
+struct ApplicationBarIndices {
+    locked: Vec<usize>,
+    search: Option<usize>,
+    assistant: Option<usize>,
+    managed: Option<usize>,
+}
+
+impl ApplicationBarIndices {
+    fn new(spec: &Spec) -> Self {
+        let find = |id: &str| spec.items.iter().position(|i| i.id == id);
+        Self {
+            locked: spec.items.iter().enumerate().filter(|(_, i)| i.locked || i.never_overflow).map(|(i, _)| i).collect(),
+            search: find("search"),
+            assistant: find("assistant"),
+            managed: find("managed"),
+        }
+    }
+}
+
+fn application_bar_spec(left: f32, quick: usize, bits: u32, width: u32) -> Spec {
     let has = |bit: u32| bits & (1 << bit) != 0;
     let mut m = measured_bar();
     m.name = if has(6) { 380.0 } else { 50.0 };
@@ -3090,28 +3151,53 @@ fn application_bar_at(left: f32, quick: usize, bits: u32, width: u32) -> Shown {
     m.managed = has(8).then_some(160.0);
     let mut spec = crate::app_bar_layout::application::spec(width as f32, left, if has(7) { 138.0 } else { 0.0 }, m);
     crate::app_bar_layout::application::set_editing(&mut spec, has(9));
-    let placed = layout(&spec);
-    assert_sound(&spec, &placed);
-    for item in spec.items.iter().filter(|i| i.locked || i.never_overflow) {
-        assert!(!placed.overflow.contains(&item.id), "locked {} at {width}/{bits}/{quick}", item.id);
+    spec
+}
+
+/// Lays out the application bar for one combination of options (`bits`) at `width`, checks it,
+/// and returns a lossless fingerprint of what it shows.
+fn check_application_bar_at(spec: &mut Spec, idxs: &ApplicationBarIndices, quick: usize, bits: u32, width: u32) -> Shown {
+    spec.width = width as f32;
+    let placed = layout(spec);
+    assert_sound(spec, &placed);
+    let wide_enough = spec.width - spec.captions_left - spec.captions_right - spec.gap >= 232.0;
+    for &idx in &idxs.locked {
+        let id = &spec.items[idx].id;
+        assert!(!placed.overflow.contains(id), "locked {id} at {width}/{bits}/{quick}");
         // The same four-point gap also separates the End stack from chrome.
-        if spec.width - spec.captions_left - spec.captions_right - spec.gap >= 232.0 {
-            assert!(placed.placements[index_of(&spec, &item.id)].is_some(), "locked {} fits at {width}/{bits}/{quick}", item.id);
+        if wide_enough {
+            assert!(placed.placements[idx].is_some(), "locked {id} fits at {width}/{bits}/{quick}");
         }
     }
     let g = placed.application.as_ref().expect("geometry");
     assert!(g.quick_count <= quick);
     // Actual painted slots must stay inside their corresponding engine allocation.
-    for (id, span) in [("search", g.search), ("assistant", g.assistant), ("managed", g.managed)] {
-        if let Some(span) = span.filter(|_| id != "managed" || g.reserved_offers) {
-            let slot = placed.placements[index_of(&spec, id)].expect("visible slot");
+    for (idx, span) in [(idxs.search, g.search), (idxs.assistant, g.assistant), (idxs.managed, g.managed.filter(|_| g.reserved_offers))] {
+        if let Some(span) = span {
+            let slot = placed.placements[idx.expect("known slot index")].expect("visible slot");
             assert!(span.left >= slot.x - EPS && span.right <= slot.right() + EPS);
         }
     }
     if placed.overflow.iter().any(|id| id == "offered") {
         assert_eq!(g.offer.left, g.offer.right, "hidden update cannot paint over tabs");
     }
-    (placed.placements.iter().map(Option::is_some).collect(), placed.overflow.clone(), g.quick_count)
+    let mut placed_mask = 0u128;
+    for (i, pl) in placed.placements.iter().enumerate() {
+        if pl.is_some() {
+            placed_mask |= 1u128 << i;
+        }
+    }
+    // FNV-1a over overflow ids (bar-ordered) catches any overflow set change without cloning Strings.
+    let mut overflow_hash = 0xcbf29ce484222325u64;
+    for id in &placed.overflow {
+        for &b in id.as_bytes() {
+            overflow_hash ^= u64::from(b);
+            overflow_hash = overflow_hash.wrapping_mul(0x100000001b3);
+        }
+        overflow_hash ^= 0xff;
+        overflow_hash = overflow_hash.wrapping_mul(0x100000001b3);
+    }
+    Shown { placed_mask, overflow_len: placed.overflow.len(), overflow_hash, quick_count: g.quick_count }
 }
 
 #[test]

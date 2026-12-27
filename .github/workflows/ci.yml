@@ -1036,17 +1036,58 @@ jobs:
             scope=(); for p in $PACKAGES; do scope+=(-p "$p"); done
           fi
           cargo clippy "${scope[@]}" --all-targets --profile ci --locked -- -D warnings
-      # docs/design/kernel-layer.md §3, the acceptance test: `cargo xtask kernel-stub` builds every
-      # composition root with the stub kernel and without solidcore, and checks that the tests of
-      # the crates between them and the router reach no solidcore crate without their defaults. The
-      # cargo check after it compiles, with the stub kernel, the tests of the crates whose tests
-      # build without solidcore (the stub kernel's twins stand in for what they call). One more
-      # cargo pass in this job, on the same warm target/ disk (main's run seals the stub build's
-      # artifacts
-      # with the rest). About 2 minutes warm; about 9 more on a cold disk, which the job's timeout
-      # (40, was 30) allows for. A pull request runs only the last pass, which compiles both roots and
-      # every test: `cargo xtask kernel-stub` runs in the batch that lands it (every batch that reaches
-      # code runs this job), on main and in the nightly.
+      - name: Seal the build directory
+        if: success() && github.ref == 'refs/heads/main'
+        run: python3 -I scripts/ci/warm_target.py seal --target target
+
+  clippy-queue:
+    name: Native Linux Clippy (queue and main)
+    needs: changes
+    if: github.event_name != 'pull_request' && (needs.changes.outputs.native == 'true' || needs.changes.outputs.warm == 'true')
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
+    timeout-minutes: ${{ vars.CI_RUNNER && 90 || 40 }}
+    steps: *clippy-steps
+
+  # docs/design/kernel-layer.md §3, the acceptance test: `cargo xtask kernel-stub` builds every
+  # composition root with the stub kernel and without solidcore, and checks that the tests of
+  # the crates between them and the router reach no solidcore crate without their defaults. The
+  # cargo check after it compiles, with the stub kernel, the tests of the crates whose tests
+  # build without solidcore (the stub kernel's twins stand in for what they call). Runs in
+  # parallel with `clippy` / `clippy-queue` on its own warm target/ disk so the two disjoint
+  # feature builds never serialize on the merge-batch critical path.
+  kernel-stub:
+    name: Stub kernel build
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.native == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
+    timeout-minutes: ${{ vars.CI_RUNNER && 90 || 35 }}
+    steps: &kernel-stub-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.1
+      # target/ from main's last stub build (see WARM_TARGET); only main commits it.
+      - name: Mount the build directory
+        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+        if: vars.CI_RUNNER == ''
+        continue-on-error: true
+        with:
+          key: ${{ github.repository }}-${{ env.WARM_TARGET }}-kernel-stub
+          path: ${{ github.workspace }}/target
+          commit: ${{ github.ref == 'refs/heads/main' && 'on-change' || 'false' }}
+      - name: The main commit of the build directory
+        id: disk
+        if: github.event_name == 'pull_request'
+        run: echo "sha=$(head -c 40 target/.warm-base 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/merge-main
+        with:
+          try-base-sha: ${{ steps.disk.outputs.sha }}
+      - name: Mark what changed since the build directory's tree
+        run: python3 -I scripts/ci/warm_target.py prepare --target target --incremental-limit 60 ${{ github.ref == 'refs/heads/main' && '--writer' || '' }}
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: ". -> target/not-cached"
+          key: native-kernel-stub
+          cache-targets: "false"
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' }}
       - name: Stub kernel build
         env:
           CARGO_INCREMENTAL: "1"
@@ -1059,13 +1100,13 @@ jobs:
         if: success() && github.ref == 'refs/heads/main'
         run: python3 -I scripts/ci/warm_target.py seal --target target
 
-  clippy-queue:
-    name: Native Linux Clippy (queue and main)
+  kernel-stub-queue:
+    name: Stub kernel build (queue and main)
     needs: changes
     if: github.event_name != 'pull_request' && (needs.changes.outputs.native == 'true' || needs.changes.outputs.warm == 'true')
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
-    timeout-minutes: ${{ vars.CI_RUNNER && 90 || 40 }}
-    steps: *clippy-steps
+    timeout-minutes: ${{ vars.CI_RUNNER && 90 || 35 }}
+    steps: *kernel-stub-steps
 
   shared-crates:
     name: Shared crates build on their own
@@ -2280,7 +2321,7 @@ jobs:
     # commit's real run instead: the merge queue reads `ci` from the newest run of a commit, so a
     # run without a passing `ci` would block a pull request that passed (#1850, #3182, #3252).
     name: ci
-    needs: [changes, checks, checks-queue, quick-compile, clippy, clippy-queue, solidcore-lint, shared-crates, build-tests, tests, tests-merge, loopback-tests, gpu-path-tests, doc-tests, oracle, windows-fxc, windows-build, windows-startup, windows-check, dependency-advisories, wasm, solidcore, solidcore-tests, solidcore-standalone, kernel-rig, no-usage-stats, release-pr]
+    needs: [changes, checks, checks-queue, quick-compile, clippy, clippy-queue, kernel-stub, kernel-stub-queue, solidcore-lint, shared-crates, build-tests, tests, tests-merge, loopback-tests, gpu-path-tests, doc-tests, oracle, windows-fxc, windows-build, windows-startup, windows-check, dependency-advisories, wasm, solidcore, solidcore-tests, solidcore-standalone, kernel-rig, no-usage-stats, release-pr]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     permissions:
@@ -2371,6 +2412,7 @@ jobs:
           TYPESCRIPT_RUN: ${{ needs.changes.outputs.typescript }}
           DOCTESTS: ${{ needs.changes.outputs.doctests }}
           CLIPPY: ${{ github.event_name == 'pull_request' && needs.clippy.result || needs.clippy-queue.result }}
+          KERNEL_STUB: ${{ github.event_name == 'pull_request' && needs.kernel-stub.result || needs.kernel-stub-queue.result }}
           # The build-variant checks: with the native flag, except on a pull request that does not
           # touch what they guard (Select checks' `shared` and `no_usage_stats`).
           SHARED_RUN: ${{ needs.changes.outputs.shared }}
@@ -2430,6 +2472,7 @@ jobs:
           fi
           if [ "$NATIVE" = true ]; then
             test "$CLIPPY" = success
+            test "$KERNEL_STUB" = success
             # The archive for the action matrix and property tests exists nightly and by hand only.
             if [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
               test "$BUILD" = success
@@ -2524,7 +2567,7 @@ jobs:
   wasm:
     name: Compile WebAssembly and test browser startup
     needs: changes
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.cross_compile) || needs.changes.outputs.wasm == 'true') }}
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.cross_compile) || needs.changes.outputs.wasm == 'true' || (github.ref == 'refs/heads/main' && needs.changes.outputs.warm == 'true')) }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     # Full code generation needs more time than the former check-only job, especially cold.
     timeout-minutes: ${{ vars.CI_RUNNER && 135 || 45 }}
@@ -2534,9 +2577,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
           targets: wasm32-unknown-unknown
+      # Warm target/ disk from main's last wasm build (see WARM_TARGET); only main commits it,
+      # so untrusted PRs and merge batches mount read-only and skip recompiling unchanged crates.
+      - name: Mount the build directory
+        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+        if: vars.CI_RUNNER == ''
+        continue-on-error: true
+        with:
+          key: ${{ github.repository }}-${{ env.WARM_TARGET }}-wasm
+          path: ${{ github.workspace }}/target
+          commit: ${{ github.ref == 'refs/heads/main' && 'on-change' || 'false' }}
+      - name: Mark what changed since the build directory's tree
+        run: python3 -I scripts/ci/warm_target.py prepare --target target ${{ github.ref == 'refs/heads/main' && '--writer' || '' }}
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
+          workspaces: ". -> target/not-cached"
           key: wasm
+          cache-targets: "false"
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' }}
       - run: cargo xtask wasm
       - run: cargo xtask plugin-examples
@@ -2557,6 +2614,9 @@ jobs:
         run: trunk build --cargo-profile ci --public-url ./
       - name: Test browser startup, frames and opening a design
         run: cargo xtask web-api-test --smoke --site dist/web
+      - name: Seal the build directory
+        if: success() && github.ref == 'refs/heads/main'
+        run: python3 -I scripts/ci/warm_target.py seal --target target
 
   # SolidCore's own checks (its required fmt, clippy, test, kernel-rig and wasm, and its
   # deny and publish-dry-run, in solidcore/.github/workflows/ci.yml, which GitHub does not run from

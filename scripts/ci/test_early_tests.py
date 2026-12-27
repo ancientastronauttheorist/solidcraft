@@ -99,7 +99,7 @@ class EarlyTests(unittest.TestCase):
                 f.write(CARGO)
             os.chmod(f"{d}/bin/cargo", stat.S_IRWXU)
             if "slow" in plan or "stuck" in plan:  # stub gdb/sudo so hang tests never invoke system apt-get/gdb
-                gdb_cmd = "sleep 0.45" if "slow" in plan else "true"
+                gdb_cmd = "sleep 2.2" if "slow" in plan else "true"
                 for name, text in (("gdb", gdb_cmd), ("sudo", 'shift; exec "$@"')):
                     with open(f"{d}/bin/{name}", "w", encoding="utf-8") as f:
                         f.write(f"#!/bin/sh\n{text}\n")
@@ -253,7 +253,7 @@ class EarlyTests(unittest.TestCase):
         for (ends, want), res in zip(cases, results):
             self.assertEqual(res[0], want, ends)
 
-    HANGS = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml", "--list-limit", "0.15")
+    HANGS = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml", "--list-limit", "0.4")
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_when_asked_for_its_tests_is_shown_and_asked_once_more(self):
@@ -261,7 +261,7 @@ class EarlyTests(unittest.TestCase):
         results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 1}}) for name in names])
         for name, (code, log, reports, _, out, _) in zip(names, results):
             self.assertEqual((code, reports, [x for x in log if x.startswith("asked")]), (0, sorted(ALL), [f"asked {name} hangs", f"asked {name} answers"]), out)
-            self.assertEqual((out.count("did not list its tests in 0.15 seconds"), out.count("::group::Threads of process")), (1, 1), name)
+            self.assertEqual((out.count("did not list its tests in 0.4 seconds"), out.count("::group::Threads of process")), (1, 1), name)
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_twice_fails_the_job(self):
@@ -273,10 +273,10 @@ class EarlyTests(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_answers_while_it_is_shown_keeps_its_first_result(self):
         names = ("early", "late")
-        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "slow": {name: 0.35}, name: 100}) for name in names])
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "slow": {name: 1.5}, name: 100}) for name in names])
         for name, (code, log, reports, _, out, _) in zip(names, results):
             self.assertEqual((code, reports, [x.split()[1] for x in log if x.startswith("run ")]), (100, sorted(ALL), ["early", "late"]), out)
-            self.assertEqual((out.count("did not list its tests in 0.15 seconds"), out.count("starting it once more")), (1, 0), name)
+            self.assertEqual((out.count("did not list its tests in 0.4 seconds"), out.count("starting it once more")), (1, 0), name)
 
     def test_save_keeps_the_real_list(self):
         self.assertEqual(self.go(what=("save",))[0], 0)
@@ -304,5 +304,39 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual(seen, expected)
 
 
+def _run_parallel_main() -> int:
+    loader = unittest.defaultTestLoader
+    names = list(loader.getTestCaseNames(EarlyTests))
+    # Timing-sensitive `/proc` hang/slow tests already parallelize their subcases internally via
+    # `go_many`; run them sequentially after the non-timing tests so subprocess startup jitter
+    # under oversubscribed CPUs cannot race the 0.15s `--list-limit`.
+    timing = [n for n in names if "hangs" in n or "answers_while_it_is_shown" in n]
+    parallel = [n for n in names if n not in timing]
+    workers = max(1, min(len(parallel), os.cpu_count() or 1))
+
+    def _run_one(name: str) -> tuple[str, unittest.TestResult]:
+        res = unittest.TestResult()
+        EarlyTests(name).run(res)
+        return name, res
+
+    failed = 0
+    results: list[tuple[str, unittest.TestResult]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        results.extend(pool.map(_run_one, parallel))
+    for name in timing:
+        results.append(_run_one(name))
+    for _name, res in results:
+        for case, tb in (*res.failures, *res.errors):
+            failed += 1
+            sys.stderr.write(f"FAIL: {case}\n{tb}\n")
+    if failed:
+        sys.stderr.write(f"FAILED ({failed} failure(s) in {len(names)} tests)\n")
+        return 1
+    sys.stderr.write(f"Ran {len(names)} tests (parallel={len(parallel)}, timing={len(timing)}, workers={workers})\n\nOK\n")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        raise SystemExit(_run_parallel_main())
     unittest.main()

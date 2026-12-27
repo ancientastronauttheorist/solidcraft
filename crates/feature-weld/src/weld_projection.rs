@@ -773,11 +773,61 @@ fn curved(sheets: &[&Body], site: &SpotSite, p: Projection, size: f64, tol: f64)
     let (b_low, b_up) = (sheet(lower.sheet)?, sheet(upper.sheet)?);
     // past both sheets, however far apart they lie (sheets as found)
     let reach = (reach(b_low, size).map_err(at)? + reach(b_up, size).map_err(at)? + t_u + t_l).max(stack_reach(&[b_low, b_up], size).map_err(at)?);
-    // every zone's prism: its flat profile from `-reach` to `reach` along the normal
+    // Build and transform each zone's prism columns once: both outer faces share the exact same
+    // columns along the normal, so hoisting them avoids repeating every extrude/revolve/cut twice.
     let prism = |plane: Plane, a: f64, b: f64| laid.profile(plane, a, b, -reach, 1.0, Top::Flat(2.0 * reach));
     let r = laid.radii();
-    let mut pieces = Vec::new();
-    for (side, level, sense, top) in laid.faces()? {
+    let active_zones: Vec<(usize, SpotZone)> = ZONES.into_iter().enumerate().filter(|&(k, _)| r[k + 1] - r[k] > tol).collect();
+    let build_zone_columns = |(k, zone): (usize, SpotZone)| -> Result<Vec<(SpotZone, Body)>> {
+        let columns = match p.shape {
+            ProjectionShape::Elongated { .. } => laid.oval_zone(extent, k, [-reach, reach], &prism)?,
+            _ => vec![solidcraft_kernel::union_all(&laid.ring_zone(extent, k, &prism)?.iter().collect::<Vec<_>>())?],
+        };
+        columns.into_iter().map(|column| Ok((zone, transform_matrix(&column, frame)?))).collect()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let zone_columns: Vec<(SpotZone, Body)> = {
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(active_zones.len().max(1));
+        if workers > 1 && active_zones.len() > 1 {
+            let results: Vec<Result<Vec<(SpotZone, Body)>>> = std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(active_zones.len());
+                for &item in &active_zones {
+                    let h = std::thread::Builder::new()
+                        .stack_size(8 << 20)
+                        .spawn_scoped(scope, move || build_zone_columns(item))
+                        .map_err(|_| ProjectionRefusal::Invalid("could not spawn weld column worker"))?;
+                    handles.push(h);
+                }
+                let mut out = Vec::with_capacity(handles.len());
+                for h in handles {
+                    out.push(h.join().map_err(|_| ProjectionRefusal::Invalid("weld column worker panicked"))?);
+                }
+                Ok::<_, ProjectionRefusal>(out)
+            })?;
+            let mut flat = Vec::new();
+            for res in results {
+                flat.extend(res?);
+            }
+            flat
+        } else {
+            let mut flat = Vec::new();
+            for item in active_zones {
+                flat.extend(build_zone_columns(item)?);
+            }
+            flat
+        }
+    };
+    #[cfg(target_arch = "wasm32")]
+    let zone_columns: Vec<(SpotZone, Body)> = {
+        let mut flat = Vec::new();
+        for item in active_zones {
+            flat.extend(build_zone_columns(item)?);
+        }
+        flat
+    };
+
+    let faces = laid.faces()?;
+    let build_slab = |(side, level, sense, top): (SpotSide, f64, f64, Top)| -> Result<(SpotSide, Body)> {
         let Top::Flat(h) = top else {
             return bad("curved projection marks that are not flat");
         };
@@ -788,24 +838,98 @@ fn curved(sheets: &[&Body], site: &SpotSite, p: Projection, size: f64, tol: f64)
             Ok(slab) => slab,
             Err(e) => return Err(at(fold_fit(e, &face_sheet, on, out, size, extent + r[3], h, sheet, face).map_err(at)?)),
         };
-        for (k, zone) in ZONES.into_iter().enumerate() {
-            // a zone no wider than the zone tolerance is not drawn: an edge zone held to the band's
-            // width (no room past it, or a hair more)
-            if r[k + 1] - r[k] <= tol {
-                continue;
+        Ok((side, slab))
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let slabs: [(SpotSide, Body); 2] = {
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+        if workers > 1 {
+            std::thread::scope(|scope| {
+                let h0 = std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || build_slab(faces[0]))
+                    .map_err(|_| ProjectionRefusal::Invalid("could not spawn upper slab worker"))?;
+                let s1 = build_slab(faces[1]);
+                let s0 = h0.join().map_err(|_| ProjectionRefusal::Invalid("upper slab worker panicked"))?;
+                Ok::<_, ProjectionRefusal>([s0?, s1?])
+            })?
+        } else {
+            [build_slab(faces[0])?, build_slab(faces[1])?]
+        }
+    };
+    #[cfg(target_arch = "wasm32")]
+    let slabs: [(SpotSide, Body); 2] = [build_slab(faces[0])?, build_slab(faces[1])?];
+
+    #[cfg(not(target_arch = "wasm32"))]
+    let pieces: Vec<SpotPiece> = {
+        let jobs: Vec<(usize, usize)> = (0..slabs.len()).flat_map(|si| (0..zone_columns.len()).map(move |ci| (si, ci))).collect();
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len().max(1));
+        if workers > 1 && jobs.len() > 1 {
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let per_worker: Vec<Vec<(usize, Result<SpotPiece>)>> = std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(workers);
+                for _ in 0..workers {
+                    let h = std::thread::Builder::new()
+                        .stack_size(8 << 20)
+                        .spawn_scoped(scope, || {
+                            let mut local = Vec::new();
+                            loop {
+                                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&(si, ci)) = jobs.get(idx) else { break };
+                                let (side, ref slab) = slabs[si];
+                                let (zone, ref col) = zone_columns[ci];
+                                let res = match solidcraft_kernel::boolean(slab, col, BoolOp::Intersect) {
+                                    Ok(Some(body)) => Ok(SpotPiece { body, zone, side }),
+                                    Ok(None) => bad("a projection mark zone that came out empty"),
+                                    Err(e) => Err(ProjectionRefusal::Kernel(e)),
+                                };
+                                local.push((idx, res));
+                            }
+                            local
+                        })
+                        .map_err(|_| ProjectionRefusal::Invalid("could not spawn weld intersect worker"))?;
+                    handles.push(h);
+                }
+                let mut all = Vec::with_capacity(handles.len());
+                for h in handles {
+                    all.push(h.join().map_err(|_| ProjectionRefusal::Invalid("weld intersect worker panicked"))?);
+                }
+                Ok::<_, ProjectionRefusal>(all)
+            })?;
+            let mut indexed: Vec<(usize, SpotPiece)> = Vec::with_capacity(jobs.len());
+            for chunk in per_worker {
+                for (idx, res) in chunk {
+                    indexed.push((idx, res?));
+                }
             }
-            let columns = match p.shape {
-                ProjectionShape::Elongated { .. } => laid.oval_zone(extent, k, [-reach, reach], &prism)?,
-                _ => vec![solidcraft_kernel::union_all(&laid.ring_zone(extent, k, &prism)?.iter().collect::<Vec<_>>())?],
-            };
-            for column in columns {
-                let Some(body) = solidcraft_kernel::boolean(&slab, &transform_matrix(&column, frame)?, BoolOp::Intersect)? else {
+            indexed.sort_by_key(|(idx, _)| *idx);
+            indexed.into_iter().map(|(_, p)| p).collect()
+        } else {
+            let mut out = Vec::with_capacity(jobs.len());
+            for (si, ci) in jobs {
+                let (side, ref slab) = slabs[si];
+                let (zone, ref col) = zone_columns[ci];
+                let Some(body) = solidcraft_kernel::boolean(slab, col, BoolOp::Intersect)? else {
                     return bad("a projection mark zone that came out empty");
                 };
-                pieces.push(SpotPiece { body, zone, side });
+                out.push(SpotPiece { body, zone, side });
+            }
+            out
+        }
+    };
+    #[cfg(target_arch = "wasm32")]
+    let pieces: Vec<SpotPiece> = {
+        let mut out = Vec::with_capacity(slabs.len() * zone_columns.len());
+        for (side, ref slab) in &slabs {
+            for (zone, ref col) in &zone_columns {
+                let Some(body) = solidcraft_kernel::boolean(slab, col, BoolOp::Intersect)? else {
+                    return bad("a projection mark zone that came out empty");
+                };
+                out.push(SpotPiece { body, zone: *zone, side: *side });
             }
         }
-    }
+        out
+    };
     Ok(pieces)
 }
 

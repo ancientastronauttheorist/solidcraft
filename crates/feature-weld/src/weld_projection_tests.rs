@@ -559,6 +559,34 @@ fn rings_and_ovals_on_curved_sheets_follow_the_faces() {
     ];
     let got = projection_weld_on(both, 1, face, &picked, None).unwrap();
     assert_eq!(got.iter().map(Vec::len).collect::<Vec<_>>(), [6, 22, 6]);
+    let all_checks: Vec<&Body> = got.iter().flatten().map(|a| &a.body).collect();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(all_checks.len().max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&body) = all_checks.get(i) else { break };
+                            check(body, "a curved ring's or oval's mark");
+                            for sheet in both {
+                                assert!(
+                                    solidcraft_kernel::boolean(body, sheet, solidcraft_kernel::BoolOp::Intersect).unwrap().is_none(),
+                                    "a mark inside a sheet"
+                                );
+                            }
+                        }
+                    })
+                    .expect("spawn curved check worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("curved check worker panicked");
+        }
+    });
     for (g, (p, size)) in got.iter().zip(picked.iter().zip([4.0, 10.0, 4.0])) {
         let s = spot_site_curved(both, 1, face, p.at, size).unwrap();
         let flat = ProjectionWeld {
@@ -573,10 +601,6 @@ fn rings_and_ovals_on_curved_sheets_follow_the_faces() {
             assert_eq!((a.zone, a.side), (b.zone, b.side));
             let (va, vb) = (volume(&a.body), volume(&b.body));
             assert!((va - vb).abs() <= 1e-2 * vb, "a curved mark against the flat one: {va} != {vb}");
-            check(&a.body, "a curved ring's or oval's mark");
-            for sheet in both {
-                assert!(solidcraft_kernel::boolean(&a.body, sheet, solidcraft_kernel::BoolOp::Intersect).unwrap().is_none(), "a mark inside a sheet");
-            }
         }
     }
     let got = projection_weld_on(both, 1, face, &picked, Some(SpotSide::Lower));
@@ -650,8 +674,12 @@ fn rings_and_ovals_on_curved_sheets_follow_them_turned_and_read_back() {
         ];
         projection_weld_on(&[inner, outer], 1, face, &picked, None).unwrap().into_iter().flatten().collect::<Vec<_>>()
     };
-    let here = build(&inner, &outer, &|p| p, &|v| v);
-    let there = build(&moved(&inner), &moved(&outer), &at, &turn);
+    let (here, there) = std::thread::scope(|scope| {
+        let h_here =
+            std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build(&inner, &outer, &|p| p, &|v| v)).expect("spawn here build");
+        let there = build(&moved(&inner), &moved(&outer), &at, &turn);
+        (h_here.join().expect("here build panicked"), there)
+    });
     assert_eq!(here.len(), there.len());
     for (h, t) in here.iter().zip(&there) {
         close(volume(&t.body), volume(&h.body), "a moved mark");

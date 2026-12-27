@@ -22428,12 +22428,29 @@ fn a_drive_to_a_pose_the_cache_serves_measures_boxes_for_the_threads_only_not_fo
     for deg in [20.0, 45.0, 0.0] {
         assert!(turn_joint(&mut doc, &mut model, deg));
     }
-    for deg in [20.0, 45.0, 0.0, 45.0, 20.0] {
+    // Capture each sequential step's snapshot and deduplicate the 3 distinct pose documents
+    // (`20°`, `45°`, `0°`) so cold reference models run once per distinct pose, in parallel.
+    let mut checked: Vec<(f64, usize, EvalSnapshot)> = Vec::new();
+    let mut unique_docs: Vec<(u64, Arc<Document>)> = Vec::new();
+    for deg in [20.0_f64, 45.0, 0.0, 45.0, 20.0] {
         let work = counted(|| assert!(turn_joint(&mut doc, &mut model, deg)));
         assert_eq!(work.thread_cuts, 0, "deg={deg}: {work:?}");
         // A dozen boxes (of the bodies a pose remakes) for each thread; every body for each thread measured 267.
         assert!(work.tight_boxes <= 16 * threads, "deg={deg}: a pose the cache serves measures the boxes of the bodies of the model again: {work:?}");
-        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&doc)), "deg={deg}");
+        let key = deg.to_bits();
+        let idx = match unique_docs.iter().position(|(k, _)| *k == key) {
+            Some(i) => i,
+            None => {
+                let i = unique_docs.len();
+                unique_docs.push((key, Arc::clone(&doc)));
+                i
+            }
+        };
+        checked.push((deg, idx, full_eval_snapshot(&model)));
+    }
+    let cold_snaps: Vec<EvalSnapshot> = run_fresh_parallel(&unique_docs, |(_, d)| full_eval_snapshot(&cold_model(d)));
+    for (deg, idx, snap) in checked {
+        assert_eq!(snap, cold_snaps[idx], "deg={deg}");
     }
 }
 
@@ -22649,12 +22666,6 @@ fn twin_chamfer(doc: &mut Document, comp: u64, p: Vec3, name: String) -> u64 {
     id
 }
 
-fn twin_names(doc: &Document, body: &str) -> Vec<String> {
-    let m = cold_model(doc);
-    let st = m.state();
-    st.body(body).map(|b| (*crate::naming::face_names(b)).clone()).unwrap_or_default()
-}
-
 fn twin_edge(doc: &Document, p: Vec3) -> String {
     let m = cold_model(doc);
     let st = m.state();
@@ -22788,6 +22799,46 @@ struct TwinFresh {
     snapshot: EvalSnapshot,
 }
 
+/// Runs independent cold-model reference evaluations in parallel (8 MiB worker stacks) and
+/// returns their results in input order.
+fn run_fresh_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(items.len().max(1));
+    if workers <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut indexed: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let f = &f;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(item) = items.get(i) else { break };
+                            local.push((i, f(item)));
+                        }
+                        local
+                    })
+                    .expect("spawn fresh-eval worker")
+            })
+            .collect();
+        let mut out = Vec::with_capacity(items.len());
+        for h in handles {
+            match h.join() {
+                Ok(part) => out.extend(part),
+                Err(p) => std::panic::resume_unwind(p),
+            }
+        }
+        out
+    });
+    indexed.sort_by_key(|(i, _)| *i);
+    indexed.into_iter().map(|(_, r)| r).collect()
+}
+
 impl TwinFresh {
     fn of(d: &Document) -> TwinFresh {
         let cold = cold_model(d);
@@ -22801,13 +22852,14 @@ impl TwinFresh {
 
     /// `model` is the one the fresh evaluation made, notes and errors included.
     fn same(&self, label: &str, model: &Model) {
-        assert_eq!(twin_notes(model), self.notes, "{label}: notes");
-        assert!(full_eval_snapshot(model) == self.snapshot, "{label}: the kept model differs from a fresh evaluation");
+        self.same_captured(label, &twin_notes(model), &full_eval_snapshot(model));
     }
-}
 
-fn twin_same(label: &str, d: &Document, model: &Model) {
-    TwinFresh::of(d).same(label, model);
+    /// Compares a previously captured `(notes, snapshot)` against this fresh reference.
+    fn same_captured(&self, label: &str, notes: &TwinNotes, snapshot: &EvalSnapshot) {
+        assert_eq!(notes, &self.notes, "{label}: notes");
+        assert!(snapshot == &self.snapshot, "{label}: the kept model differs from a fresh evaluation");
+    }
 }
 
 /// Twin screws with the same thread in the same place, before the screw and the tube it stands in,
@@ -22818,17 +22870,31 @@ fn twin_same(label: &str, d: &Document, model: &Model) {
 #[test]
 fn a_thread_named_beside_twin_screws_matches_a_fresh_evaluation_after_each_change() {
     let g = twin_scene(2);
-    let start = TwinFresh::of(&g.doc);
     let swapped_doc = twin_edit(&g, "twins swapped");
-    let swapped = TwinFresh::of(&swapped_doc);
-    // The neighbours do take part: other names without them, other names in the other order.
     let mut bare = g.doc.clone();
     for (screw, thread) in &g.twins {
         bare.feature_mut(*screw).unwrap().suppressed = true;
         bare.feature_mut(*thread).unwrap().suppressed = true;
     }
+    let edits = ["first twin thread changed", "first twin suppressed", "screw first", "tube suppressed"];
+    let edit_docs: Vec<Document> = edits.iter().map(|what| twin_edit(&g, what)).collect();
+    // Compute all 7 independent fresh references in parallel (base, swapped, 4 edits, bare).
+    let mut fresh_inputs: Vec<&Document> = Vec::with_capacity(7);
+    fresh_inputs.push(&g.doc);
+    fresh_inputs.push(&swapped_doc);
+    for d in &edit_docs {
+        fresh_inputs.push(d);
+    }
+    fresh_inputs.push(&bare);
+    let fresh_all = run_fresh_parallel(&fresh_inputs, |d| TwinFresh::of(d));
+    let start = &fresh_all[0];
+    let swapped = &fresh_all[1];
+    let edit_fresh = &fresh_all[2..6];
+    let bare_fresh = &fresh_all[6];
+
+    // The neighbours do take part: other names without them, other names in the other order.
     assert!(!start.names("Screw").is_empty(), "the screw has named faces");
-    assert_ne!(start.names("Screw"), twin_names(&bare, "Screw"), "the twins name the thread's faces");
+    assert_ne!(start.names("Screw"), bare_fresh.names("Screw"), "the twins name the thread's faces");
     assert_ne!(start.names("Screw"), swapped.names("Screw"), "the order of the twins is what names them");
 
     let mut model = Model::new();
@@ -22836,20 +22902,19 @@ fn a_thread_named_beside_twin_screws_matches_a_fresh_evaluation_after_each_chang
         model.evaluate(d);
         fresh.same(label, model);
     };
-    step("first evaluation", &g.doc, &start, &mut model);
+    step("first evaluation", &g.doc, start, &mut model);
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
-    step("twins swapped", &swapped_doc, &swapped, &mut model);
-    step("twins swapped, and back", &g.doc, &start, &mut model);
-    for what in ["first twin thread changed", "first twin suppressed", "screw first", "tube suppressed"] {
-        let d = twin_edit(&g, what);
-        step(what, &d, &TwinFresh::of(&d), &mut model);
-        step(&format!("{what}, and back"), &g.doc, &start, &mut model);
+    step("twins swapped", &swapped_doc, swapped, &mut model);
+    step("twins swapped, and back", &g.doc, start, &mut model);
+    for ((what, d), fresh) in edits.iter().zip(&edit_docs).zip(edit_fresh) {
+        step(what, d, fresh, &mut model);
+        step(&format!("{what}, and back"), &g.doc, start, &mut model);
     }
     // Saved, opened, then changed.
     let saved = model.saved(&g.doc).unwrap();
     let mut reopened = Model::adopt(&g.doc, &saved).unwrap();
-    step("opened", &g.doc, &start, &mut reopened);
-    step("opened, twins swapped", &swapped_doc, &swapped, &mut reopened);
+    step("opened", &g.doc, start, &mut reopened);
+    step("opened, twins swapped", &swapped_doc, swapped, &mut reopened);
 }
 
 /// The same with the screw and its neighbours in different parts, on several cores: a first
@@ -22861,17 +22926,23 @@ fn a_thread_named_beside_a_twin_screw_in_another_part_matches_a_fresh_evaluation
     let a = doc.add_component(Some("A"), 0).unwrap();
     let b = doc.add_component(Some("B"), 0).unwrap();
     let g = twin_scene_in(doc, a, b, 1);
+    let edits = ["tube suppressed", "first twin suppressed", "screw first"];
+    let edit_docs: Vec<Document> = edits.iter().map(|what| twin_edit(&g, what)).collect();
+    let mut docs_for_fresh: Vec<&Document> = Vec::with_capacity(4);
+    docs_for_fresh.push(&g.doc);
+    docs_for_fresh.extend(edit_docs.iter());
+    let fresh_all = run_fresh_parallel(&docs_for_fresh, |d| TwinFresh::of(d));
+
     let mut model = Model::new();
     super::parallel::with_cores(4, || {
         model.evaluate(&g.doc);
     });
-    twin_same("first evaluation, 4 cores", &g.doc, &model);
-    for what in ["tube suppressed", "first twin suppressed", "screw first"] {
-        let d = twin_edit(&g, what);
+    fresh_all[0].same("first evaluation, 4 cores", &model);
+    for ((what, d), fresh) in edits.iter().zip(&edit_docs).zip(&fresh_all[1..]) {
         super::parallel::with_cores(4, || {
-            model.evaluate(&d);
+            model.evaluate(d);
         });
-        twin_same(&format!("{what}, 4 cores"), &d, &model);
+        fresh.same(&format!("{what}, 4 cores"), &model);
     }
 }
 
@@ -22910,10 +22981,26 @@ fn a_drive_that_moves_a_twin_screw_beside_a_thread_matches_a_fresh_evaluation_at
     let mut doc = Arc::new(doc);
     let mut model = Model::new();
     assert!(model.evaluate_shared(&doc));
-    twin_same("start", &doc, &model);
-    for deg in [20.0, -20.0, 0.0, 20.0] {
+    // Capture every sequential pose's model state and deduplicate the 3 distinct pose documents
+    // (`0°`, `20°`, `-20°`) so each unique fresh reference is evaluated once, in parallel.
+    let mut unique_docs: Vec<(u64, Arc<Document>)> = vec![(0.0_f64.to_bits(), Arc::clone(&doc))];
+    let mut captured: Vec<(String, usize, TwinNotes, EvalSnapshot)> = vec![("start".into(), 0, twin_notes(&model), full_eval_snapshot(&model))];
+    for deg in [20.0_f64, -20.0, 0.0, 20.0] {
         assert!(turn_joint(&mut doc, &mut model, deg), "deg={deg}: the cut makes the drive evaluate");
-        twin_same(&format!("deg {deg}"), &doc, &model);
+        let key = deg.to_bits();
+        let idx = match unique_docs.iter().position(|(k, _)| *k == key) {
+            Some(i) => i,
+            None => {
+                let i = unique_docs.len();
+                unique_docs.push((key, Arc::clone(&doc)));
+                i
+            }
+        };
+        captured.push((format!("deg {deg}"), idx, twin_notes(&model), full_eval_snapshot(&model)));
+    }
+    let fresh_all = run_fresh_parallel(&unique_docs, |(_, d)| TwinFresh::of(d));
+    for (label, idx, notes, snap) in captured {
+        fresh_all[idx].same_captured(&label, &notes, &snap);
     }
 }
 
@@ -22962,10 +23049,11 @@ fn moving_the_part_that_holds_the_plates_cuts_no_thread_again() {
     let first = counted(|| assert!(model.evaluate_shared(&doc)));
     assert_eq!(first.thread_cuts, 2, "{first:?}");
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+    let mut captured: Vec<(String, Arc<Document>, TwinNotes, EvalSnapshot)> = Vec::new();
     for deg in [20.0, 45.0] {
         let work = counted(|| assert!(turn_joint(&mut doc, &mut model, deg)));
         assert_eq!(work.thread_cuts, 0, "deg={deg}: {work:?}");
-        twin_same(&format!("deg {deg}"), &doc, &model);
+        captured.push((format!("deg {deg}"), Arc::clone(&doc), twin_notes(&model), full_eval_snapshot(&model)));
     }
     // An unrelated feature edited, then the joint turned again.
     let edited = Arc::make_mut(&mut doc);
@@ -22976,11 +23064,15 @@ fn moving_the_part_that_holds_the_plates_cuts_no_thread_again() {
         model.evaluate_shared(&doc);
     });
     assert_eq!(work.thread_cuts, 0, "the cut edited: {work:?}");
-    twin_same("the cut edited", &doc, &model);
+    captured.push(("the cut edited".into(), Arc::clone(&doc), twin_notes(&model), full_eval_snapshot(&model)));
     for deg in [10.0, 0.0, 20.0] {
         let work = counted(|| assert!(turn_joint(&mut doc, &mut model, deg)));
         assert_eq!(work.thread_cuts, 0, "deg={deg}, after the edit: {work:?}");
-        twin_same(&format!("deg {deg}, after the edit"), &doc, &model);
+        captured.push((format!("deg {deg}, after the edit"), Arc::clone(&doc), twin_notes(&model), full_eval_snapshot(&model)));
+    }
+    let fresh_all = run_fresh_parallel(&captured, |(_, d, _, _)| TwinFresh::of(d));
+    for ((label, _, notes, snap), fresh) in captured.iter().zip(&fresh_all) {
+        fresh.same_captured(label, notes, snap);
     }
 }
 

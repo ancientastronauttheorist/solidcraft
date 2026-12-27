@@ -30,8 +30,8 @@ pub type Roots = BTreeMap<String, BTreeSet<PathBuf>>;
 
 /// Threshold above which a crate root's module tree is split into smaller subtrees + branch files
 /// during `--check`, so giant crates (`engine`, `doc`, `ui-egui`, `solidcore-kernel`) do not
-/// monopolize a single core while the other cores sit idle.
-const SPLIT_BYTES: u64 = 500_000;
+/// monopolize a single core while avoiding hundreds of per-file stdin `rustfmt` spawns.
+const SPLIT_BYTES: u64 = 2_000_000;
 
 /// Whether an item carries `#[rustfmt::skip]` (directly or inside `#[cfg_attr(..., rustfmt::skip)]`).
 fn has_rustfmt_skip(attrs: &[syn::Attribute]) -> bool {
@@ -125,7 +125,7 @@ fn split_large_root(root_file: &Path, split_bytes: u64) -> Option<(Vec<PathBuf>,
             continue;
         }
         let source = std::fs::read_to_string(&file).ok()?;
-        if !crate::mesh_decisions::contains_keyword_mod(&source) {
+        if !crate::mesh_decisions::may_have_out_of_line_mod(&source) {
             subtrees.push(file);
             continue;
         }
@@ -274,30 +274,48 @@ pub fn run(root: &Path, check: bool) -> Result<(), String> {
         runs.sort_by_key(|run| std::cmp::Reverse(run.0));
         let total_files: usize = batch_files_by_ed.iter().map(|(_, f)| f.len()).sum::<usize>() + branch_checks.len();
         eprintln!("$ rustfmt --check ({total_files} files in {} batch runs + {} branch files)", runs.len(), branch_checks.len());
+        enum CheckJob<'a> {
+            Batch { edition: &'a str, files: Vec<&'a PathBuf> },
+            Branch { edition: &'a str, file: &'a PathBuf },
+        }
+        let mut jobs: Vec<(u64, CheckJob<'_>)> = Vec::with_capacity(runs.len() + branch_checks.len());
+        for (weight, edition, files) in runs {
+            jobs.push((weight, CheckJob::Batch { edition, files }));
+        }
+        for (edition, file) in &branch_checks {
+            let size = std::fs::metadata(file).map_or(0, |m| m.len());
+            jobs.push((size, CheckJob::Branch { edition, file }));
+        }
+        // Heaviest batch/branch jobs start first in one unified queue (no barrier between batches
+        // and branch checks).
+        jobs.sort_by_key(|(w, _)| std::cmp::Reverse(*w));
+        enum JobOutcome {
+            Batch(std::io::Result<std::process::Output>),
+            Branch(Result<Option<String>, String>),
+        }
         let mut failed = 0usize;
         let mut spawn_error = None;
-        for output in crate::parallel::map(&runs, |(_, edition, run)| {
-            let mut c = Command::new(&program);
-            c.current_dir(root).args(["--edition", edition, "--check"]).args(run);
-            c.output()
+        for outcome in crate::parallel::map(&jobs, |(_, job)| match job {
+            CheckJob::Batch { edition, files } => {
+                let mut c = Command::new(&program);
+                c.current_dir(root).args(["--edition", edition, "--check"]).args(files);
+                JobOutcome::Batch(c.output())
+            }
+            CheckJob::Branch { edition, file } => JobOutcome::Branch(check_branch_stdin(&program, root, edition, file)),
         })? {
-            match output {
-                Ok(out) => {
+            match outcome {
+                JobOutcome::Batch(Ok(out)) => {
                     print!("{}", String::from_utf8_lossy(&out.stdout));
                     eprint!("{}", String::from_utf8_lossy(&out.stderr));
                     failed += usize::from(!out.status.success());
                 }
-                Err(e) => spawn_error = spawn_error.or(Some(format!("rustfmt --check: failed to spawn: {e}"))),
-            }
-        }
-        for res in crate::parallel::map(&branch_checks, |(edition, file)| check_branch_stdin(&program, root, edition, file))? {
-            match res {
-                Ok(Some(msg)) => {
+                JobOutcome::Batch(Err(e)) => spawn_error = spawn_error.or(Some(format!("rustfmt --check: failed to spawn: {e}"))),
+                JobOutcome::Branch(Ok(Some(msg))) => {
                     print!("{msg}");
                     failed += 1;
                 }
-                Ok(None) => {}
-                Err(e) => spawn_error = spawn_error.or(Some(e)),
+                JobOutcome::Branch(Ok(None)) => {}
+                JobOutcome::Branch(Err(e)) => spawn_error = spawn_error.or(Some(e)),
             }
         }
         if let Some(e) = spawn_error {

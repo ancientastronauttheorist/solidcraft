@@ -221,14 +221,61 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()
     Ok(())
 }
 
+/// Lossless pre-filter: `scan_tokens` only emits a path when a standalone identifier in `idents`
+/// is followed by `::` (e.g. `solidcore::...`) or preceded by `use`, `crate`, or `::` (e.g.
+/// `use solidcore;`, `extern crate solidcore;`, `use ::solidcore;`). Skipping files that only
+/// mention `solidcore` in prose comments or as part of another identifier (such as
+/// `solidcraft_kernel_solidcore`) avoids unnecessary `proc_macro2` tokenization.
+pub(crate) fn may_contain_ident_path(source: &str, idents: &std::collections::HashSet<&[u8]>) -> bool {
+    let b = source.as_bytes();
+    let mut i = 0;
+    let mut prev_use_or_crate_or_colons = false;
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == b'_' {
+            let start = i;
+            i += 1;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            let tok = &b[start..i];
+            if idents.contains(tok) {
+                if prev_use_or_crate_or_colons {
+                    return true;
+                }
+                let mut j = i;
+                while j < b.len() && b[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j + 1 < b.len() && b[j] == b':' && b[j + 1] == b':' {
+                    return true;
+                }
+            }
+            prev_use_or_crate_or_colons = matches!(tok, b"use" | b"crate");
+        } else if c == b':' && b.get(i + 1) == Some(&b':') {
+            prev_use_or_crate_or_colons = true;
+            i += 2;
+        } else {
+            prev_use_or_crate_or_colons = false;
+            i += 1;
+        }
+    }
+    false
+}
+
 /// Every non-public solidcore path SolidCraft's code names, by crate path.
 pub fn scan(root: &Path, idents: &[String], public: &[String]) -> Result<BTreeMap<String, Vec<Site>>, String> {
     let mut files = Vec::new();
     walk(root, root, &mut files)?;
     files.sort();
+    let ident_bytes: std::collections::HashSet<&[u8]> = idents.iter().map(|s| s.as_bytes()).collect();
     let scanned = crate::parallel::map(&files, |f| {
         let source = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        if !idents.iter().any(|id| source.contains(id.as_str())) {
+        if !may_contain_ident_path(&source, &ident_bytes) {
             return Ok::<_, String>(None);
         }
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");

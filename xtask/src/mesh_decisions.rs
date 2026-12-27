@@ -270,20 +270,65 @@ type Sites = BTreeMap<String, Vec<&'static str>>;
 /// of the non-test modules it declares, each with whether it owns its directory. `owns_dir` is
 /// whether `file` is a `lib.rs` or `mod.rs` (its submodules sit beside it) rather than `name.rs`
 /// (its submodules sit in `name/`).
-/// Whether `source` contains the Rust keyword `mod` as a standalone identifier token.
-pub(crate) fn contains_keyword_mod(source: &str) -> bool {
-    let bytes = source.as_bytes();
+/// Whether `source` may declare an out-of-line module (`mod <ident>;`).
+/// Conservatively scans bytes for the standalone keyword `mod` followed (ignoring whitespace and
+/// comments) by an identifier and `;`, so files that only have inline `#[cfg(test)] mod tests { ... }`
+/// do not need a full `syn::parse_file` during module discovery.
+pub(crate) fn may_have_out_of_line_mod(source: &str) -> bool {
+    let b = source.as_bytes();
+    let skip_ws_comments = |mut j: usize| -> usize {
+        loop {
+            while j < b.len() && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j + 1 < b.len() && b[j] == b'/' && b[j + 1] == b'/' {
+                j += 2;
+                while j < b.len() && b[j] != b'\n' {
+                    j += 1;
+                }
+            } else if j + 1 < b.len() && b[j] == b'/' && b[j + 1] == b'*' {
+                j += 2;
+                let mut depth = 1usize;
+                while j + 1 < b.len() && depth > 0 {
+                    if b[j] == b'/' && b[j + 1] == b'*' {
+                        depth += 1;
+                        j += 2;
+                    } else if b[j] == b'*' && b[j + 1] == b'/' {
+                        depth -= 1;
+                        j += 2;
+                    } else {
+                        j += 1;
+                    }
+                }
+            } else {
+                return j;
+            }
+        }
+    };
     let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_alphabetic() || b == b'_' {
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_alphabetic() || c == b'_' {
             let start = i;
             i += 1;
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                 i += 1;
             }
-            if &bytes[start..i] == b"mod" {
-                return true;
+            if &b[start..i] == b"mod" {
+                let mut j = skip_ws_comments(i);
+                if j + 2 < b.len() && b[j] == b'r' && b[j + 1] == b'#' {
+                    j += 2;
+                }
+                if j < b.len() && (b[j].is_ascii_alphabetic() || b[j] == b'_') {
+                    j += 1;
+                    while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+                        j += 1;
+                    }
+                    j = skip_ws_comments(j);
+                    if b.get(j) == Some(&b';') {
+                        return true;
+                    }
+                }
             }
         } else {
             i += 1;
@@ -298,7 +343,7 @@ fn has_mesh_keyword(source: &str) -> bool {
 
 fn module(file: &Path, owns_dir: bool, model_body: bool) -> Result<(Sites, Vec<(PathBuf, bool)>), String> {
     let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let may_have_mods = contains_keyword_mod(&source);
+    let may_have_mods = may_have_out_of_line_mod(&source);
     let may_have_mesh = has_mesh_keyword(&source);
     if !may_have_mods && !may_have_mesh {
         return Ok((Sites::new(), Vec::new()));
@@ -327,7 +372,7 @@ pub(crate) fn module_files(file: &Path, owns_dir: bool, out: &mut Vec<PathBuf>) 
         }
         let parsed = crate::parallel::map(&batch, |(path, owns)| {
             let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-            if !contains_keyword_mod(&source) {
+            if !may_have_out_of_line_mod(&source) {
                 return Ok::<_, String>(Vec::new());
             }
             let ast = syn::parse_file(&source).map_err(|e| format!("{}: cannot parse Rust source: {e}", path.display()))?;

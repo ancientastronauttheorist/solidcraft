@@ -276,7 +276,7 @@ impl<'ast> Visit<'ast> for ContainerGuard {
             }
             impl<'ast> Visit<'ast> for RawFrame<'_> {
                 fn visit_expr_path(&mut self, expr: &'ast syn::ExprPath) {
-                    self.found |= expr.path.segments.iter().any(|s| s.ident == "Frame" || self.aliases.contains(&s.ident.to_string()));
+                    self.found |= expr.path.segments.iter().any(|s| s.ident == "Frame" || self.aliases.iter().any(|a| s.ident == a));
                 }
             }
             let mut frame = RawFrame { aliases: &self.frames, found: false };
@@ -287,7 +287,7 @@ impl<'ast> Visit<'ast> for ContainerGuard {
                 self.found.push("caller-defined frame on shared outer host".into());
             }
         }
-        if matches!(call.method.to_string().as_str(), "context_menu" | "menu_button" | "menu_image_button") {
+        if call.method == "context_menu" || call.method == "menu_button" || call.method == "menu_image_button" {
             let shared = if let syn::Expr::Call(receiver) = call.receiver.as_ref() {
                 if let syn::Expr::Path(path) = receiver.func.as_ref() { path.path.segments.iter().any(|s| s.ident == "Container") } else { false }
             } else {
@@ -302,51 +302,90 @@ impl<'ast> Visit<'ast> for ContainerGuard {
         }
         // Tooltips are backing surfaces too (blur, theme): every caller goes through the kit's
         // `BackingTooltipExt` (`backing_on_hover_text` and friends), never egui's own methods.
-        if Self::raw_tooltip(&call.method.to_string()) {
+        if call.method == "on_hover_text"
+            || call.method == "on_hover_ui"
+            || call.method == "on_hover_text_at_pointer"
+            || call.method == "on_hover_ui_at_pointer"
+            || call.method == "on_disabled_hover_text"
+            || call.method == "on_disabled_hover_ui"
+            || call.method == "show_tooltip_text"
+            || call.method == "show_tooltip_ui"
+        {
             self.found.push(format!("raw tooltip .{}", call.method));
         }
         visit::visit_expr_method_call(self, call);
     }
 }
 
+/// Lossless post-parse filter: every violation `ContainerGuard` can report requires at least one
+/// of these identifiers to appear in `source`. `syn::parse_file` still runs first so invalid Rust
+/// always fails closed.
+fn may_have_ui_violation(source: &str) -> bool {
+    const NEEDLES: &[&str] = &[
+        "egui",
+        "shell_card",
+        "dock_frame",
+        "Container",
+        "context_menu",
+        "menu_button",
+        "menu_image_button",
+        "shadow",
+        "on_hover_text",
+        "on_hover_ui",
+        "on_disabled_hover_text",
+        "on_disabled_hover_ui",
+        "show_tooltip_text",
+        "show_tooltip_ui",
+    ];
+    NEEDLES.iter().any(|n| source.contains(n))
+}
+
 fn violations(source: &str) -> Result<Vec<String>, String> {
     let ast = syn::parse_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
+    if !may_have_ui_violation(source) {
+        return Ok(Vec::new());
+    }
     // Collect aliases before visiting calls, also when a use appears after its consumer.
-    struct Imports(ContainerGuard);
-    impl<'ast> Visit<'ast> for Imports {
-        fn visit_item(&mut self, item: &'ast syn::Item) {
-            let attrs = match item {
-                syn::Item::Mod(i) => &i.attrs,
-                syn::Item::Fn(i) => &i.attrs,
-                syn::Item::Macro(i) => &i.attrs,
-                _ => return visit::visit_item(self, item),
-            };
-            if !test_only(attrs) {
-                visit::visit_item(self, item);
+    // `modules`, `aliases`, and `frames` can only be populated when `egui` is referenced.
+    let mut guard = if source.contains("egui") {
+        struct Imports(ContainerGuard);
+        impl<'ast> Visit<'ast> for Imports {
+            fn visit_item(&mut self, item: &'ast syn::Item) {
+                let attrs = match item {
+                    syn::Item::Mod(i) => &i.attrs,
+                    syn::Item::Fn(i) => &i.attrs,
+                    syn::Item::Macro(i) => &i.attrs,
+                    _ => return visit::visit_item(self, item),
+                };
+                if !test_only(attrs) {
+                    visit::visit_item(self, item);
+                }
+            }
+            fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+                self.0.visit_item_extern_crate(item);
+            }
+            fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+                self.0.imported(&item.tree, false);
             }
         }
-        fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
-            self.0.visit_item_extern_crate(item);
+        let mut imports = Imports(ContainerGuard::default());
+        loop {
+            let before = (imports.0.aliases.len(), imports.0.modules.len(), imports.0.frames.len());
+            imports.visit_file(&ast);
+            imports.0.aliases.sort();
+            imports.0.aliases.dedup();
+            imports.0.modules.sort();
+            imports.0.modules.dedup();
+            imports.0.frames.sort();
+            imports.0.frames.dedup();
+            if before == (imports.0.aliases.len(), imports.0.modules.len(), imports.0.frames.len()) {
+                break;
+            }
         }
-        fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-            self.0.imported(&item.tree, false);
-        }
-    }
-    let mut imports = Imports(ContainerGuard::default());
-    loop {
-        let before = (imports.0.aliases.len(), imports.0.modules.len(), imports.0.frames.len());
-        imports.visit_file(&ast);
-        imports.0.aliases.sort();
-        imports.0.aliases.dedup();
-        imports.0.modules.sort();
-        imports.0.modules.dedup();
-        imports.0.frames.sort();
-        imports.0.frames.dedup();
-        if before == (imports.0.aliases.len(), imports.0.modules.len(), imports.0.frames.len()) {
-            break;
-        }
-    }
-    let mut guard = imports.0;
+        imports.0
+    } else {
+        ContainerGuard::default()
+    };
     guard.visit_file(&ast);
     guard.found.sort();
     guard.found.dedup();
@@ -378,6 +417,8 @@ pub fn run(root: &Path) -> Result<(), String> {
     for dir in ["crates", "apps"] {
         scan(root, &root.join(dir), &mut files)?;
     }
+    // Start the largest files first so no single giant source file creates a tail straggler.
+    files.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).map_or(0, |m| m.len())));
     // Parsing is the cost, so the files are read and parsed on every core.
     let found = crate::parallel::map(&files, |path| {
         let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;

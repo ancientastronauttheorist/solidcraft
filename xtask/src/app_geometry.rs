@@ -188,26 +188,33 @@ const ON_COORDINATES: &[&str] = &["sqrt", "cbrt", "sin", "cos", "tan", "sin_cos"
 /// The coordinate fields.
 const COORDINATES: &[&str] = &["x", "y", "z"];
 
-/// The graded name of `name` when it is a vector method called with `args` arguments.
-fn vector_method(name: &str, args: usize) -> Option<&'static str> {
-    VECTOR_METHODS.iter().find(|(n, a)| *n == name && *a == args).map(|(n, _)| *n)
+/// The graded name of `ident` when it is a vector method called with `args` arguments.
+fn vector_method_ident(ident: &syn::Ident, args: usize) -> Option<&'static str> {
+    VECTOR_METHODS.iter().find(|(n, a)| *a == args && ident == n).map(|(n, _)| *n)
 }
 
 /// Whether `e` reads a coordinate (a field `x`, `y` or `z`) or makes a vector call.
 fn reads_coordinates(e: &syn::Expr) -> bool {
     struct Seen(bool);
     impl<'ast> Visit<'ast> for Seen {
+        fn visit_expr(&mut self, e: &'ast syn::Expr) {
+            if !self.0 {
+                visit::visit_expr(self, e);
+            }
+        }
         fn visit_expr_field(&mut self, f: &'ast syn::ExprField) {
             if let syn::Member::Named(n) = &f.member
                 && COORDINATES.iter().any(|c| n == c)
             {
                 self.0 = true;
+                return;
             }
             visit::visit_expr_field(self, f);
         }
         fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
-            if vector_method(&m.method.to_string(), m.args.len()).is_some() {
+            if vector_method_ident(&m.method, m.args.len()).is_some() {
                 self.0 = true;
+                return;
             }
             visit::visit_expr_method_call(self, m);
         }
@@ -272,9 +279,13 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         }
         return Ok(());
     }
-    // Both trees are parsed together: most files are the same in both. What the base has to say
-    // waits until this tree and its lists are read, so a failure is reported in that order.
-    let extracted = extract_base(root, base_ref.as_deref(), &crates);
+    // Validate an explicitly named `--base REF` before parsing the whole workspace so a missing
+    // ref fails immediately rather than after scanning every crate.
+    let extracted = match extract_base(root, base_ref.as_deref(), &crates) {
+        Ok(b) => Ok(b),
+        Err(e) if base_ref.is_some() => return Err(e),
+        Err(e) => Err(e),
+    };
     let parsed = Parsed::read_with_base(root, extracted.as_ref().ok(), &crates);
     let found = scan(root, &crates, false, &parsed)?;
     let text = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
@@ -514,7 +525,7 @@ impl Parsed {
             .collect();
         // One round per depth of the module trees: a round's files name the next round's.
         while !next.is_empty() {
-            let mut by_text: BTreeMap<String, Modules> = BTreeMap::new();
+            let mut by_text: HashMap<String, Modules> = HashMap::new();
             for (file, owns) in next.drain(..) {
                 if !seen.insert((file.clone(), owns)) {
                     continue;
@@ -527,7 +538,9 @@ impl Parsed {
                     }
                 }
             }
-            for (key, result) in parse_all(&by_text.into_iter().collect::<Vec<_>>()) {
+            let mut batch: Vec<(String, Modules)> = by_text.into_iter().collect();
+            batch.sort_unstable_by_key(|a| std::cmp::Reverse(a.0.len()));
+            for (key, result) in parse_all(&batch) {
                 if let Ok((modules, _)) = &result {
                     next.extend(modules.iter().cloned());
                 }
@@ -551,7 +564,7 @@ impl Parsed {
             crates.iter().flat_map(|c| c.roots.iter()).filter(|r| base_exists(root, &base.overlay, r)).map(|r| (r.clone(), true)).collect();
         while !next.is_empty() {
             let mut to_parse: Vec<(String, Modules)> = Vec::new();
-            let mut by_text: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
+            let mut by_text: HashMap<String, Vec<(String, bool)>> = HashMap::new();
             for (rel, owns) in std::mem::take(&mut next) {
                 if !seen.insert((rel.clone(), owns)) {
                     continue;
@@ -585,6 +598,7 @@ impl Parsed {
                 let mods: Modules = rels.into_iter().map(|(r, o)| (root.join(r), o)).collect();
                 to_parse.push((text, mods));
             }
+            to_parse.sort_unstable_by_key(|a| std::cmp::Reverse(a.0.len()));
             for ((full, owns), result) in parse_all(&to_parse) {
                 let rel = relative(root, &full);
                 if let Ok((modules, _)) = &result {
@@ -757,8 +771,25 @@ impl Finder {
         }
     }
 
+    /// Lossless fast-path: every graded operation in `Finder` requires `.`, `+`, `-`, `*`, `/`,
+    /// `:` (path call), or `closest_on_triangle`. Skip `syn` macro-body reparsing when none appear.
+    fn macro_may_have_geometry(tokens: &proc_macro2::TokenStream) -> bool {
+        for tt in tokens.clone() {
+            match tt {
+                proc_macro2::TokenTree::Punct(p) if matches!(p.as_char(), '.' | '+' | '-' | '*' | '/' | ':') => return true,
+                proc_macro2::TokenTree::Ident(id) if id == "closest_on_triangle" => return true,
+                proc_macro2::TokenTree::Group(g) if Self::macro_may_have_geometry(&g.stream()) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// A macro's arguments, when they are expressions (`format!`, `vec!`, `assert!`).
     fn macro_args(&mut self, mac: &syn::Macro) {
+        if !Self::macro_may_have_geometry(&mac.tokens) {
+            return;
+        }
         let parser = syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated;
         if let Ok(args) = mac.parse_body_with(parser) {
             for e in &args {
@@ -831,21 +862,26 @@ impl<'ast> Visit<'ast> for Finder {
     }
 
     fn visit_expr_method_call(&mut self, e: &'ast syn::ExprMethodCall) {
-        let name = e.method.to_string();
-        // `a.det_sin()` (the kernel's `DetMath`) is `a.sin()` with the same bits everywhere.
-        let std_name = name.strip_prefix("det_").unwrap_or(&name);
-        if let Some(what) = vector_method(&name, e.args.len()) {
+        if let Some(what) = vector_method_ident(&e.method, e.args.len()) {
             self.note(what);
-        } else if let Some(what) = ON_COORDINATES.iter().find(|n| **n == std_name)
-            && (reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates))
-        {
-            self.note(what);
+        } else if e.method == "solve" {
+            self.note("solve");
+        } else if e.method == "raycast" {
+            self.note("raycast");
+        } else if e.method == "tangent_chain" {
+            self.note("tangent_chain");
+        } else if let Some(&what) = ON_COORDINATES.iter().find(|n| e.method == *n) {
+            if reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates) {
+                self.note(what);
+            }
         } else {
-            match name.as_str() {
-                "solve" => self.note("solve"),
-                "raycast" => self.note("raycast"),
-                "tangent_chain" => self.note("tangent_chain"),
-                _ => {}
+            // `a.det_sin()` (the kernel's `DetMath`) is `a.sin()` with the same bits everywhere.
+            let name = e.method.to_string();
+            if let Some(std_name) = name.strip_prefix("det_")
+                && let Some(&what) = ON_COORDINATES.iter().find(|n| **n == std_name)
+                && (reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates))
+            {
+                self.note(what);
             }
         }
         visit::visit_expr_method_call(self, e);
@@ -870,11 +906,10 @@ impl<'ast> Visit<'ast> for Finder {
         if let syn::Expr::Path(p) = e.func.as_ref()
             && let Some(last) = p.path.segments.last()
         {
-            let name = last.ident.to_string();
-            if name == "closest_on_triangle" {
+            if last.ident == "closest_on_triangle" {
                 self.note("closest_on_triangle");
             } else if p.path.segments.len() > 1
-                && let Some(what) = ON_COORDINATES.iter().find(|n| **n == name)
+                && let Some(&what) = ON_COORDINATES.iter().find(|n| last.ident == *n)
                 && e.args.iter().any(reads_coordinates)
             {
                 self.note(what);

@@ -270,25 +270,73 @@ type Sites = BTreeMap<String, Vec<&'static str>>;
 /// of the non-test modules it declares, each with whether it owns its directory. `owns_dir` is
 /// whether `file` is a `lib.rs` or `mod.rs` (its submodules sit beside it) rather than `name.rs`
 /// (its submodules sit in `name/`).
+/// Whether `source` contains the Rust keyword `mod` as a standalone identifier token.
+pub(crate) fn contains_keyword_mod(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            if &bytes[start..i] == b"mod" {
+                return true;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
+fn has_mesh_keyword(source: &str) -> bool {
+    ["mesh", "display_plan", "body_box", "closest_on_triangle", "triangle_indices", "triangles"].iter().any(|k| source.contains(k))
+}
+
 fn module(file: &Path, owns_dir: bool, model_body: bool) -> Result<(Sites, Vec<(PathBuf, bool)>), String> {
     let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let may_have_mods = contains_keyword_mod(&source);
+    let may_have_mesh = has_mesh_keyword(&source);
+    if !may_have_mods && !may_have_mesh {
+        return Ok((Sites::new(), Vec::new()));
+    }
     let ast = syn::parse_file(&source).map_err(|e| format!("{}: cannot parse Rust source: {e}", file.display()))?;
-    let here = file.parent().unwrap_or(Path::new("."));
-    let dir = if owns_dir { here.to_path_buf() } else { here.join(file.file_stem().unwrap_or_default()) };
     let mut children = Vec::new();
-    declared_modules(&ast.items, here, &dir, &mut children);
-    Ok((sites_in(&ast, model_body), children))
+    if may_have_mods {
+        let here = file.parent().unwrap_or(Path::new("."));
+        let dir = if owns_dir { here.to_path_buf() } else { here.join(file.file_stem().unwrap_or_default()) };
+        declared_modules(&ast.items, here, &dir, &mut children);
+    }
+    let sites = if may_have_mesh { sites_in(&ast, model_body) } else { Sites::new() };
+    Ok((sites, children))
 }
 
 /// The source files of the module at `file` and of every non-test module below it, into `out`.
 /// `owns_dir` is whether `file` is a `lib.rs` or `mod.rs` (its submodules sit beside it) rather
 /// than `name.rs` (its submodules sit in `name/`).
 pub(crate) fn module_files(file: &Path, owns_dir: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let ast = syn::parse_file(&source).map_err(|e| format!("{}: cannot parse Rust source: {e}", file.display()))?;
-    out.push(file.to_path_buf());
-    for (child, owns) in modules_of(&ast, file, owns_dir) {
-        module_files(&child, owns, out)?;
+    let mut level = vec![(file.to_path_buf(), owns_dir)];
+    let mut seen = BTreeSet::new();
+    while !level.is_empty() {
+        let batch: Vec<(PathBuf, bool)> = level.drain(..).filter(|item| seen.insert(item.clone())).collect();
+        if batch.is_empty() {
+            break;
+        }
+        let parsed = crate::parallel::map(&batch, |(path, owns)| {
+            let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if !contains_keyword_mod(&source) {
+                return Ok::<_, String>(Vec::new());
+            }
+            let ast = syn::parse_file(&source).map_err(|e| format!("{}: cannot parse Rust source: {e}", path.display()))?;
+            Ok(modules_of(&ast, path, *owns))
+        })?;
+        for ((path, _), children) in batch.into_iter().zip(parsed) {
+            out.push(path);
+            level.extend(children?);
+        }
     }
     Ok(())
 }

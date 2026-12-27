@@ -226,19 +226,25 @@ pub fn scan(root: &Path, idents: &[String], public: &[String]) -> Result<BTreeMa
     let mut files = Vec::new();
     walk(root, root, &mut files)?;
     files.sort();
-    let mut by_crate: BTreeMap<String, Vec<Site>> = BTreeMap::new();
-    for f in files {
-        let source = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+    let scanned = crate::parallel::map(&files, |f| {
+        let source = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
         if !source.contains("solidcore") {
-            continue;
+            return Ok::<_, String>(None);
         }
-        let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
         let paths = file_paths(&source, idents, public).map_err(|e| format!("{rel}: {e}"))?;
         if paths.is_empty() {
-            continue;
+            return Ok(None);
         }
-        let sites = by_crate.entry(owning_crate(root, &f)).or_default();
-        sites.extend(paths.into_iter().map(|(line, path)| Site { file: rel.clone(), line, path }));
+        let owner = owning_crate(root, f);
+        let sites: Vec<Site> = paths.into_iter().map(|(line, path)| Site { file: rel.clone(), line, path }).collect();
+        Ok(Some((owner, sites)))
+    })?;
+    let mut by_crate: BTreeMap<String, Vec<Site>> = BTreeMap::new();
+    for item in scanned {
+        if let Some((owner, sites)) = item? {
+            by_crate.entry(owner).or_default().extend(sites);
+        }
     }
     Ok(by_crate)
 }

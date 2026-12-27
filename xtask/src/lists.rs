@@ -76,15 +76,48 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
 }
 
 fn check_hostile_param_keys(source: &str) -> Result<(), String> {
-    let ast = syn::parse_file(source).map_err(|e| e.to_string())?;
-    let function = ast
-        .items
-        .iter()
-        .find_map(|item| match item {
-            syn::Item::Fn(function) if function.sig.ident == "hostile_params_never_panic" => Some(function),
-            _ => None,
-        })
-        .ok_or("missing hostile_params_never_panic test")?;
+    let parsed_fn = source.find("fn hostile_params_never_panic").and_then(|start| {
+        let tail = &source[start..];
+        let open = tail.find('{')?;
+        let bytes = tail.as_bytes();
+        let mut depth = 0usize;
+        let mut i = open;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return syn::parse_str::<syn::ItemFn>(&tail[..=i]).ok();
+                    }
+                }
+                b'"' => {
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != b'"' {
+                        if bytes[i] == b'\\' {
+                            i += 1;
+                        }
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    });
+    let function = if let Some(f) = parsed_fn {
+        f
+    } else {
+        let ast = syn::parse_file(source).map_err(|e| e.to_string())?;
+        ast.items
+            .into_iter()
+            .find_map(|item| match item {
+                syn::Item::Fn(function) if function.sig.ident == "hostile_params_never_panic" => Some(function),
+                _ => None,
+            })
+            .ok_or("missing hostile_params_never_panic test")?
+    };
     let init = function
         .block
         .stmts
@@ -367,6 +400,9 @@ impl<'ast> syn::visit::Visit<'ast> for ArrayGuard {
 }
 
 fn array_violations(source: &str) -> Result<Vec<String>, String> {
+    if (!source.contains("const") && !source.contains("static")) || !source.contains('[') {
+        return Ok(Vec::new());
+    }
     use syn::visit::Visit;
     let ast = syn::parse_file(source).map_err(|e| e.to_string())?;
     if test_only(&ast.attrs) {

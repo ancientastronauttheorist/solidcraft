@@ -148,8 +148,37 @@ impl<'ast> Visit<'ast> for RawCalls {
     }
 }
 
+/// Fast lossless pre-filter for `raw_calls`: matches standalone `fs`, `File`, `OpenOptions`,
+/// `DirBuilder`, or any of `METHODS` as identifier tokens.
+fn may_have_raw_call(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            if matches!(
+                &bytes[start..i],
+                b"fs" | b"File" | b"OpenOptions" | b"DirBuilder" | b"canonicalize" | b"read_dir" | b"read_link" | b"symlink_metadata"
+            ) {
+                return true;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 /// The direct disk calls of `source` outside test code, each with its line, in line order.
 fn raw_calls(source: &str) -> Result<Vec<(usize, String)>, String> {
+    if !may_have_raw_call(source) {
+        return Ok(Vec::new());
+    }
     let ast = syn::parse_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
     let mut calls = RawCalls::default();
     calls.visit_file(&ast);
@@ -161,11 +190,15 @@ fn raw_calls(source: &str) -> Result<Vec<(usize, String)>, String> {
 fn found(root: &Path) -> Result<BTreeMap<String, Vec<(usize, String)>>, String> {
     let mut files = Vec::new();
     module_files(&root.join(ENGINE), true, &mut files)?;
-    let mut out = BTreeMap::new();
-    for path in files {
-        let rel = relative(root, &path);
-        let source = std::fs::read_to_string(&path).map_err(|e| format!("{rel}: {e}"))?;
+    let scanned = crate::parallel::map(&files, |path| {
+        let rel = relative(root, path);
+        let source = std::fs::read_to_string(path).map_err(|e| format!("{rel}: {e}"))?;
         let calls = raw_calls(&source).map_err(|e| format!("{rel}: {e}"))?;
+        Ok::<_, String>((rel, calls))
+    })?;
+    let mut out = BTreeMap::new();
+    for item in scanned {
+        let (rel, calls) = item?;
         if !calls.is_empty() {
             out.insert(rel, calls);
         }

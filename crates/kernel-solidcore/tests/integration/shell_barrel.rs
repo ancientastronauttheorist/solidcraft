@@ -365,6 +365,7 @@ fn issue_32441_shell_after_step_rounded_hole_and_boss() {
     let mut failures = Vec::new();
 
     // First table from #32441: blind hole (r=5, depth=10), rounds 1, 2, 3, closed shell after STEP.
+    let mut blind_r1_part = None;
     for &(round, walls) in
         &[(1.0_f64, &[0.5_f64, 0.7, 0.71, 0.8, 0.99, 1.0][..]), (2.0_f64, &[1.4_f64, 1.41, 1.9, 2.0][..]), (3.0_f64, &[2.1_f64, 2.11, 2.9, 3.0][..])]
     {
@@ -386,6 +387,9 @@ fn issue_32441_shell_after_step_rounded_hole_and_boss() {
                 }
                 Err(e) => failures.push(format!("blind R={round} t={wall}: shell failed: {e}")),
             }
+        }
+        if round == 1.0 {
+            blind_r1_part = Some(part);
         }
     }
 
@@ -416,7 +420,7 @@ fn issue_32441_shell_after_step_rounded_hole_and_boss() {
 
     // Open-bottom and open-top variants at R=1, t=0.8 after STEP.
     {
-        let part = step_roundtrip(&make_blind_hole_plate(1.0, 10.0));
+        let part = blind_r1_part.unwrap();
         for (label, open_pt, open_top, open_bottom) in
             [("open-bottom R=1 t=0.8", Vec3::new(0.0, 0.0, 0.0), false, true), ("open-top R=1 t=0.8", Vec3::new(15.0, 15.0, 20.0), true, false)]
         {
@@ -542,6 +546,20 @@ fn issue_32555_shell_open_plate_slot_through_rounded_bottom_edge() {
     };
 
     let k = rc * (1.0 - std::f64::consts::FRAC_1_SQRT_2);
+    let plate = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 12.0)).unwrap();
+    let corners = [Vec3::new(-30.0, -20.0, 6.0), Vec3::new(-30.0, 20.0, 6.0), Vec3::new(30.0, -20.0, 6.0), Vec3::new(30.0, 20.0, 6.0)];
+    let step1 = fillet(&plate, &corners, rc).unwrap();
+    let bottom_loop = [
+        Vec3::new(0.0, -20.0, 0.0),
+        Vec3::new(0.0, 20.0, 0.0),
+        Vec3::new(-30.0, 0.0, 0.0),
+        Vec3::new(30.0, 0.0, 0.0),
+        Vec3::new(-30.0 + k, -20.0 + k, 0.0),
+        Vec3::new(30.0 - k, -20.0 + k, 0.0),
+        Vec3::new(-30.0 + k, 20.0 - k, 0.0),
+        Vec3::new(30.0 - k, 20.0 - k, 0.0),
+    ];
+    let mut step2_cache = std::collections::HashMap::<u64, Body>::new();
     let mut failures = Vec::new();
 
     for &(r, h, walls) in &[
@@ -556,22 +574,9 @@ fn issue_32555_shell_open_plate_slot_through_rounded_bottom_edge() {
         (5.0_f64, 7.0_f64, &[1.5_f64, 2.5, 3.2][..]),
         (6.0_f64, 8.0_f64, &[1.5_f64, 2.5, 3.2][..]),
     ] {
-        let plate = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 12.0)).unwrap();
-        let corners = [Vec3::new(-30.0, -20.0, 6.0), Vec3::new(-30.0, 20.0, 6.0), Vec3::new(30.0, -20.0, 6.0), Vec3::new(30.0, 20.0, 6.0)];
-        let step1 = fillet(&plate, &corners, rc).unwrap();
-        let bottom_loop = [
-            Vec3::new(0.0, -20.0, 0.0),
-            Vec3::new(0.0, 20.0, 0.0),
-            Vec3::new(-30.0, 0.0, 0.0),
-            Vec3::new(30.0, 0.0, 0.0),
-            Vec3::new(-30.0 + k, -20.0 + k, 0.0),
-            Vec3::new(30.0 - k, -20.0 + k, 0.0),
-            Vec3::new(-30.0 + k, 20.0 - k, 0.0),
-            Vec3::new(30.0 - k, 20.0 - k, 0.0),
-        ];
-        let step2 = fillet(&step1, &bottom_loop, r).unwrap();
+        let step2 = step2_cache.entry(r.to_bits()).or_insert_with(|| fillet(&step1, &bottom_loop, r).unwrap());
         let slot = box_solid(Vec3::new(-7.5, -24.0, h), Vec3::new(7.5, -12.0, h + 7.0)).unwrap();
-        let slotted = boolean(&step2, &slot, BoolOp::Cut).unwrap().unwrap();
+        let slotted = boolean(step2, &slot, BoolOp::Cut).unwrap().unwrap();
 
         for &wall in walls {
             let want = closed_form_vol(r, h, wall);
@@ -636,6 +641,19 @@ fn issue_32553_shell_slot_floor_just_past_round_inset() {
     assert!((closed_form_vol(4.0, 6.0, 2.01) - 8350.6714).abs() < 1e-3);
 
     let k = rc * (1.0 - std::f64::consts::FRAC_1_SQRT_2);
+    let plate = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 12.0)).unwrap();
+    let corners = [Vec3::new(-30.0, -20.0, 6.0), Vec3::new(-30.0, 20.0, 6.0), Vec3::new(30.0, -20.0, 6.0), Vec3::new(30.0, 20.0, 6.0)];
+    let step1 = fillet(&plate, &corners, rc).unwrap();
+    let bottom_loop = [
+        Vec3::new(0.0, -20.0, 0.0),
+        Vec3::new(0.0, 20.0, 0.0),
+        Vec3::new(-30.0, 0.0, 0.0),
+        Vec3::new(30.0, 0.0, 0.0),
+        Vec3::new(-30.0 + k, -20.0 + k, 0.0),
+        Vec3::new(30.0 - k, -20.0 + k, 0.0),
+        Vec3::new(-30.0 + k, 20.0 - k, 0.0),
+        Vec3::new(30.0 - k, 20.0 - k, 0.0),
+    ];
     let mut failures = Vec::new();
 
     for &(r, h, walls) in &[
@@ -644,19 +662,6 @@ fn issue_32553_shell_slot_floor_just_past_round_inset() {
         (4.5_f64, 6.5_f64, &[2.0_f64, 2.0105, 2.011, 2.012, 2.014][..]),
         (5.0_f64, 7.0_f64, &[2.0_f64, 2.011, 2.012, 2.014][..]),
     ] {
-        let plate = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 12.0)).unwrap();
-        let corners = [Vec3::new(-30.0, -20.0, 6.0), Vec3::new(-30.0, 20.0, 6.0), Vec3::new(30.0, -20.0, 6.0), Vec3::new(30.0, 20.0, 6.0)];
-        let step1 = fillet(&plate, &corners, rc).unwrap();
-        let bottom_loop = [
-            Vec3::new(0.0, -20.0, 0.0),
-            Vec3::new(0.0, 20.0, 0.0),
-            Vec3::new(-30.0, 0.0, 0.0),
-            Vec3::new(30.0, 0.0, 0.0),
-            Vec3::new(-30.0 + k, -20.0 + k, 0.0),
-            Vec3::new(30.0 - k, -20.0 + k, 0.0),
-            Vec3::new(-30.0 + k, 20.0 - k, 0.0),
-            Vec3::new(30.0 - k, 20.0 - k, 0.0),
-        ];
         let step2 = fillet(&step1, &bottom_loop, r).unwrap();
         let slot = box_solid(Vec3::new(-7.5, -24.0, h), Vec3::new(7.5, -12.0, h + 7.0)).unwrap();
         let slotted = boolean(&step2, &slot, BoolOp::Cut).unwrap().unwrap();

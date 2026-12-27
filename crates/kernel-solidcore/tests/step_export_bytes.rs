@@ -386,27 +386,54 @@ fn fixed_input_digest(name: &str, live: &[solidcraft_kernel::ImportedBody], head
 fn step_export_keeps_its_bytes_and_reads_back() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let print = std::env::var_os("STEP_EXPORT_BYTES_PRINT").is_some();
-    let mut table: Vec<(String, String)> = Vec::new();
+    let names = fixtures(&root);
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(names.len().max(1));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let per_worker: Vec<Vec<(usize, (String, String), Option<String>)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(name) = names.get(idx) else { break };
+                            let text = std::fs::read_to_string(root.join(name)).unwrap();
+                            let imp = step_import(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+                            let bodies: Vec<ExportBody> =
+                                imp.bodies.iter().map(|b| ExportBody { name: b.name.clone(), body: &b.body, color: b.color }).collect();
+                            let file_name = name.rsplit('/').next().unwrap_or(name).to_string();
+                            let header = StepHeader { file_name, ..Default::default() };
+                            let out = step_export_bodies(&bodies, &header).unwrap_or_else(|e| panic!("{name}: {e}"));
+                            let output_digest = digest(&out);
+                            #[cfg(all(target_os = "windows", target_env = "msvc", target_arch = "x86_64"))]
+                            let output_digest =
+                                if print { output_digest } else { fixed_input_digest(name, &imp.bodies, &header).unwrap_or(output_digest) };
+                            let read_back = round_trip(name, &measures(&imp.bodies), &out);
+                            let failure = if NO_READ_BACK.contains(&name.as_str()) {
+                                // Still the known gap: when it is fixed this fails, and the fixture leaves the list.
+                                read_back.is_ok().then(|| format!("{name}: reads back now; take it off NO_READ_BACK"))
+                            } else {
+                                read_back.err()
+                            };
+                            local.push((idx, (name.clone(), output_digest), failure));
+                        }
+                        local
+                    })
+                    .expect("spawn step_export_bytes worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().expect("step_export_bytes worker panicked")).collect()
+    });
+    let mut rows: Vec<_> = per_worker.into_iter().flatten().collect();
+    rows.sort_by_key(|(idx, _, _)| *idx);
+    let mut table: Vec<(String, String)> = Vec::with_capacity(rows.len() + 1);
     let mut failures = Vec::new();
-    for name in fixtures(&root) {
-        let text = std::fs::read_to_string(root.join(&name)).unwrap();
-        let imp = step_import(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let bodies: Vec<ExportBody> = imp.bodies.iter().map(|b| ExportBody { name: b.name.clone(), body: &b.body, color: b.color }).collect();
-        let file_name = name.rsplit('/').next().unwrap_or(&name).to_string();
-        let header = StepHeader { file_name, ..Default::default() };
-        let out = step_export_bodies(&bodies, &header).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let output_digest = digest(&out);
-        #[cfg(all(target_os = "windows", target_env = "msvc", target_arch = "x86_64"))]
-        let output_digest = if print { output_digest } else { fixed_input_digest(&name, &imp.bodies, &header).unwrap_or(output_digest) };
-        table.push((name.clone(), output_digest));
-        let read_back = round_trip(&name, &measures(&imp.bodies), &out);
-        if NO_READ_BACK.contains(&name.as_str()) {
-            // Still the known gap: when it is fixed this fails, and the fixture leaves the list.
-            if read_back.is_ok() {
-                failures.push(format!("{name}: reads back now; take it off NO_READ_BACK"));
-            }
-        } else if let Err(e) = read_back {
-            failures.push(e);
+    for (_, entry, failure) in rows {
+        table.push(entry);
+        if let Some(f) = failure {
+            failures.push(f);
         }
     }
     // An assembly: a part placed twice, names (one not ASCII) and a colour.

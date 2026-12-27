@@ -27,6 +27,15 @@ def ask(name):
     if name in stuck: log("asked " + name + " " + ("hangs" if hangs else "answers"))
     code = subprocess.run([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(slow.get(name, 0))]).returncode
     if code: sys.exit(104)
+def pick_cases(a):
+    if "--partition" not in a:
+        return "tu"
+    spec = a[a.index("--partition") + 1]
+    if spec == "hash:1/2":
+        return "t"
+    if spec == "hash:2/2":
+        return "u"
+    return "tu"
 if a[0] == "metadata":
     print("{}")
 elif a[0] == "test":
@@ -43,17 +52,23 @@ elif a[:2] == ["nextest", "list"] and "--list-type" in a:
 elif a[:2] == ["nextest", "list"]:
     ask("all")
     ids = json.load(open(a[a.index("--binaries-metadata") + 1]))["rust-binaries"]
-    print(json.dumps({"rust-suites": {i: {"testcases": {"t": {"filter-match": {"status": "matches"}}, "u": {"filter-match": {"status": "matches"}}, "skipped": {"filter-match": {"status": "mismatch"}}}} for i in ids}}))
+    cases = pick_cases(a)
+    if "--partition" in a:
+        log("list partition " + a[a.index("--partition") + 1])
+    print(json.dumps({"rust-suites": {i: {"testcases": {**{c: {"filter-match": {"status": "matches"}} for c in cases}, "skipped": {"filter-match": {"status": "mismatch"}}}} for i in ids}}))
 else:
     data = json.load(open(a[a.index("--binaries-metadata") + 1])); config = a[a.index("--config-file") + 1]
     name = os.path.basename(config)[:-5]; stamps = data["rust-build-meta"].get("build-script-info")
     if plan.get("paths"): log("paths " + name + " " + " ".join(sorted(b["binary-path"] for b in data["rust-binaries"].values())))
     if stamps: log("stamps " + name + " " + json.dumps(stamps))
+    if "--partition" in a:
+        log("run partition " + name + " " + a[a.index("--partition") + 1])
     log("run " + name + " " + " ".join(sorted(data["rust-binaries"])))
     ask(name)
     if name == "early" and plan.get("hang"): time.sleep(60)
     out = os.path.join(config[:-5], a[a.index("--profile") + 1]); os.makedirs(out)
-    open(os.path.join(out, "junit.xml"), "w").write('<testsuites tests="2" failures="1">' + "".join('<testsuite name="%%s">%%s</testsuite>' %% (i, "".join('<testcase name="%%s"/>' %% t for t in "tu" if [i, t] not in plan.get("lost", []))) for i in data["rust-binaries"]) + "</testsuites>"); sys.exit(plan.get(name, 0))
+    cases = pick_cases(a)
+    open(os.path.join(out, "junit.xml"), "w").write('<testsuites tests="2" failures="1">' + "".join('<testsuite name="%%s">%%s</testsuite>' %% (i, "".join('<testcase name="%%s"/>' %% t for t in cases if [i, t] not in plan.get("lost", []))) for i in data["rust-binaries"]) + "</testsuites>"); sys.exit(plan.get(name, 0))
 ''' % sys.executable
 
 
@@ -266,6 +281,27 @@ class EarlyTests(unittest.TestCase):
     def test_save_keeps_the_real_list(self):
         self.assertEqual(self.go(what=("save",))[0], 0)
         self.assertEqual(json.loads(self.saved), listing(*ALL))
+
+    def test_partition_is_forwarded_to_run_and_list_verification(self):
+        shards = ("hash:1/2", "hash:2/2")
+        calls = [
+            (listing(*ALL), ("run", "--profile", "ci-merge", "--filter", "all()", "--partition", p, "--junit", "out/junit.xml"), {"wait": True})
+            for p in shards
+        ]
+        results = self.go_many(calls)
+        seen = set()
+        for part, (code, log, _, report, out, _) in zip(shards, results):
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"run partition early {part}", log)
+            self.assertIn(f"run partition late {part}", log)
+            self.assertIn(f"list partition {part}", log)
+            for suite in report:
+                for tc in suite:
+                    key = (suite.get("name"), tc.get("name"))
+                    self.assertNotIn(key, seen, f"duplicate test across shards: {key}")
+                    seen.add(key)
+        expected = {(s, c) for s in ALL for c in "tu"}
+        self.assertEqual(seen, expected)
 
 
 if __name__ == "__main__":

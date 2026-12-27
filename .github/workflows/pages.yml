@@ -35,27 +35,21 @@ env:
   TRUNK_VERSION: v0.21.14
 
 jobs:
-  build:
+  # Build the mdBook documentation (and its lavapipe snapshots) in parallel with the web app.
+  build-book:
     if: ${{ !github.event.repository.private }}
-    outputs:
-      web-size: ${{ steps.web-size.outcome }}
-    # Blacksmith, as CI: the web app's release build outgrew 60 minutes on GitHub's 4-core runner.
     runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@1.99.1
-        with:
-          targets: wasm32-unknown-unknown
       - if: env.USE_SHARED_CACHE_RELEASE == 'true'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - name: Install mdbook and trunk
+      - name: Install mdbook
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$RUNNER_TEMP/mdbook.tar.gz" "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$HOME/.local/bin"
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$RUNNER_TEMP/trunk.tar.gz" "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
-          tar -xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install a software Vulkan driver (lavapipe)
         # The book's pictures are `solidcraft-cli snapshot`s, drawn on the GPU; the runner has none.
@@ -66,6 +60,34 @@ jobs:
         env:
           SOLIDCRAFT_GPU: software
         run: cargo xtask book
+      - name: Upload built book
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-book
+          path: target/book
+          retention-days: 1
+
+  # Build the web app and UI kit gallery in parallel with the book, then run headless Chrome tests.
+  build-web:
+    if: ${{ !github.event.repository.private }}
+    outputs:
+      web-size: ${{ steps.web-size.outcome }}
+    # Blacksmith, as CI: the web app's release build outgrew 60 minutes on GitHub's 4-core runner.
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: wasm32-unknown-unknown
+      - if: env.USE_SHARED_CACHE_RELEASE == 'true'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Install trunk
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$RUNNER_TEMP/trunk.tar.gz" "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          tar -xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build the web app
         working-directory: apps/solidcraft-web
         run: trunk build --release --public-url ./
@@ -78,10 +100,46 @@ jobs:
       - name: Build the UI kit's component gallery
         working-directory: apps/ui-kit-gallery
         run: trunk build --release --public-url ./
-      - name: Test the browser command API (headless Chrome)
-        run: cargo xtask web-api-test --site dist/web
-      - name: Test the web app offline and across an update (headless Chrome)
-        run: cargo xtask web-offline-test --site dist/web
+      - name: Test the browser command API and offline updates in parallel (headless Chrome)
+        run: |
+          set -euo pipefail
+          # `web-size` above already built the xtask binary; reuse it directly so both headless
+          # Chrome checks run concurrently without cargo lock contention.
+          xtask="${CARGO_TARGET_DIR:-target}/debug/xtask"
+          CARGO_MANIFEST_DIR="$PWD/xtask" "$xtask" web-api-test --site dist/web &
+          p_api=$!
+          CARGO_MANIFEST_DIR="$PWD/xtask" "$xtask" web-offline-test --site dist/web &
+          p_off=$!
+          rc=0
+          wait "$p_api" || rc=$?
+          wait "$p_off" || rc=$?
+          exit "$rc"
+      - name: Upload built web app and UI kit gallery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-web
+          path: dist
+          retention-days: 1
+
+  build:
+    if: ${{ !github.event.repository.private }}
+    needs: [build-book, build-web]
+    outputs:
+      web-size: ${{ needs.build-web.outputs.web-size }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download built book
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages-book
+          path: target/book
+      - name: Download built web app and UI kit gallery
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages-web
+          path: dist
       - name: Assemble the site
         run: |
           mkdir -p site

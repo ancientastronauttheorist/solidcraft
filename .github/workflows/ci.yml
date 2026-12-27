@@ -1469,6 +1469,32 @@ jobs:
           cli="${CARGO_TARGET_DIR:-target}/ci/solidcraft-cli"
           [ -x "$cli" ] || cargo build -p solidcraft-cli --profile ci --locked
           scripts/ci/typescript-client.sh "$cli"
+      # nextest does not run doc tests. Running them here reuses the workspace rlibs already built
+      # on the warm target/ disk instead of compiling the entire workspace from cold on a separate
+      # 8-vCPU runner (same pattern as SolidCore's doctests in solidcore-tests-build, #41019).
+      # When the warm disk is active, keep `--workspace` so Cargo preserves the workspace feature
+      # unification and compiles nothing a second time.
+      - name: Doc tests
+        if: needs.changes.outputs.warm != 'true' && needs.changes.outputs.doctests == 'true'
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+          WARM_DISK: ${{ steps.target.outputs.warm }}
+        run: |
+          scope=(--workspace)
+          if [ "$FULL" != true ] && [ "$WARM_DISK" != true ]; then
+            scope=()
+            libs=$(cargo metadata --no-deps --format-version 1 --locked \
+              | python3 -I -c 'import json, sys; print(" ".join(p["name"] for p in json.load(sys.stdin)["packages"] if any("lib" in t["kind"] for t in p["targets"])))')
+            for p in $PACKAGES; do
+              case " $libs " in *" $p "*) scope+=(-p "$p") ;; esac
+            done
+          fi
+          if [ ${#scope[@]} -eq 0 ]; then
+            echo "No affected package has a library: no doc tests to run."
+            exit 0
+          fi
+          cargo test "${scope[@]}" --profile ci --locked --doc
       # What early_tests.py starts from in the next runs. Without it they only start later.
       - name: Save the list of test binaries
         if: success() && github.ref == 'refs/heads/main'
@@ -1707,7 +1733,9 @@ jobs:
   doc-tests:
     name: Doc tests
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.doctests == 'true') }}
+    # Runs on its own only when Native Linux tests do not run: when native == true, Native Linux
+    # tests runs `cargo test --doc` against the warm workspace build it already compiled.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.doctests == 'true' && needs.changes.outputs.native != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 135 || 45 }}
     env:
@@ -2272,7 +2300,8 @@ jobs:
           if [ "$GPU_RUN" = true ]; then
             test "$GPU" = success
           fi
-          if [ "$DOCTESTS" = true ]; then
+          # Doc tests run inside Native Linux tests when native == true; standalone job only otherwise.
+          if [ "$DOCTESTS" = true ] && [ "$NATIVE" != true ]; then
             test "$DOCS" = success
           fi
           # The Python client's tests run in Reference tests only without the native checks.

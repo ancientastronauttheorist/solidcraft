@@ -47,25 +47,7 @@ fn cli() -> Command {
     crate::cli_support::command()
 }
 
-fn run_parallel<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(count).max(1);
-    let next = AtomicUsize::new(0);
-    let slots: Vec<std::sync::Mutex<Option<T>>> = (0..count).map(|_| std::sync::Mutex::new(None)).collect();
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= count {
-                        break;
-                    }
-                    *slots[i].lock().unwrap() = Some(f(i));
-                }
-            });
-        }
-    });
-    slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()
-}
+use crate::cli_support::run_parallel;
 
 fn json_output(output: Output) -> Value {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -125,36 +107,56 @@ fn a_design_whose_rebuild_differs_from_its_saved_model_says_so() {
     // 10 x 20 x 40 as it was saved, 10 x 20 x 30 rebuilt.
     let what = "volume 8000.000 mm³ saved, 6000.000 mm³ rebuilt";
 
-    for args in [vec!["run", "--in"], vec!["run", "--quiet", "--json-out", "report.json", "--in"], vec!["eval", "--in"], vec!["eval"]] {
-        for (file, said) in [(&same, false), (&differs, true)] {
-            let output = cli().current_dir(&dir.0).args(&args).arg(file).output().unwrap();
-            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-            assert!(output.status.success(), "{args:?}: {stderr}");
-            let printed = if args.contains(&"--json-out") { std::fs::read(dir.0.join("report.json")).unwrap() } else { output.stdout };
-            let report: Value = serde_json::from_slice(&printed).unwrap();
-            assert!((volume(&report) - 6000.0).abs() < 1e-6, "{args:?}: the rebuilt body is used: {report}");
-            let lines = report["rebuilt_differently"].as_array().cloned().unwrap_or_default();
-            assert_eq!(lines.len(), usize::from(said), "{args:?}: {report}");
-            assert_eq!(stderr.matches("came out differently").count(), usize::from(said), "{args:?}: {stderr}");
-            for line in lines {
-                let line = line.as_str().unwrap();
-                assert!(line.starts_with("Block ") && line.contains(what) && line.ends_with("the rebuilt body is used"), "{line}");
-                assert!(stderr.contains(line), "{args:?}: {stderr}");
+    let combos: [(&[&str], Option<&str>); 4] =
+        [(&["run", "--in"], None), (&["run", "--quiet", "--json-out"], Some("report")), (&["eval", "--in"], None), (&["eval"], None)];
+    let again = dir.0.join("again.sc");
+    let outputs = run_parallel(11, |idx| {
+        if idx < 8 {
+            let (args, json_prefix) = combos[idx / 2];
+            let file = if idx % 2 == 0 { &same } else { &differs };
+            let mut cmd = cli();
+            cmd.current_dir(&dir.0).args(args);
+            if let Some(prefix) = json_prefix {
+                cmd.arg(format!("{prefix}-{idx}.json")).arg("--in");
             }
+            cmd.arg(file).output().unwrap()
+        } else if idx == 8 {
+            cli().arg("run").arg(&script).arg("--in").arg(&differs).args(["--results", "--timings"]).output().unwrap()
+        } else if idx == 9 {
+            cli().arg("run").arg(&script).arg("--in").arg(&differs).arg("--results").output().unwrap()
+        } else {
+            cli().args(["run", "--quiet", "--in"]).arg(&differs).arg("--save").arg(&again).output().unwrap()
+        }
+    });
+    for idx in 0..8 {
+        let (args, json_prefix) = combos[idx / 2];
+        let said = idx % 2 == 1;
+        let output = &outputs[idx];
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{args:?}: {stderr}");
+        let printed =
+            if let Some(prefix) = json_prefix { std::fs::read(dir.0.join(format!("{prefix}-{idx}.json"))).unwrap() } else { output.stdout.clone() };
+        let report: Value = serde_json::from_slice(&printed).unwrap();
+        assert!((volume(&report) - 6000.0).abs() < 1e-6, "{args:?}: the rebuilt body is used: {report}");
+        let lines = report["rebuilt_differently"].as_array().cloned().unwrap_or_default();
+        assert_eq!(lines.len(), usize::from(said), "{args:?}: {report}");
+        assert_eq!(stderr.matches("came out differently").count(), usize::from(said), "{args:?}: {stderr}");
+        for line in lines {
+            let line = line.as_str().unwrap();
+            assert!(line.starts_with("Block ") && line.contains(what) && line.ends_with("the rebuilt body is used"), "{line}");
+            assert!(stderr.contains(line), "{args:?}: {stderr}");
         }
     }
 
     // With a script: the timings report has the field; a bare list of results stays a list.
-    let run = |more: &[&str]| cli().arg("run").arg(&script).arg("--in").arg(&differs).args(more).output().unwrap();
-    let timed = json_output(run(&["--results", "--timings"]));
+    let timed = json_output(outputs[8].clone());
     assert_eq!(timed["rebuilt_differently"].as_array().map(Vec::len), Some(1), "{timed}");
-    let listed = run(&["--results"]);
+    let listed = outputs[9].clone();
     assert!(String::from_utf8_lossy(&listed.stderr).contains(what), "{}", String::from_utf8_lossy(&listed.stderr));
     assert_eq!(json_output(listed).as_array().map(Vec::len), Some(1));
 
     // Saved by this version, the design has the rebuilt body: nothing is left to say.
-    let again = dir.0.join("again.sc");
-    assert!(cli().args(["run", "--quiet", "--in"]).arg(&differs).arg("--save").arg(&again).output().unwrap().status.success());
+    assert!(outputs[10].status.success());
     let reopened = cli().args(["eval", "--in"]).arg(&again).output().unwrap();
     assert!(!String::from_utf8_lossy(&reopened.stderr).contains("came out differently"), "{}", String::from_utf8_lossy(&reopened.stderr));
     assert!((volume(&json_output(reopened)) - 6000.0).abs() < 1e-6);
@@ -183,9 +185,9 @@ fn run_results_prints_the_copy_link_check_warning() {
 
 #[test]
 fn script_relative_keeps_script_files_beside_the_script_and_cli_files_in_the_callers_folder() {
-    for (relative_input, reporting) in
-        [(false, vec![]), (true, vec!["--results"]), (false, vec!["--timings"]), (true, vec!["--results", "--timings"])]
-    {
+    let cases: [(bool, &[&str]); 4] = [(false, &[]), (true, &["--results"]), (false, &["--timings"]), (true, &["--results", "--timings"])];
+    run_parallel(cases.len(), |idx| {
+        let (relative_input, reporting) = cases[idx];
         let dir = Scratch::new();
         let scripts = dir.0.join("scripts");
         std::fs::create_dir(&scripts).unwrap();
@@ -208,7 +210,7 @@ fn script_relative_keeps_script_files_beside_the_script_and_cli_files_in_the_cal
             .args(["run", "--script-relative"])
             .arg(input)
             .args(["--in", "base.step", "--out", "cli-out.stl", "--out", "cli-out.step", "--save", "cli-save.sc", "--json-out", "report.json"])
-            .args(&reporting)
+            .args(reporting)
             .output()
             .unwrap();
         assert!(output.status.success(), "{reporting:?}: {}", String::from_utf8_lossy(&output.stderr));
@@ -228,7 +230,7 @@ fn script_relative_keeps_script_files_beside_the_script_and_cli_files_in_the_cal
         } else {
             assert_eq!(report["body_count"], 2);
         }
-    }
+    });
 }
 
 #[test]
@@ -488,9 +490,12 @@ fn eval_and_inspect_reject_invalid_options_before_script_execution_or_reporting(
 #[test]
 fn cli_loads_both_design_encodings_by_contents() {
     let dir = Scratch::new();
-    for extension in ["sc", "solidcraft", "json"] {
+    let script = dir.script();
+    let extensions = ["sc", "solidcraft", "json"];
+    run_parallel(extensions.len(), |i| {
+        let extension = extensions[i];
         let saved = dir.0.join(format!("box.{extension}"));
-        json_output(cli().arg("run").arg(dir.script()).arg("--save").arg(&saved).output().unwrap());
+        json_output(cli().arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap());
         let bytes = std::fs::read(&saved).unwrap();
         assert_eq!(solidcraft_engine::io::is_design_container(&bytes), extension != "json");
         let renamed = dir.0.join(format!("{extension}.unusual"));
@@ -498,7 +503,7 @@ fn cli_loads_both_design_encodings_by_contents() {
         let measured = json_output(cli().arg("eval").arg(&renamed).output().unwrap());
         assert_eq!(measured["body_count"], 1);
         assert!((measured["bodies"][0]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6);
-    }
+    });
 }
 
 /// #1369: a pending concept that did not land in the numbered release must not be silently
@@ -728,48 +733,61 @@ fn eval_runs_its_script_on_the_in_design() {
         json!({"commands": [{"command": "solid.box", "params": {"length": 5, "width": 3, "height": 4, "corner": [10, 0, 0]}}]}).to_string(),
     )
     .unwrap();
-    for command in ["eval", "inspect"] {
-        // Both existing one-input forms still measure just the original body.
-        for input in [&base, &dir.script()] {
-            for named_input in [false, true] {
-                let mut c = cli();
-                c.arg(command);
-                if named_input {
-                    c.arg("--in");
-                }
-                let measured = json_output(c.arg(input).output().unwrap());
-                assert_eq!(measured["body_count"], 1);
-                assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6);
+    let base_script = dir.script();
+    let commands = ["eval", "inspect"];
+    let outputs = run_parallel(16, |idx| {
+        let command = commands[idx / 8];
+        let k = idx % 8;
+        if k < 4 {
+            let input = if k < 2 { &base } else { &base_script };
+            let named_input = k % 2 == 1;
+            let mut c = cli();
+            c.arg(command);
+            if named_input {
+                c.arg("--in");
             }
+            c.arg(input).output().unwrap()
+        } else {
+            let sub = k - 4;
+            let input_first = sub >= 2;
+            let to_file = sub % 2 == 1;
+            let mut c = cli();
+            c.arg(command);
+            if input_first {
+                c.arg("--in").arg(&base).arg(&script);
+            } else {
+                c.arg(&script).arg("--in").arg(&base);
+            }
+            if to_file {
+                c.arg("--json-out").arg(dir.0.join(format!("measurement-{idx}.json")));
+            }
+            c.output().unwrap()
         }
-        for input_first in [false, true] {
-            for to_file in [false, true] {
-                let mut c = cli();
-                c.arg(command);
-                if input_first {
-                    c.arg("--in").arg(&base).arg(&script);
-                } else {
-                    c.arg(&script).arg("--in").arg(&base);
-                }
-                let report = dir.0.join("measurement.json");
-                if to_file {
-                    c.arg("--json-out").arg(&report);
-                }
-                let output = c.output().unwrap();
-                let measured = if to_file {
-                    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-                    assert!(output.stdout.is_empty());
-                    serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap()
-                } else {
-                    json_output(output)
-                };
-                assert_eq!(measured["body_count"], 2, "{command}, input_first={input_first}, to_file={to_file}");
-                assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 84.0).abs() < 1e-6);
-                assert_eq!(measured["timeline"].as_array().unwrap().len(), 2, "the script runs exactly once");
-                assert_eq!(std::fs::read(&base).unwrap(), original, "evaluation never saves its changes to the input");
-            }
+    });
+    for (idx, output) in outputs.into_iter().enumerate() {
+        let command = commands[idx / 8];
+        let k = idx % 8;
+        if k < 4 {
+            let measured = json_output(output);
+            assert_eq!(measured["body_count"], 1);
+            assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6);
+        } else {
+            let sub = k - 4;
+            let input_first = sub >= 2;
+            let to_file = sub % 2 == 1;
+            let measured = if to_file {
+                assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+                assert!(output.stdout.is_empty());
+                serde_json::from_slice(&std::fs::read(dir.0.join(format!("measurement-{idx}.json"))).unwrap()).unwrap()
+            } else {
+                json_output(output)
+            };
+            assert_eq!(measured["body_count"], 2, "{command}, input_first={input_first}, to_file={to_file}");
+            assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 84.0).abs() < 1e-6);
+            assert_eq!(measured["timeline"].as_array().unwrap().len(), 2, "the script runs exactly once");
         }
     }
+    assert_eq!(std::fs::read(&base).unwrap(), original, "evaluation never saves its changes to the input");
 }
 
 #[test]
@@ -1122,20 +1140,29 @@ fn render_setup_script(dir: &Scratch, job: Value) -> PathBuf {
 #[cfg(feature = "raytrace-cpu")]
 #[test]
 fn render_uses_typed_cpu_setups_from_scripts_and_saved_designs() {
-    for options in [json!({}), json!({"progressive":{"samples_per_pixel":3,"seed":81},"lights":[]})] {
+    let cases = [json!({}), json!({"progressive":{"samples_per_pixel":3,"seed":81},"lights":[]})];
+    run_parallel(cases.len(), |idx| {
+        let options = &cases[idx];
         let dir = Scratch::new();
         let script = render_setup_script(&dir, json!({"method":"cpu_raytrace","options":options}));
         let image = dir.0.join("script.png");
-        let result = json_output(
-            cli()
-                .arg("render")
-                .arg(&script)
-                .args(["--setup", "Portable setup", "--out"])
-                .arg(&image)
-                .env("SOLIDCRAFT_GPU", "must-not-be-read-for-cpu")
-                .output()
-                .unwrap(),
-        );
+        let saved = dir.0.join("portable.solidcraft");
+        let (result, _) = std::thread::scope(|s| {
+            let render_job = s.spawn(|| {
+                json_output(
+                    cli()
+                        .arg("render")
+                        .arg(&script)
+                        .args(["--setup", "Portable setup", "--out"])
+                        .arg(&image)
+                        .env("SOLIDCRAFT_GPU", "must-not-be-read-for-cpu")
+                        .output()
+                        .unwrap(),
+                )
+            });
+            let save_job = s.spawn(|| json_output(cli().arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap()));
+            (render_job.join().unwrap(), save_job.join().unwrap())
+        });
         assert_eq!(result["preflight"]["resolved"]["executor"], "cpu-raytrace");
         assert_eq!(result["preflight"]["admission"]["host_memory"]["policy"], "available_ram");
         assert_eq!(result["export"]["frame"]["executor"], "cpu-raytrace");
@@ -1144,8 +1171,6 @@ fn render_uses_typed_cpu_setups_from_scripts_and_saved_designs() {
         let png = image::load_from_memory(&std::fs::read(&image).unwrap()).unwrap();
         assert_eq!((png.width(), png.height()), (16, 16));
 
-        let saved = dir.0.join("portable.solidcraft");
-        json_output(cli().arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap());
         let original = std::fs::read(&saved).unwrap();
         let overridden = dir.0.join("overridden.png");
         let result = json_output(
@@ -1168,7 +1193,7 @@ fn render_uses_typed_cpu_setups_from_scripts_and_saved_designs() {
         let png = image::load_from_memory(&std::fs::read(overridden).unwrap()).unwrap();
         assert_eq!((png.width(), png.height()), (12, 8));
         assert_eq!(std::fs::read(saved).unwrap(), original, "CLI overrides must not rewrite saved intent");
-    }
+    });
 }
 
 #[test]
@@ -1545,26 +1570,33 @@ fn run_param_sets_a_parameter_the_script_adds_itself() {
     ]})
     .to_string();
     std::fs::write(&template, &text).unwrap();
-    let run = |extra: &[&str]| json_output(cli().arg("run").arg(&template).args(extra).output().unwrap());
-    assert!((volume(&run(&[])) - 1000.0).abs() < 1e-6);
-    let wider = run(&["--param", "width=30mm"]);
-    assert!((volume(&wider) - 1500.0).abs() < 1e-6, "{wider}");
-    // A `value` in the script is replaced too, and a later override of one name wins.
-    let both = run(&["--param", "depth=20mm", "--param", "width=30mm", "--param", "width=40mm"]);
-    assert!((volume(&both) - 4000.0).abs() < 1e-6, "{both}");
-    let evaluated = json_output(cli().arg("eval").arg(&template).args(["--param", "width=30mm"]).output().unwrap());
-    assert!((volume(&evaluated) - 1500.0).abs() < 1e-6, "{evaluated}");
-    // With --results, the script's own step reports the value given.
-    let results = run(&["--results", "--param", "width=30mm"]);
-    assert!((results[0]["value"].as_f64().unwrap() - 30.0).abs() < 1e-9, "{results}");
     let file = scratch.0.join("sizes.json");
     std::fs::write(&file, json!({"width": "30 mm", "depth": 20}).to_string()).unwrap();
-    let from_file = json_output(cli().arg("run").arg(&template).arg("--params-file").arg(&file).output().unwrap());
+    let saved = scratch.0.join("cabinet.sc");
+    let outputs = run_parallel(7, |idx| match idx {
+        0 => cli().arg("run").arg(&template).output().unwrap(),
+        1 => cli().arg("run").arg(&template).args(["--param", "width=30mm"]).output().unwrap(),
+        2 => cli().arg("run").arg(&template).args(["--param", "depth=20mm", "--param", "width=30mm", "--param", "width=40mm"]).output().unwrap(),
+        3 => cli().arg("eval").arg(&template).args(["--param", "width=30mm"]).output().unwrap(),
+        4 => cli().arg("run").arg(&template).args(["--results", "--param", "width=30mm"]).output().unwrap(),
+        5 => cli().arg("run").arg(&template).arg("--params-file").arg(&file).output().unwrap(),
+        _ => cli().arg("run").arg(&template).args(["--param", "width=30mm", "--quiet", "--save"]).arg(&saved).output().unwrap(),
+    });
+    assert!((volume(&json_output(outputs[0].clone())) - 1000.0).abs() < 1e-6);
+    let wider = json_output(outputs[1].clone());
+    assert!((volume(&wider) - 1500.0).abs() < 1e-6, "{wider}");
+    // A `value` in the script is replaced too, and a later override of one name wins.
+    let both = json_output(outputs[2].clone());
+    assert!((volume(&both) - 4000.0).abs() < 1e-6, "{both}");
+    let evaluated = json_output(outputs[3].clone());
+    assert!((volume(&evaluated) - 1500.0).abs() < 1e-6, "{evaluated}");
+    // With --results, the script's own step reports the value given.
+    let results = json_output(outputs[4].clone());
+    assert!((results[0]["value"].as_f64().unwrap() - 30.0).abs() < 1e-9, "{results}");
+    let from_file = json_output(outputs[5].clone());
     assert!((volume(&from_file) - 3000.0).abs() < 1e-6, "{from_file}");
     // A design saved from it carries the value given.
-    let saved = scratch.0.join("cabinet.sc");
-    let made = cli().arg("run").arg(&template).args(["--param", "width=30mm", "--quiet", "--save"]).arg(&saved).output().unwrap();
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    assert!(outputs[6].status.success(), "{}", String::from_utf8_lossy(&outputs[6].stderr));
     assert!((volume(&json_output(cli().arg("run").arg(&saved).output().unwrap())) - 1500.0).abs() < 1e-6);
     assert_eq!(std::fs::read_to_string(&template).unwrap(), text);
 }

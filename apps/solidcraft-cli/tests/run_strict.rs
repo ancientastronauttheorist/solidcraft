@@ -108,41 +108,53 @@ fn step_inputs(dir: &Scratch) -> (PathBuf, PathBuf, String) {
 fn run_and_eval_report_import_refusals_even_when_quiet() {
     let dir = Scratch::new();
     let (valid, partial, refusal) = step_inputs(&dir);
-    for mode in ["run", "eval"] {
-        let control = cli().arg(mode).arg(&valid).output().unwrap();
+    let modes = ["run", "eval"];
+    let outputs = crate::cli_support::run_parallel(10, |idx| {
+        if idx < 2 {
+            cli().arg(modes[idx]).arg(&valid).output().unwrap()
+        } else {
+            let k = idx - 2;
+            let mode = modes[k / 4];
+            let use_in = (k / 2) % 2 == 1;
+            let quiet = k % 2 == 1;
+            let mut command = cli();
+            command.arg(mode);
+            if use_in {
+                command.arg("--in");
+            }
+            command.arg(&partial);
+            if quiet {
+                command.arg("--quiet");
+            }
+            command.output().unwrap()
+        }
+    });
+    for (m, mode) in modes.iter().enumerate() {
+        let control = &outputs[m];
         let stderr = String::from_utf8_lossy(&control.stderr);
         assert!(control.status.success(), "{mode}: {stderr}");
         assert!(!stderr.contains("warning:"), "{mode}: clean import: {stderr}");
         let report: Value = serde_json::from_slice(&control.stdout).unwrap();
         assert_eq!(report["bodies"].as_array().unwrap().len(), 2, "{mode}: {report}");
-
-        for use_in in [false, true] {
-            for quiet in [false, true] {
-                let mut command = cli();
-                command.arg(mode);
-                if use_in {
-                    command.arg("--in");
-                }
-                command.arg(&partial);
-                if quiet {
-                    command.arg("--quiet");
-                }
-                let output = command.output().unwrap();
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let case = format!("{mode}, --in={use_in}, --quiet={quiet}");
-                // By default a partial import still succeeds.
-                assert!(output.status.success(), "{case}: {stderr}");
-                assert_eq!(stderr.matches(&refusal).count(), 1, "{case}: {stderr}");
-                assert!(stderr.contains("partial.step: warning:"), "{case}: {stderr}");
-                if quiet {
-                    assert!(output.stdout.is_empty(), "{case}: {:?}", output.stdout);
-                } else {
-                    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-                    let bodies = report["bodies"].as_array().unwrap();
-                    assert_eq!(bodies.len(), 1, "{case}: {report}");
-                    assert_eq!(bodies[0]["name"], "Kept", "{case}: {report}");
-                }
-            }
+    }
+    for k in 0..8 {
+        let mode = modes[k / 4];
+        let use_in = (k / 2) % 2 == 1;
+        let quiet = k % 2 == 1;
+        let output = &outputs[2 + k];
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let case = format!("{mode}, --in={use_in}, --quiet={quiet}");
+        // By default a partial import still succeeds.
+        assert!(output.status.success(), "{case}: {stderr}");
+        assert_eq!(stderr.matches(&refusal).count(), 1, "{case}: {stderr}");
+        assert!(stderr.contains("partial.step: warning:"), "{case}: {stderr}");
+        if quiet {
+            assert!(output.stdout.is_empty(), "{case}: {:?}", output.stdout);
+        } else {
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            let bodies = report["bodies"].as_array().unwrap();
+            assert_eq!(bodies.len(), 1, "{case}: {report}");
+            assert_eq!(bodies[0]["name"], "Kept", "{case}: {report}");
         }
     }
 }
@@ -151,20 +163,21 @@ fn run_and_eval_report_import_refusals_even_when_quiet() {
 fn fail_on_import_warnings_stops_before_scripts_exports_and_reports() {
     let dir = Scratch::new();
     let (valid, partial, refusal) = step_inputs(&dir);
-    let save = dir.0.join("saved.sc");
-    let export = dir.0.join("export.step");
-    let report = dir.0.join("report.json");
     let marker = dir.0.join("from-script.step");
     let script = dir.0.join("export.json");
     std::fs::write(&script, json!([{"command":"file.export","params":{"path":marker}}]).to_string()).unwrap();
 
-    for mode in ["run", "eval", "inspect"] {
-        let control = cli().args([mode, "--fail-on-import-warnings"]).arg(&valid).output().unwrap();
-        assert!(control.status.success(), "{mode}: {}", String::from_utf8_lossy(&control.stderr));
-        let measured: Value = serde_json::from_slice(&control.stdout).unwrap();
-        assert_eq!(measured["bodies"].as_array().unwrap().len(), 2);
-
-        for with_script in [false, true] {
+    let modes = ["run", "eval", "inspect"];
+    let outputs = crate::cli_support::run_parallel(9, |idx| {
+        if idx < 3 {
+            cli().args([modes[idx], "--fail-on-import-warnings"]).arg(&valid).output().unwrap()
+        } else {
+            let k = idx - 3;
+            let mode = modes[k / 2];
+            let with_script = k % 2 == 1;
+            let save = dir.0.join(format!("saved-{k}.sc"));
+            let export = dir.0.join(format!("export-{k}.step"));
+            let report = dir.0.join(format!("report-{k}.json"));
             let mut command = cli();
             command.args([mode, "--fail-on-import-warnings"]);
             if with_script {
@@ -177,16 +190,29 @@ fn fail_on_import_warnings_stops_before_scripts_exports_and_reports() {
                     command.arg("--results");
                 }
             }
-            let output = command.output().unwrap();
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let case = format!("{mode}, with_script={with_script}: {stderr}");
-            assert_eq!(output.status.code(), Some(1), "{case}");
-            assert_eq!(stderr.matches(&refusal).count(), 1, "{case}");
-            assert!(stderr.contains("--fail-on-import-warnings"), "{case}");
-            assert!(output.stdout.is_empty(), "{case}");
-            for path in [&save, &export, &report, &marker] {
-                assert!(!path.exists(), "{case} wrote {path:?}");
-            }
+            command.output().unwrap()
+        }
+    });
+    for (m, mode) in modes.iter().enumerate() {
+        let control = &outputs[m];
+        assert!(control.status.success(), "{mode}: {}", String::from_utf8_lossy(&control.stderr));
+        let measured: Value = serde_json::from_slice(&control.stdout).unwrap();
+        assert_eq!(measured["bodies"].as_array().unwrap().len(), 2);
+    }
+    for k in 0..6 {
+        let mode = modes[k / 2];
+        let with_script = k % 2 == 1;
+        let output = &outputs[3 + k];
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let case = format!("{mode}, with_script={with_script}: {stderr}");
+        assert_eq!(output.status.code(), Some(1), "{case}");
+        assert_eq!(stderr.matches(&refusal).count(), 1, "{case}");
+        assert!(stderr.contains("--fail-on-import-warnings"), "{case}");
+        assert!(output.stdout.is_empty(), "{case}");
+        for path in
+            [dir.0.join(format!("saved-{k}.sc")), dir.0.join(format!("export-{k}.step")), dir.0.join(format!("report-{k}.json")), marker.clone()]
+        {
+            assert!(!path.exists(), "{case} wrote {path:?}");
         }
     }
 
@@ -203,9 +229,6 @@ fn fail_on_import_warnings_stops_on_a_part_the_import_check_fails() {
     let dir = Scratch::new();
     let part = dir.0.join("block.step");
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/step-regressions/block_vertex_off_its_edges.step"), &part).unwrap();
-    let save = dir.0.join("saved.sc");
-    let export = dir.0.join("export.step");
-    let report = dir.0.join("report.json");
     let marker = dir.0.join("from-script.step");
     let script = dir.0.join("export.json");
     std::fs::write(&script, json!([{"command":"file.export","params":{"path":marker}}]).to_string()).unwrap();
@@ -228,34 +251,47 @@ fn fail_on_import_warnings_stops_on_a_part_the_import_check_fails() {
     assert!(control.status.success(), "{}", String::from_utf8_lossy(&control.stderr));
     assert_eq!(kept_imports(&kept), 1, "the import is kept for the reused case");
 
-    for mode in ["run", "eval", "inspect"] {
-        for with_script in [false, true] {
-            for reused in [false, true] {
-                let cache = if reused { kept.clone() } else { dir.0.join(format!("fresh-imports-{mode}-{with_script}")) };
-                assert_eq!(kept_imports(&cache), usize::from(reused), "{mode}, with_script={with_script}: the imports there are to reuse");
-                let mut command = cli();
-                command.args([mode, "--fail-on-import-warnings"]).env("SOLIDCRAFT_IMPORT_CACHE_DIR", &cache);
-                if with_script {
-                    command.arg(&script).args(["--allow-errors", "--quiet", "--in"]);
-                }
-                command.arg(&part).arg("--json-out").arg(&report);
-                if mode == "run" {
-                    command.arg("--save").arg(&save).arg("--out").arg(&export);
-                    if with_script {
-                        command.arg("--results");
-                    }
-                }
-                let output = command.output().unwrap();
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let case = format!("{mode}, with_script={with_script}, reused={reused}: {stderr}");
-                assert_eq!(output.status.code(), Some(1), "{case}");
-                assert_eq!(stderr.matches(needs_repair).count(), 1, "{case}");
-                assert!(stderr.contains("block.step: stopping on import warnings (--fail-on-import-warnings)"), "{case}");
-                assert!(output.stdout.is_empty(), "{case}");
-                for path in [&save, &export, &report, &marker] {
-                    assert!(!path.exists(), "{case} wrote {path:?}");
-                }
+    let modes = ["run", "eval", "inspect"];
+    let outputs = crate::cli_support::run_parallel(12, |idx| {
+        let mode = modes[idx / 4];
+        let with_script = (idx / 2) % 2 == 1;
+        let reused = idx % 2 == 1;
+        let cache = if reused { kept.clone() } else { dir.0.join(format!("fresh-imports-{mode}-{with_script}")) };
+        assert_eq!(kept_imports(&cache), usize::from(reused), "{mode}, with_script={with_script}: the imports there are to reuse");
+        let save = dir.0.join(format!("saved-{idx}.sc"));
+        let export = dir.0.join(format!("export-{idx}.step"));
+        let report = dir.0.join(format!("report-{idx}.json"));
+        let mut command = cli();
+        command.args([mode, "--fail-on-import-warnings"]).env("SOLIDCRAFT_IMPORT_CACHE_DIR", &cache);
+        if with_script {
+            command.arg(&script).args(["--allow-errors", "--quiet", "--in"]);
+        }
+        command.arg(&part).arg("--json-out").arg(&report);
+        if mode == "run" {
+            command.arg("--save").arg(&save).arg("--out").arg(&export);
+            if with_script {
+                command.arg("--results");
             }
+        }
+        command.output().unwrap()
+    });
+    for (idx, output) in outputs.into_iter().enumerate() {
+        let mode = modes[idx / 4];
+        let with_script = (idx / 2) % 2 == 1;
+        let reused = idx % 2 == 1;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let case = format!("{mode}, with_script={with_script}, reused={reused}: {stderr}");
+        assert_eq!(output.status.code(), Some(1), "{case}");
+        assert_eq!(stderr.matches(needs_repair).count(), 1, "{case}");
+        assert!(stderr.contains("block.step: stopping on import warnings (--fail-on-import-warnings)"), "{case}");
+        assert!(output.stdout.is_empty(), "{case}");
+        for path in [
+            dir.0.join(format!("saved-{idx}.sc")),
+            dir.0.join(format!("export-{idx}.step")),
+            dir.0.join(format!("report-{idx}.json")),
+            marker.clone(),
+        ] {
+            assert!(!path.exists(), "{case} wrote {path:?}");
         }
     }
 }
@@ -286,14 +322,21 @@ fn missing_sketch_font_warns_and_can_stop_an_export() {
         }
         cmd.output().unwrap()
     };
-    for mode in ["eval", "run"] {
-        let clean = check(mode, &["--fail-on-missing-fonts"]);
+    let modes = ["eval", "run"];
+    let clean_outputs = crate::cli_support::run_parallel(2, |i| check(modes[i], &["--fail-on-missing-fonts"]));
+    for (mode, clean) in modes.into_iter().zip(clean_outputs) {
         assert!(clean.status.success(), "{mode}: {}", String::from_utf8_lossy(&clean.stderr));
         assert!(!String::from_utf8_lossy(&clean.stderr).contains("Label.ttf"));
     }
     std::fs::remove_file(font).unwrap();
-    for mode in ["eval", "run"] {
-        let normal = check(mode, if mode == "run" { &["--out", "normal.stl"] } else { &[] });
+    let after_outputs = crate::cli_support::run_parallel(4, |i| match i {
+        0 => check("eval", &[]),
+        1 => check("eval", &["--fail-on-missing-fonts", "--allow-errors", "--quiet"]),
+        2 => check("run", &["--out", "normal.stl"]),
+        _ => check("run", &["--fail-on-missing-fonts", "--allow-errors", "--quiet", "--out", "strict.stl", "--save", "strict.sc"]),
+    });
+    for (m, mode) in modes.into_iter().enumerate() {
+        let normal = &after_outputs[m * 2];
         let stderr = String::from_utf8_lossy(&normal.stderr);
         assert!(normal.status.success(), "{mode}: {stderr}");
         assert!(stderr.contains("Label.ttf") && stderr.contains("built-in font"), "{mode}: {stderr}");
@@ -303,11 +346,7 @@ fn missing_sketch_font_warns_and_can_stop_an_export() {
             let warning = report["timeline"][0]["warning"].as_str().unwrap();
             assert!(stderr.contains(warning), "{stderr} omits {warning}");
         }
-        let mut strict = vec!["--fail-on-missing-fonts", "--allow-errors", "--quiet"];
-        if mode == "run" {
-            strict.extend(["--out", "strict.stl", "--save", "strict.sc"]);
-        }
-        let stopped = check(mode, &strict);
+        let stopped = &after_outputs[m * 2 + 1];
         let stderr = String::from_utf8_lossy(&stopped.stderr);
         assert_eq!(stopped.status.code(), Some(1), "{mode}: {stderr}");
         assert!(stderr.contains("Label.ttf") && stderr.contains("--fail-on-missing-fonts"), "{mode}: {stderr}");
@@ -393,11 +432,15 @@ fn snapshot_and_render_warn_about_failed_features_and_keep_the_picture() {
     ]}).to_string()).unwrap();
     let saved = cli().arg("run").arg(&script).args(["--allow-errors", "--save"]).arg(&broken).output().unwrap();
     assert!(saved.status.success(), "{}", String::from_utf8_lossy(&saved.stderr));
-    let repaired = cli().args(["run", "--in"]).arg(&broken).args(["--param", "r=2mm", "--save"]).arg(&healthy).output().unwrap();
+    let prep = crate::cli_support::run_parallel(2, |i| match i {
+        0 => cli().args(["run", "--in"]).arg(&broken).args(["--param", "r=2mm", "--save"]).arg(&healthy).output().unwrap(),
+        _ => cli().arg("eval").arg(&broken).output().unwrap(),
+    });
+    let repaired = &prep[0];
     assert!(repaired.status.success(), "{}", String::from_utf8_lossy(&repaired.stderr));
 
     // Check the saved timeline independently of either picture command and use its exact error.
-    let eval = cli().arg("eval").arg(&broken).output().unwrap();
+    let eval = &prep[1];
     assert_eq!(eval.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&eval.stdout).unwrap();
     let failures: Vec<_> = report["timeline"].as_array().unwrap().iter().filter(|f| f["error"].is_string()).collect();
@@ -405,38 +448,39 @@ fn snapshot_and_render_warn_about_failed_features_and_keep_the_picture() {
     let expected: Vec<_> = failures.iter().map(|f| json!({"id": f["id"], "name": f["name"], "error": f["error"]})).collect();
     assert!(failures.iter().all(|f| !f["error"].as_str().unwrap().is_empty()));
 
-    for mode in ["snapshot", "render"] {
-        for design in [&broken, &healthy] {
-            let path = design.with_extension(format!("{mode}.png"));
-            let output = cli()
-                .env("SOLIDCRAFT_GPU", "cpu")
-                .arg(mode)
-                .arg(design)
-                .args(["--width", "64", "--height", "64", "--out"])
-                .arg(&path)
-                .output()
-                .unwrap();
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert_eq!(output.status.code(), Some(0), "{mode}: {stderr}");
-            assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
-            let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
-            if mode == "snapshot" {
-                assert_eq!(reply["renderer"], "cpu");
-                assert_eq!(reply["warning"], solidcraft_engine::capture::CPU_WARNING);
-            } else {
-                assert!(reply["preflight"].is_object() && reply["export"]["bytes"].as_u64().unwrap() > 0, "{reply}");
+    let modes = ["snapshot", "render"];
+    let designs = [&broken, &healthy];
+    let outputs = crate::cli_support::run_parallel(4, |idx| {
+        let mode = modes[idx / 2];
+        let design = designs[idx % 2];
+        let path = design.with_extension(format!("{mode}.png"));
+        let output =
+            cli().env("SOLIDCRAFT_GPU", "cpu").arg(mode).arg(design).args(["--width", "64", "--height", "64", "--out"]).arg(&path).output().unwrap();
+        (path, output)
+    });
+    for (idx, (path, output)) in outputs.into_iter().enumerate() {
+        let mode = modes[idx / 2];
+        let design = designs[idx % 2];
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{mode}: {stderr}");
+        assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        if mode == "snapshot" {
+            assert_eq!(reply["renderer"], "cpu");
+            assert_eq!(reply["warning"], solidcraft_engine::capture::CPU_WARNING);
+        } else {
+            assert!(reply["preflight"].is_object() && reply["export"]["bytes"].as_u64().unwrap() > 0, "{reply}");
+        }
+        if design == &broken {
+            for feature in &failures {
+                let name = feature["name"].as_str().unwrap();
+                let error = feature["error"].as_str().unwrap();
+                assert!(stderr.contains(&format!("warning: timeline feature failed: {name}: {error}")), "{mode}: {stderr}");
             }
-            if design == &broken {
-                for feature in &failures {
-                    let name = feature["name"].as_str().unwrap();
-                    let error = feature["error"].as_str().unwrap();
-                    assert!(stderr.contains(&format!("warning: timeline feature failed: {name}: {error}")), "{mode}: {stderr}");
-                }
-                assert_eq!(reply["failed_features"], json!(expected), "{mode}");
-            } else {
-                assert!(!stderr.contains("timeline feature failed"), "{mode}: {stderr}");
-                assert!(reply.get("failed_features").is_none(), "{mode}: {reply}");
-            }
+            assert_eq!(reply["failed_features"], json!(expected), "{mode}");
+        } else {
+            assert!(!stderr.contains("timeline feature failed"), "{mode}: {stderr}");
+            assert!(reply.get("failed_features").is_none(), "{mode}: {reply}");
         }
     }
 }
@@ -598,10 +642,11 @@ fn a_link_update_links_could_not_update_is_named_on_stderr() {
     };
 
     let make_part = script("part.json", json!([{"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4}}]));
-    for path in [&part, &other] {
-        let output = cli().arg("run").arg(&make_part).arg("--save").arg(path).arg("--quiet").output().unwrap();
+    let parts = [&part, &other];
+    crate::cli_support::run_parallel(2, |i| {
+        let output = cli().arg("run").arg(&make_part).arg("--save").arg(parts[i]).arg("--quiet").output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    }
+    });
     let insert = script(
         "asm.json",
         json!([
@@ -620,15 +665,18 @@ fn a_link_update_links_could_not_update_is_named_on_stderr() {
     assert!(!String::from_utf8_lossy(&readable.stderr).contains("keeps its bodies"));
 
     std::fs::remove_file(&part).unwrap();
-    for extra in [&["--quiet"][..], &["--results"][..]] {
-        let output = run(extra);
+    let after = crate::cli_support::run_parallel(3, |i| match i {
+        0 => run(&["--quiet"]),
+        1 => run(&["--results"]),
+        _ => cli().arg("eval").arg(&update).arg("--in").arg(&design).arg("--quiet").output().unwrap(),
+    });
+    for (extra, output) in [(&["--quiet"][..], &after[0]), (&["--results"][..], &after[1])] {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{extra:?}: {stderr}");
         assert!(stderr.contains(note), "{extra:?}: {stderr}");
     }
-    let output = cli().arg("eval").arg(&update).arg("--in").arg(&design).arg("--quiet").output().unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{stderr}");
+    let stderr = String::from_utf8_lossy(&after[2].stderr);
+    assert!(after[2].status.success(), "{stderr}");
     assert!(stderr.contains(note), "{stderr}");
 }
 
@@ -742,58 +790,62 @@ fn grazing_cut_names_the_original_selectable_face() {
         (15.11, 0.0001, false, None, 845.8286778246106),
     ];
     let hint_prefix = "Near-tangent cut at face `";
-    let mut missing_hints = Vec::new();
-    for mode in ["each_step", "each_feature"] {
-        for (diameter, rise, reordered, face, volume) in cases {
-            let dir = Scratch::new();
-            // Rotate the DXF entity order without changing the section geometry.
-            let (a, b, c) = ((8.2373, -3.7476), (-2.3934, -(7.55 - rise)), (2.3928, -(7.55 + rise)));
-            let mut edges = [(a, b), (b, c), (c, a)];
-            if reordered {
-                edges.rotate_left(1);
-            }
-            let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
-            for ((x0, y0), (x1, y1)) in edges {
-                use std::fmt::Write as _;
-                writeln!(dxf, "0\nLINE\n8\n0\n10\n{x0}\n20\n{y0:.5}\n30\n0\n11\n{x1}\n21\n{y1:.5}\n31\n0").unwrap();
-            }
-            dxf.push_str("0\nENDSEC\n0\nEOF\n");
-            std::fs::write(dir.0.join("section.dxf"), dxf).unwrap();
-            let script = json!({"commands": [
-                {"command": "sketch.create", "params": {"plane": "XY"}},
-                {"command": "sketch.insert_dxf", "params": {"path": "section.dxf"}},
-                {"command": "sketch.finish", "params": {}},
-                {"command": "solid.extrude", "params": {"sketch": 1, "profiles": [0], "distance": 100, "direction": "symmetric"}},
-                {"command": "solid.cylinder", "params": {"diameter": diameter, "height": 22.5, "base": [-16, 0, 25], "axis": [1, 0, 0], "operation": "cut"}},
-            ]});
-            std::fs::write(dir.0.join("case.json"), script.to_string()).unwrap();
-            let output = cli()
-                .current_dir(&dir.0)
-                .args(["run", "case.json", "--validation", mode, "--param-check", "strict", "--json-out", "out.json"])
-                .output()
-                .unwrap();
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let label = format!("{mode}, diameter {diameter}, rise {rise}, reordered={reordered}");
-            if let Some(face) = face {
-                assert_eq!(output.status.code(), Some(1), "{label}: {stderr}");
-                assert!(stderr.contains("Bad CurveCusp"), "{label}: {stderr}");
-                let hint = format!("{hint_prefix}{face}` of body `Body1`:");
-                if stderr.matches(hint_prefix).count() != 1 || !stderr.contains(&hint) {
-                    missing_hints.push(format!("{label}: expected exactly one hint naming {face} on Body1; got {stderr}"));
-                }
-            } else {
-                assert!(output.status.success(), "{label}: {stderr}");
-                assert!(!stderr.contains(hint_prefix), "{label}: {stderr}");
-                let report: Value = serde_json::from_slice(&std::fs::read(dir.0.join("out.json")).unwrap()).unwrap();
-                let bodies = report["bodies"].as_array().unwrap();
-                let [body] = bodies.as_slice() else {
-                    panic!("{label}: expected one body, got {report}");
-                };
-                assert_eq!(body["closed"], true, "{label}: {body}");
-                let actual = body["volume_mm3"].as_f64().unwrap();
-                assert!((actual - volume).abs() < 1e-6, "{label}: expected {volume} mm³, got {actual}");
-            }
+    let modes = ["each_step", "each_feature"];
+    let missing_hints: Vec<String> = crate::cli_support::run_parallel(modes.len() * cases.len(), |idx| {
+        let mode = modes[idx / cases.len()];
+        let (diameter, rise, reordered, face, volume) = cases[idx % cases.len()];
+        let dir = Scratch::new();
+        // Rotate the DXF entity order without changing the section geometry.
+        let (a, b, c) = ((8.2373, -3.7476), (-2.3934, -(7.55 - rise)), (2.3928, -(7.55 + rise)));
+        let mut edges = [(a, b), (b, c), (c, a)];
+        if reordered {
+            edges.rotate_left(1);
         }
-    }
+        let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
+        for ((x0, y0), (x1, y1)) in edges {
+            use std::fmt::Write as _;
+            writeln!(dxf, "0\nLINE\n8\n0\n10\n{x0}\n20\n{y0:.5}\n30\n0\n11\n{x1}\n21\n{y1:.5}\n31\n0").unwrap();
+        }
+        dxf.push_str("0\nENDSEC\n0\nEOF\n");
+        std::fs::write(dir.0.join("section.dxf"), dxf).unwrap();
+        let script = json!({"commands": [
+            {"command": "sketch.create", "params": {"plane": "XY"}},
+            {"command": "sketch.insert_dxf", "params": {"path": "section.dxf"}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"sketch": 1, "profiles": [0], "distance": 100, "direction": "symmetric"}},
+            {"command": "solid.cylinder", "params": {"diameter": diameter, "height": 22.5, "base": [-16, 0, 25], "axis": [1, 0, 0], "operation": "cut"}},
+        ]});
+        std::fs::write(dir.0.join("case.json"), script.to_string()).unwrap();
+        let output = cli()
+            .current_dir(&dir.0)
+            .args(["run", "case.json", "--validation", mode, "--param-check", "strict", "--json-out", "out.json"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let label = format!("{mode}, diameter {diameter}, rise {rise}, reordered={reordered}");
+        if let Some(face) = face {
+            assert_eq!(output.status.code(), Some(1), "{label}: {stderr}");
+            assert!(stderr.contains("Bad CurveCusp"), "{label}: {stderr}");
+            let hint = format!("{hint_prefix}{face}` of body `Body1`:");
+            if stderr.matches(hint_prefix).count() != 1 || !stderr.contains(&hint) {
+                return Some(format!("{label}: expected exactly one hint naming {face} on Body1; got {stderr}"));
+            }
+        } else {
+            assert!(output.status.success(), "{label}: {stderr}");
+            assert!(!stderr.contains(hint_prefix), "{label}: {stderr}");
+            let report: Value = serde_json::from_slice(&std::fs::read(dir.0.join("out.json")).unwrap()).unwrap();
+            let bodies = report["bodies"].as_array().unwrap();
+            let [body] = bodies.as_slice() else {
+                panic!("{label}: expected one body, got {report}");
+            };
+            assert_eq!(body["closed"], true, "{label}: {body}");
+            let actual = body["volume_mm3"].as_f64().unwrap();
+            assert!((actual - volume).abs() < 1e-6, "{label}: expected {volume} mm³, got {actual}");
+        }
+        None
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(missing_hints.is_empty(), "missing or incorrect grazing-cut face hints:\n{}", missing_hints.join("\n"));
 }

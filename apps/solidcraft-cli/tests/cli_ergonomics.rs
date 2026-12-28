@@ -134,14 +134,20 @@ fn an_option_given_twice_is_refused_instead_of_using_the_first() {
         (&["fuzz", "--count", "0", "--count", "1"], "fuzz: --count may be given only once"),
         (&["fuzz-one", "1", "--steps", "0", "--steps", "1"], "fuzz-one: --steps may be given only once"),
     ];
-    for (args, expected) in cases {
-        let output = cli().args(args).output().unwrap();
+    let outputs = crate::cli_support::run_parallel(cases.len() + 1, |i| {
+        if i < cases.len() {
+            cli().args(cases[i].0).output().unwrap()
+        } else {
+            cli().args(["mcp", "--headless", "--in", design, "--in", b]).stdin(Stdio::null()).output().unwrap()
+        }
+    });
+    for ((args, expected), output) in cases.into_iter().zip(&outputs[..cases.len()]) {
         assert_eq!(output.status.code(), Some(1), "{args:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(expected), "{args:?}: {stderr}");
         assert!(!Path::new(a).exists() && !Path::new(b).exists(), "{args:?}: wrote a file");
     }
-    let output = cli().args(["mcp", "--headless", "--in", design, "--in", b]).stdin(Stdio::null()).output().unwrap();
+    let output = &outputs[cases.len()];
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("mcp: --in may be given only once"), "{stderr}");
@@ -223,34 +229,49 @@ fn snapshot_accepts_param_and_params_file_overrides() {
         png
     };
 
-    let default_png = snap("default.png", &[]);
-    let wider_png = snap("wider.png", &["--param", "width=40mm"]);
-    assert_ne!(wider_png, default_png, "--param must change the rendered geometry");
-
     let params_file = dir.0.join("params.json");
     std::fs::write(&params_file, json!({"width": "40 mm"}).to_string()).unwrap();
-    let from_file_png = snap("from-file.png", &["--params-file", params_file.to_str().unwrap()]);
-    assert_eq!(from_file_png, wider_png, "--params-file must match the equivalent --param");
-
-    let overridden_back = snap("overridden-back.png", &["--params-file", params_file.to_str().unwrap(), "--param", "width=20mm"]);
-    assert_eq!(overridden_back, default_png, "--param must override --params-file");
+    let pf = params_file.to_str().unwrap();
+    let bad_cases: [(&[&str], &str); 3] = [
+        (&["--param", "no_such_param=5mm"], "no_such_param"),
+        (&["--param", "width"], "--param wants NAME=EXPR"),
+        (&["--params-file", pf, "--params-file", pf], "more than once"),
+    ];
+    enum Res {
+        Png(Vec<u8>),
+        Out(Output),
+    }
+    let results = crate::cli_support::run_parallel(8, |idx| match idx {
+        0 => Res::Png(snap("default.png", &[])),
+        1 => Res::Png(snap("wider.png", &["--param", "width=40mm"])),
+        2 => Res::Png(snap("from-file.png", &["--params-file", pf])),
+        3 => Res::Png(snap("overridden-back.png", &["--params-file", pf, "--param", "width=20mm"])),
+        4..=6 => {
+            let i = idx - 4;
+            let never = dir.0.join(format!("never-{i}.png"));
+            Res::Out(cli().env("SOLIDCRAFT_GPU", "cpu").arg("snapshot").arg(&design).arg("--out").arg(&never).args(bad_cases[i].0).output().unwrap())
+        }
+        _ => Res::Out(cli().args(["snapshot", "--help"]).output().unwrap()),
+    });
+    let png = |i: usize| match &results[i] {
+        Res::Png(p) => p,
+        Res::Out(_) => unreachable!(),
+    };
+    assert_ne!(png(1), png(0), "--param must change the rendered geometry");
+    assert_eq!(png(2), png(1), "--params-file must match the equivalent --param");
+    assert_eq!(png(3), png(0), "--param must override --params-file");
     assert_eq!(std::fs::read(&design).unwrap(), before, "snapshot must not modify the input design");
 
     // Invalid overrides fail without writing a PNG.
-    let never = dir.0.join("never.png");
-    for (extra, expected) in [
-        (&["--param", "no_such_param=5mm"][..], "no_such_param"),
-        (&["--param", "width"][..], "--param wants NAME=EXPR"),
-        (&["--params-file", params_file.to_str().unwrap(), "--params-file", params_file.to_str().unwrap()][..], "more than once"),
-    ] {
-        let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("snapshot").arg(&design).arg("--out").arg(&never).args(extra).output().unwrap();
+    for (i, (extra, expected)) in bad_cases.into_iter().enumerate() {
+        let Res::Out(output) = &results[4 + i] else { unreachable!() };
         assert_eq!(output.status.code(), Some(1), "{extra:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(expected), "{extra:?}: {stderr}");
-        assert!(!never.exists(), "{extra:?} wrote a file");
+        assert!(!dir.0.join(format!("never-{i}.png")).exists(), "{extra:?} wrote a file");
     }
 
-    let help = cli().args(["snapshot", "--help"]).output().unwrap();
+    let Res::Out(help) = &results[7] else { unreachable!() };
     assert!(help.status.success());
     let stdout = String::from_utf8_lossy(&help.stdout);
     assert!(stdout.contains("--param") && stdout.contains("--params-file"), "{stdout}");

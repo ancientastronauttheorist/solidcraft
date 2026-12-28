@@ -47,19 +47,69 @@ const GAPS: [f64; 6] = [0.0, 1e-5, 2e-5, 1e-4, 1e-2, 0.5];
 /// of the mesh, at three sizes and far from the origin.
 #[test]
 fn parallel_rods_are_as_far_apart_as_their_sides() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dirs = [(1.0_f64, 0.0_f64), (0.6, 0.8), (-0.8, 0.6), (0.28, -0.96), (-0.96, -0.28), (0.0, 1.0)];
+    let mut groups = Vec::new();
     for (axis, side) in axes() {
         let up = axis.cross(side);
-        for r in [0.05, 5.0, 5000.0] {
+        for r in [0.05_f64, 5.0, 5000.0] {
             for far in [v(0.0, 0.0, 0.0), v(100.0, -200.0, 50.0) * (20.0 * r)] {
-                let rod = cylinder(far, axis, r, 4.0 * r).unwrap();
-                for (gap, (c, s)) in GAPS.into_iter().zip([(1.0, 0.0), (0.6, 0.8), (-0.8, 0.6), (0.28, -0.96), (-0.96, -0.28), (0.0, 1.0)]) {
-                    let towards = side * c + up * s;
-                    let other = cylinder(far + towards * (2.0 * r + gap) + axis * r, axis, r, 4.0 * r).unwrap();
-                    assert_apart(&rod, &other, gap, &format!("rods of radius {r}, gap {gap}, at {far:?}"));
-                }
+                groups.push((axis, side, up, r, far));
             }
         }
     }
+    let next = AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, |w| w.get()).min(groups.len());
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let next = &next;
+            let groups = &groups;
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, Ordering::Relaxed);
+                            if idx >= groups.len() {
+                                break;
+                            }
+                            let (axis, side, up, r, far) = groups[idx];
+                            let rod = cylinder(far, axis, r, 4.0 * r).unwrap();
+                            let ta = display_tolerance(rod.size());
+                            let ma = rod.mesh(&ta).unwrap();
+                            let sa = DistanceShape::new(&rod, &ma, ta.chord);
+                            for (gap, (c, s)) in GAPS.into_iter().zip(dirs) {
+                                let towards = side * c + up * s;
+                                let other = cylinder(far + towards * (2.0 * r + gap) + axis * r, axis, r, 4.0 * r).unwrap();
+                                let tb = display_tolerance(other.size());
+                                let mb = other.mesh(&tb).unwrap();
+                                let sb = DistanceShape::new(&other, &mb, tb.chord);
+                                let what = format!("rods of radius {r}, gap {gap}, at {far:?}");
+                                let tol = 1e-9 * rod.size().max(other.size()).max(1.0);
+                                let body_tol = rod.tolerance().max(other.tolerance());
+                                for (x, y, order) in [(&sa, &sb, "a to b"), (&sb, &sa, "b to a")] {
+                                    let nearest = x.mesh_closest(y, f64::INFINITY).unwrap();
+                                    let d = distance_from_mesh(x, y, nearest, Search::WithCores).unwrap();
+                                    assert!(d.exact, "{what}, {order}: measured on the meshes");
+                                    let contact = gap <= body_tol && d.distance < gap;
+                                    assert!(contact || (d.distance - gap).abs() <= tol, "{what}, {order}: {} against {gap}", d.distance);
+                                    assert!(
+                                        (d.from.dist(d.to) - d.distance).abs() <= tol,
+                                        "{what}, {order}: the points are {} apart",
+                                        d.from.dist(d.to)
+                                    );
+                                }
+                            }
+                        }
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A rod lying a gap above a plate.
@@ -154,16 +204,29 @@ fn a_tube_coped_round_another_stands_off_by_its_gap() {
         cut(&cylinder(base, axis, outer, long).unwrap(), &cylinder(base - axis, axis, outer - 3.0, long + 2.0).unwrap())
     };
     let across = tube(v(-200.0, 0.0, 0.0), x, 20.0, 400.0);
-    for outer in [20.0, 12.0] {
-        let into = tube(v(0.0, 0.0, 0.0), y, outer, 100.0);
-        for gap in [2.0, 0.01] {
-            let coped = cut(&into, &cylinder(v(-100.0, 0.0, 0.0), x, 20.0 + gap, 200.0).unwrap());
-            for (a, b) in [(&across, &coped), (&coped, &across)] {
-                let (d, rounds) = (measured(a, b), measured_by(a, b, Search::RoundsOnly));
-                let what = format!("a tube of radius {outer} coped {gap} off: {} and {} by the rounds", d.distance, rounds.distance);
-                assert!(d.exact && d.distance.to_bits() == rounds.distance.to_bits(), "{what}");
-                assert!((d.distance - gap).abs() < 5e-6, "{what}");
-            }
+    let cases = [(20.0_f64, 2.0_f64), (20.0, 0.01), (12.0, 2.0), (12.0, 0.01)];
+    std::thread::scope(|scope| {
+        let across = &across;
+        let handles: Vec<_> = cases
+            .iter()
+            .map(|&(outer, gap)| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let into = tube(v(0.0, 0.0, 0.0), y, outer, 100.0);
+                        let coped = cut(&into, &cylinder(v(-100.0, 0.0, 0.0), x, 20.0 + gap, 200.0).unwrap());
+                        for (a, b) in [(across, &coped), (&coped, across)] {
+                            let (d, rounds) = (measured(a, b), measured_by(a, b, Search::RoundsOnly));
+                            let what = format!("a tube of radius {outer} coped {gap} off: {} and {} by the rounds", d.distance, rounds.distance);
+                            assert!(d.exact && d.distance.to_bits() == rounds.distance.to_bits(), "{what}");
+                            assert!((d.distance - gap).abs() < 5e-6, "{what}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }

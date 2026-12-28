@@ -1331,16 +1331,38 @@ fn a_fuselage_of_one_curve_a_section_along_four_rails_does_not_crease() {
     ];
     // Along the top and bottom rails alone each drawn curve already goes to the skin as one curve
     // (#17014): along all four the wall has as many faces as along those two.
-    for (name, sections) in [("ellipses", &ellipses), ("splines", &splines)] {
-        let joins: Vec<bool> = sections.iter().flat_map(|(_, l)| (0..l.segs.len()).map(|i| i > 0)).collect();
-        let two = crate::loft_with_rails_joined(sections, &joins, &rails[..2], RailFit::Scale).unwrap();
-        let b = crate::loft_with_rails_joined(sections, &joins, &rails, RailFit::Scale).unwrap();
-        let crease = knot_crease(&b);
-        eprintln!("{name}: {} faces ({} along two rails), worst crease {crease:.3e} deg", b.face_count(), two.face_count());
-        assert_eq!(b.face_count(), two.face_count(), "{name}");
-        // The crease measure's own floor is some 1e-5° (as in the test above).
-        assert!(crease < 1e-3, "{name}: the wall creases by {crease}°");
-    }
+    let pairs: [(&str, &[(Plane, Loop2)]); 2] = [("ellipses", &ellipses), ("splines", &splines)];
+    std::thread::scope(|scope| {
+        let rails = &rails;
+        let handles: Vec<_> = pairs
+            .iter()
+            .map(|&(name, sections)| {
+                let joins: Vec<bool> = sections.iter().flat_map(|(_, l)| (0..l.segs.len()).map(|i| i > 0)).collect();
+                let joins_two = joins.clone();
+                let h_two = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || crate::loft_with_rails_joined(sections, &joins_two, &rails[..2], RailFit::Scale).unwrap())
+                    .unwrap();
+                let h_four = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let b = crate::loft_with_rails_joined(sections, &joins, rails, RailFit::Scale).unwrap();
+                        let crease = knot_crease(&b);
+                        (b, crease)
+                    })
+                    .unwrap();
+                (name, h_two, h_four)
+            })
+            .collect();
+        for (name, h_two, h_four) in handles {
+            let two = h_two.join().unwrap();
+            let (b, crease) = h_four.join().unwrap();
+            eprintln!("{name}: {} faces ({} along two rails), worst crease {crease:.3e} deg", b.face_count(), two.face_count());
+            assert_eq!(b.face_count(), two.face_count(), "{name}");
+            // The crease measure's own floor is some 1e-5° (as in the test above).
+            assert!(crease < 1e-3, "{name}: the wall creases by {crease}°");
+        }
+    });
 }
 
 /// A surface loft through 3D sketch sections with no guide rails runs through the sections' own

@@ -1938,35 +1938,85 @@ fn a_drafted_rounded_rectangle_a_hair_off_xy_has_cone_corners_and_shells() {
     let taper = -2f64.to_radians();
     let corner = crate::DraftCorner::PreserveCurvature;
     let xy = Plane { origin: Vec3::ZERO, x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, 1.0, 0.0) };
-    let square = crate::extrude_tapered(&xy, &r, 30.0, 1.0, taper, corner).unwrap();
-    let kinds = surface_kinds(&square);
-    assert_eq!(kinds.iter().filter(|k| *k == "cone").count(), 4, "{kinds:?}");
-    let shelled = volume(&crate::shell(&square, &[Vec3::ZERO], 2.0).unwrap());
-    for eps in [1e-6, 1e-5, 1e-4, 1e-2] {
-        // Turned eps about x and moved off the origin.
-        let (c, s) = (eps.det_cos(), eps.det_sin());
-        let plane = Plane { origin: Vec3::new(5.0, -3.0, 2.0), x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, c, s) };
-        let b = crate::extrude_tapered(&plane, &r, 30.0, 1.0, taper, corner).unwrap();
-        assert_eq!(surface_kinds(&b), kinds, "eps {eps}");
-        close(volume(&b), volume(&square), 1e-9, "drafted housing");
-        // Standing on the sketch plane, 30 up its normal, within the 40 x 30 of the profile.
-        let n = plane.x.cross(plane.y);
-        for v in &b.record().vertices {
-            let d = Vec3::new(v.point[0], v.point[1], v.point[2]) - plane.origin;
-            let (along, x, y) = (d.dot(n), d.dot(plane.x), d.dot(plane.y));
-            assert!((-1e-6..=30.0 + 1e-6).contains(&along) && x.abs() <= 40.0 + 1e-6 && y.abs() <= 30.0 + 1e-6, "eps {eps}: {v:?}");
-        }
-        close(volume(&crate::shell(&b, &[Vec3::new(5.0, -3.0, 2.0)], 2.0).unwrap()), shelled, 1e-6, "shelled housing");
-    }
-    // With a straight foot, and with a hole drafted the other way, on a plane 1e-5 off XY.
-    let plane = Plane { origin: Vec3::ZERO, x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, 1e-5.det_cos(), 1e-5.det_sin()) };
-    let footed = crate::extrude_tapered_between(&plane, &r, 0.0, 30.0, 4.0, 1.0, taper, corner).unwrap();
-    let footed_xy = crate::extrude_tapered_between(&xy, &r, 0.0, 30.0, 4.0, 1.0, taper, corner).unwrap();
-    assert_eq!(surface_kinds(&footed), surface_kinds(&footed_xy));
-    close(volume(&footed), volume(&footed_xy), 1e-9, "footed housing");
+    let plane_e5 = Plane { origin: Vec3::ZERO, x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, 1e-5.det_cos(), 1e-5.det_sin()) };
     let holed = Region2 { outer: rounded_rectangle(80.0, 60.0, 6.0), holes: vec![Loop2::circle(Vec2::ZERO, 8.0)] };
-    let b = crate::extrude_tapered(&plane, &holed, 30.0, 1.0, taper, corner).unwrap();
-    let b_xy = crate::extrude_tapered(&xy, &holed, 30.0, 1.0, taper, corner).unwrap();
-    assert_eq!(surface_kinds(&b), surface_kinds(&b_xy));
-    close(volume(&b), volume(&b_xy), 1e-9, "holed housing");
+    let epses = [1e-6_f64, 1e-5, 1e-4, 1e-2];
+
+    enum Out {
+        Base(Vec<String>, f64, f64),
+        Eps(f64, Vec<String>, f64, f64),
+        Pair(Vec<String>, f64),
+    }
+    let slots: Vec<std::sync::Mutex<Option<Out>>> = (0..9).map(|_| std::sync::Mutex::new(None)).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(8).max(1);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let res = match i {
+                        0 => {
+                            let square = crate::extrude_tapered(&xy, &r, 30.0, 1.0, taper, corner).unwrap();
+                            let kinds = surface_kinds(&square);
+                            assert_eq!(kinds.iter().filter(|k| *k == "cone").count(), 4, "{kinds:?}");
+                            let v = volume(&square);
+                            let shelled = volume(&crate::shell(&square, &[Vec3::ZERO], 2.0).unwrap());
+                            Out::Base(kinds, v, shelled)
+                        }
+                        1..=4 => {
+                            let eps = epses[i - 1];
+                            let (c, s) = (eps.det_cos(), eps.det_sin());
+                            let plane = Plane { origin: Vec3::new(5.0, -3.0, 2.0), x: Vec3::new(1.0, 0.0, 0.0), y: Vec3::new(0.0, c, s) };
+                            let b = crate::extrude_tapered(&plane, &r, 30.0, 1.0, taper, corner).unwrap();
+                            let n = plane.x.cross(plane.y);
+                            for v in &b.record().vertices {
+                                let d = Vec3::new(v.point[0], v.point[1], v.point[2]) - plane.origin;
+                                let (along, x, y) = (d.dot(n), d.dot(plane.x), d.dot(plane.y));
+                                assert!(
+                                    (-1e-6..=30.0 + 1e-6).contains(&along) && x.abs() <= 40.0 + 1e-6 && y.abs() <= 30.0 + 1e-6,
+                                    "eps {eps}: {v:?}"
+                                );
+                            }
+                            let sh = volume(&crate::shell(&b, &[Vec3::new(5.0, -3.0, 2.0)], 2.0).unwrap());
+                            Out::Eps(eps, surface_kinds(&b), volume(&b), sh)
+                        }
+                        5 => {
+                            let b = crate::extrude_tapered_between(&plane_e5, &r, 0.0, 30.0, 4.0, 1.0, taper, corner).unwrap();
+                            Out::Pair(surface_kinds(&b), volume(&b))
+                        }
+                        6 => {
+                            let b = crate::extrude_tapered_between(&xy, &r, 0.0, 30.0, 4.0, 1.0, taper, corner).unwrap();
+                            Out::Pair(surface_kinds(&b), volume(&b))
+                        }
+                        7 => {
+                            let b = crate::extrude_tapered(&plane_e5, &holed, 30.0, 1.0, taper, corner).unwrap();
+                            Out::Pair(surface_kinds(&b), volume(&b))
+                        }
+                        8 => {
+                            let b = crate::extrude_tapered(&xy, &holed, 30.0, 1.0, taper, corner).unwrap();
+                            Out::Pair(surface_kinds(&b), volume(&b))
+                        }
+                        _ => break,
+                    };
+                    *slots[i].lock().unwrap() = Some(res);
+                }
+            });
+        }
+    });
+    let mut outs: Vec<Out> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
+    let Out::Base(kinds, sq_vol, shelled) = &outs[0] else { unreachable!() };
+    for out in &outs[1..=4] {
+        let Out::Eps(eps, k, v, sh) = out else { unreachable!() };
+        assert_eq!(k, kinds, "eps {eps}");
+        close(*v, *sq_vol, 1e-9, "drafted housing");
+        close(*sh, *shelled, 1e-6, "shelled housing");
+    }
+    let (Out::Pair(fk, fv), Out::Pair(fxyk, fxyv)) = (&outs[5], &outs[6]) else { unreachable!() };
+    assert_eq!(fk, fxyk);
+    close(*fv, *fxyv, 1e-9, "footed housing");
+    let (Out::Pair(hk, hv), Out::Pair(hxyk, hxyv)) = (&outs[7], &outs[8]) else { unreachable!() };
+    assert_eq!(hk, hxyk);
+    close(*hv, *hxyv, 1e-9, "holed housing");
+    let _ = &mut outs;
 }

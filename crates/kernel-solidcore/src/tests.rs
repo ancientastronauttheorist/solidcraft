@@ -1405,16 +1405,30 @@ fn a_rounded_offset_rounds_corners_where_four_edges_meet() {
     let length = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
     let slid_volume = (a * b * c + t[0] * b * c + t[1] * c * a + t[2] * a * b) + slid_area + PI * (a + b + c + length) + ball;
     assert!((slid_volume - 694.654453).abs() < 1e-6, "{slid_volume}");
-    for (name, body, volume, within, counts) in [
+    let cases = [
         ("pyramid", convex_polyhedron(&pyramid).unwrap(), pyramid_volume, 1e-9, [5, 8, 5]),
         ("octahedron", convex_polyhedron(&octahedron).unwrap(), octahedron_volume, 1e-9, [8, 12, 6]),
         ("slid box", slid, slid_volume, 1e-6, [12, 24, 14]),
-    ] {
-        let grown = offset_solid(&body, 1.0, true).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let m = measure(&grown).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(rel(m.volume, volume) < within, "{name}: {} vs {volume}", m.volume);
-        assert_eq!(m.merged.faces, counts.iter().sum::<usize>(), "{name}: {:?}", m.merged.face_types);
-    }
+    ];
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(name, body, volume, within, counts)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let grown = offset_solid(&body, 1.0, true).unwrap_or_else(|e| panic!("{name}: {e}"));
+                        let m = measure(&grown).unwrap_or_else(|e| panic!("{name}: {e}"));
+                        assert!(rel(m.volume, volume) < within, "{name}: {} vs {volume}", m.volume);
+                        assert_eq!(m.merged.faces, counts.iter().sum::<usize>(), "{name}: {:?}", m.merged.face_types);
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #27213: a 60 x 40 x 25 block shelled closed with a wall of 12.49 keeps a sealed cavity
@@ -2747,14 +2761,33 @@ fn a_closed_hollow_with_a_short_sphere_or_torus_patch_builds() {
         };
         8.0 * (a * b * c - gauss((r * r - a * a - b * b).max(0.0).sqrt(), c, &beyond))
     };
-    for (r, wall) in [(37.0, 0.8), (37.0, 1.4), (37.0, 1.6), (37.0, 1.7), (36.5, 2.2), (36.5, 2.4), (35.75, 3.5), (35.75, 3.8)] {
-        let b = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 25.0)).unwrap();
-        let b = boolean(&b, &sphere(Vec3::new(0.0, 0.0, 12.5), r).unwrap(), BoolOp::Intersect).unwrap().unwrap();
-        let s = shell(&b, &[], wall).unwrap_or_else(|e| panic!("ball {r}, wall {wall}: {e}"));
-        let want = block(30.0, 20.0, 12.5, r) - block(30.0 - wall, 20.0 - wall, 12.5 - wall, r - wall);
-        let v = measure(&s).unwrap().volume;
-        assert!(rel(v, want) < 1e-12, "ball {r}, wall {wall}: {v} vs {want}");
-    }
+    let ball_cases = [(37.0, 0.8), (37.0, 1.4), (37.0, 1.6), (37.0, 1.7), (36.5, 2.2), (36.5, 2.4), (35.75, 3.5), (35.75, 3.8)];
+    let unique_rs = [37.0_f64, 36.5, 35.75];
+    let xz = Plane::new(Vec3::ZERO, Vec3::X, Vec3::new(0.0, 0.0, -1.0)).unwrap();
+    let ring = Region2 { outer: Loop2::circle(Vec2::new(50.0, 0.0), 0.5), holes: vec![] };
+    // Build the 3 unique ball-rounded boxes and 1 torus-sphere body once in parallel.
+    let (ball_bodies, ring_body): (Vec<Body>, Body) = std::thread::scope(|scope| {
+        let h_ring = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let t = revolve(&xz, std::slice::from_ref(&ring), Vec2::ZERO, Vec2::new(0.0, -1.0), 2.0 * PI).unwrap().pop().unwrap();
+                boolean(&t, &sphere(Vec3::new(50.0, 0.0, 0.0), 0.6).unwrap(), BoolOp::Intersect).unwrap().unwrap()
+            })
+            .unwrap();
+        let handles: Vec<_> = unique_rs
+            .into_iter()
+            .map(|r| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let b = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 25.0)).unwrap();
+                        boolean(&b, &sphere(Vec3::new(0.0, 0.0, 12.5), r).unwrap(), BoolOp::Intersect).unwrap().unwrap()
+                    })
+                    .unwrap()
+            })
+            .collect();
+        (handles.into_iter().map(|h| h.join().unwrap()).collect(), h_ring.join().unwrap())
+    });
     // a ring of radius 50 mm whose tube has radius m, within a ball of radius r about its tube's
     // centre: at (rho, t) of the tube's section the ball leaves |sin(phi / 2)| <= w
     let lens = |m: f64, r: f64| {
@@ -2767,16 +2800,44 @@ fn a_closed_hollow_with_a_short_sphere_or_torus_patch_builds() {
             rho * 2.0 * PI / f64::from(n) * ring.sum::<f64>()
         })
     };
-    let xz = Plane::new(Vec3::ZERO, Vec3::X, Vec3::new(0.0, 0.0, -1.0)).unwrap();
-    let ring = Region2 { outer: Loop2::circle(Vec2::new(50.0, 0.0), 0.5), holes: vec![] };
-    for wall in [0.02, 0.03, 0.04, 0.05] {
-        let t = revolve(&xz, std::slice::from_ref(&ring), Vec2::ZERO, Vec2::new(0.0, -1.0), 2.0 * PI).unwrap().pop().unwrap();
-        let b = boolean(&t, &sphere(Vec3::new(50.0, 0.0, 0.0), 0.6).unwrap(), BoolOp::Intersect).unwrap().unwrap();
-        let s = shell(&b, &[], wall).unwrap_or_else(|e| panic!("ring, wall {wall}: {e}"));
-        let want = lens(0.5, 0.6) - lens(0.5 - wall, 0.6 - wall);
-        let v = measure(&s).unwrap().volume;
-        assert!(rel(v, want) < 1e-10, "ring, wall {wall}: {v} vs {want}");
-    }
+    let ring_walls = [0.02_f64, 0.03, 0.04, 0.05];
+    let total_jobs = ball_cases.len() + ring_walls.len();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= total_jobs {
+                                break;
+                            }
+                            if idx < ball_cases.len() {
+                                let (r, wall) = ball_cases[idx];
+                                let bi = unique_rs.iter().position(|&u| u == r).unwrap();
+                                let s = shell(&ball_bodies[bi], &[], wall).unwrap_or_else(|e| panic!("ball {r}, wall {wall}: {e}"));
+                                let want = block(30.0, 20.0, 12.5, r) - block(30.0 - wall, 20.0 - wall, 12.5 - wall, r - wall);
+                                let v = measure(&s).unwrap().volume;
+                                assert!(rel(v, want) < 1e-12, "ball {r}, wall {wall}: {v} vs {want}");
+                            } else {
+                                let wall = ring_walls[idx - ball_cases.len()];
+                                let s = shell(&ring_body, &[], wall).unwrap_or_else(|e| panic!("ring, wall {wall}: {e}"));
+                                let want = lens(0.5, 0.6) - lens(0.5 - wall, 0.6 - wall);
+                                let v = measure(&s).unwrap().volume;
+                                assert!(rel(v, want) < 1e-10, "ring, wall {wall}: {v} vs {want}");
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -3977,13 +4038,47 @@ fn shell_open_at_the_top_of_a_box_rounded_off_by_a_ball() {
         (36.0, 1.0, 7040.771951),
         (36.0, 2.0, 13536.816912),
     ];
-    for (r, wall, want) in cases {
-        let b = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 25.0)).unwrap();
-        let b = boolean(&b, &sphere(Vec3::new(0.0, 0.0, 12.5), r).unwrap(), BoolOp::Intersect).unwrap().unwrap();
-        let s = shell(&b, &[Vec3::new(0.0, 0.0, 25.0)], wall).unwrap_or_else(|e| panic!("ball {r}, wall {wall}: {e}"));
-        let v = measure(&s).unwrap().volume;
-        assert!(rel(v, want) < 1e-9, "ball {r}, wall {wall}: {v} vs {want}");
-    }
+    let unique_rs = [35.75_f64, 35.9, 35.95, 36.0];
+    // Build the 4 unique ball-rounded boxes once in parallel (instead of 11 times).
+    let bodies: Vec<Body> = std::thread::scope(|scope| {
+        let handles: Vec<_> = unique_rs
+            .into_iter()
+            .map(|r| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let b = box_solid(Vec3::new(-30.0, -20.0, 0.0), Vec3::new(30.0, 20.0, 25.0)).unwrap();
+                        boolean(&b, &sphere(Vec3::new(0.0, 0.0, 12.5), r).unwrap(), BoolOp::Intersect).unwrap().unwrap()
+                    })
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(r, wall, want)) = cases.get(idx) else { break };
+                            let bi = unique_rs.iter().position(|&u| u == r).unwrap();
+                            let s = shell(&bodies[bi], &[Vec3::new(0.0, 0.0, 25.0)], wall).unwrap_or_else(|e| panic!("ball {r}, wall {wall}: {e}"));
+                            let v = measure(&s).unwrap().volume;
+                            assert!(rel(v, want) < 1e-9, "ball {r}, wall {wall}: {v} vs {want}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -5957,20 +6052,43 @@ fn a_foot_round_wider_than_a_narrow_concave_round_on_its_chain_is_refused_naming
     assert_eq!(chain.len(), 14, "the foot: six sides, six corner rounds and the bar's seam twice");
     // solidcore's estimate is the narrow round's own 2 mm, which is itself refused there: the
     // refusal keeps that geometric upper bound but names no usable fit.
-    for r in [8.0, 5.0] {
-        let start = std::time::Instant::now();
-        let estimated = solidcore_ops::with_estimated_sizes(|| fillet(&body, &chain, r));
-        let alone = start.elapsed();
-        let start = std::time::Instant::now();
-        let refused = fillet(&body, &chain, r);
-        eprintln!("foot round r {r}: estimate alone {alone:?}, with its one build {:?}", start.elapsed());
-        assert!(matches!(estimated, Err(KernelError::TooLarge(_))), "{r}");
-        let Err(KernelError::TooLarge(why)) = refused else { panic!("{r}: refused as too large") };
-        assert!(why.contains("the rolling ball does not fit a face it rolls on"), "{r}: {why}");
-        assert_eq!(named_fit(&why), None, "{r}: {why}");
-        assert!(why.contains("the geometry limits the radius to 2 mm"), "{r}: {why}");
-    }
-    assert!(matches!(fillet(&body, &chain, 2.0), Err(KernelError::TooLarge(_))), "2 mm itself is refused");
+    // All 5 fillet calls read `&body` and `&chain` independently; `with_estimated_sizes` is thread-local.
+    let jobs: [(f64, bool, bool); 5] = [(8.0, true, false), (8.0, false, false), (5.0, true, false), (5.0, false, false), (2.0, false, true)];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(r, estimated_only, plain_check)) = jobs.get(idx) else { break };
+                            let start = std::time::Instant::now();
+                            if estimated_only {
+                                let estimated = solidcore_ops::with_estimated_sizes(|| fillet(&body, &chain, r));
+                                eprintln!("foot round r {r}: estimate alone {:?}", start.elapsed());
+                                assert!(matches!(estimated, Err(KernelError::TooLarge(_))), "{r}");
+                            } else if plain_check {
+                                assert!(matches!(fillet(&body, &chain, r), Err(KernelError::TooLarge(_))), "2 mm itself is refused");
+                            } else {
+                                let refused = fillet(&body, &chain, r);
+                                eprintln!("foot round r {r}: with its one build {:?}", start.elapsed());
+                                let Err(KernelError::TooLarge(why)) = refused else { panic!("{r}: refused as too large") };
+                                assert!(why.contains("the rolling ball does not fit a face it rolls on"), "{r}: {why}");
+                                assert_eq!(named_fit(&why), None, "{r}: {why}");
+                                assert!(why.contains("the geometry limits the radius to 2 mm"), "{r}: {why}");
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// Issue #19602: Boolean cut of a block with a 3.6° tilted jamb less a cylinder.

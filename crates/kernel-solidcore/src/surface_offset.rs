@@ -925,13 +925,47 @@ mod tests {
                 .fold((f64::INFINITY, 0.0_f64), |(lo, hi), g| (lo.min(g), hi.max(g)))
         };
         let started = std::time::Instant::now();
-        let again = offset_surface(&sheet, &[0], -1.0, 0.023).unwrap();
-        let (lo, hi) = gaps(&again, 0);
-        assert!((lo - 1.0).abs() <= 1e-6 && (hi - 1.0).abs() <= 1e-6, "offset again: {lo} to {hi}");
-        let solid = crate::thicken(&sheet, -1.0, false).unwrap();
-        let inner = (0..solid.face_count()).max_by(|&a, &b| gaps(&solid, a).0.total_cmp(&gaps(&solid, b).0)).unwrap();
-        let (lo, hi) = gaps(&solid, inner);
-        assert!((lo - 1.0).abs() <= 1e-6 && (hi - 1.0).abs() <= 1e-6, "thickened: {lo} to {hi}");
+        // Run offset_surface and thicken concurrently, and evaluate `gaps(&solid, face)` once per
+        // face instead of O(N) redundant evaluations inside `max_by`.
+        std::thread::scope(|scope| {
+            let h_offset = std::thread::Builder::new()
+                .stack_size(8 << 20)
+                .spawn_scoped(scope, || {
+                    let again = offset_surface(&sheet, &[0], -1.0, 0.023).unwrap();
+                    let (lo, hi) = gaps(&again, 0);
+                    assert!((lo - 1.0).abs() <= 1e-6 && (hi - 1.0).abs() <= 1e-6, "offset again: {lo} to {hi}");
+                })
+                .unwrap();
+            let solid = crate::thicken(&sheet, -1.0, false).unwrap();
+            let face_count = solid.face_count();
+            let workers = std::thread::available_parallelism().map_or(2, usize::from).min(face_count).min(8).max(1);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let results: Vec<std::sync::Mutex<Option<(f64, f64)>>> = (0..face_count).map(|_| std::sync::Mutex::new(None)).collect();
+            std::thread::scope(|inner_scope| {
+                let handles: Vec<_> = (0..workers)
+                    .map(|_| {
+                        std::thread::Builder::new()
+                            .stack_size(8 << 20)
+                            .spawn_scoped(inner_scope, || {
+                                loop {
+                                    let f = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    if f >= face_count {
+                                        break;
+                                    }
+                                    *results[f].lock().unwrap() = Some(gaps(&solid, f));
+                                }
+                            })
+                            .unwrap()
+                    })
+                    .collect();
+                for h in handles {
+                    h.join().unwrap();
+                }
+            });
+            let (lo, hi) = results.into_iter().map(|m| m.into_inner().unwrap().unwrap()).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+            assert!((lo - 1.0).abs() <= 1e-6 && (hi - 1.0).abs() <= 1e-6, "thickened: {lo} to {hi}");
+            h_offset.join().unwrap();
+        });
         eprintln!("offset again and thickened in {:?}", started.elapsed());
     }
 

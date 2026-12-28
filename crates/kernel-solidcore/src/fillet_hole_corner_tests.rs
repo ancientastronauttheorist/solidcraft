@@ -191,16 +191,50 @@ fn a_top_round_ending_just_outside_a_bore_builds_at_every_gap() {
     let section = [[0.0, 0.0], [20.0, 0.0], [14.6, 24.0], [0.0, 24.0]];
     let boss = crate::build::revolve_about_axis(Vec3::new(0.0, 0.0, 8.0), -Vec3::Z, &section).pop().unwrap();
     let whole = boolean(&plate, &boss, BoolOp::Union).unwrap().unwrap();
-    let rounded = measure(&fillet(&whole, &top, 3.0).unwrap()).unwrap().volume;
-    for gap in [1e-6, 5e-6, 1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 1e-4] {
+    let gaps = [1e-6_f64, 5e-6, 1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 1e-4];
+    // Compute the reference rounded boss and all 8 bored+filleted gaps in parallel.
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(gaps.len() + 1).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let rounded_vol = std::sync::Mutex::new(None::<f64>);
+    let results: Vec<std::sync::Mutex<Option<(usize, f64)>>> = (0..gaps.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx == 0 {
+                                *rounded_vol.lock().unwrap() = Some(measure(&fillet(&whole, &top, 3.0).unwrap()).unwrap().volume);
+                            } else if idx <= gaps.len() {
+                                let gi = idx - 1;
+                                let gap = gaps[gi];
+                                let radius = 12.2 - gap;
+                                let bore = cylinder(Vec3::new(0.0, 0.0, -1.0), Vec3::Z, radius, 34.0).unwrap();
+                                let bored = boolean(&whole, &bore, BoolOp::Cut).unwrap().unwrap();
+                                let out = fillet(&bored, &top, 3.0).unwrap_or_else(|e| panic!("gap {gap}: {e}"));
+                                assert!(out.validity().is_empty(), "gap {gap}: {:?}", out.validity());
+                                let m = measure(&out).unwrap();
+                                *results[gi].lock().unwrap() = Some((m.shells, m.volume));
+                            } else {
+                                break;
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let rounded = rounded_vol.into_inner().unwrap().unwrap();
+    for (gi, gap) in gaps.into_iter().enumerate() {
         let radius = 12.2 - gap;
-        let bore = cylinder(Vec3::new(0.0, 0.0, -1.0), Vec3::Z, radius, 34.0).unwrap();
-        let bored = boolean(&whole, &bore, BoolOp::Cut).unwrap().unwrap();
-        let out = fillet(&bored, &top, 3.0).unwrap_or_else(|e| panic!("gap {gap}: {e}"));
-        assert!(out.validity().is_empty(), "gap {gap}: {:?}", out.validity());
-        let m = measure(&out).unwrap();
+        let (shells, volume) = results[gi].lock().unwrap().unwrap();
         let expected = rounded - std::f64::consts::PI * radius * radius * 32.0;
-        assert!(m.shells == 1 && (m.volume - expected).abs() < 1e-6 * expected, "gap {gap}: {} is not {expected}", m.volume);
+        assert!(shells == 1 && (volume - expected).abs() < 1e-6 * expected, "gap {gap}: {volume} is not {expected}");
     }
 }
 

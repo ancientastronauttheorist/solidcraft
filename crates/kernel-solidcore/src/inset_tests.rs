@@ -229,27 +229,59 @@ fn tubes_inset_a_little_way_from_their_edges() {
 /// strip along an edge on until the offsets were fitted with shorter spans.
 #[test]
 fn part_cylinder_walls_inset_a_little_way_from_their_edges() {
-    let mut wrong = Vec::new();
-    for (r, degrees, distances) in [
-        (10.0, 150.0, &[0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 1.0, 2.0][..]),
-        (10.0, 240.0, &[0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0, 2.0][..]),
-        (40.0, 240.0, &[0.02, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0][..]),
-    ] {
-        let (h, turn) = (2.0 * r, f64::to_radians(degrees));
-        let arc = Seg2::Arc { center: Vec2::ZERO, radius: r, start: 0.0, sweep: turn };
-        let body = extrude_sheet(&Plane::XY, &[vec![arc]], 0.0, h).unwrap();
-        let keep = Vec3::new(r * (0.5 * turn).det_cos(), r * (0.5 * turn).det_sin(), 0.5 * h);
+    let specs: [(f64, f64, &[f64]); 3] = [
+        (10.0, 150.0, &[0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 1.0, 2.0]),
+        (10.0, 240.0, &[0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1.0, 2.0]),
+        (40.0, 240.0, &[0.02, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0]),
+    ];
+    let bases: Vec<(Body, Vec3, f64, f64, f64, f64)> = specs
+        .iter()
+        .map(|&(r, degrees, _)| {
+            let (h, turn) = (2.0 * r, f64::to_radians(degrees));
+            let arc = Seg2::Arc { center: Vec2::ZERO, radius: r, start: 0.0, sweep: turn };
+            let body = extrude_sheet(&Plane::XY, &[vec![arc]], 0.0, h).unwrap();
+            let keep = Vec3::new(r * (0.5 * turn).det_cos(), r * (0.5 * turn).det_sin(), 0.5 * h);
+            (body, keep, r, degrees, h, turn)
+        })
+        .collect();
+    let mut jobs: Vec<(usize, f64)> = Vec::new();
+    for (bi, &(_, _, distances)) in specs.iter().enumerate() {
         for &d in distances {
-            let d: f64 = d;
-            let fit = (d * 1e-2).min(1e-2);
-            let want = (r * turn - 2.0 * d) * (h - 2.0 * d);
-            // Each side of the rectangle lies within the fit of its place.
-            match inset_face(&body, 0, d, &[keep], fit).map(|cut| area(&cut)) {
-                Ok(got) if (got - want).abs() < fit * 2.0 * (r * turn + h) => {}
-                got => wrong.push(format!("radius {r}, {degrees} degrees, {d} mm: {got:?} vs {want}")),
-            }
+            jobs.push((bi, d));
         }
     }
+    let wrong = std::sync::Mutex::new(Vec::<(usize, String)>::new());
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(bi, d)) = jobs.get(ji) else { break };
+                            let (ref body, keep, r, degrees, h, turn) = bases[bi];
+                            let fit = (d * 1e-2).min(1e-2);
+                            let want = (r * turn - 2.0 * d) * (h - 2.0 * d);
+                            // Each side of the rectangle lies within the fit of its place.
+                            match inset_face(body, 0, d, &[keep], fit).map(|cut| area(&cut)) {
+                                Ok(got) if (got - want).abs() < fit * 2.0 * (r * turn + h) => {}
+                                got => wrong.lock().unwrap().push((ji, format!("radius {r}, {degrees} degrees, {d} mm: {got:?} vs {want}"))),
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let mut wrong = wrong.into_inner().unwrap();
+    wrong.sort_by_key(|(ji, _)| *ji);
+    let wrong: Vec<String> = wrong.into_iter().map(|(_, msg)| msg).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -280,21 +312,65 @@ fn walls_cut_by_a_slanting_plane_inset_to_what_lies_the_distance_inside() {
     let arc = Seg2::Arc { center: Vec2::ZERO, radius: r, start: 0.0, sweep: turn };
     let wall = extrude_sheet(&Plane::XY, &[vec![arc]], 0.0, 80.0).unwrap();
     let at = |z: f64| Vec3::new(r * (0.5 * turn).det_cos(), r * (0.5 * turn).det_sin(), z);
-    let mut wrong = Vec::new();
-    for (mid, slope) in [(46.0f64, 0.15f64), (40.0, -0.3), (50.0, 0.05)] {
-        let x = Vec3::new(1.0, 0.0, slope).normalized().unwrap();
-        let plane = Plane { origin: Vec3::new(0.0, 0.0, mid), x, y: Vec3::new(0.0, 1.0, 0.0) };
-        let body = trim_keep(&wall, &SplitTool::Plane(plane), TrimKeep::Side(at(1.0))).unwrap();
-        for d in [0.3, 0.69, 1.7, 3.5, 6.0, 9.2, 13.9, 17.0] {
-            let fit = (d * 1e-2f64).min(1e-2);
-            let want = slanted_inset(r, r * turn, mid, slope, d);
-            let keep = at(0.5 * (mid - 0.5 * r * slope));
-            match inset_face(&body, 0, d, &[keep], fit).map(|cut| area(&cut)) {
-                Ok(got) if (got - want).abs() < fit * 450.0 => {}
-                got => wrong.push(format!("{mid} + {slope} x, {d} mm: {got:?} vs {want}")),
-            }
+    let planes = [(46.0f64, 0.15f64), (40.0, -0.3), (50.0, 0.05)];
+    let wall_ref = &wall;
+    let at_ref = &at;
+    let trimmed: Vec<Body> = std::thread::scope(|scope| {
+        let handles: Vec<_> = planes
+            .into_iter()
+            .map(|(mid, slope)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let x = Vec3::new(1.0, 0.0, slope).normalized().unwrap();
+                        let plane = Plane { origin: Vec3::new(0.0, 0.0, mid), x, y: Vec3::new(0.0, 1.0, 0.0) };
+                        trim_keep(wall_ref, &SplitTool::Plane(plane), TrimKeep::Side(at_ref(1.0))).unwrap()
+                    })
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let distances = [0.3_f64, 0.69, 1.7, 3.5, 6.0, 9.2, 13.9, 17.0];
+    let mut jobs: Vec<(usize, f64)> = Vec::with_capacity(planes.len() * distances.len());
+    for pi in 0..planes.len() {
+        for &d in &distances {
+            jobs.push((pi, d));
         }
     }
+    let wrong = std::sync::Mutex::new(Vec::<(usize, String)>::new());
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(pi, d)) = jobs.get(ji) else { break };
+                            let (mid, slope) = planes[pi];
+                            let body = &trimmed[pi];
+                            let fit = (d * 1e-2f64).min(1e-2);
+                            let want = slanted_inset(r, r * turn, mid, slope, d);
+                            let keep = at(0.5 * (mid - 0.5 * r * slope));
+                            match inset_face(body, 0, d, &[keep], fit).map(|cut| area(&cut)) {
+                                Ok(got) if (got - want).abs() < fit * 450.0 => {}
+                                got => wrong.lock().unwrap().push((ji, format!("{mid} + {slope} x, {d} mm: {got:?} vs {want}"))),
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let mut wrong = wrong.into_inner().unwrap();
+    wrong.sort_by_key(|(ji, _)| *ji);
+    let wrong: Vec<String> = wrong.into_iter().map(|(_, msg)| msg).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

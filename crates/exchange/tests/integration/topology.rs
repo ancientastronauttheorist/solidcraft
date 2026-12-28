@@ -94,56 +94,150 @@ fn corners_are_where_edges_end() {
     assert_eq!((corner.name.as_str().split('|').count(), corner.edges.len()), (3, 3), "{}", corner.name);
 }
 
-/// A point of a NURBS patch (Cox–de Boor), and ∂S/∂u × ∂S/∂v by central differences.
+/// A point of a NURBS patch (iterative Cox–de Boor), and ∂S/∂u × ∂S/∂v by central differences.
 struct Patch<'a> {
     du: usize,
     dv: usize,
     ku: &'a [f64],
     kv: &'a [f64],
     net: &'a [Vec<ControlPoint>],
+    /// Pre-weighted homogeneous control points `[x*w, y*w, z*w, w]` for O(du * dv) evaluation.
+    hom: Vec<Vec<[f64; 4]>>,
+    /// Cached initial coarse search grid `(point, u, v)` shared across all queries on this patch.
+    grid: Vec<([f64; 3], f64, f64)>,
+    initial_span: (f64, f64),
+    u_range: [f64; 2],
+    v_range: [f64; 2],
 }
 
-fn basis(knots: &[f64], degree: usize, i: usize, t: f64) -> f64 {
-    if degree == 0 {
-        let (a, b) = (knots[i], knots[i + 1]);
-        let last = knots[knots.len() - 1];
-        return if (a <= t && t < b) || (t == last && b == last && a < b) { 1.0 } else { 0.0 };
+/// Active knot span `s` and the `degree + 1` non-zero B-spline basis values `N_{s - degree + k, degree}(t)`
+/// (Piegl & Tiller Algorithm A2.1/A2.2), matching the recursive Cox–de Boor definition identically.
+#[inline]
+fn basis_span_into(knots: &[f64], degree: usize, n_ctrl: usize, t: f64, out: &mut [f64]) -> usize {
+    let last = knots[n_ctrl];
+    let span = if t >= last {
+        // Largest span with non-zero length at the upper domain end (matches `t == last && b == last && a < b`).
+        let mut s = n_ctrl - 1;
+        while s > degree && knots[s] >= last {
+            s -= 1;
+        }
+        s
+    } else if t <= knots[degree] {
+        degree
+    } else {
+        let mut lo = degree;
+        let mut hi = n_ctrl;
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if t < knots[mid] {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        lo
+    };
+    let mut left = [0.0f64; 16];
+    let mut right = [0.0f64; 16];
+    out[0] = 1.0;
+    for j in 1..=degree {
+        left[j] = t - knots[span + 1 - j];
+        right[j] = knots[span + j] - t;
+        let mut saved = 0.0;
+        for r in 0..j {
+            let denom = right[r + 1] + left[j - r];
+            let temp = if denom > 0.0 { out[r] / denom } else { 0.0 };
+            out[r] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        out[j] = saved;
     }
-    let mut v = 0.0;
-    let d1 = knots[i + degree] - knots[i];
-    if d1 > 0.0 {
-        v += (t - knots[i]) / d1 * basis(knots, degree - 1, i, t);
-    }
-    let d2 = knots[i + degree + 1] - knots[i + 1];
-    if d2 > 0.0 {
-        v += (knots[i + degree + 1] - t) / d2 * basis(knots, degree - 1, i + 1, t);
-    }
-    v
+    span
 }
 
-impl Patch<'_> {
+#[inline]
+fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    let dz = a[2] - b[2];
+    dx * dx + dy * dy + dz * dz
+}
+
+impl<'a> Patch<'a> {
+    fn new(du: usize, dv: usize, ku: &'a [f64], kv: &'a [f64], net: &'a [Vec<ControlPoint>]) -> Self {
+        assert!(du < 16 && dv < 16, "degree {du}/{dv} exceeds stack buffer");
+        let (n_ctrl_u, n_ctrl_v) = (net.len(), net[0].len());
+        let u_range = [ku[du], ku[n_ctrl_u]];
+        let v_range = [kv[dv], kv[n_ctrl_v]];
+        let hom: Vec<Vec<[f64; 4]>> = net
+            .iter()
+            .map(|row| row.iter().map(|c| [c.point.0[0] * c.weight, c.point.0[1] * c.weight, c.point.0[2] * c.weight, c.weight]).collect())
+            .collect();
+        let steps = |knots: &[f64]| 16 * knots.windows(2).filter(|w| w[1] > w[0]).count().max(1);
+        let (nu, nv) = (steps(ku), steps(kv));
+        let u_samples: Vec<(f64, usize, [f64; 16])> = (0..=nu)
+            .map(|i| {
+                let u = u_range[0] + (u_range[1] - u_range[0]) * i as f64 / nu as f64;
+                let mut bu = [0.0; 16];
+                let su = basis_span_into(ku, du, n_ctrl_u, u, &mut bu);
+                (u, su, bu)
+            })
+            .collect();
+        let v_samples: Vec<(f64, usize, [f64; 16])> = (0..=nv)
+            .map(|j| {
+                let v = v_range[0] + (v_range[1] - v_range[0]) * j as f64 / nv as f64;
+                let mut bv = [0.0; 16];
+                let sv = basis_span_into(kv, dv, n_ctrl_v, v, &mut bv);
+                (v, sv, bv)
+            })
+            .collect();
+        let mut grid = Vec::with_capacity((nu + 1) * (nv + 1));
+        for &(u, su, ref bu) in &u_samples {
+            for &(v, sv, ref bv) in &v_samples {
+                let pt = Self::eval_from_basis(&hom, du, dv, su, &bu[..=du], sv, &bv[..=dv]);
+                grid.push((pt, u, v));
+            }
+        }
+        let initial_span = ((u_range[1] - u_range[0]) / nu as f64, (v_range[1] - v_range[0]) / nv as f64);
+        Self { du, dv, ku, kv, net, hom, grid, initial_span, u_range, v_range }
+    }
+
+    #[inline]
+    fn eval_from_basis(hom: &[Vec<[f64; 4]>], du: usize, dv: usize, su: usize, bu: &[f64], sv: usize, bv: &[f64]) -> [f64; 3] {
+        let (mut sx, mut sy, mut sz, mut sw) = (0.0, 0.0, 0.0, 0.0);
+        let i0 = su - du;
+        let j0 = sv - dv;
+        for (a, &b_u) in bu.iter().enumerate() {
+            if b_u == 0.0 {
+                continue;
+            }
+            let row = &hom[i0 + a];
+            let (mut rx, mut ry, mut rz, mut rw) = (0.0, 0.0, 0.0, 0.0);
+            for (b, &b_v) in bv.iter().enumerate() {
+                let h = row[j0 + b];
+                rx += b_v * h[0];
+                ry += b_v * h[1];
+                rz += b_v * h[2];
+                rw += b_v * h[3];
+            }
+            sx += b_u * rx;
+            sy += b_u * ry;
+            sz += b_u * rz;
+            sw += b_u * rw;
+        }
+        [sx / sw, sy / sw, sz / sw]
+    }
+
     fn range(&self) -> ([f64; 2], [f64; 2]) {
-        let (nu, nv) = (self.net.len(), self.net[0].len());
-        ([self.ku[self.du], self.ku[nu]], [self.kv[self.dv], self.kv[nv]])
+        (self.u_range, self.v_range)
     }
 
     fn at(&self, u: f64, v: f64) -> [f64; 3] {
-        let (mut sum, mut w) = ([0.0; 3], 0.0);
-        for (i, row) in self.net.iter().enumerate() {
-            let bu = basis(self.ku, self.du, i, u);
-            if bu == 0.0 {
-                continue;
-            }
-            for (j, c) in row.iter().enumerate() {
-                let p = c.point.0;
-                let b = bu * basis(self.kv, self.dv, j, v) * c.weight;
-                for k in 0..3 {
-                    sum[k] += b * p[k];
-                }
-                w += b;
-            }
-        }
-        sum.map(|c| c / w)
+        let mut bu = [0.0; 16];
+        let mut bv = [0.0; 16];
+        let su = basis_span_into(self.ku, self.du, self.net.len(), u, &mut bu);
+        let sv = basis_span_into(self.kv, self.dv, self.net[0].len(), v, &mut bv);
+        Self::eval_from_basis(&self.hom, self.du, self.dv, su, &bu[..=self.du], sv, &bv[..=self.dv])
     }
 
     /// The parameters of the patch point nearest `p`: the nearest of a grid with 16 steps per knot
@@ -151,29 +245,39 @@ impl Patch<'_> {
     /// around it.
     fn nearest(&self, p: [f64; 3]) -> (f64, f64) {
         let ([u0, u1], [v0, v1]) = self.range();
-        let steps = |knots: &[f64]| 16 * knots.windows(2).filter(|w| w[1] > w[0]).count().max(1);
-        let (nu, nv) = (steps(self.ku), steps(self.kv));
+        let (n_ctrl_u, n_ctrl_v) = (self.net.len(), self.net[0].len());
         let mut best = (u0, v0);
-        let mut nearest = f64::INFINITY;
-        for i in 0..=nu {
-            for j in 0..=nv {
-                let (u, v) = (u0 + (u1 - u0) * i as f64 / nu as f64, v0 + (v1 - v0) * j as f64 / nv as f64);
-                let d = dist(self.at(u, v), p);
-                if d < nearest {
-                    (nearest, best) = (d, (u, v));
-                }
+        let mut nearest_sq = f64::INFINITY;
+        for &(pt, u, v) in &self.grid {
+            let d2 = dist_sq(pt, p);
+            if d2 < nearest_sq {
+                nearest_sq = d2;
+                best = (u, v);
             }
         }
-        let mut span = ((u1 - u0) / nu as f64, (v1 - v0) / nv as f64);
+        let mut span = self.initial_span;
+        let mut u_vals = [(0.0, 0usize, [0.0f64; 16]); 21];
+        let mut v_vals = [(0.0, 0usize, [0.0f64; 16]); 21];
         for _ in 0..12 {
+            for k in 0..21usize {
+                let off = f64::from(k as i32 - 10) / 10.0;
+                let u = (best.0 + span.0 * off).clamp(u0, u1);
+                let mut bu = [0.0; 16];
+                let su = basis_span_into(self.ku, self.du, n_ctrl_u, u, &mut bu);
+                u_vals[k] = (u, su, bu);
+                let v = (best.1 + span.1 * off).clamp(v0, v1);
+                let mut bv = [0.0; 16];
+                let sv = basis_span_into(self.kv, self.dv, n_ctrl_v, v, &mut bv);
+                v_vals[k] = (v, sv, bv);
+            }
             let mut found = (f64::INFINITY, best);
-            for i in -10..=10 {
-                for j in -10..=10 {
-                    let u = (best.0 + span.0 * f64::from(i) / 10.0).clamp(u0, u1);
-                    let v = (best.1 + span.1 * f64::from(j) / 10.0).clamp(v0, v1);
-                    let d = dist(self.at(u, v), p);
-                    if d < found.0 {
-                        found = (d, (u, v));
+            for &(u, su, ref bu) in &u_vals {
+                let bu = &bu[..=self.du];
+                for &(v, sv, ref bv) in &v_vals {
+                    let pt = Self::eval_from_basis(&self.hom, self.du, self.dv, su, bu, sv, &bv[..=self.dv]);
+                    let d2 = dist_sq(pt, p);
+                    if d2 < found.0 {
+                        found = (d2, (u, v));
                     }
                 }
             }
@@ -205,17 +309,46 @@ fn free_form_faces_are_nurbs_patches_their_mesh_lies_on() {
     for f in &b.faces {
         let Surface::Nurbs { u: Knots { degree: du, knots: ku, .. }, v: Knots { degree: dv, knots: kv, .. }, net } = &f.surface else { continue };
         patches += 1;
-        let patch = Patch { du: *du as usize, dv: *dv as usize, ku, kv, net };
-        for v in f.mesh_vertices() {
-            let p = at(b, v);
-            let (u, w) = patch.nearest(p);
-            assert!(dist(patch.at(u, w), p) < 1e-6, "{}: a vertex is {} off its patch", f.name, dist(patch.at(u, w), p));
-        }
-        for (_, [Point(a), Point(c), Point(d)]) in b.triangles().filter(|(on, _)| on.index == f.index) {
-            let centre = [(a[0] + c[0] + d[0]) / 3.0, (a[1] + c[1] + d[1]) / 3.0, (a[2] + c[2] + d[2]) / 3.0];
-            let (u, w) = patch.nearest(centre);
-            assert!(dot(patch.normal(u, w), cross(sub(c, a), sub(d, a))) > 0.0, "{}: the patch faces into the material", f.name);
-        }
+        let patch = Patch::new(*du as usize, *dv as usize, ku, kv, net);
+        let verts: Vec<[f64; 3]> = f.mesh_vertices().into_iter().map(|v| at(b, v)).collect();
+        let tris: Vec<([f64; 3], [f64; 3], [f64; 3])> =
+            b.triangles().filter(|(on, _)| on.index == f.index).map(|(_, [Point(a), Point(c), Point(d)])| (a, c, d)).collect();
+        let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8).max(1);
+        let next_v = std::sync::atomic::AtomicUsize::new(0);
+        let next_t = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|_| {
+                    let patch = &patch;
+                    let verts = &verts;
+                    let tris = &tris;
+                    let next_v = &next_v;
+                    let next_t = &next_t;
+                    let name = f.name.as_str();
+                    std::thread::Builder::new()
+                        .stack_size(4 * 1024 * 1024)
+                        .spawn_scoped(scope, move || {
+                            loop {
+                                let i = next_v.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&p) = verts.get(i) else { break };
+                                let (u, w) = patch.nearest(p);
+                                assert!(dist(patch.at(u, w), p) < 1e-6, "{name}: a vertex is {} off its patch", dist(patch.at(u, w), p));
+                            }
+                            loop {
+                                let i = next_t.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&(a, c, d)) = tris.get(i) else { break };
+                                let centre = [(a[0] + c[0] + d[0]) / 3.0, (a[1] + c[1] + d[1]) / 3.0, (a[2] + c[2] + d[2]) / 3.0];
+                                let (u, w) = patch.nearest(centre);
+                                assert!(dot(patch.normal(u, w), cross(sub(c, a), sub(d, a))) > 0.0, "{name}: the patch faces into the material");
+                            }
+                        })
+                        .expect("spawn nurbs patch check worker")
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
+            }
+        });
     }
     assert_eq!(patches, 1, "{:?}", b.faces.iter().map(|f| (&f.name, &f.surface)).collect::<Vec<_>>());
     // The outlines and the seam are B-splines in the record (the seam a straight one): no line

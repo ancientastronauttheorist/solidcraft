@@ -628,21 +628,46 @@ fn a_ring_whose_flat_lies_a_hair_off_its_edge_is_still_the_ring() {
     let (at, along) = ("#138=CARTESIAN_POINT('',(23.0,0.0,0.0));", "#139=DIRECTION('',(1.0,0.0,0.0));");
     let backwards = ("#144=ORIENTED_EDGE('',*,*,#134,.F.);", "#144=ORIENTED_EDGE('',*,*,#134,.T.);");
     assert!([at, along, backwards.0].iter().all(|line| file.contains(line)));
-    for off in [1e-6, 5e-6, 1e-5, 1e-4, 1e-3, 3e-3] {
+    let mut jobs: Vec<(String, String, f64, f64, bool)> = Vec::new();
+    for off in [1e-6_f64, 5e-6, 1e-5, 1e-4, 1e-3, 3e-3] {
         for x in [23.0 - off, 23.0 + off] {
             let moved = file.replace(at, &format!("#138=CARTESIAN_POINT('',({x:?},0.0,0.0));"));
             let near = 0.06 + 160.0 * off;
-            let (got, turned) = volume(&format!("flat at {x}"), &moved);
-            assert!((got - ring).abs() < near && !turned, "flat at {x}: {got} for {ring}");
-            let (got, _) = volume(&format!("flat at {x}, backwards"), &moved.replace(backwards.0, backwards.1));
-            assert!((got - piece).abs() < near, "flat at {x}, its loop backwards on the ring: {got} for {piece}");
+            let moved_back = moved.replace(backwards.0, backwards.1);
+            jobs.push((format!("flat at {x}"), moved, ring, near, true));
+            jobs.push((format!("flat at {x}, backwards"), moved_back, piece, near, false));
         }
     }
-    for lean in [1e-5, 1e-4] {
+    for lean in [1e-5_f64, 1e-4] {
         let leaning = file.replace(along, &format!("#139=DIRECTION('',(1.0,0.0,{lean:?}));"));
-        let (got, turned) = volume(&format!("flat leaning {lean}"), &leaning);
-        assert!((got - ring).abs() < 0.06 + 160.0 * 4.0 * lean && !turned, "flat leaning {lean}: {got} for {ring}");
+        jobs.push((format!("flat leaning {lean}"), leaning, ring, 0.06 + 160.0 * 4.0 * lean, true));
     }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((what, text, want, near, check_not_turned)) = jobs.get(idx) else { break };
+                            let (got, turned) = volume(what, text);
+                            if *check_not_turned {
+                                assert!((got - want).abs() < *near && !turned, "{what}: {got} for {want}");
+                            } else {
+                                assert!((got - want).abs() < *near, "{what}, its loop backwards on the ring: {got} for {want}");
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// So is a ball's flat (#39138): the ball of radius 5 cut at z = 3 with its axis along x or y,
@@ -653,6 +678,7 @@ fn a_ring_whose_flat_lies_a_hair_off_its_edge_is_still_the_ring() {
 fn a_ball_whose_flat_lies_a_hair_off_its_edge_is_still_the_ball() {
     use std::f64::consts::PI;
     let ball = 448.0 * PI / 3.0;
+    let mut jobs: Vec<(&'static str, f64, String)> = Vec::new();
     for (what, axis, reference) in [("x", "1.,0.,0.", "0.,0.,1."), ("y", "0.,1.,0.", "1.,0.,0."), ("z", "0.,0.,1.", "1.,0.,0.")] {
         let text = ball_cut_flat("0.,0.,1.", ".T.", ".F.", axis, reference);
         let plane = "#5=PLANE('',#4);";
@@ -662,12 +688,33 @@ fn a_ball_whose_flat_lies_a_hair_off_its_edge_is_still_the_ball() {
                 plane,
                 &format!("#90=CARTESIAN_POINT('',(0.,0.,{:?}));\n#91=AXIS2_PLACEMENT_3D('',#90,#2,#3);\n#5=PLANE('',#91);", 3.0 + off),
             );
-            let imp = step_import(&moved).unwrap_or_else(|e| panic!("{what}, {off}: {e}"));
-            assert!(imp.bodies.len() == 1 && imp.bodies[0].closed, "{what}, {off}: {:?}", imp.warnings);
-            let got = measure(&imp.bodies[0].body).unwrap_or_else(|e| panic!("{what}, {off}: {e}")).volume;
-            assert!((got - ball).abs() < 1e-3 + 16.0 * PI * off.abs() * 1.01, "{what}, {off}: {got} for {ball}");
+            jobs.push((what, off, moved));
         }
     }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((what, off, moved)) = jobs.get(idx) else { break };
+                            let imp = step_import(moved).unwrap_or_else(|e| panic!("{what}, {off}: {e}"));
+                            assert!(imp.bodies.len() == 1 && imp.bodies[0].closed, "{what}, {off}: {:?}", imp.warnings);
+                            let got = measure(&imp.bodies[0].body).unwrap_or_else(|e| panic!("{what}, {off}: {e}")).volume;
+                            assert!((got - ball).abs() < 1e-3 + 16.0 * PI * off.abs() * 1.01, "{what}, {off}: {got} for {ball}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The same on a sphere (#25090): a ball of radius 5 cut flat by the plane z = 3, written as the
@@ -1345,7 +1392,7 @@ fn a_tube_bent_through_two_torus_faces_imports_whole_whichever_loop_disagrees() 
 #[test]
 fn a_rod_bent_through_three_to_five_torus_faces_imports_whole_whichever_loops_disagree() {
     use std::f64::consts::{FRAC_PI_2, PI};
-    let mut failed = Vec::new();
+    let mut jobs: Vec<(&[f64], Vec<f64>, Vec<bool>, f64, f64, f64)> = Vec::with_capacity(112);
     for degrees in [&[30.0, 90.0, 30.0][..], &[30.0, 40.0, 50.0, 30.0], &[30.0; 5]] {
         let bends: Vec<f64> = degrees.iter().map(|d| d * PI / 180.0).collect();
         let length = 30.0 * bends.iter().sum::<f64>();
@@ -1353,26 +1400,55 @@ fn a_rod_bent_through_three_to_five_torus_faces_imports_whole_whichever_loops_di
         for wrong in 0..1_u32 << bends.len() {
             let against: Vec<bool> = (0..bends.len()).map(|j| wrong >> j & 1 == 1).collect();
             for seam in [0.0, FRAC_PI_2] {
-                let what = format!("bends {degrees:?}, loops against same_sense {against:?}, seam at tube angle {seam:.3}");
-                let imp = match step_import(&bent_tube_step(&[8.0], &bends, &against, seam)) {
-                    Ok(imp) => imp,
-                    Err(e) => {
-                        failed.push(format!("{what}: {e}"));
-                        continue;
-                    }
-                };
-                let body = imp.bodies.first().filter(|b| imp.bodies.len() == 1 && b.closed && b.refused.is_none() && !b.body.is_surface());
-                let m = body.and_then(|b| measure(&b.body).ok());
-                if !m.as_ref().is_some_and(|m| rel(m.volume, volume) < 1e-6 && rel(m.area, area) < 1e-6) {
-                    failed.push(format!(
-                        "{what}: {:?} against volume {volume}, area {area}: {:?}",
-                        m.map(|m| (m.faces, m.volume, m.area)),
-                        imp.warnings
-                    ));
-                }
+                jobs.push((degrees, bends.clone(), against.clone(), seam, volume, area));
             }
         }
     }
+    let failed = std::sync::Mutex::new(Vec::<(usize, String)>::new());
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((degrees, bends, against, seam, volume, area)) = jobs.get(ji) else { break };
+                            let what = format!("bends {degrees:?}, loops against same_sense {against:?}, seam at tube angle {seam:.3}");
+                            let imp = match step_import(&bent_tube_step(&[8.0], bends, against, *seam)) {
+                                Ok(imp) => imp,
+                                Err(e) => {
+                                    failed.lock().unwrap().push((ji, format!("{what}: {e}")));
+                                    continue;
+                                }
+                            };
+                            let body =
+                                imp.bodies.first().filter(|b| imp.bodies.len() == 1 && b.closed && b.refused.is_none() && !b.body.is_surface());
+                            let m = body.and_then(|b| measure(&b.body).ok());
+                            if !m.as_ref().is_some_and(|m| rel(m.volume, *volume) < 1e-6 && rel(m.area, *area) < 1e-6) {
+                                failed.lock().unwrap().push((
+                                    ji,
+                                    format!(
+                                        "{what}: {:?} against volume {volume}, area {area}: {:?}",
+                                        m.map(|m| (m.faces, m.volume, m.area)),
+                                        imp.warnings
+                                    ),
+                                ));
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let mut failed = failed.into_inner().unwrap();
+    failed.sort_by_key(|(ji, _)| *ji);
+    let failed: Vec<String> = failed.into_iter().map(|(_, msg)| msg).collect();
     let volume = PI * 64.0 * 30.0 * (150.0 * PI / 180.0);
     assert!((volume - 15791.367).abs() < 1e-3, "{volume}");
     assert!(failed.is_empty(), "{} of 112 imports: {failed:#?}", failed.len());
@@ -2221,21 +2297,43 @@ fn a_ball_whose_own_seam_is_not_along_its_axis_imports_whole() {
     let text = include_str!("../../../../tests/step-regressions/ball_two_holes_one_touching_the_seam.step");
     let (axis, x_axis) = ("#449=DIRECTION('',(0.0,-0.0,1.0));", "#448=DIRECTION('',(1.0,6.129543372433333E-16,0.0));");
     assert!(text.contains(axis) && text.contains(x_axis));
-    let mut wrong = Vec::new();
-    for k in 0..40 {
-        // Axes all round the ball, each with an x axis square to it.
-        let (s, c) = (0.13 + 0.07 * f64::from(k)).det_sin_cos();
-        let (t, u) = (2.4 * f64::from(k)).det_sin_cos();
-        let turned = text
-            .replace(axis, &format!("#449=DIRECTION('',({:?},{:?},{c:?}));", s * u, s * t))
-            .replace(x_axis, &format!("#448=DIRECTION('',({:?},{:?},{:?}));", c * u, c * t, -s));
-        let imp = step_import(&turned).unwrap();
-        let [body] = imp.bodies.as_slice() else { panic!("axes {k}: {:?}", imp.warnings) };
-        let m = measure(&body.body).unwrap();
-        if !(body.closed && imp.warnings.is_empty() && m.faces == 3 && rel(m.volume, 3_739.897_664) < 1e-6) {
-            wrong.push((k, body.closed, m.volume, m.faces, imp.warnings));
+    let wrong = std::sync::Mutex::new(Vec::<(u32, bool, f64, usize, Vec<String>)>::new());
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let next = std::sync::atomic::AtomicU32::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if k >= 40 {
+                                break;
+                            }
+                            // Axes all round the ball, each with an x axis square to it.
+                            let (s, c) = (0.13 + 0.07 * f64::from(k)).det_sin_cos();
+                            let (t, u) = (2.4 * f64::from(k)).det_sin_cos();
+                            let turned = text
+                                .replace(axis, &format!("#449=DIRECTION('',({:?},{:?},{c:?}));", s * u, s * t))
+                                .replace(x_axis, &format!("#448=DIRECTION('',({:?},{:?},{:?}));", c * u, c * t, -s));
+                            let imp = step_import(&turned).unwrap();
+                            let [body] = imp.bodies.as_slice() else { panic!("axes {k}: {:?}", imp.warnings) };
+                            let m = measure(&body.body).unwrap();
+                            if !(body.closed && imp.warnings.is_empty() && m.faces == 3 && rel(m.volume, 3_739.897_664) < 1e-6) {
+                                wrong.lock().unwrap().push((k, body.closed, m.volume, m.faces, imp.warnings));
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
+    let mut wrong = wrong.into_inner().unwrap();
+    wrong.sort_by_key(|(k, ..)| *k);
     assert!(wrong.is_empty(), "{} of 40: {wrong:?}", wrong.len());
 }
 
@@ -11367,16 +11465,30 @@ fn a_coil_spring_wire_with_a_surface_off_its_edges_measures_the_wire_below_its_e
 fn a_coil_spring_wire_cut_by_a_plane_tangent_to_its_tube_imports_closed() {
     let (pitch, cut) = (1.125_f64, 8.995_466_109_045_587_f64);
     let expected = coil_wire_volume_below(pitch, pitch / (2.0 * std::f64::consts::PI) * cut);
-    for scale in [1.0, 0.998, 1.002] {
-        let imported = step_import(&coil_wire_file(pitch, 22, scale, cut)).unwrap();
-        assert_eq!(imported.bodies.len(), 1, "{scale}: {:?}", imported.warnings);
-        let body = &imported.bodies[0];
-        assert!(body.closed && body.refused.is_none(), "{scale}: {:?}", imported.warnings);
-        assert!(!imported.warnings.iter().any(|w| w.contains("were not completed")), "{scale}: {:?}", imported.warnings);
-        let volume = measure(&body.body).unwrap().volume;
-        assert!(rel(volume, expected) < 0.01, "{scale}: {volume} against {expected}");
-        assert_face_domains_hold_their_trims(&body.body);
-    }
+    let scales = [1.0_f64, 0.998, 1.002];
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = scales
+            .into_iter()
+            .map(|scale| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let imported = step_import(&coil_wire_file(pitch, 22, scale, cut)).unwrap();
+                        assert_eq!(imported.bodies.len(), 1, "{scale}: {:?}", imported.warnings);
+                        let body = &imported.bodies[0];
+                        assert!(body.closed && body.refused.is_none(), "{scale}: {:?}", imported.warnings);
+                        assert!(!imported.warnings.iter().any(|w| w.contains("were not completed")), "{scale}: {:?}", imported.warnings);
+                        let volume = measure(&body.body).unwrap().volume;
+                        assert!(rel(volume, expected) < 0.01, "{scale}: {volume} against {expected}");
+                        assert_face_domains_hold_their_trims(&body.body);
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// Every face's stored domain is around the control points of all its loops' pcurves (the

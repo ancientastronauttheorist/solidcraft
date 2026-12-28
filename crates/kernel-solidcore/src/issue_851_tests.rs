@@ -157,21 +157,67 @@ pub(crate) fn planned_volume(b: &Body) -> f64 {
 /// by that face along a curve that touches the wall's contact at the tip.
 #[test]
 fn fillet_and_chamfer_the_arc_top_edge() {
-    for (name, body) in [("plate first", part()), ("corner first", part_other_order()), ("cut from a box", part_cut_from_a_box())] {
-        let before = planned_volume(&body);
-        for r in [0.5, 2.0, 4.0, 8.0] {
+    let parts: [(&str, Body, f64); 3] = std::thread::scope(|scope| {
+        let h1 = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let b = part_other_order();
+                let v = planned_volume(&b);
+                ("corner first", b, v)
+            })
+            .unwrap();
+        let h2 = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let b = part_cut_from_a_box();
+                let v = planned_volume(&b);
+                ("cut from a box", b, v)
+            })
+            .unwrap();
+        let b0 = part();
+        let v0 = planned_volume(&b0);
+        [("plate first", b0, v0), h1.join().unwrap(), h2.join().unwrap()]
+    });
+    let mut jobs: Vec<(usize, f64, bool)> = Vec::with_capacity(24);
+    for pi in 0..parts.len() {
+        for r in [0.5_f64, 2.0, 4.0, 8.0] {
             for round in [true, false] {
-                let what = if round { "fillet" } else { "chamfer" };
-                let made = if round { fillet(&body, &[arc_top()], r) } else { chamfer(&body, &[arc_top()], r) };
-                let made = made.unwrap_or_else(|e| panic!("{name} {what} r={r}: {e}"));
-                assert!(made.validity().is_empty(), "{name} {what} r={r}: {:?}", made.validity());
-                assert_eq!(made.face_count(), body.face_count() + 1, "{name} {what} r={r}: one blend face");
-                let removed = before - planned_volume(&made);
-                let expected = arc_top_removed(r, round);
-                assert!((removed - expected).abs() < 0.01 * expected + 0.01, "{name} {what} r={r}: removed {removed}, expected {expected}");
+                jobs.push((pi, r, round));
             }
         }
     }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(pi, r, round)) = jobs.get(ji) else { break };
+                            let (name, ref body, before) = parts[pi];
+                            let what = if round { "fillet" } else { "chamfer" };
+                            let made = if round { fillet(body, &[arc_top()], r) } else { chamfer(body, &[arc_top()], r) };
+                            let made = made.unwrap_or_else(|e| panic!("{name} {what} r={r}: {e}"));
+                            assert!(made.validity().is_empty(), "{name} {what} r={r}: {:?}", made.validity());
+                            assert_eq!(made.face_count(), body.face_count() + 1, "{name} {what} r={r}: one blend face");
+                            let removed = before - planned_volume(&made);
+                            let expected = arc_top_removed(r, round);
+                            assert!(
+                                (removed - expected).abs() < 0.01 * expected + 0.01,
+                                "{name} {what} r={r}: removed {removed}, expected {expected}"
+                            );
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// Mirrored parts take the edge the other way round and the tip at the other end of the chain.

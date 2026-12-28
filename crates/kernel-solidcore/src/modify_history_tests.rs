@@ -1142,26 +1142,54 @@ fn offset_an_annular_end_near_either_circular_rim() {
     // The bore and outer wall keep their radii; only the length grows, from 200 to 204 mm.
     let want = annular_samples::annular_volume(204.0);
     assert!((volume(&expected) - want).abs() < want * 1e-7);
-    for p in annular_samples::rim_points(200.0).into_iter().map(Vec3::from) {
-        let holders: Vec<usize> = (0..b.face_count()).filter(|&f| b.point_lies_on_face(f, p, b.record().tolerance).unwrap().is_some()).collect();
-        assert_eq!(holders, [end], "only the annular face holds {p:?}");
-        assert_eq!(b.face_at_point(p).unwrap(), Some(end), "{p:?}");
-        let moved = crate::offset_faces(&b, &[p], 4.0).unwrap();
-        assert_eq!(moved.record(), expected.record(), "{p:?}");
-    }
+    let rim_points: Vec<Vec3> = annular_samples::rim_points(200.0).into_iter().map(Vec3::from).collect();
     let tolerance = b.record().tolerance;
     let within = centre + Vec3::Z * (tolerance * 0.5);
-    assert_eq!(b.face_at_point(within).unwrap(), Some(end));
-    assert_eq!(crate::offset_faces(&b, &[within], 4.0).unwrap().record(), expected.record());
-    // Just off the end (beyond modelling tolerance, within the pick's reach) still picks it.
     let off = centre + Vec3::Z * (tolerance * 4.0);
-    assert_eq!(b.face_at_point(off).unwrap(), None);
-    assert_eq!(crate::offset_faces(&b, &[off], 4.0).unwrap().record(), expected.record());
-    // Far from every face: refused.
-    for p in [Vec3::new(0.0, 0.0, 200.0), Vec3::new(0.5, 0.0, 200.0), centre + Vec3::Z * 5.0, Vec3::new(9.0, 0.0, 200.0)] {
-        let e = crate::offset_faces(&b, &[p], 4.0).unwrap_err();
-        assert!(e.to_string().contains("no face at"), "{p:?}: {e}");
-    }
+    let far = [Vec3::new(0.0, 0.0, 200.0), Vec3::new(0.5, 0.0, 200.0), centre + Vec3::Z * 5.0, Vec3::new(9.0, 0.0, 200.0)];
+    // Check all rim points, within/off points, and far refusals in parallel (all read `&b` and `&expected`).
+    let total_jobs = rim_points.len() + 2 + far.len();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx < rim_points.len() {
+                                let p = rim_points[idx];
+                                let holders: Vec<usize> =
+                                    (0..b.face_count()).filter(|&f| b.point_lies_on_face(f, p, tolerance).unwrap().is_some()).collect();
+                                assert_eq!(holders, [end], "only the annular face holds {p:?}");
+                                assert_eq!(b.face_at_point(p).unwrap(), Some(end), "{p:?}");
+                                let moved = crate::offset_faces(&b, &[p], 4.0).unwrap();
+                                assert_eq!(moved.record(), expected.record(), "{p:?}");
+                            } else if idx == rim_points.len() {
+                                assert_eq!(b.face_at_point(within).unwrap(), Some(end));
+                                assert_eq!(crate::offset_faces(&b, &[within], 4.0).unwrap().record(), expected.record());
+                            } else if idx == rim_points.len() + 1 {
+                                // Just off the end (beyond modelling tolerance, within the pick's reach) still picks it.
+                                assert_eq!(b.face_at_point(off).unwrap(), None);
+                                assert_eq!(crate::offset_faces(&b, &[off], 4.0).unwrap().record(), expected.record());
+                            } else if idx < total_jobs {
+                                let p = far[idx - rim_points.len() - 2];
+                                let e = crate::offset_faces(&b, &[p], 4.0).unwrap_err();
+                                assert!(e.to_string().contains("no face at"), "{p:?}: {e}");
+                            } else {
+                                break;
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #21721's ring: circles of 100 and 50 mm, extruded `h`.
@@ -1869,34 +1897,62 @@ mod smlib {
         let boss = |y: f64| cylinder(Vec3::new(20.0, y, 50.0), Vec3::Z, 10.0, 20.0).unwrap();
         let b = boolean(&block, &boss(-9.0), BoolOp::Union).unwrap().unwrap();
         let b = boolean(&b, &boss(9.0), BoolOp::Union).unwrap().unwrap();
-        let refusal = closed_shell_refusal(&b, 2.0);
         let parted = |r: &solidcore_ops::Error| {
             matches!(
                 r,
                 solidcore_ops::Error::OffsetRefused { why: solidcore_ops::OffsetRefusal::BossInsetsPart { below, .. }, .. } if (*below - 1.0).abs() < 1e-9
             )
         };
-        assert!(
-            matches!(&refusal, solidcraft_smlib::Error::RefusedWithDiagnostic { refusal, .. } | solidcraft_smlib::Error::Refused(refusal) if parted(refusal)),
-            "{refusal:?}"
-        );
-        for t in [1.0, 2.0] {
-            let e = offset_backend::shell(&b, &[], t).unwrap_err().to_string();
-            let wall = crate::blend::trimmed_mm(t);
-            assert!(
-                e.contains(&format!(
-                    "shell: the kernel refused a wall of {wall} mm: the wall parts the insets of two bosses whose sides cross, so the walls do not \
-                     meet where the sides do; a wall there must be thinner than 1 mm; a wall of 0.5 mm builds"
-                )),
-                "{t}: {e}"
-            );
-        }
-        for t in [4.0, 5.0] {
-            let e = offset_backend::shell(&b, &[], t).unwrap_err().to_string();
-            assert!(e.ends_with("a wall must be thinner than 1"), "{t}: {e}");
-            assert!(!e.contains("largest wall that fits"), "{t}: {e}");
-            assert!(!e.contains("curves") && !e.contains("not a manifold solid") && !e.contains("do not close into a solid"), "{t}: {e}");
-        }
+        // All 5 shell refusal checks read immutable `&b` independently.
+        let jobs = [0u8, 1, 2, 3, 4];
+        let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).max(1);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|_| {
+                    std::thread::Builder::new()
+                        .stack_size(8 << 20)
+                        .spawn_scoped(scope, || {
+                            loop {
+                                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&job) = jobs.get(idx) else { break };
+                                match job {
+                                    0 => {
+                                        let refusal = closed_shell_refusal(&b, 2.0);
+                                        assert!(
+                                            matches!(&refusal, solidcraft_smlib::Error::RefusedWithDiagnostic { refusal, .. } | solidcraft_smlib::Error::Refused(refusal) if parted(refusal)),
+                                            "{refusal:?}"
+                                        );
+                                    }
+                                    1 | 2 => {
+                                        let t = if job == 1 { 1.0 } else { 2.0 };
+                                        let e = offset_backend::shell(&b, &[], t).unwrap_err().to_string();
+                                        let wall = crate::blend::trimmed_mm(t);
+                                        assert!(
+                                            e.contains(&format!(
+                                                "shell: the kernel refused a wall of {wall} mm: the wall parts the insets of two bosses whose sides cross, so the walls do not \
+                                                 meet where the sides do; a wall there must be thinner than 1 mm; a wall of 0.5 mm builds"
+                                            )),
+                                            "{t}: {e}"
+                                        );
+                                    }
+                                    _ => {
+                                        let t = if job == 3 { 4.0 } else { 5.0 };
+                                        let e = offset_backend::shell(&b, &[], t).unwrap_err().to_string();
+                                        assert!(e.ends_with("a wall must be thinner than 1"), "{t}: {e}");
+                                        assert!(!e.contains("largest wall that fits"), "{t}: {e}");
+                                        assert!(!e.contains("curves") && !e.contains("not a manifold solid") && !e.contains("do not close into a solid"), "{t}: {e}");
+                                    }
+                                }
+                            }
+                        })
+                        .unwrap()
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
+            }
+        });
     }
 
     /// #18239's S0711 in small: a 30 long prism whose section is a 20 wide base rising in

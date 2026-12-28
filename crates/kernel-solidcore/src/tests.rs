@@ -692,23 +692,48 @@ fn a_reduced_round_stays_on_the_faces_beside_its_edge_where_the_widest_leaves_a_
     let stepped = boolean(&strip(32.0, 4.0, 3.5), &wide, BoolOp::Union).unwrap().unwrap();
     // both edges of the top, 7 wide: a round has half of it
     let top = [edge, Vec3::new(8.0, 7.0, 5.0)];
-    for (name, body, edges, asked, largest, length) in [
-        ("plain", &plain, &[edge][..], 40.0, 4.99, 32.0),
-        ("standing", &strip(32.0, 5.0, 7.0), &[Vec3::new(8.0, 0.0, 7.0)][..], 40.0, 4.99, 32.0),
-        ("bored", &bored, &[edge][..], 40.0, 4.99, 32.0),
-        ("stepped", &stepped, &[Vec3::new(8.0, 0.0, 3.5)][..], 30.0, 3.49, 37.0),
-        ("both top edges", &plain, &top[..], 40.0, 3.49, 64.0),
-    ] {
-        let named = fillet(body, edges, asked).err().and_then(|e| named_fit(&e.to_string()));
-        for hint in [None, named] {
-            let (radii, rounded) = fillet_max_each(body, edges, asked, FilletTurn::Mitre, hint).unwrap().unwrap();
-            assert!(radii.iter().all(|r| (r - largest).abs() < 1e-9), "{name}, {hint:?}: {radii:?}");
-            assert!(rounded.validity().is_empty(), "{name}: {:?}", rounded.validity());
-            let want = measure(body).unwrap().volume - section(largest) * length;
-            let got = measure(&rounded).unwrap().volume;
-            assert!(rel(got, want) < 1e-9, "{name}, {hint:?}: {got} vs {want}");
+    let standing = strip(32.0, 5.0, 7.0);
+    let edge_standing = [Vec3::new(8.0, 0.0, 7.0)];
+    let edge_stepped = [Vec3::new(8.0, 0.0, 3.5)];
+    let edge_one = [edge];
+    let cases: [(&str, &Body, &[Vec3], f64, f64, f64); 5] = [
+        ("plain", &plain, &edge_one, 40.0, 4.99, 32.0),
+        ("standing", &standing, &edge_standing, 40.0, 4.99, 32.0),
+        ("bored", &bored, &edge_one, 40.0, 4.99, 32.0),
+        ("stepped", &stepped, &edge_stepped, 30.0, 3.49, 37.0),
+        ("both top edges", &plain, &top, 40.0, 3.49, 64.0),
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        let _overflow = fillet_overflow_scope(FilletOverflow::RollPast);
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(name, body, edges, asked, largest, length)) = cases.get(idx) else { break };
+                            let body_vol = measure(body).unwrap().volume;
+                            let named = fillet(body, edges, asked).err().and_then(|e| named_fit(&e.to_string()));
+                            for hint in [None, named] {
+                                let (radii, rounded) = fillet_max_each(body, edges, asked, FilletTurn::Mitre, hint).unwrap().unwrap();
+                                assert!(radii.iter().all(|r| (r - largest).abs() < 1e-9), "{name}, {hint:?}: {radii:?}");
+                                assert!(rounded.validity().is_empty(), "{name}: {:?}", rounded.validity());
+                                let want = body_vol - section(largest) * length;
+                                let got = measure(&rounded).unwrap().volume;
+                                assert!(rel(got, want) < 1e-9, "{name}, {hint:?}: {got} vs {want}");
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// A reduced round that runs off one face beside its edge and stays on the other, that is just as
@@ -2030,16 +2055,31 @@ fn a_box_corner_beside_a_balls_poles_builds() {
     let whole = 4.0 / 3.0 * PI * r * r * r;
     let slab = |h: f64| PI * (r * r * h - h * h * h / 3.0);
     let wedge = |x: f64, y: f64| whole / 4.0 - (slab(x) + slab(y)) / 2.0 + 2.0 * r * x * y;
-    for (x, y, op, want) in [(5e-5, 5e-5, BoolOp::Intersect, wedge(5e-5, 5e-5)), (1e-4, -2e-5, BoolOp::Cut, whole - wedge(1e-4, -2e-5))] {
-        let tool = box_solid(Vec3::new(x, y, -2.0 * r), Vec3::new(2.0 * r, 2.0 * r, 2.0 * r)).unwrap();
-        // (checked at the end of the feature, as the app does)
-        let made = validating(Validation::EachFeature, || {
-            let made = boolean(&ball, &tool, op)?.unwrap();
-            check_kept(&made).map(|()| made)
-        });
-        let got = made.0.unwrap().volume_at(1e-7).unwrap();
-        assert!(rel(got, want) < 1e-10, "corner ({x}, {y}): {got} against {want}");
-    }
+    let cases = [(5e-5, 5e-5, BoolOp::Intersect, wedge(5e-5, 5e-5)), (1e-4, -2e-5, BoolOp::Cut, whole - wedge(1e-4, -2e-5))];
+    let ball_ref = &ball;
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(x, y, op, want)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let tool = box_solid(Vec3::new(x, y, -2.0 * r), Vec3::new(2.0 * r, 2.0 * r, 2.0 * r)).unwrap();
+                        // (checked at the end of the feature, as the app does)
+                        let made = validating(Validation::EachFeature, || {
+                            let made = boolean(ball_ref, &tool, op)?.unwrap();
+                            check_kept(&made).map(|()| made)
+                        });
+                        let got = made.0.unwrap().volume_at(1e-7).unwrap();
+                        assert!(rel(got, want) < 1e-10, "corner ({x}, {y}): {got} against {want}");
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #29854: half a ball and a box whose corner lies `a` from the ball's axis, a side of it 0.00002

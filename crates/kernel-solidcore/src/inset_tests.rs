@@ -212,16 +212,41 @@ fn a_flat_face_running_into_a_round_insets_along_both() {
 #[test]
 fn tubes_inset_a_little_way_from_their_edges() {
     let h = 20.0;
-    for r in [5.0, 10.0, 20.0, 50.0] {
-        let body = extrude_sheet(&Plane::XY, &[Loop2::circle(Vec2::ZERO, r).segs], 0.0, h).unwrap();
-        for share in [0.01, 0.015, 0.025, 0.035, 0.04] {
-            let d: f64 = r * share;
-            let fit = (d * 1e-2).min(1e-2);
-            let cut = inset_face(&body, 0, d, &[Vec3::new(-r, 0.0, 0.5 * h)], fit).unwrap_or_else(|e| panic!("{r}, {d}: {e}"));
-            let want = 2.0 * PI * r * (h - 2.0 * d);
-            assert!((area(&cut) - want).abs() < fit * 4.0 * PI * r, "{r}, {d}: {} vs {want}", area(&cut));
+    let radii = [5.0_f64, 10.0, 20.0, 50.0];
+    let bodies: Vec<Body> = radii.iter().map(|&r| extrude_sheet(&Plane::XY, &[Loop2::circle(Vec2::ZERO, r).segs], 0.0, h).unwrap()).collect();
+    let shares = [0.01_f64, 0.015, 0.025, 0.035, 0.04];
+    let mut jobs: Vec<(usize, f64)> = Vec::with_capacity(radii.len() * shares.len());
+    for ri in 0..radii.len() {
+        for &share in &shares {
+            jobs.push((ri, share));
         }
     }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(ri, share)) = jobs.get(ji) else { break };
+                            let r = radii[ri];
+                            let d: f64 = r * share;
+                            let fit = (d * 1e-2).min(1e-2);
+                            let cut = inset_face(&bodies[ri], 0, d, &[Vec3::new(-r, 0.0, 0.5 * h)], fit).unwrap_or_else(|e| panic!("{r}, {d}: {e}"));
+                            let want = 2.0 * PI * r * (h - 2.0 * d);
+                            assert!((area(&cut) - want).abs() < fit * 4.0 * PI * r, "{r}, {d}: {} vs {want}", area(&cut));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// Walls of `degrees` of a cylinder of radius R, H = 2 R high, inset by d at the fit the feature

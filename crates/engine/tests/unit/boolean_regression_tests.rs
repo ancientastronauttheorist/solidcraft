@@ -2107,21 +2107,63 @@ fn cut_of_a_whole_face_beside_round_corners_after_a_chamfer() {
 #[test]
 fn joined_loft_frames_plan_their_display_at_every_quality() {
     use solidcraft_doc::display_quality::{DisplayQuality, MAX_REFINE};
-    for (script, name) in [
+    let inputs = [
         (include_str!("../../../../examples/regressions/loft_join_bracket_hull_triangle.json"), "DT2"),
         (include_str!("../../../../examples/regressions/front_triangle_hull_triangle.json"), "FrontTriangle"),
-    ] {
-        let s = replay(script);
-        let state = s.model.state();
-        let body = &state.body(name).unwrap().body;
+    ];
+    let bodies: Vec<(&'static str, solidcraft_kernel::Body)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = inputs
+            .into_iter()
+            .map(|(script, name)| {
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let s = replay(script);
+                        let state = s.model.state();
+                        (name, state.body(name).unwrap().body.clone())
+                    })
+                    .expect("spawn loft frame replay worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut jobs = Vec::new();
+    for (bi, _) in bodies.iter().enumerate() {
         for q in DisplayQuality::ALL {
             for k in 0..=MAX_REFINE {
-                let plan =
-                    body.mesh_plan(&solidcraft_kernel::MeshTolerance { chord: q.refined_chord(body.size(), k), angle: Some(q.refined_angle(k)) });
-                assert!(plan.is_ok(), "{name} at {} + {k}: {:?}", q.id(), plan.err());
+                jobs.push((bi, q, k));
             }
         }
     }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let jobs = &jobs;
+                let bodies = &bodies;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(bi, q, k)) = jobs.get(idx) else { break };
+                            let (name, body) = &bodies[bi];
+                            let plan = body.mesh_plan(&solidcraft_kernel::MeshTolerance {
+                                chord: q.refined_chord(body.size(), k),
+                                angle: Some(q.refined_angle(k)),
+                            });
+                            assert!(plan.is_ok(), "{name} at {} + {k}: {:?}", q.id(), plan.err());
+                        }
+                    })
+                    .expect("spawn mesh plan worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A chamfered 240° ring cut by two prisms whose outlines have a corner exactly on its bore and
@@ -2148,11 +2190,29 @@ fn oblique_cuts_through_a_chamfered_ring_are_exact() {
             rings.push(s.model.state().body("R").unwrap().body.clone());
         }
     }
-    let taken = |k: usize| -> f64 {
-        let piece = solidcraft_kernel::boolean(&rings[k], &rings[k + 1], solidcraft_kernel::BoolOp::Cut).unwrap().unwrap();
-        solidcraft_kernel::measure(&piece).unwrap().volume
-    };
-    let volumes: Vec<f64> = rings.iter().map(|b| b.mesh(&solidcraft_kernel::MeshTolerance::chord(1e-5)).unwrap().measure().volume).collect();
+    let state = s.model.state();
+    let body = &state.body("R").unwrap().body;
+    assert!(body.validity().is_empty(), "{:?}", body.validity());
+    let (volumes, cuts, coarse, fine) = std::thread::scope(|scope| {
+        let h_cuts = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let taken = |k: usize| -> f64 {
+                    let piece = solidcraft_kernel::boolean(&rings[k], &rings[k + 1], solidcraft_kernel::BoolOp::Cut).unwrap().unwrap();
+                    solidcraft_kernel::measure(&piece).unwrap().volume
+                };
+                [taken(0), taken(1), taken(2)]
+            })
+            .expect("spawn chamfered ring cuts worker");
+        let h_coarse = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || body.mesh(&solidcraft_kernel::MeshTolerance::chord(0.05)).unwrap().measure().area)
+            .expect("spawn coarse ring mesh worker");
+        let ring_measures: Vec<_> = rings.iter().map(|b| b.mesh(&solidcraft_kernel::MeshTolerance::chord(1e-5)).unwrap().measure()).collect();
+        let fine = ring_measures[3].area;
+        let volumes: Vec<f64> = ring_measures.into_iter().map(|m| m.volume).collect();
+        (volumes, h_cuts.join().unwrap(), h_coarse.join().unwrap(), fine)
+    });
     // Pappus: the profile's moment about the axis turned through 240°.
     let profile = [(16.6, 0.0), (17.5, 0.0), (18.5, 1.0), (18.5, 7.0), (17.5, 8.0), (16.6, 8.0), (16.4, 7.8), (16.4, 0.2)];
     let moment: f64 = (0..profile.len())
@@ -2166,20 +2226,13 @@ fn oblique_cuts_through_a_chamfered_ring_are_exact() {
     // Volumes from meshes at 1e-5 mm: within a few millionths of the ring's.
     assert!((whole - ring).abs() < 1e-5 * ring, "{whole} vs {ring}");
     // The ring and the two prisms are mirror images across XZ.
-    let (cut1, cut2) = (taken(0), taken(1));
+    let [cut1, cut2, notched] = cuts;
     assert!(cut1 > 5.0 && (cut1 - cut2).abs() < 1e-6 * cut1, "{cut1} vs {cut2}");
-    let (notched, notch) = (taken(2), ring_notch());
+    let notch = ring_notch();
     assert!((notched - notch).abs() < 1e-5 * notch, "{notched} vs {notch}");
-    let state = s.model.state();
-    let body = &state.body("R").unwrap().body;
-    assert!(body.validity().is_empty(), "{:?}", body.validity());
     // Faces meshed coarsely keep to their surfaces: chords cut a little area off round faces,
     // and nothing adds any (triangles fanning across a chamfer from the notch's hole or from the
     // cuts' trims, folded over each other, added a few mm² each).
-    let (coarse, fine) = (
-        body.mesh(&solidcraft_kernel::MeshTolerance::chord(0.05)).unwrap().measure().area,
-        body.mesh(&solidcraft_kernel::MeshTolerance::chord(1e-5)).unwrap().measure().area,
-    );
     assert!(coarse < fine && coarse > fine - 2.0, "area meshed at 0.05: {coarse} vs {fine}");
     println!(
         "ring {whole:.6} / {ring:.6} mm³; cuts {cut1:.6}, {cut2:.6}; notch {notched:.6} / {notch:.6}; area meshed at 0.05 {coarse:.4} / {fine:.4}"
@@ -4350,70 +4403,91 @@ fn a_loft_of_arches_offset_to_97_and_193_points_runs_foot_to_foot_and_cuts_its_l
         ("A", three_sections, three, (196.0, 50.0), ("solid.extrude", leg_trim), None),
         ("B", two_sections, two, (80.0, 60.0), ("solid.box", leg_box), Some(-10.0)),
     ];
-    for (case, steps, loft, (far, far_foot), (tool, params), floor) in cases {
-        let lofted = || {
-            let mut s = crate::session();
-            for (command, p) in steps.iter().cloned().chain([("solid.loft", loft.clone())]) {
-                s.execute(command, &p).unwrap_or_else(|e| panic!("{case} {command}: {e}"));
-            }
-            s
-        };
-        let measure = |b: &solidcraft_kernel::Body, what: &str| solidcraft_kernel::measure(b).unwrap_or_else(|e| panic!("{case} {what}: {e}"));
-        // The bodies the tool leaves with `op`: each one's validity and measure.
-        let after = |op: &str| {
-            let mut s = lofted();
-            s.execute(tool, &params(op)).unwrap_or_else(|e| panic!("{case} {op}: {e}"));
-            s.model.state().bodies.iter().map(|b| (b.body.validity(), measure(&b.body, op))).collect::<Vec<_>>()
-        };
-        let s = lofted();
-        let state = s.model.state();
-        let body = &state.body("Loft").unwrap_or_else(|| panic!("{case}: no loft")).body;
-        let m = measure(body, "loft");
-        assert!(body.validity().is_empty() && m.shells == 1, "{case}: {:?}", body.validity());
-        // Each foot of the small arch joins the same foot of the far one: the outer foot, and the
-        // offset's end the short line runs to from it.
-        let r = body.record();
-        let point = |k: u32| Vec3::from(r.vertices[k as usize].point);
-        let ends: Vec<(Vec3, Vec3)> = r.edges.iter().map(|e| (point(e.vertices[0]), point(e.vertices[1]))).collect();
-        let joined = |p: Vec3, plane: f64| -> Vec<Vec3> {
-            let others = ends.iter().filter_map(|&(a, b)| {
-                if a.dist(p) < 1e-7 {
-                    Some(b)
-                } else if b.dist(p) < 1e-7 {
-                    Some(a)
-                } else {
-                    None
-                }
-            });
-            // In the section's own plane, only the short line (1 mm): the loft's next vertex along
-            // the arch is farther away.
-            let in_plane = (plane - p.x).abs() < 1e-7;
-            others.filter(|q| (q.x - plane).abs() < 1e-7 && (!in_plane || q.dist(p) < 1.5)).collect()
-        };
-        for side in [-1.0, 1.0] {
-            let (foot, its) = (Vec3::new(1.0, 10.0 * side, -18.0), Vec3::new(far, far_foot * side, -18.0));
-            assert_eq!(joined(foot, far), [its], "{case}: the outer foot at y = {}", foot.y);
-            let (inner, its_inner) = (joined(foot, 1.0), joined(its, far));
-            assert!(inner.len() == 1 && its_inner.len() == 1, "{case}: {inner:?} {its_inner:?}");
-            assert_eq!(joined(inner[0], far), its_inner, "{case}: the offset's foot at y = {}", inner[0].y);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(case, steps, loft, (far, far_foot), (tool, params), floor)| {
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut base = crate::session();
+                        for (command, p) in steps.iter().cloned().chain([("solid.loft", loft.clone())]) {
+                            base.execute(command, &p).unwrap_or_else(|e| panic!("{case} {command}: {e}"));
+                        }
+                        let measure =
+                            |b: &solidcraft_kernel::Body, what: &str| solidcraft_kernel::measure(b).unwrap_or_else(|e| panic!("{case} {what}: {e}"));
+                        // The bodies the tool leaves with `op`: each one's validity and measure.
+                        let after = |op: &str| {
+                            let mut s = base.scratch();
+                            s.execute(tool, &params(op)).unwrap_or_else(|e| panic!("{case} {op}: {e}"));
+                            s.model.state().bodies.iter().map(|b| (b.body.validity(), measure(&b.body, op))).collect::<Vec<_>>()
+                        };
+                        let state = base.model.state();
+                        let body = &state.body("Loft").unwrap_or_else(|| panic!("{case}: no loft")).body;
+                        let m = measure(body, "loft");
+                        assert!(body.validity().is_empty() && m.shells == 1, "{case}: {:?}", body.validity());
+                        // Each foot of the small arch joins the same foot of the far one: the outer foot, and the
+                        // offset's end the short line runs to from it.
+                        let r = body.record();
+                        let point = |k: u32| Vec3::from(r.vertices[k as usize].point);
+                        let ends: Vec<(Vec3, Vec3)> = r.edges.iter().map(|e| (point(e.vertices[0]), point(e.vertices[1]))).collect();
+                        let joined = |p: Vec3, plane: f64| -> Vec<Vec3> {
+                            let others = ends.iter().filter_map(|&(a, b)| {
+                                if a.dist(p) < 1e-7 {
+                                    Some(b)
+                                } else if b.dist(p) < 1e-7 {
+                                    Some(a)
+                                } else {
+                                    None
+                                }
+                            });
+                            // In the section's own plane, only the short line (1 mm): the loft's next vertex along
+                            // the arch is farther away.
+                            let in_plane = (plane - p.x).abs() < 1e-7;
+                            others.filter(|q| (q.x - plane).abs() < 1e-7 && (!in_plane || q.dist(p) < 1.5)).collect()
+                        };
+                        for side in [-1.0, 1.0] {
+                            let (foot, its) = (Vec3::new(1.0, 10.0 * side, -18.0), Vec3::new(far, far_foot * side, -18.0));
+                            assert_eq!(joined(foot, far), [its], "{case}: the outer foot at y = {}", foot.y);
+                            let (inner, its_inner) = (joined(foot, 1.0), joined(its, far));
+                            assert!(inner.len() == 1 && its_inner.len() == 1, "{case}: {inner:?} {its_inner:?}");
+                            assert_eq!(joined(inner[0], far), its_inner, "{case}: the offset's foot at y = {}", inner[0].y);
+                        }
+                        assert_eq!((m.faces, m.edges, m.vertices), (6, 12, 8), "{case}: loft");
+                        let (cut, kept) = std::thread::scope(|inner| {
+                            let h_kept = std::thread::Builder::new()
+                                .stack_size(8 * 1024 * 1024)
+                                .spawn_scoped(inner, || after("intersect"))
+                                .expect("spawn loft arch intersect worker");
+                            let cut = after("cut");
+                            (cut, h_kept.join().unwrap())
+                        });
+                        let [(validity, left)] = cut.as_slice() else { panic!("{case}: one body after the cut, not {}", cut.len()) };
+                        assert!(validity.is_empty() && left.shells == 1, "{case}: {validity:?}");
+                        if let Some(floor) = floor {
+                            assert!((left.bbox.min.z - floor).abs() < 1e-4, "{case}: lowest z {}", left.bbox.min.z);
+                        }
+                        assert_eq!(kept.len(), 2, "{case}: the two legs");
+                        for (validity, leg) in &kept {
+                            assert!(validity.is_empty() && leg.shells == 1, "{case}: {validity:?}");
+                        }
+                        // The arches are symmetric in y = 0: so are the two legs.
+                        assert!(
+                            (kept[0].1.volume - kept[1].1.volume).abs() < 1e-6 * kept[0].1.volume,
+                            "{case}: legs {} and {}",
+                            kept[0].1.volume,
+                            kept[1].1.volume
+                        );
+                        let legs: f64 = kept.iter().map(|(_, k)| k.volume).sum();
+                        assert!((left.volume + legs - m.volume).abs() < 1e-6 * m.volume, "{case}: {} + {legs} vs {}", left.volume, m.volume);
+                    })
+                    .expect("spawn loft arch case worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        assert_eq!((m.faces, m.edges, m.vertices), (6, 12, 8), "{case}: loft");
-        let cut = after("cut");
-        let [(validity, left)] = cut.as_slice() else { panic!("{case}: one body after the cut, not {}", cut.len()) };
-        assert!(validity.is_empty() && left.shells == 1, "{case}: {validity:?}");
-        if let Some(floor) = floor {
-            assert!((left.bbox.min.z - floor).abs() < 1e-4, "{case}: lowest z {}", left.bbox.min.z);
-        }
-        let kept = after("intersect");
-        assert_eq!(kept.len(), 2, "{case}: the two legs");
-        for (validity, leg) in &kept {
-            assert!(validity.is_empty() && leg.shells == 1, "{case}: {validity:?}");
-        }
-        // The arches are symmetric in y = 0: so are the two legs.
-        assert!((kept[0].1.volume - kept[1].1.volume).abs() < 1e-6 * kept[0].1.volume, "{case}: legs {} and {}", kept[0].1.volume, kept[1].1.volume);
-        let legs: f64 = kept.iter().map(|(_, k)| k.volume).sum();
-        assert!((left.volume + legs - m.volume).abs() < 1e-6 * m.volume, "{case}: {} + {legs} vs {}", left.volume, m.volume);
-    }
+    });
 }
 
 /// Two hollowed twisted vanes crossing at right angles join into one valid body. Each vane is a

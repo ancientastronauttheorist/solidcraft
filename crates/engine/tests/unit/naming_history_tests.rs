@@ -1019,23 +1019,64 @@ fn grooved_disc() -> Value {
 #[test]
 fn split_pieces_keep_their_numbers_across_evaluations() {
     let torus: Value = serde_json::from_str(include_str!("../../../../examples/regressions/closed_sweep_torus_cut.json")).unwrap();
-    for (script, pieces) in [(torus, false), (grooved_disc(), true)] {
-        let mut s = crate::session();
-        s.run_script(&script).unwrap();
-        let body = s.model.state().bodies.first().map(|b| b.name.clone()).expect("a body");
-        let named = |s: &mut Session| -> Vec<(String, [i64; 3])> {
-            let mut faces: Vec<(String, [i64; 3])> = listed(s, &body).into_iter().map(|(n, _, c)| (n, c.map(|x| x.round() as i64))).collect();
-            faces.sort();
-            faces
-        };
-        let first = named(&mut s);
-        assert_eq!(first.iter().any(|(n, _)| n.contains('#')), pieces, "split pieces: {first:?}");
-        for run in 0..10 {
-            let mut fresh = crate::session_new(solidcraft_doc::Document::clone(&s.doc));
-            fresh.refresh();
-            assert_eq!(named(&mut fresh), first, "evaluation {run}");
+    let named = |s: &mut Session, body: &str| -> Vec<(String, [i64; 3])> {
+        let mut faces: Vec<(String, [i64; 3])> = listed(s, body).into_iter().map(|(n, _, c)| (n, c.map(|x| x.round() as i64))).collect();
+        faces.sort();
+        faces
+    };
+    let scripts = [(torus, false), (grooved_disc(), true)];
+    let bases: Vec<(std::sync::Arc<solidcraft_doc::Document>, String, Vec<(String, [i64; 3])>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = scripts
+            .into_iter()
+            .map(|(script, pieces)| {
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut s = crate::session();
+                        s.run_script(&script).unwrap();
+                        let body = s.model.state().bodies.first().map(|b| b.name.clone()).expect("a body");
+                        let first = named(&mut s, &body);
+                        assert_eq!(first.iter().any(|(n, _)| n.contains('#')), pieces, "split pieces: {first:?}");
+                        (s.doc, body, first)
+                    })
+                    .expect("spawn split-pieces base worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut jobs = Vec::with_capacity(bases.len() * 10);
+    for base_idx in 0..bases.len() {
+        for run in 0..10usize {
+            jobs.push((base_idx, run));
         }
     }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let jobs = &jobs;
+                let bases = &bases;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(base_idx, run)) = jobs.get(idx) else { break };
+                            let (doc, body, first) = &bases[base_idx];
+                            let mut fresh = crate::session_new(solidcraft_doc::Document::clone(doc));
+                            fresh.refresh();
+                            assert_eq!(named(&mut fresh, body), *first, "evaluation {run}");
+                        }
+                    })
+                    .expect("spawn split-pieces eval worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #32314: two sizes changed in one `parameters.change` left a slot arc's end within the sketch

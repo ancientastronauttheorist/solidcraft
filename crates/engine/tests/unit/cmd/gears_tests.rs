@@ -525,21 +525,29 @@ fn editing_a_double_helical_gear_mirrors_the_new_half_not_the_old_gear() {
 
 #[test]
 fn an_internal_gear_can_be_helical_and_an_axle_hole_can_sit_off_centre() {
-    let mut s = crate::session();
-    let flat = run(&mut s, "gear.insert", json!({"module": 2, "teeth": 40, "face_width": 8, "internal": true, "name": "Ring"}));
-    assert!(flat["component"].is_u64());
-    let ring = volume(&mut s);
-    run(&mut s, "gear.edit", json!({"component": "Ring", "helix_angle": 15}));
-    assert!((volume(&mut s) - ring).abs() < 0.01 * ring, "{ring}");
+    std::thread::scope(|scope| {
+        let h_bore = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut s = crate::session();
+                run(&mut s, "gear.insert", json!({"module": 2, "teeth": 20, "face_width": 10}));
+                let solid = volume(&mut s);
+                run(&mut s, "gear.edit", json!({"component": "Spur Gear M2 Z20", "bore_diameter": 6, "bore_offset": 6}));
+                assert!((solid - volume(&mut s) - PI * 3.0 * 3.0 * 10.0).abs() < 1.0);
+                // The hole is on +X, so what is left is heavier on -X.
+                let b = bodies(&mut s);
+                assert!(b[0]["center_of_mass"][0].as_f64().unwrap_or(0.0) < -0.1, "{b:?}");
+            })
+            .expect("spawn bore offset gear worker");
 
-    let mut s = crate::session();
-    run(&mut s, "gear.insert", json!({"module": 2, "teeth": 20, "face_width": 10}));
-    let solid = volume(&mut s);
-    run(&mut s, "gear.edit", json!({"component": "Spur Gear M2 Z20", "bore_diameter": 6, "bore_offset": 6}));
-    assert!((solid - volume(&mut s) - PI * 3.0 * 3.0 * 10.0).abs() < 1.0);
-    // The hole is on +X, so what is left is heavier on -X.
-    let b = bodies(&mut s);
-    assert!(b[0]["center_of_mass"][0].as_f64().unwrap_or(0.0) < -0.1, "{b:?}");
+        let mut s = crate::session();
+        let flat = run(&mut s, "gear.insert", json!({"module": 2, "teeth": 40, "face_width": 8, "internal": true, "name": "Ring"}));
+        assert!(flat["component"].is_u64());
+        let ring = volume(&mut s);
+        run(&mut s, "gear.edit", json!({"component": "Ring", "helix_angle": 15}));
+        assert!((volume(&mut s) - ring).abs() < 0.01 * ring, "{ring}");
+        h_bore.join().unwrap();
+    });
 }
 
 #[test]
@@ -595,21 +603,49 @@ fn clearance_sets_how_deep_the_roots_lie_and_defaults_to_the_standard() {
 
 #[test]
 fn the_backlash_direction_thins_or_thickens_the_teeth() {
-    let mut s = crate::session();
-    let v = |s: &mut Session, extra: Value| {
-        let mut p = json!({"module": 2, "teeth": 24, "face_width": 10});
-        if let (Some(p), Some(e)) = (p.as_object_mut(), extra.as_object()) {
-            p.extend(e.clone());
+    let extras = [
+        json!({}),
+        json!({"backlash": 0.2}),
+        json!({"backlash": 0.2, "backlash_direction": "thinner"}),
+        json!({"backlash": 0.2, "backlash_direction": "thicker"}),
+    ];
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(extras.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let vols: Vec<f64> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let extras = &extras;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(extra) = extras.get(i) else { break };
+                            let mut s = crate::session();
+                            let mut p = json!({"module": 2, "teeth": 24, "face_width": 10});
+                            if let (Some(p), Some(e)) = (p.as_object_mut(), extra.as_object()) {
+                                p.extend(e.clone());
+                            }
+                            run(&mut s, "gear.insert", p);
+                            let x = volume(&mut s);
+                            run(&mut s, "edit.undo", json!({}));
+                            local.push((i, x));
+                        }
+                        local
+                    })
+                    .expect("spawn backlash gear worker")
+            })
+            .collect();
+        let mut all = Vec::with_capacity(extras.len());
+        for h in handles {
+            all.extend(h.join().unwrap());
         }
-        run(s, "gear.insert", p);
-        let x = volume(s);
-        run(s, "edit.undo", json!({}));
-        x
-    };
-    let none = v(&mut s, json!({}));
-    let thin = v(&mut s, json!({"backlash": 0.2}));
-    let explicit = v(&mut s, json!({"backlash": 0.2, "backlash_direction": "thinner"}));
-    let thick = v(&mut s, json!({"backlash": 0.2, "backlash_direction": "thicker"}));
+        all.sort_by_key(|(i, _)| *i);
+        all.into_iter().map(|(_, x)| x).collect()
+    });
+    let [none, thin, explicit, thick] = [vols[0], vols[1], vols[2], vols[3]];
     assert!(thin < none && none < thick, "{thin} {none} {thick}");
     assert!((thin - explicit).abs() < 1e-9);
     // Equal and opposite on the pitch circle: the two are as far from the plain gear as each other.

@@ -4570,13 +4570,23 @@ fn reshape(doc: &mut Document, id: u64, at: Vec3, size: [f64; 3]) {
     }
 }
 
+type FreshNotes = Vec<(Option<String>, Option<String>, Option<String>)>;
+
+fn model_notes(m: &Model, doc: &Document) -> FreshNotes {
+    m.results.iter().map(|r| (r.error.clone(), r.warning.clone(), r.info_note(doc))).collect()
+}
+
+fn fresh_reference(doc: &Document) -> (FreshNotes, EvalSnapshot) {
+    let cold = cold_model(doc);
+    (model_notes(&cold, doc), full_eval_snapshot(&cold))
+}
+
 /// `model` holds what a fresh evaluation of `doc` makes, its warnings and notes too.
 fn assert_as_fresh(model: &Model, doc: &Document, what: &str) {
-    let said = |m: &Model| -> Vec<_> { m.results.iter().map(|r| (r.error.clone(), r.warning.clone(), r.info_note(doc))).collect() };
-    let cold = cold_model(doc);
-    assert!(model.results.iter().all(|r| r.error.is_none()), "{what}: {:?}", said(model));
-    assert_eq!(said(model), said(&cold), "{what}");
-    assert_eq!(full_eval_snapshot(model), full_eval_snapshot(&cold), "{what}");
+    let (cold_said, cold_snap) = fresh_reference(doc);
+    assert!(model.results.iter().all(|r| r.error.is_none()), "{what}: {:?}", model_notes(model, doc));
+    assert_eq!(model_notes(model, doc), cold_said, "{what}");
+    assert_eq!(full_eval_snapshot(model), cold_snap, "{what}");
 }
 
 /// Evaluates `doc` as `edit` changes it, which builds `rebuilt` features, then `doc` itself again
@@ -4607,7 +4617,7 @@ fn undo_and_redo<'a>(model: &mut Model, docs: impl Iterator<Item = &'a Document>
 #[test]
 fn a_tapped_hole_at_sketch_points_comes_back_with_an_undo() {
     // Naming the body it cuts, and cutting any of its component's.
-    for named in [true, false] {
+    let _ = run_fresh_parallel(&[true, false], |&named| {
         let mut doc = Document::new("Tapped holes");
         let part = doc.add_component(Some("Part"), 0).unwrap();
         block(&mut doc, "Plate", Vec3::new(-20.0, -20.0, 0.0), [40.0, 40.0, 10.0]);
@@ -4630,28 +4640,53 @@ fn a_tapped_hole_at_sketch_points_comes_back_with_an_undo() {
         }
         let mut model = Model::new();
         model.evaluate(&doc);
-        assert_as_fresh(&model, &doc, "made");
+        let base_ref = fresh_reference(&doc);
+        let assert_against = |m: &Model, d: &Document, expected: &(FreshNotes, EvalSnapshot), what: &str| {
+            let said = model_notes(m, d);
+            assert!(m.results.iter().all(|r| r.error.is_none()), "{what}: {said:?}");
+            assert_eq!(said, expected.0, "{what}");
+            assert_eq!(full_eval_snapshot(m), expected.1, "{what}");
+        };
+        assert_against(&model, &doc, &base_ref, "made");
         assert_eq!(model.state().threads.len(), 2);
         let reads = doc.feature(hole).unwrap().reads(&doc, &BTreeMap::new(), &model.state_before(hole)).expect("the hole knows what it reads");
         assert_eq!((reads.bodies, reads.sketches), (vec![0, 1], vec![sketch]), "every body and its sketch");
 
+        // Build each edited document once, capture the incremental result and undo against `doc`,
+        // then evaluate all distinct edited cold references in parallel.
+        let mut edit_checks: Vec<(&'static str, Document, FreshNotes, EvalSnapshot)> = Vec::new();
+        let mut run_edit_and_undo = |what: &'static str, rebuilt: usize, edit: &dyn Fn(&mut Document)| {
+            let mut edited = doc.clone();
+            edit(&mut edited);
+            model.evaluate(&edited);
+            assert_eq!(model.last_recomputed, rebuilt, "{what}");
+            let notes = model_notes(&model, &edited);
+            assert!(model.results.iter().all(|r| r.error.is_none()), "{what}: {notes:?}");
+            let snap = full_eval_snapshot(&model);
+            edit_checks.push((what, edited, notes, snap));
+            model.cache.lock().unwrap().forget_states();
+            model.evaluate(&doc);
+            assert_eq!(model.last_recomputed, 0, "{what}, undone");
+            assert_against(&model, &doc, &base_ref, what);
+        };
+
         // The bodies: the one it cuts, and one away from it, under a hole, hidden, gone or new.
-        edit_and_undo(&mut model, &doc, "the plate grows", 2, |d| reshape(d, plate, Vec3::new(-20.0, -20.0, 0.0), [40.0, 44.0, 10.0]));
-        edit_and_undo(&mut model, &doc, "the block grows", 2, |d| reshape(d, far, Vec3::new(60.0, 60.0, -20.0), [12.0, 12.0, 9.0]));
-        edit_and_undo(&mut model, &doc, "the block under a hole", 2, |d| reshape(d, far, Vec3::new(-1.0, -6.0, -20.0), [12.0, 12.0, 6.0]));
-        edit_and_undo(&mut model, &doc, "the block hidden", 0, |d| d.visibility.hidden_bodies = vec!["Far".into()]);
-        edit_and_undo(&mut model, &doc, "the block suppressed", 1, |d| d.feature_mut(far).unwrap().suppressed = true);
+        run_edit_and_undo("the plate grows", 2, &|d| reshape(d, plate, Vec3::new(-20.0, -20.0, 0.0), [40.0, 44.0, 10.0]));
+        run_edit_and_undo("the block grows", 2, &|d| reshape(d, far, Vec3::new(60.0, 60.0, -20.0), [12.0, 12.0, 9.0]));
+        run_edit_and_undo("the block under a hole", 2, &|d| reshape(d, far, Vec3::new(-1.0, -6.0, -20.0), [12.0, 12.0, 6.0]));
+        run_edit_and_undo("the block hidden", 0, &|d| d.visibility.hidden_bodies = vec!["Far".into()]);
+        run_edit_and_undo("the block suppressed", 1, &|d| d.feature_mut(far).unwrap().suppressed = true);
         // The same bodies as with it suppressed, so that result comes back.
-        edit_and_undo(&mut model, &doc, "the block gone", 0, |d| {
+        run_edit_and_undo("the block gone", 0, &|d| {
             d.features.remove(1);
         });
-        edit_and_undo(&mut model, &doc, "the block in another part", 2, |d| d.feature_mut(far).unwrap().component = part);
-        edit_and_undo(&mut model, &doc, "a new block under a hole", 2, |d| {
+        run_edit_and_undo("the block in another part", 2, &|d| d.feature_mut(far).unwrap().component = part);
+        run_edit_and_undo("a new block under a hole", 2, &|d| {
             block(d, "New", Vec3::new(-16.0, -6.0, -20.0), [12.0, 12.0, 6.0]);
             let new = d.features.pop().unwrap();
             d.features.insert(2, new);
         });
-        edit_and_undo(&mut model, &doc, "another body under the plate's name", 2, |d| {
+        run_edit_and_undo("another body under the plate's name", 2, &|d| {
             d.feature_mut(plate).unwrap().kind = FeatureKind::Cylinder {
                 base: point_expr(Vec3::ZERO),
                 axis: crate::dir_expr(Vec3::Z),
@@ -4662,29 +4697,29 @@ fn a_tapped_hole_at_sketch_points_comes_back_with_an_undo() {
             };
         });
         // Its sketch.
-        edit_and_undo(&mut model, &doc, "a point moves", 2, |d| d.sketch_mut(sketch).unwrap().points[second].pos = Vec2::new(-12.0, 3.0));
-        edit_and_undo(&mut model, &doc, "the sketch's plane moves", 2, |d| {
+        run_edit_and_undo("a point moves", 2, &|d| d.sketch_mut(sketch).unwrap().points[second].pos = Vec2::new(-12.0, 3.0));
+        run_edit_and_undo("the sketch's plane moves", 2, &|d| {
             if let FeatureKind::Sketch { plane, .. } = &mut d.feature_mut(sketch).unwrap().kind {
                 *plane = at("8 mm");
             }
         });
         // Its own definition.
-        edit_and_undo(&mut model, &doc, "another size", 1, |d| {
+        run_edit_and_undo("another size", 1, &|d| {
             if let FeatureKind::Hole { thread, diameter, .. } = &mut d.feature_mut(hole).unwrap().kind {
                 (*thread, *diameter) = (Some("M6".into()), "5".into());
             }
         });
-        edit_and_undo(&mut model, &doc, "a class", 1, |d| {
+        run_edit_and_undo("a class", 1, &|d| {
             if let FeatureKind::Hole { thread_class, .. } = &mut d.feature_mut(hole).unwrap().kind {
                 *thread_class = Some("6H".into());
             }
         });
-        edit_and_undo(&mut model, &doc, "a thread depth", 1, |d| {
+        run_edit_and_undo("a thread depth", 1, &|d| {
             if let FeatureKind::Hole { thread_depth, .. } = &mut d.feature_mut(hole).unwrap().kind {
                 *thread_depth = Some("4".into());
             }
         });
-        edit_and_undo(&mut model, &doc, "a depth", 1, |d| {
+        run_edit_and_undo("a depth", 1, &|d| {
             if let FeatureKind::Hole { depth, .. } = &mut d.feature_mut(hole).unwrap().kind {
                 *depth = Some("7".into());
             }
@@ -4699,7 +4734,10 @@ fn a_tapped_hole_at_sketch_points_comes_back_with_an_undo() {
         assert_eq!(model.last_recomputed, 1, "{:?}", model.results);
         assert!(model.state().threads.is_empty() && model.state().modelled_threads.contains_key(&hole), "{:?}", model.results);
         assert!(modelled.feature(hole).unwrap().reads(&modelled, &BTreeMap::new(), &model.state_before(hole)).is_none());
-        undo_and_redo(&mut model, std::iter::once(&doc), "a modelled thread");
+        model.cache.lock().unwrap().forget_states();
+        model.evaluate(&doc);
+        assert_eq!(model.last_recomputed, 0, "a modelled thread, undone");
+        assert_against(&model, &doc, &base_ref, "a modelled thread");
 
         // Several edits undone one by one, then made again.
         let steps = [40.0, 42.0, 46.0, 50.0].map(|width| {
@@ -4710,8 +4748,20 @@ fn a_tapped_hole_at_sketch_points_comes_back_with_an_undo() {
         for d in &steps {
             model.evaluate(d);
         }
-        undo_and_redo(&mut model, steps.iter().rev().chain(&steps), "the plate's width");
-    }
+        let step_refs: Vec<(FreshNotes, EvalSnapshot)> = run_fresh_parallel(&steps, fresh_reference);
+        for (i, d) in steps.iter().enumerate().rev().chain(steps.iter().enumerate()) {
+            model.cache.lock().unwrap().forget_states();
+            model.evaluate(d);
+            assert_eq!(model.last_recomputed, 0, "the plate's width, undone");
+            assert_against(&model, d, &step_refs[i], "the plate's width");
+        }
+
+        let edit_refs: Vec<(FreshNotes, EvalSnapshot)> = run_fresh_parallel(&edit_checks, |(_, d, _, _)| fresh_reference(d));
+        for ((what, _, notes, snap), (cold_said, cold_snap)) in edit_checks.into_iter().zip(edit_refs) {
+            assert_eq!(notes, cold_said, "{what}");
+            assert_eq!(snap, cold_snap, "{what}");
+        }
+    });
 }
 
 /// A cylinder body named `name` standing on `base` along Z.
@@ -5117,28 +5167,43 @@ fn m4_thread_on(spots: &[Vec3], continuous: bool) -> FeatureKind {
 /// earlier grooves made the feature's time grow with the square of its faces.
 #[test]
 fn a_modelled_thread_on_holes_apart_cuts_their_grooves_once() {
-    for continuous in [true, false] {
-        let mut doc = holed_plate();
-        let (work, _) = marking_work(&mut doc, m4_thread_on(&tapped_spots(), continuous));
+    let base_doc = holed_plate();
+    let mut base_model = Model::new();
+    base_model.evaluate(&base_doc);
+    let _ = run_fresh_parallel(&[true, false], |&continuous| {
+        let mut doc = base_doc.clone();
+        let mut model = base_model.clone();
+        let id = doc.add_feature(m4_thread_on(&tapped_spots(), continuous), None).unwrap();
+        let work = counted(|| model.evaluate(&doc));
+        assert_eq!(model.result(id).unwrap().error, None, "the feature builds");
         assert_eq!(work.thread_cuts, 1, "continuous flanks {continuous}: every wall on one body shares one cut, got {}", work.thread_cuts);
         assert_eq!(work.thread_face_moves, 1, "continuous flanks {continuous}: every wall is set in one face move, got {}", work.thread_face_moves);
-    }
+    });
 }
 
 /// The holes threaded by one feature match the same holes threaded one feature each, with either
 /// flank style.
 #[test]
 fn a_modelled_thread_on_holes_apart_matches_one_thread_per_hole() {
-    for continuous in [true, false] {
-        let mut together = holed_plate();
-        together.add_feature(m4_thread_on(&tapped_spots(), continuous), None).unwrap();
-        let together = built(&together);
-        let mut one_each = holed_plate();
-        for at in tapped_spots() {
-            one_each.add_feature(m4_thread_on(&[at], continuous), None).unwrap();
+    let base_doc = holed_plate();
+    let base_model = built(&base_doc);
+    let cases = [(true, true), (true, false), (false, true), (false, false)];
+    let vols = run_fresh_parallel(&cases, |&(continuous, together)| {
+        let mut doc = base_doc.clone();
+        let mut model = base_model.clone();
+        if together {
+            doc.add_feature(m4_thread_on(&tapped_spots(), continuous), None).unwrap();
+        } else {
+            for at in tapped_spots() {
+                doc.add_feature(m4_thread_on(&[at], continuous), None).unwrap();
+            }
         }
-        let one_each = built(&one_each);
-        let (together_volume, one_each_volume) = (volume(&together, "Plate"), volume(&one_each, "Plate"));
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+        volume(&model, "Plate")
+    });
+    for (idx, continuous) in [(0usize, true), (2, false)] {
+        let (together_volume, one_each_volume) = (vols[idx], vols[idx + 1]);
         let scale = together_volume.abs().max(one_each_volume.abs());
         assert!((together_volume - one_each_volume).abs() < 1e-6 * scale, "continuous flanks {continuous}: {together_volume} vs {one_each_volume}");
     }
@@ -5289,21 +5354,21 @@ fn a_grouped_thread_keeps_the_established_shoulder_fallback() {
 /// A later replay step must still see the target in its component before feature-end stamping.
 #[test]
 fn modelled_thread_batching_and_fallback_keep_the_targets_component() {
-    for refuse_trim in [false, true] {
-        let (mut doc, id) = grouped_thread_document(true);
-        let component = doc.add_component(Some("Threaded part"), 0).unwrap();
-        assert_ne!(component, 0);
-        for feature in &mut doc.features {
-            feature.component = component;
-        }
-        doc.feature_mut(id).unwrap().suppressed = true;
-        let mut model = Model::new();
-        model.evaluate(&doc);
-        assert!(model.results.iter().all(|result| result.error.is_none()));
-        doc.feature_mut(id).unwrap().suppressed = false;
-        let before = model.state();
-        let original = before.body("Part").unwrap();
-        assert_eq!(original.component, component);
+    let (mut doc, id) = grouped_thread_document(true);
+    let component = doc.add_component(Some("Threaded part"), 0).unwrap();
+    assert_ne!(component, 0);
+    for feature in &mut doc.features {
+        feature.component = component;
+    }
+    doc.feature_mut(id).unwrap().suppressed = true;
+    let mut model = Model::new();
+    model.evaluate(&doc);
+    assert!(model.results.iter().all(|result| result.error.is_none()));
+    doc.feature_mut(id).unwrap().suppressed = false;
+    let before = model.state();
+    let original = before.body("Part").unwrap();
+    assert_eq!(original.component, component);
+    let _ = run_fresh_parallel(&[false, true], |&refuse_trim| {
         let mut after = (*before).clone();
         let _scope = super::EvalValidationGuard::new(kernel::Validation::EachFeature);
         let prior = super::thread::replace_empty_trim_for_test(refuse_trim);
@@ -5325,7 +5390,7 @@ fn modelled_thread_batching_and_fallback_keep_the_targets_component() {
         assert_eq!(remade.component, component, "thread cuts keep their owner's identity before the next replay step");
         assert!(!remade.body.same_shape(&original.body), "the operation actually changed the target");
         kernel::check_kept(&remade.body).unwrap();
-    }
+    });
 }
 
 /// Explicit Off mode keeps the original sequential orchestration and shoulder checks.
@@ -9204,24 +9269,10 @@ fn unrelated_earlier_edits_and_deletes_skip_downstream_modeled_threads() {
 
     // 1. Unrelated earlier edit (PartA height): only BlockA recomputes; zero thread cuts.
     doc.set_param("A_h", "14 mm", None, None).unwrap();
-    let expected = full_eval_snapshot(&cold_model(&doc));
-    for (what, mut candidate) in [("in-session", model.clone()), ("opened", reopened)] {
-        let work = counted(|| candidate.evaluate(&doc));
-        assert!(candidate.results.iter().all(|r| r.error.is_none()), "{what}");
-        assert_eq!(work.thread_cuts, 0, "{what}: unrelated edit must not recut threads: {work:?}");
-        assert_eq!(candidate.last_recomputed, 1, "{what}: only BlockA should recompute");
-        assert_eq!(full_eval_snapshot(&candidate), expected, "{what}: cached replay must match cold eval");
-    }
-    model.evaluate(&doc);
 
     // 2. Deleting unrelated earlier PartA: zero features recomputed, zero thread cuts.
     let mut without_a = doc.clone();
     without_a.remove_component_tree(comp_a).unwrap();
-    let work = counted(|| model.evaluate(&without_a));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(work.thread_cuts, 0, "deleting PartA must not recut downstream threads: {work:?}");
-    assert_eq!(model.last_recomputed, 0, "deleting PartA must recompute zero features");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&without_a)));
 
     // 3. Adding an unrelated earlier component before PartB & PartC: only the new box recomputes.
     let mut with_d = without_a.clone();
@@ -9246,25 +9297,14 @@ fn unrelated_earlier_edits_and_deletes_skip_downstream_modeled_threads() {
         f.body_names = vec!["BlockD".into()];
     }
     with_d.features.rotate_right(1);
-    let work = counted(|| model.evaluate(&with_d));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(work.thread_cuts, 0, "adding far PartD must not recut downstream threads: {work:?}");
-    assert_eq!(model.last_recomputed, 1, "only BlockD should recompute");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&with_d)));
 
     // 4. Soundness: editing PartB's shaft height must recompute PartB's thread (while PartC stays cached).
     let mut edited_b = doc.clone();
-    model.evaluate(&edited_b);
     edited_b.set_param("B_len", "5 mm", None, None).unwrap();
-    let work = counted(|| model.evaluate(&edited_b));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(work.thread_cuts, 1, "only PartB's grouped thread should recut: {work:?}");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&edited_b)));
 
     // 5. Soundness: adding an unread body overlapping PartB must invalidate PartB's geometric
     //    face-naming clearance and match a cold evaluation identically.
     let mut overlapping = doc.clone();
-    model.evaluate(&overlapping);
     let comp_o = overlapping.add_component(Some("Overlap"), 0).unwrap();
     let box_o = overlapping
         .add_feature(
@@ -9286,10 +9326,69 @@ fn unrelated_earlier_edits_and_deletes_skip_downstream_modeled_threads() {
         f.body_names = vec!["OverlapBlock".into()];
     }
     overlapping.features.rotate_right(1);
-    let work = counted(|| model.evaluate(&overlapping));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(work.thread_cuts, 1, "overlapping unread body must invalidate PartB's thread clearance: {work:?}");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&overlapping)));
+
+    // Run all 5 cold reference evaluations concurrently with the sequential incremental checks.
+    let cold_docs: [&Document; 5] = [&doc, &without_a, &with_d, &edited_b, &overlapping];
+    let ((snap_in_session, snap_opened, snap_without_a, snap_with_d, snap_edited_b, snap_overlapping), cold_snaps) = std::thread::scope(|scope| {
+        let cold_handle = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || run_fresh_parallel(&cold_docs, |&d| full_eval_snapshot(&cold_model(d))))
+            .expect("spawn cold snapshots");
+        let opened_handle = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut candidate = reopened;
+                let work = counted(|| candidate.evaluate(&doc));
+                assert!(candidate.results.iter().all(|r| r.error.is_none()), "opened");
+                assert_eq!(work.thread_cuts, 0, "opened: unrelated edit must not recut threads: {work:?}");
+                assert_eq!(candidate.last_recomputed, 1, "opened: only BlockA should recompute");
+                full_eval_snapshot(&candidate)
+            })
+            .expect("spawn opened check");
+
+        let mut candidate = model.clone();
+        let work = counted(|| candidate.evaluate(&doc));
+        assert!(candidate.results.iter().all(|r| r.error.is_none()), "in-session");
+        assert_eq!(work.thread_cuts, 0, "in-session: unrelated edit must not recut threads: {work:?}");
+        assert_eq!(candidate.last_recomputed, 1, "in-session: only BlockA should recompute");
+        let snap_in_session = full_eval_snapshot(&candidate);
+
+        model.evaluate(&doc);
+
+        let work = counted(|| model.evaluate(&without_a));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(work.thread_cuts, 0, "deleting PartA must not recut downstream threads: {work:?}");
+        assert_eq!(model.last_recomputed, 0, "deleting PartA must recompute zero features");
+        let snap_without_a = full_eval_snapshot(&model);
+
+        let work = counted(|| model.evaluate(&with_d));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(work.thread_cuts, 0, "adding far PartD must not recut downstream threads: {work:?}");
+        assert_eq!(model.last_recomputed, 1, "only BlockD should recompute");
+        let snap_with_d = full_eval_snapshot(&model);
+
+        model.evaluate(&doc);
+        let work = counted(|| model.evaluate(&edited_b));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(work.thread_cuts, 1, "only PartB's grouped thread should recut: {work:?}");
+        let snap_edited_b = full_eval_snapshot(&model);
+
+        model.evaluate(&doc);
+        let work = counted(|| model.evaluate(&overlapping));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(work.thread_cuts, 1, "overlapping unread body must invalidate PartB's thread clearance: {work:?}");
+        let snap_overlapping = full_eval_snapshot(&model);
+
+        let snap_opened = opened_handle.join().unwrap();
+        let cold_snaps = cold_handle.join().unwrap();
+        ((snap_in_session, snap_opened, snap_without_a, snap_with_d, snap_edited_b, snap_overlapping), cold_snaps)
+    });
+    assert_eq!(snap_in_session, cold_snaps[0], "in-session: cached replay must match cold eval");
+    assert_eq!(snap_opened, cold_snaps[0], "opened: cached replay must match cold eval");
+    assert_eq!(snap_without_a, cold_snaps[1]);
+    assert_eq!(snap_with_d, cold_snaps[2]);
+    assert_eq!(snap_edited_b, cold_snaps[3]);
+    assert_eq!(snap_overlapping, cold_snaps[4]);
 }
 
 /// Cosmetic threads (both body-qualified with `face_names` and legacy) and patterns of cosmetic
@@ -10047,23 +10146,24 @@ fn a_multi_point_hole_with_fewer_than_eight_points_cuts_at_once() {
 /// tessellation and identical geometry and face names to cutting each hole one by one.
 #[test]
 fn mirroring_many_hole_features_batches_disjoint_cuts_and_keeps_names() {
+    let mut base_doc = Document::new("mirrored tube holes");
+    hollow_tube(&mut base_doc, 300.0, 80.0, 100.0, 3.0);
+    let mut holes = Vec::new();
+    for i in 0..12 {
+        let x = 15.0 + 10.0 * i as f64;
+        let y = if i % 2 == 0 { -20.0 } else { 20.0 };
+        holes.push(base_doc.add_feature(hole(Vec3::new(x, y, 100.0), Vec3::new(0.0, 0.0, -1.0), 5.0), Some(&format!("H{i}"))).unwrap());
+    }
+    let mut base_model = Model::new();
+    base_model.evaluate(&base_doc);
+    assert!(base_model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", base_model.results);
+    assert!(base_model.state().bodies[0].mesh.get().is_none(), "single holes on planar faces should not tessellate the display mesh");
     let run = |limit: usize| {
-        super::JOINED_TOOLS_LIMIT.with(|l| l.set(limit));
-        let mut doc = Document::new("mirrored tube holes");
-        hollow_tube(&mut doc, 300.0, 80.0, 100.0, 3.0);
-        let mut holes = Vec::new();
-        for i in 0..12 {
-            let x = 15.0 + 10.0 * i as f64;
-            let y = if i % 2 == 0 { -20.0 } else { 20.0 };
-            holes.push(doc.add_feature(hole(Vec3::new(x, y, 100.0), Vec3::new(0.0, 0.0, -1.0), 5.0), Some(&format!("H{i}"))).unwrap());
-        }
-        let mut model = Model::new();
-        model.evaluate(&doc);
-        assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
-        assert!(model.state().bodies[0].mesh.get().is_none(), "single holes on planar faces should not tessellate the display mesh");
+        let _limit = JoinedToolsLimitGuard::set(limit);
+        let mut doc = base_doc.clone();
+        let mut model = base_model.clone();
         let mirror = mirror_of(&mut doc, &holes, PlaneRef::Origin { name: "YZ".into() });
         let work = counted(|| model.evaluate(&doc));
-        super::JOINED_TOOLS_LIMIT.with(|l| l.set(super::MAX_JOINED_TOOLS));
         assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
         let st = model.state();
         let body = &st.bodies[0];
@@ -10072,8 +10172,9 @@ fn mirroring_many_hole_features_batches_disjoint_cuts_and_keeps_names() {
         names.sort();
         (mirror, disc_volume(&model), body.body.face_count(), names, work, meshed)
     };
-    let (_, v_batch, f_batch, n_batch, w_batch, meshed) = run(super::MAX_JOINED_TOOLS);
-    let (_, v_seq, f_seq, n_seq, _, _) = run(1);
+    let mut results = run_fresh_parallel(&[super::MAX_JOINED_TOOLS, 1], |&limit| run(limit));
+    let (_, v_seq, f_seq, n_seq, _, _) = results.pop().unwrap();
+    let (_, v_batch, f_batch, n_batch, w_batch, meshed) = results.pop().unwrap();
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.miss_intersects), (1, 1, 0), "{w_batch:?}");
     assert!(!meshed, "mirroring planar holes should not tessellate the display mesh");
     let tube_v = 300.0 * (80.0 * 100.0 - 74.0 * 94.0);
@@ -17002,9 +17103,12 @@ fn eval_cut_join_and_certified_retry_stay_identical_without_quadratic_body_scans
         )
         .unwrap();
 
-    let mut model = Model::new();
-    model.evaluate(&doc);
-    let cold = cold_model(&doc);
+    let (model, cold) = std::thread::scope(|scope| {
+        let cold_h = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn_scoped(scope, || cold_model(&doc)).expect("spawn cold");
+        let mut model = Model::new();
+        model.evaluate(&doc);
+        (model, cold_h.join().unwrap())
+    });
     assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold));
     let notes = |m: &Model| m.results.iter().map(|r| (r.id, r.error.clone(), r.warning.clone())).collect::<Vec<_>>();
     assert_eq!(notes(&model), notes(&cold));
@@ -17101,13 +17205,14 @@ fn eval_cut_join_and_certified_retry_stay_identical_without_quadratic_body_scans
         assert!(m.results.iter().all(|r| r.error.is_none()), "{:?}", m.results.iter().find(|r| r.error.is_some()));
         work.body_searches
     };
-    let (few, many) = (tail_searches(6), tail_searches(24));
+    let counts = run_fresh_parallel(&[6usize, 24], |&blocks| tail_searches(blocks));
+    let (few, many) = (counts[0], counts[1]);
     assert_eq!(few, many, "cut/join body_searches must stay O(1) in body count: few={few}, many={many}");
 
     // Certified-retry path (`certify_geometry = false`) matches `certify_geometry = true` on both
     // successful bodies and refused features.
-    kernel::rigor::following_designs(|| {
-        let build = |certify: bool| {
+    let build = |certify: bool| {
+        kernel::rigor::following_designs(|| {
             let mut d = Document::new("retry parity");
             d.certify_geometry = certify;
             block(&mut d, "Part", Vec3::new(-30.0, -20.0, 0.0), [60.0, 40.0, 25.0]);
@@ -17139,13 +17244,14 @@ fn eval_cut_join_and_certified_retry_stay_identical_without_quadratic_body_scans
             let mut m = Model::new();
             m.evaluate(&d);
             m
-        };
-        let fast = build(false);
-        let certified = build(true);
-        assert_eq!(full_eval_snapshot(&fast), full_eval_snapshot(&certified));
-        assert_eq!(notes(&fast), notes(&certified));
-        assert!(fast.results.last().unwrap().error.is_some());
-    });
+        })
+    };
+    let mut models = run_fresh_parallel(&[false, true], |&certify| build(certify));
+    let certified = models.pop().unwrap();
+    let fast = models.pop().unwrap();
+    assert_eq!(full_eval_snapshot(&fast), full_eval_snapshot(&certified));
+    assert_eq!(notes(&fast), notes(&certified));
+    assert!(fast.results.last().unwrap().error.is_some());
 }
 
 /// A fast run's refusal that listed faces is the result in place of the certified run's only where
@@ -19440,44 +19546,48 @@ mod recorded_component_moves {
     /// and a tool already there, added after or edited after the move; then once moved back.
     #[test]
     fn a_kept_model_matches_a_fresh_one_after_the_records_move_a_body() {
+        let mut cases = Vec::with_capacity(36);
         for operation in [Operation::Cut, Operation::Join, Operation::Intersect] {
             for (tool_in_part, into) in [(false, false), (false, true), (true, false), (true, true)] {
                 for phase in ["there", "added", "edited"] {
-                    let case = format!("{operation:?}, tool in a part: {tool_in_part}, body moves in: {into}, tool {phase}");
-                    let mut doc = Document::new("stale");
-                    let part = doc.add_component(Some("A"), 0).unwrap();
-                    let (own, other) = if tool_in_part { (part, 0) } else { (0, part) };
-                    add(&mut doc, (0.0, 0.0, 0.0), "10", Operation::NewBody, own);
-                    add(&mut doc, (6.0, 0.0, 0.0), "10", Operation::NewBody, own);
-                    let (before, after) = if into { (other, own) } else { (own, other) };
-                    doc.body_components.insert("Body2".into(), before);
-                    let tool = (phase != "added").then(|| add(&mut doc, (4.0, 2.0, 5.0), "4", operation, own));
-                    // A later feature of its own, evaluated on whatever the tool left.
-                    add(&mut doc, (30.0, 0.0, 0.0), "2", Operation::NewBody, 0);
-                    let mut model = fresh(&doc);
-                    for (step, component) in [("moved", after), ("moved back", before)] {
-                        doc.body_components.insert("Body2".into(), component);
-                        model.evaluate(&doc);
-                        if phase == "added" && step == "moved" {
-                            add(&mut doc, (4.0, 2.0, 5.0), "4", operation, own);
-                            model.evaluate(&doc);
-                        } else if phase == "edited"
-                            && step == "moved"
-                            && let Some(FeatureKind::Box { height, .. }) = tool.and_then(|id| doc.feature_mut(id)).map(|f| &mut f.kind)
-                        {
-                            *height = "9".into();
-                            model.evaluate(&doc);
-                        }
-                        assert_eq!(shown(&model, &doc), shown(&fresh(&doc), &doc), "{case}, {step}");
-                        assert!(model.is_current(&doc), "{case}, {step}");
-                    }
-                    // Removing the record puts the body back in its feature's component.
-                    doc.body_components.remove("Body2");
-                    model.evaluate(&doc);
-                    assert_eq!(shown(&model, &doc), shown(&fresh(&doc), &doc), "{case}, record removed");
+                    cases.push((operation, tool_in_part, into, phase));
                 }
             }
         }
+        let _ = super::run_fresh_parallel(&cases, |&(operation, tool_in_part, into, phase)| {
+            let case = format!("{operation:?}, tool in a part: {tool_in_part}, body moves in: {into}, tool {phase}");
+            let mut doc = Document::new("stale");
+            let part = doc.add_component(Some("A"), 0).unwrap();
+            let (own, other) = if tool_in_part { (part, 0) } else { (0, part) };
+            add(&mut doc, (0.0, 0.0, 0.0), "10", Operation::NewBody, own);
+            add(&mut doc, (6.0, 0.0, 0.0), "10", Operation::NewBody, own);
+            let (before, after) = if into { (other, own) } else { (own, other) };
+            doc.body_components.insert("Body2".into(), before);
+            let tool = (phase != "added").then(|| add(&mut doc, (4.0, 2.0, 5.0), "4", operation, own));
+            // A later feature of its own, evaluated on whatever the tool left.
+            add(&mut doc, (30.0, 0.0, 0.0), "2", Operation::NewBody, 0);
+            let mut model = fresh(&doc);
+            for (step, component) in [("moved", after), ("moved back", before)] {
+                doc.body_components.insert("Body2".into(), component);
+                model.evaluate(&doc);
+                if phase == "added" && step == "moved" {
+                    add(&mut doc, (4.0, 2.0, 5.0), "4", operation, own);
+                    model.evaluate(&doc);
+                } else if phase == "edited"
+                    && step == "moved"
+                    && let Some(FeatureKind::Box { height, .. }) = tool.and_then(|id| doc.feature_mut(id)).map(|f| &mut f.kind)
+                {
+                    *height = "9".into();
+                    model.evaluate(&doc);
+                }
+                assert_eq!(shown(&model, &doc), shown(&fresh(&doc), &doc), "{case}, {step}");
+                assert!(model.is_current(&doc), "{case}, {step}");
+            }
+            // Removing the record puts the body back in its feature's component.
+            doc.body_components.remove("Body2");
+            model.evaluate(&doc);
+            assert_eq!(shown(&model, &doc), shown(&fresh(&doc), &doc), "{case}, record removed");
+        });
     }
 
     /// Only a change to a kept body's component evaluates anything again, and only from the

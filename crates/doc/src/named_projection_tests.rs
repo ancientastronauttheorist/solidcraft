@@ -2076,19 +2076,20 @@ fn a_blend_named_by_position_past_the_naming_limit_takes_the_edge_its_pick_lies_
     // not moved since the pick, the edge the pick lies on is the one meant, where it runs the way
     // the picked edge ran.
     let (pick, below) = (Vec3::new(25., 100., 20.), Vec3::new(25., 100., 0.));
-    let design = |chamfer: Option<(&str, [f64; 3], [f64; 3])>| {
-        let mut features: Vec<serde_json::Value> = (0..400)
-            .map(|i| {
-                serde_json::json!({
-                    "id": i + 1, "name": format!("B{i}"), "type": "box", "body_names": [format!("B{i}")], "corner": [20 * i, 0, 0],
-                    "length": "10", "width": "10", "height": "10", "operation": "new_body"
-                })
+    let mut base_features: Vec<serde_json::Value> = (0..400)
+        .map(|i| {
+            serde_json::json!({
+                "id": i + 1, "name": format!("B{i}"), "type": "box", "body_names": [format!("B{i}")], "corner": [20 * i, 0, 0],
+                "length": "10", "width": "10", "height": "10", "operation": "new_body"
             })
-            .collect();
-        features.push(serde_json::json!({
-            "id": 401, "name": "Cleat", "type": "box", "body_names": ["Cleat"], "corner": [0, 100, 0],
-            "length": "50", "width": "20", "height": "20", "operation": "new_body"
-        }));
+        })
+        .collect();
+    base_features.push(serde_json::json!({
+        "id": 401, "name": "Cleat", "type": "box", "body_names": ["Cleat"], "corner": [0, 100, 0],
+        "length": "50", "width": "20", "height": "20", "operation": "new_body"
+    }));
+    let design = |chamfer: Option<(&str, [f64; 3], [f64; 3])>| {
+        let mut features = base_features.clone();
         if let Some((name, dir, max)) = chamfer {
             features.push(serde_json::json!({
                 "id": 402, "name": "Bevel", "type": "chamfer", "distance": "5", "body": "Cleat", "edges": [[pick.x, pick.y, pick.z]],
@@ -2130,25 +2131,55 @@ fn a_blend_named_by_position_past_the_naming_limit_takes_the_edge_its_pick_lies_
     // The name another build gave the picked edge is this build's name for the edge below it.
     let other = edge_at(below);
     assert!(other.starts_with("Cleat:face:") && other != edge_at(pick), "{other}");
-    let model = design(Some((other.as_str(), along_x, box_then)));
-    assert!(model.result(402).unwrap().error.is_none(), "{:?}", model.result(402).unwrap().error);
-    assert!(!sharp(&model, pick) && sharp(&model, below), "the chamfer is on the edge picked, not on the one below");
-    assert!(!noted(&model), "{:?}", model.result(402).unwrap().warning);
-
     // A name of two faces that meet nowhere (the cleat's ends) finds no edge: the pick says which.
     let ends = format!("{}|{}", face_at(Vec3::new(0., 110., 10.)), face_at(Vec3::new(50., 110., 10.)));
-    let model = design(Some((ends.as_str(), along_x, box_then)));
-    assert!(model.result(402).unwrap().error.is_none(), "{:?}", model.result(402).unwrap().error);
-    assert!(!sharp(&model, pick) && sharp(&model, below), "the chamfer is on the edge picked");
 
-    // Not where the body changed since the pick (its saved box was taller), nor where the edge the
-    // pick lies on runs another way than the edge picked: the edge the name finds is taken, with a note.
-    for (dir, max) in [(along_x, [50., 120., 30.]), ([0., 1., 0.], box_then)] {
-        let model = design(Some((other.as_str(), dir, max)));
-        assert!(model.result(402).unwrap().error.is_none(), "{:?}", model.result(402).unwrap().error);
-        assert!(sharp(&model, pick) && !sharp(&model, below), "the chamfer is on the named edge ({dir:?}, {max:?})");
-        assert!(noted(&model), "{:?}", model.result(402).unwrap().warning);
-    }
+    let cases: [(&str, [f64; 3], [f64; 3], Option<bool>); 4] = [
+        (other.as_str(), along_x, box_then, Some(false)),
+        (ends.as_str(), along_x, box_then, None),
+        (other.as_str(), along_x, [50., 120., 30.], Some(true)),
+        (other.as_str(), [0., 1., 0.], box_then, Some(true)),
+    ];
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len());
+    let next_idx = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next_idx = &next_idx;
+                let cases = &cases;
+                let design = &design;
+                let sharp = &sharp;
+                let noted = &noted;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let i = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(name, dir, max, expect_noted)) = cases.get(i) else { break };
+                            let model = design(Some((name, dir, max)));
+                            assert!(model.result(402).unwrap().error.is_none(), "{:?}", model.result(402).unwrap().error);
+                            match expect_noted {
+                                Some(true) => {
+                                    assert!(sharp(&model, pick) && !sharp(&model, below), "the chamfer is on the named edge ({dir:?}, {max:?})");
+                                    assert!(noted(&model), "{:?}", model.result(402).unwrap().warning);
+                                }
+                                Some(false) => {
+                                    assert!(!sharp(&model, pick) && sharp(&model, below), "the chamfer is on the edge picked, not on the one below");
+                                    assert!(!noted(&model), "{:?}", model.result(402).unwrap().warning);
+                                }
+                                None => {
+                                    assert!(!sharp(&model, pick) && sharp(&model, below), "the chamfer is on the edge picked");
+                                }
+                            }
+                        }
+                    })
+                    .expect("spawn blend naming worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]

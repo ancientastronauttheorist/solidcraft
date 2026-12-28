@@ -587,23 +587,48 @@ mod fit_members_side_by_side {
             seed % n
         };
         let regions = rect();
-        let mut fitted = 0;
-        for _ in 0..12 {
-            let count = 3 + next(5);
-            let mut lines: Vec<Line> = Vec::new();
-            while (lines.len() as u64) < count {
-                let a = [100.0 * next(7) as f64, 100.0 * next(7) as f64];
-                let b = [100.0 * next(7) as f64, 100.0 * next(7) as f64];
-                if a != b {
-                    lines.push([a, b]);
+        let cases: Vec<(Vec<Line>, bool, f64)> = (0..12)
+            .map(|_| {
+                let count = 3 + next(5);
+                let mut lines: Vec<Line> = Vec::new();
+                while (lines.len() as u64) < count {
+                    let a = [100.0 * next(7) as f64, 100.0 * next(7) as f64];
+                    let b = [100.0 * next(7) as f64, 100.0 * next(7) as f64];
+                    if a != b {
+                        lines.push([a, b]);
+                    }
                 }
-            }
-            let coped = next(2) == 0;
-            let gap = [0.0, 1.0, 2.5][next(3) as usize];
-            let Some(l) = laid(&lines, &regions, coped, gap) else { continue };
-            let (result, _, _) = as_laid(&l, &regions, (coped, gap));
-            fitted += usize::from(result.is_ok() && !l.fits.is_empty());
-        }
+                let coped = next(2) == 0;
+                let gap = [0.0, 1.0, 2.5][next(3) as usize];
+                (lines, coped, gap)
+            })
+            .collect();
+        let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len());
+        let next_idx = std::sync::atomic::AtomicUsize::new(0);
+        let fitted: usize = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|_| {
+                    let next_idx = &next_idx;
+                    let cases = &cases;
+                    let regions = &regions;
+                    std::thread::Builder::new()
+                        .stack_size(8 * 1024 * 1024)
+                        .spawn_scoped(scope, move || {
+                            let mut local = 0usize;
+                            loop {
+                                let i = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some((lines, coped, gap)) = cases.get(i) else { break };
+                                let Some(l) = laid(lines, regions, *coped, *gap) else { continue };
+                                let (result, _, _) = as_laid(&l, regions, (*coped, *gap));
+                                local += usize::from(result.is_ok() && !l.fits.is_empty());
+                            }
+                            local
+                        })
+                        .expect("spawn random frame worker")
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).sum()
+        });
         assert!(fitted > 0, "no random frame was fitted");
     }
 

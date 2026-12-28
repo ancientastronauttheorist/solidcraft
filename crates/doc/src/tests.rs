@@ -2396,18 +2396,27 @@ fn shown(m: &Model) -> Shown {
     (results, summary(&m.state()), m.state().body_counter)
 }
 
-/// The session's model is what opening the design's file and evaluating it afresh gives.
-fn same_as_opened(m: &Model, doc: &Document, what: &str) {
+/// What opening `doc`'s file and evaluating it afresh shows.
+fn opened_shown(doc: &Document) -> Shown {
     let mut opened = Model::new();
     opened.no_cache = true;
     let read = crate::format::read(&doc.to_json()).unwrap();
     opened.evaluate(&read);
     settled(&mut opened, &read);
-    let (kept, fresh) = (shown(m), shown(&opened));
+    shown(&opened)
+}
+
+fn assert_same_shown(doc: &Document, kept: &Shown, fresh: &Shown, what: &str) {
     for (f, (kept, fresh)) in doc.features.iter().zip(kept.0.iter().zip(&fresh.0)) {
         assert_eq!(kept, fresh, "{what}: feature {} `{}`", f.id, f.name);
     }
     assert_eq!(kept, fresh, "{what}");
+}
+
+/// The session's model is what opening the design's file and evaluating it afresh gives.
+fn same_as_opened(m: &Model, doc: &Document, what: &str) {
+    let (kept, fresh) = (shown(m), opened_shown(doc));
+    assert_same_shown(doc, &kept, &fresh, what);
 }
 
 fn boxed(doc: &mut Document, component: u64, name: &str, x: f64, body_names: &[&str]) -> u64 {
@@ -2702,9 +2711,6 @@ fn a_result_shown_before_its_check_refuses_it_is_not_kept() {
 fn rounds_past_the_naming_limit_are_as_in_the_design_opened_afresh() {
     let boxes = 205;
     let doc = rounded_boxes(boxes);
-    let mut m = Model::new();
-    m.evaluate(&doc);
-    no_errors(&m);
     let without = |boxes: &[usize]| {
         let mut d = doc.clone();
         for name in boxes.iter().flat_map(|i| [format!("Block {i}"), format!("Round {i}")]) {
@@ -2716,14 +2722,59 @@ fn rounds_past_the_naming_limit_are_as_in_the_design_opened_afresh() {
     let mut added = doc.clone();
     boxed(&mut added, 0, "Added", -20.0, &["Added"]);
     added.features.rotate_right(1);
-    for (what, d, failed) in [("first deleted", without(&[1]), 0), ("middle deleted", without(&[boxes / 2]), 0), ("one added first", added, 1)] {
-        m.evaluate(&d);
-        assert_eq!(m.results.iter().filter(|r| r.error.is_some()).count(), failed, "{what}");
-        same_as_opened(&m, &d, what);
-        m.evaluate(&doc);
-        assert_eq!(m.last_recomputed, 0, "{what}, undone");
+    let cases = [("first deleted", without(&[1]), 0usize), ("middle deleted", without(&[boxes / 2]), 0), ("one added first", added, 1)];
+    let cold_docs: [&Document; 4] = [&cases[0].1, &cases[1].1, &cases[2].1, &doc];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cold_docs.len());
+    let (kept_all, fresh_all) = std::thread::scope(|scope| {
+        let session = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut m = Model::new();
+                m.evaluate(&doc);
+                no_errors(&m);
+                let mut out = Vec::with_capacity(4);
+                for (what, d, failed) in &cases {
+                    m.evaluate(d);
+                    assert_eq!(m.results.iter().filter(|r| r.error.is_some()).count(), *failed, "{what}");
+                    out.push(shown(&m));
+                    m.evaluate(&doc);
+                    assert_eq!(m.last_recomputed, 0, "{what}, undone");
+                }
+                out.push(shown(&m));
+                out
+            })
+            .expect("spawn session thread");
+        let cold_handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&d) = cold_docs.get(i) else { break };
+                            local.push((i, opened_shown(d)));
+                        }
+                        local
+                    })
+                    .expect("spawn cold worker")
+            })
+            .collect();
+        let kept_all = session.join().unwrap();
+        let mut indexed: Vec<(usize, Shown)> = Vec::with_capacity(cold_docs.len());
+        for h in cold_handles {
+            indexed.extend(h.join().unwrap());
+        }
+        indexed.sort_by_key(|(i, _)| *i);
+        let fresh_all: Vec<Shown> = indexed.into_iter().map(|(_, s)| s).collect();
+        (kept_all, fresh_all)
+    });
+    for (i, (what, d, _)) in cases.iter().enumerate() {
+        assert_same_shown(d, &kept_all[i], &fresh_all[i], what);
     }
-    same_as_opened(&m, &doc, "all undone");
+    assert_same_shown(&doc, &kept_all[3], &fresh_all[3], "all undone");
 }
 
 /// splitmix64, so each run makes the same edits.
@@ -3002,13 +3053,43 @@ fn edited_as_opened(seed: u64, steps: usize, before: usize, running: bool) -> us
     done.len()
 }
 
+fn parallel_edited_as_opened(from: u64, seeds: u64, steps: usize, before: usize, background: bool) -> usize {
+    let seed_list: Vec<u64> = (from..from + seeds).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(seed_list.len().max(1));
+    if workers <= 1 {
+        return seed_list.into_iter().map(|seed| edited_as_opened(seed, steps, before, background)).sum();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let seed_list = &seed_list;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut sum = 0usize;
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&seed) = seed_list.get(i) else { break };
+                            sum += edited_as_opened(seed, steps, before, background);
+                        }
+                        sum
+                    })
+                    .expect("spawn edit-seed worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
+}
+
 /// Whatever is edited, in whatever order, the model a session holds is the one opening its design
 /// gives: the same bodies, names, errors and warnings, however much of it was kept.
 #[test]
 fn any_edits_leave_the_model_of_the_design_opened_afresh() {
     let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
     let (from, seeds, steps) = (env("SOLIDCRAFT_EDIT_SEED", 1), env("SOLIDCRAFT_EDIT_SEEDS", 8), env("SOLIDCRAFT_EDIT_STEPS", 25));
-    let done: usize = (from..from + seeds).map(|seed| edited_as_opened(seed, steps as usize, 0, false)).sum();
+    let done = parallel_edited_as_opened(from, seeds, steps as usize, 0, false);
     eprintln!("{done} edits compared");
 }
 
@@ -3017,7 +3098,7 @@ fn any_edits_leave_the_model_of_the_design_opened_afresh() {
 fn any_edits_with_checks_left_running_leave_the_model_of_the_design_opened_afresh() {
     let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
     let (from, seeds, steps) = (env("SOLIDCRAFT_EDIT_SEED", 1), env("SOLIDCRAFT_EDIT_SEEDS", 4), env("SOLIDCRAFT_EDIT_STEPS", 20));
-    let done: usize = (from..from + seeds).map(|seed| edited_as_opened(seed, steps as usize, 0, true)).sum();
+    let done = parallel_edited_as_opened(from, seeds, steps as usize, 0, true);
     eprintln!("{done} edits compared");
 }
 
@@ -3026,7 +3107,7 @@ fn any_edits_with_checks_left_running_leave_the_model_of_the_design_opened_afres
 fn any_edits_about_the_naming_limit_leave_the_model_of_the_design_opened_afresh() {
     let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
     let (from, seeds, steps) = (env("SOLIDCRAFT_EDIT_SEED", 1), env("SOLIDCRAFT_EDIT_SEEDS", 3), env("SOLIDCRAFT_EDIT_STEPS", 15));
-    let done: usize = (from..from + seeds).map(|seed| edited_as_opened(seed, steps as usize, 397, false)).sum();
+    let done = parallel_edited_as_opened(from, seeds, steps as usize, 397, false);
     eprintln!("{done} edits compared");
 }
 

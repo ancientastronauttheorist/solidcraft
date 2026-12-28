@@ -995,8 +995,6 @@ fn export_tool_writes_a_urdf_package() {
 /// (#20393): a batch step dropped them and wrote the standard mesh.
 #[test]
 fn export_tool_passes_the_mesh_quality_and_chord() {
-    let mut s = server();
-    tool(&mut s, "execute", json!({"command": "solid.cylinder", "params": {"diameter": 3, "height": 14}}));
     let dir = std::env::temp_dir().join(format!("solidcraft-mcp-chord-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -1005,18 +1003,41 @@ fn export_tool_passes_the_mesh_quality_and_chord() {
         bytes.get(80..84).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     let at = |name: &str| dir.join(name).to_string_lossy().to_string();
-    tool(&mut s, "export", json!({"path": at("standard.urdf")}));
-    tool(&mut s, "export", json!({"path": at("direct.urdf"), "chord": 0.05}));
-    tool(&mut s, "export", json!({"path": at("fine.urdf"), "quality": "fine"}));
-    let r = tool(&mut s, "batch", json!({"commands": [{"command": "export", "params": {"path": at("batch.urdf"), "chord": 0.05}}]}));
-    assert_eq!(r["completed"], 1, "{r}");
+    let cyl_server = || {
+        let mut s = server();
+        tool(&mut s, "execute", json!({"command": "solid.cylinder", "params": {"diameter": 3, "height": 14}}));
+        s
+    };
+    let (p_std, p_dir, p_fine, p_batch, p_both) = (at("standard.urdf"), at("direct.urdf"), at("fine.urdf"), at("batch.urdf"), at("both.urdf"));
+    std::thread::scope(|scope| {
+        let h_fine = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut s = cyl_server();
+                tool(&mut s, "export", json!({"path": p_fine, "quality": "fine"}));
+            })
+            .expect("spawn fine export worker");
+        let h_dir = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut s = cyl_server();
+                tool(&mut s, "export", json!({"path": p_dir, "chord": 0.05}));
+                let r = tool(&mut s, "batch", json!({"commands": [{"command": "export", "params": {"path": p_batch, "chord": 0.05}}]}));
+                assert_eq!(r["completed"], 1, "{r}");
+                let r = raw_tool(&mut s, "export", json!({"path": p_both, "chord": 0.05, "quality": "fine"}));
+                assert_eq!(r["result"]["isError"], json!(true), "{r}");
+            })
+            .expect("spawn chord export worker");
+        let mut s = cyl_server();
+        tool(&mut s, "export", json!({"path": p_std}));
+        h_fine.join().unwrap();
+        h_dir.join().unwrap();
+    });
     let (standard, direct, batch, fine) =
         (triangles("standard-base.stl"), triangles("direct-base.stl"), triangles("batch-base.stl"), triangles("fine-base.stl"));
     assert!(direct > 0 && direct * 5 < standard, "chord 0.05: {direct}, standard {standard}");
     assert_eq!(batch, direct, "a batch step takes the chord too");
     assert!(fine > standard, "fine {fine}, standard {standard}");
-    let r = raw_tool(&mut s, "export", json!({"path": at("both.urdf"), "chord": 0.05, "quality": "fine"}));
-    assert_eq!(r["result"]["isError"], json!(true), "{r}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3165,51 +3186,95 @@ fn hostile_values() -> Vec<Value> {
 /// JSON-RPC and nothing panics.
 #[test]
 fn hostile_arguments_never_panic() {
-    let mut s = server();
-    tool(&mut s, "execute", json!({"command": "solid.box", "params": {"length": 10, "width": 10, "height": 10}}));
+    let values = hostile_values();
     let defs = tool_definitions();
-    let mut n = 0;
-    for def in &defs {
-        let name = def["name"].as_str().unwrap();
-        // Hostile strings are relative paths: don't let the sweep write files into the crate.
-        let writes = matches!(name, "save" | "screenshot" | "export" | "finalize_part");
-        let keys: Vec<String> = def["inputSchema"]["properties"].as_object().unwrap().keys().filter(|k| !(writes && *k == "path")).cloned().collect();
-        for k in &keys {
-            for v in hostile_values() {
-                let mut args = json!({});
-                // Fill the other required arguments with something plausible.
-                for r in def["inputSchema"]["required"].as_array().into_iter().flatten() {
-                    let rk = r.as_str().unwrap();
-                    args[rk] = if writes && rk == "path" { json!("") } else { json!("Body1") };
-                }
-                args[k.as_str()] = v;
-                if name == "screenshot" && (k == "width" || k == "height") {
-                    args["view"] = json!("front");
-                }
-                let r = raw_tool(&mut s, name, args.clone());
-                assert!(r.get("result").is_some() || r["error"]["code"].is_i64(), "{name} {args}: {r}");
-                n += 1;
-            }
-        }
-        if name == "conjure_mode" {
-            let _ = raw_tool(&mut s, "conjure_mode", json!({"enable": false}));
-        }
-    }
+    let cmd_ids: Vec<String> = {
+        let mut s = server();
+        tool(&mut s, "list_commands", json!({}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_string())
+            .filter(|id| !matches!(id.as_str(), "doc.open" | "file.save" | "file.save_as" | "file.export" | "file.save_mesh"))
+            .collect()
+    };
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(defs.len().max(cmd_ids.len()).max(1));
+    let next_def = std::sync::atomic::AtomicUsize::new(0);
+    let next_cmd = std::sync::atomic::AtomicUsize::new(0);
+    let n: usize = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let values = &values;
+                let defs = &defs;
+                let cmd_ids = &cmd_ids;
+                let next_def = &next_def;
+                let next_cmd = &next_cmd;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut s = server();
+                        tool(&mut s, "execute", json!({"command": "solid.box", "params": {"length": 10, "width": 10, "height": 10}}));
+                        let mut local_n = 0usize;
+                        loop {
+                            let i = next_def.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(def) = defs.get(i) else { break };
+                            let name = def["name"].as_str().unwrap();
+                            // Hostile strings are relative paths: don't let the sweep write files into the crate.
+                            let writes = matches!(name, "save" | "screenshot" | "export" | "finalize_part");
+                            let keys: Vec<String> =
+                                def["inputSchema"]["properties"].as_object().unwrap().keys().filter(|k| !(writes && *k == "path")).cloned().collect();
+                            for k in &keys {
+                                for v in values {
+                                    let mut args = json!({});
+                                    // Fill the other required arguments with something plausible.
+                                    for r in def["inputSchema"]["required"].as_array().into_iter().flatten() {
+                                        let rk = r.as_str().unwrap();
+                                        args[rk] = if writes && rk == "path" { json!("") } else { json!("Body1") };
+                                    }
+                                    args[k.as_str()] = v.clone();
+                                    if name == "screenshot" && (k == "width" || k == "height") {
+                                        args["view"] = json!("front");
+                                    }
+                                    let r = raw_tool(&mut s, name, args.clone());
+                                    assert!(r.get("result").is_some() || r["error"]["code"].is_i64(), "{name} {args}: {r}");
+                                    local_n += 1;
+                                }
+                            }
+                            if name == "conjure_mode" {
+                                let _ = raw_tool(&mut s, "conjure_mode", json!({"enable": false}));
+                            }
+                        }
+                        // Execute every command with hostile params through MCP too.
+                        let mut cmd_count = 0usize;
+                        loop {
+                            let i = next_cmd.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(id) = cmd_ids.get(i) else { break };
+                            // Reset session periodically so valid hostile payloads don't accumulate O(N^2) history.
+                            if cmd_count.is_multiple_of(32) {
+                                s = server();
+                                tool(&mut s, "execute", json!({"command": "solid.box", "params": {"length": 10, "width": 10, "height": 10}}));
+                            }
+                            cmd_count += 1;
+                            for v in values {
+                                let r = raw_tool(
+                                    &mut s,
+                                    "execute",
+                                    json!({"command": id, "params": {"distance": v.clone(), "edges": v.clone(), "plane": v.clone()}}),
+                                );
+                                assert!(r.get("result").is_some(), "{id}: {r}");
+                            }
+                        }
+                        local_n
+                    })
+                    .expect("spawn hostile mcp worker")
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    });
     assert!(n > 100);
-    // Execute every command with hostile params through MCP too.
-    let cmds = tool(&mut s, "list_commands", json!({}));
-    for c in cmds.as_array().unwrap() {
-        let id = c["id"].as_str().unwrap();
-        if matches!(id, "doc.open" | "file.save" | "file.save_as" | "file.export" | "file.save_mesh") {
-            continue;
-        }
-        for v in hostile_values() {
-            let r = raw_tool(&mut s, "execute", json!({"command": id, "params": {"distance": v.clone(), "edges": v.clone(), "plane": v}}));
-            assert!(r.get("result").is_some(), "{id}: {r}");
-        }
-    }
     // Arguments that are not an object.
-    for v in hostile_values().into_iter().filter(|v| !v.is_object() && !v.is_null()) {
+    let mut s = server();
+    for v in values.into_iter().filter(|v| !v.is_object() && !v.is_null()) {
         let r = call(&mut s, 1, "tools/call", json!({"name": "measure", "arguments": v}));
         assert_eq!(r["error"]["code"], -32602, "{r}");
     }
@@ -5920,6 +5985,7 @@ fn scripted_app(answer: impl Fn(&Value) -> Value + Send + Sync + 'static) -> (St
             log.lock().unwrap().0 += 1;
             let (log, answer) = (log.clone(), answer.clone());
             std::thread::spawn(move || {
+                let _ = stream.set_nodelay(true);
                 let mut out = stream.try_clone().unwrap();
                 let mut r = std::io::BufReader::new(stream);
                 let mut line = String::new();
@@ -5932,7 +5998,9 @@ fn scripted_app(answer: impl Fn(&Value) -> Value + Send + Sync + 'static) -> (St
                     log.lock().unwrap().1.push(what);
                     let mut reply = answer(&req);
                     reply["id"] = req["id"].clone();
-                    if writeln!(out, "{reply}").is_err() {
+                    let mut wire = reply.to_string();
+                    wire.push('\n');
+                    if out.write_all(wire.as_bytes()).is_err() {
                         return;
                     }
                     line.clear();
@@ -12257,20 +12325,28 @@ fn run_script_guide_examples_run_as_documented() {
     let doc = include_str!(concat!(env!("OUT_DIR"), "/package-inputs/skills/solidcraft-modeling/code-mode.md"));
     let blocks: Vec<&str> = doc.split("```ts\n").skip(1).filter_map(|b| b.split("\n```").next()).collect();
     assert_eq!(blocks.len(), 3, "the guide's TypeScript examples");
-    let mut s = server();
-    let r = tool(&mut s, "run_script", json!({"source": blocks[0]}));
-    assert_eq!(r["value"]["holes"], 4, "{r}");
-    assert!((r["value"]["volume"].as_f64().unwrap() - 23335.2).abs() < 0.05, "{r}");
-    assert!(r["steps"].as_array().is_some_and(|s| s.iter().all(|s| s["delta"]["valid"] == true)), "{r}");
-    // The longer plate, tried and not kept.
-    let r = tool(&mut s, "run_script", json!({"source": blocks[1], "dry_run": true}));
-    let mut xs: Vec<i64> = r["value"].as_array().unwrap().iter().map(|x| (x.as_f64().unwrap() * 1000.0).round() as i64).collect();
-    xs.sort_unstable();
-    assert_eq!(xs, vec![-52000, -52000, 52000, 52000], "{r}");
-    assert!((volume(&mut s) - 23335.2).abs() < 0.05, "L is back at 80");
-    let r = tool(&mut server(), "run_script", json!({"source": blocks[2]}));
-    assert_eq!(r["value"], 6, "{r}");
-    assert_eq!(r["steps"].as_array().map(Vec::len), Some(7), "{r}");
+    std::thread::scope(|scope| {
+        let h2 = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let r = tool(&mut server(), "run_script", json!({"source": blocks[2]}));
+                assert_eq!(r["value"], 6, "{r}");
+                assert_eq!(r["steps"].as_array().map(Vec::len), Some(7), "{r}");
+            })
+            .expect("spawn guide block 2 worker");
+        let mut s = server();
+        let r = tool(&mut s, "run_script", json!({"source": blocks[0]}));
+        assert_eq!(r["value"]["holes"], 4, "{r}");
+        assert!((r["value"]["volume"].as_f64().unwrap() - 23335.2).abs() < 0.05, "{r}");
+        assert!(r["steps"].as_array().is_some_and(|s| s.iter().all(|s| s["delta"]["valid"] == true)), "{r}");
+        // The longer plate, tried and not kept.
+        let r = tool(&mut s, "run_script", json!({"source": blocks[1], "dry_run": true}));
+        let mut xs: Vec<i64> = r["value"].as_array().unwrap().iter().map(|x| (x.as_f64().unwrap() * 1000.0).round() as i64).collect();
+        xs.sort_unstable();
+        assert_eq!(xs, vec![-52000, -52000, 52000, 52000], "{r}");
+        assert!((volume(&mut s) - 23335.2).abs() < 0.05, "L is back at 80");
+        h2.join().unwrap();
+    });
 }
 
 #[test]

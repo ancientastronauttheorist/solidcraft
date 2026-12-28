@@ -47,6 +47,26 @@ fn cli() -> Command {
     crate::cli_support::command()
 }
 
+fn run_parallel<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(count).max(1);
+    let next = AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<T>>> = (0..count).map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= count {
+                        break;
+                    }
+                    *slots[i].lock().unwrap() = Some(f(i));
+                }
+            });
+        }
+    });
+    slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()
+}
+
 fn json_output(output: Output) -> Value {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     serde_json::from_slice(&output.stdout).unwrap()
@@ -890,26 +910,48 @@ fn snapshot_runs_its_script_on_the_in_design() {
         json_output(cli().arg("snapshot").args(args).arg("--out").arg(&png).args(["--width", "64", "--height", "48"]).output().unwrap());
         std::fs::read(&png).unwrap()
     };
-    // Pictures are drawn on the GPU: without an adapter only the option checks below run.
-    match solidcraft_viewport_gpu::capture::shared(solidcraft_gpu::env::policy().unwrap_or_else(|e| panic!("{e}"))) {
-        Ok(_) => {
-            let alone = shot("alone.png", &[shifted.as_os_str()]);
-            let on_base = shot("on_base.png", &[shifted.as_os_str(), "--in".as_ref(), base.as_os_str()]);
-            let base_only = shot("base.png", &["--in".as_ref(), base.as_os_str()]);
-            assert_ne!(alone, on_base, "the script ran on the --in design");
-            assert_ne!(base_only, on_base);
-        }
+    let has_gpu = match solidcraft_viewport_gpu::capture::shared(solidcraft_gpu::env::policy().unwrap_or_else(|e| panic!("{e}"))) {
+        Ok(_) => true,
         Err(e @ solidcraft_viewport_gpu::GpuError::NoAdapter(_)) if std::env::var_os("SOLIDCRAFT_REQUIRE_GPU").is_none() => {
-            eprintln!("pictures left out: {e}")
+            eprintln!("pictures left out: {e}");
+            false
         }
         Err(e) => panic!("{e}"),
-    }
-    for (bad, says) in [
+    };
+    let bad_cases = [
         (["--frobnicate", "1"], "doesn't take --frobnicate"),
         (["--width", "wide"], "--width must be 16 to 8192"),
         (["second.json", "--no-grid"], "snapshot takes one script or design, and `second.json` is a second one"),
-    ] {
-        let output = cli().arg("snapshot").arg(&base).arg("--out").arg(dir.0.join("x.png")).args(bad).output().unwrap();
+    ];
+    let gpu_count = if has_gpu { 3 } else { 0 };
+    enum ShotOrBad {
+        Png(Vec<u8>),
+        Bad(Output),
+    }
+    let results = run_parallel(gpu_count + bad_cases.len(), |idx| {
+        if idx < gpu_count {
+            let (name, args): (&str, Vec<&std::ffi::OsStr>) = match idx {
+                0 => ("alone.png", vec![shifted.as_os_str()]),
+                1 => ("on_base.png", vec![shifted.as_os_str(), "--in".as_ref(), base.as_os_str()]),
+                _ => ("base.png", vec!["--in".as_ref(), base.as_os_str()]),
+            };
+            ShotOrBad::Png(shot(name, &args))
+        } else {
+            let (bad, _) = bad_cases[idx - gpu_count];
+            let out = cli().arg("snapshot").arg(&base).arg("--out").arg(dir.0.join(format!("x-{idx}.png"))).args(bad).output().unwrap();
+            ShotOrBad::Bad(out)
+        }
+    });
+    if has_gpu {
+        let png = |i: usize| match &results[i] {
+            ShotOrBad::Png(p) => p,
+            ShotOrBad::Bad(_) => unreachable!(),
+        };
+        assert_ne!(png(0), png(1), "the script ran on the --in design");
+        assert_ne!(png(2), png(1));
+    }
+    for (i, (_, says)) in bad_cases.iter().enumerate() {
+        let ShotOrBad::Bad(output) = &results[gpu_count + i] else { unreachable!() };
         assert_eq!(output.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&output.stderr).contains(says), "{}", String::from_utf8_lossy(&output.stderr));
     }
@@ -979,61 +1021,84 @@ fn param_check_reaches_every_script_run_takes() {
     std::fs::write(&typo, json!({"commands": [step.clone()]}).to_string()).unwrap();
     let base = dir.0.join("base.solidcraft");
     json_output(cli().arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
-    let saved = dir.0.join("saved.solidcraft");
+    let failing = dir.0.join("failing.json");
+    let fail = json!({"command": "solid.extrude", "params": {"sketch": "Nope"}});
+    std::fs::write(&failing, json!({"commands": [step, fail]}).to_string()).unwrap();
     let start = dir.script();
-    let (typo, base, saved_arg, start) = (typo.to_str().unwrap(), base.to_str().unwrap(), saved.to_str().unwrap(), start.to_str().unwrap());
-    let paths = [&[][..], &["--in", base], &["--in", start], &["--results"], &["--timings"], &["--timings", "--profile"]];
-    let run = |level: Option<&str>, extra: &[&str]| {
-        std::fs::remove_file(&saved).ok();
-        let check = level.map(|l| ["--param-check", l]).into_iter().flatten();
-        cli().args(["run", typo, "--save", saved_arg]).args(check).args(extra).output().unwrap()
-    };
+    let (typo, base, start) = (typo.to_str().unwrap(), base.to_str().unwrap(), start.to_str().unwrap());
+    let paths: [&[&str]; 6] = [&[], &["--in", base], &["--in", start], &["--results"], &["--timings"], &["--timings", "--profile"]];
+    let fail_extras: [&[&str]; 2] = [&[], &["--timings"]];
+    let bad_levels: [(&[&str], &str); 2] = [
+        (&["--param-check", "loud"], "--param-check wants off, warn or strict, not `loud`"),
+        (&["--param-check"], "run: --param-check wants off, warn or strict"),
+    ];
+    // Run all 17 independent CLI invocations concurrently (each using its own save path).
+    let total = 1 + paths.len() + paths.len() + fail_extras.len() + bad_levels.len();
+    let outputs: Vec<(Output, Option<PathBuf>)> = run_parallel(total, |idx| {
+        if idx == 0 {
+            let saved = dir.0.join("saved-off.solidcraft");
+            let out = cli().args(["run", typo, "--save"]).arg(&saved).output().unwrap();
+            (out, Some(saved))
+        } else if idx <= paths.len() {
+            let extra = paths[idx - 1];
+            let saved = dir.0.join(format!("saved-warn-{idx}.solidcraft"));
+            let out = cli().args(["run", typo, "--save"]).arg(&saved).args(["--param-check", "warn"]).args(extra).output().unwrap();
+            (out, Some(saved))
+        } else if idx <= 2 * paths.len() {
+            let extra = paths[idx - 1 - paths.len()];
+            let saved = dir.0.join(format!("saved-strict-{idx}.solidcraft"));
+            let out = cli().args(["run", typo, "--save"]).arg(&saved).args(["--param-check", "strict"]).args(extra).output().unwrap();
+            (out, Some(saved))
+        } else if idx <= 2 * paths.len() + fail_extras.len() {
+            let extra = fail_extras[idx - 1 - 2 * paths.len()];
+            let out = cli().arg("run").arg(&failing).args(["--param-check", "warn"]).args(extra).output().unwrap();
+            (out, None)
+        } else {
+            let (bad, _) = bad_levels[idx - 1 - 2 * paths.len() - fail_extras.len()];
+            let out = cli().args(["run", typo]).args(bad).output().unwrap();
+            (out, None)
+        }
+    });
 
     // Off, the default: the step runs as it always has, without a word.
-    let off = run(None, &[]);
+    let (off, off_saved) = &outputs[0];
     assert!(off.status.success() && !String::from_utf8_lossy(&off.stderr).contains("operaton"), "{off:?}");
-    assert_eq!(body_count(&saved), 1);
+    assert_eq!(body_count(off_saved.as_ref().unwrap()), 1);
 
     // Warn: each path runs the step, saves, and reports it on stderr; `--results` keeps it too.
-    for extra in paths {
-        let output = run(Some("warn"), extra);
+    for (i, extra) in paths.iter().enumerate() {
+        let (output, saved) = &outputs[1 + i];
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{extra:?}: {stderr}");
         assert!(stderr.contains("step 1: unknown key `operaton`; did you mean `operation`?"), "{extra:?}: {stderr}");
-        assert!(saved.exists(), "{extra:?}");
-        if extra == ["--results"] {
+        assert!(saved.as_ref().unwrap().exists(), "{extra:?}");
+        if *extra == ["--results"] {
             let results: Value = serde_json::from_slice(&output.stdout).unwrap();
             assert!(results[0]["param_warnings"][0].as_str().is_some_and(|w| w.contains("operaton")), "{results}");
         }
     }
 
     // Strict: on each path the run stops at the step, and nothing is written.
-    for extra in paths {
-        let output = run(Some("strict"), extra);
+    for (i, extra) in paths.iter().enumerate() {
+        let (output, saved) = &outputs[1 + paths.len() + i];
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{extra:?}: {stderr}");
         assert!(stderr.contains("unknown key `operaton`"), "{extra:?}: {stderr}");
-        assert!(!saved.exists(), "{extra:?}");
+        assert!(!saved.as_ref().unwrap().exists(), "{extra:?}");
     }
 
     // Warn, with a later step that fails: the run fails, and the first step's warning is still
     // reported, timed or not.
-    let failing = dir.0.join("failing.json");
-    let fail = json!({"command": "solid.extrude", "params": {"sketch": "Nope"}});
-    std::fs::write(&failing, json!({"commands": [step, fail]}).to_string()).unwrap();
-    for extra in [&[][..], &["--timings"]] {
-        let output = cli().arg("run").arg(&failing).args(["--param-check", "warn"]).args(extra).output().unwrap();
+    for (i, extra) in fail_extras.iter().enumerate() {
+        let (output, _) = &outputs[1 + 2 * paths.len() + i];
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{extra:?}: {stderr}");
         assert!(stderr.contains("step 1: unknown key `operaton`") && stderr.contains("no sketch `Nope`"), "{extra:?}: {stderr}");
     }
 
     // A level it doesn't know and a missing value fail.
-    for (bad, says) in [
-        (&["--param-check", "loud"][..], "--param-check wants off, warn or strict, not `loud`"),
-        (&["--param-check"], "run: --param-check wants off, warn or strict"),
-    ] {
-        let output = cli().args(["run", typo]).args(bad).output().unwrap();
+    for (i, (bad, says)) in bad_levels.iter().enumerate() {
+        let (output, _) = &outputs[1 + 2 * paths.len() + fail_extras.len() + i];
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{bad:?}: {stderr}");
         assert!(stderr.contains(says), "{bad:?}: {stderr}");

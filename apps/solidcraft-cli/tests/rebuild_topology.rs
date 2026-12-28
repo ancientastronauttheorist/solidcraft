@@ -67,8 +67,8 @@ fn errors(s: &Session) -> Vec<u64> {
     s.model.results.iter().filter(|r| r.error.is_some()).map(|r| r.id).collect()
 }
 
-/// The corpus's designs, as sessions.
-fn designs() -> Vec<(String, Session)> {
+/// The corpus's design file paths, sorted.
+fn design_paths() -> Vec<PathBuf> {
     let root = root();
     let mut out = Vec::new();
     for dir in ["apps/solidcraft-cli/tests/corpus", "tests/action_matrix/designs"] {
@@ -82,23 +82,25 @@ fn designs() -> Vec<(String, Session)> {
             })
             .collect();
         files.sort();
-        for p in files {
-            let name = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
-            let s = if solidcraft_engine::io::is_design_container_path(&p) {
-                open(&p)
-            } else {
-                let mut s = crate::cli_support::session();
-                let script: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
-                s.run_script(&script).unwrap_or_else(|e| panic!("{name}: {e}"));
-                if s.active_sketch.is_some() {
-                    let _ = s.execute("sketch.finish", &json!({}));
-                }
-                s
-            };
-            out.push((name, s));
-        }
+        out.extend(files);
     }
     out
+}
+
+fn load_design(p: &Path) -> (String, Session) {
+    let name = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let s = if solidcraft_engine::io::is_design_container_path(p) {
+        open(p)
+    } else {
+        let mut s = crate::cli_support::session();
+        let script: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+        s.run_script(&script).unwrap_or_else(|e| panic!("{name}: {e}"));
+        if s.active_sketch.is_some() {
+            let _ = s.execute("sketch.finish", &json!({}));
+        }
+        s
+    };
+    (name, s)
 }
 
 /// For each design and its first length parameter that edits cleanly (the user's first): the parameter
@@ -106,38 +108,57 @@ fn designs() -> Vec<(String, Session)> {
 /// original topology.
 #[test]
 fn a_parameter_edit_rebuilds_like_a_fresh_build_and_reverts_exactly() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     let dir = scratch_dir("corpus");
-    let mut problems = Vec::new();
-    let mut checked = 0;
-    for (name, s) in designs() {
-        let original = topology(&s);
-        let before = errors(&s);
-        let mut params: Vec<_> = s.doc.params.iter().filter(|p| p.unit == "mm").cloned().collect();
-        params.sort_by_key(|p| p.model);
-        let mut tried = 0;
-        for p in params {
-            if tried == 1 {
-                break;
-            }
-            let mut t = s.scratch();
-            let expr = format!("({}) * 1.1", p.expr);
-            if t.execute("parameters.change", &json!({"name": p.name, "expression": expr})).is_err() || errors(&t) != before {
-                continue;
-            }
-            tried += 1;
-            checked += 1;
-            let edited = topology(&t);
-            let fresh = topology(&rebuilt(&t, &dir.join(format!("{name}-{}.solidcraft", p.name))));
-            if edited != fresh {
-                problems.push(format!("{name}: {} = {expr}: edited {edited:?}\n  fresh {fresh:?}", p.name));
-            }
-            t.execute("parameters.change", &json!({"name": p.name, "expression": p.expr})).unwrap();
-            let back = topology(&t);
-            if back != original {
-                problems.push(format!("{name}: {} back to {}: {back:?}\n  original {original:?}", p.name, p.expr));
-            }
+    let paths = design_paths();
+    let next = AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(paths.len()).max(1);
+    let results: Mutex<Vec<(usize, usize, Vec<String>)>> = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(p) = paths.get(idx) else { break };
+                    let (name, s) = load_design(p);
+                    let original = topology(&s);
+                    let before = errors(&s);
+                    let mut params: Vec<_> = s.doc.params.iter().filter(|p| p.unit == "mm").cloned().collect();
+                    params.sort_by_key(|p| p.model);
+                    let mut tried = 0;
+                    let mut local_problems = Vec::new();
+                    for param in params {
+                        if tried == 1 {
+                            break;
+                        }
+                        let mut t = s.scratch();
+                        let expr = format!("({}) * 1.1", param.expr);
+                        if t.execute("parameters.change", &json!({"name": param.name, "expression": expr})).is_err() || errors(&t) != before {
+                            continue;
+                        }
+                        tried += 1;
+                        let edited = topology(&t);
+                        let fresh = topology(&rebuilt(&t, &dir.join(format!("{idx}-{name}-{}.solidcraft", param.name))));
+                        if edited != fresh {
+                            local_problems.push(format!("{name}: {} = {expr}: edited {edited:?}\n  fresh {fresh:?}", param.name));
+                        }
+                        t.execute("parameters.change", &json!({"name": param.name, "expression": param.expr})).unwrap();
+                        let back = topology(&t);
+                        if back != original {
+                            local_problems.push(format!("{name}: {} back to {}: {back:?}\n  original {original:?}", param.name, param.expr));
+                        }
+                    }
+                    results.lock().unwrap().push((idx, tried, local_problems));
+                }
+            });
         }
-    }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|(idx, _, _)| *idx);
+    let checked: usize = results.iter().map(|(_, c, _)| *c).sum();
+    let problems: Vec<String> = results.into_iter().flat_map(|(_, _, p)| p).collect();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(checked >= 8, "only {checked} parameter edits checked");
     assert!(problems.is_empty(), "{}", problems.join("\n"));

@@ -555,7 +555,7 @@ fn t4812_builds_side_by_side_place_alike_to_the_bit() {
     let (_, source) = designs().into_iter().find(|(n, _)| n == name).expect("t4812 is in the corpus");
     let places = || -> Vec<(String, [u64; 4])> {
         let s = load(&source).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
-        build(s).names.iter().map(|(n, at)| (n.clone(), at.map(f64::to_bits))).collect()
+        s.model.state().bodies.iter().flat_map(placed_names).map(|(n, at)| (n, at.map(f64::to_bits))).collect()
     };
     let builds: Vec<Vec<(String, [u64; 4])>> = std::thread::scope(|scope| {
         let builds: Vec<_> =

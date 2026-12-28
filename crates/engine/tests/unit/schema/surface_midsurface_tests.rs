@@ -333,20 +333,36 @@ fn wall_on_a_plate_with(command: &str, change: Value) -> (f64, String) {
 /// is 100 x 60 = 6000 mm², and the wall's at y = 30 runs from z = 2 to 44: 100 x 42 = 4200.
 #[test]
 fn a_small_pad_or_recess_leaves_the_wall_built() {
+    let base = design(&[
+        ("solid.box", json!({"corner": [0, 0, 0], "length": 100, "width": 60, "height": 4, "body_name": "Part"})),
+        ("solid.box", json!({"corner": [0, 28.5, 4], "length": 100, "width": 3, "height": 40, "operation": "join", "targets": ["Part"]})),
+    ]);
     let pad = |d: f64| json!({"corner": [45, 31.5, 20], "length": 10, "width": d, "height": 10, "operation": "join", "targets": ["Part"]});
     let recess = json!({"corner": [45, 30.5, 20], "length": 10, "width": 1, "height": 10, "operation": "cut", "targets": ["Part"]});
-    for change in [pad(0.5), pad(1.0), pad(2.0), recess] {
-        let (area, warning) = wall_on_a_plate(change.clone());
+    let cases = [
+        ("solid.box", pad(0.5)),
+        ("solid.box", pad(1.0)),
+        ("solid.box", pad(2.0)),
+        ("solid.box", recess),
+        ("solid.cylinder", json!({"base": [50, 31.0, 25], "axis": "Y", "radius": 5, "height": 1.5, "operation": "join", "targets": ["Part"]})),
+        ("solid.cylinder", json!({"base": [50, 31.0, 25], "axis": "Y", "radius": 5, "height": 1.0, "operation": "join", "targets": ["Part"]})),
+        ("solid.cylinder", json!({"base": [50, 30.5, 25], "axis": "Y", "radius": 5, "height": 1.0, "operation": "cut", "targets": ["Part"]})),
+    ];
+    let results = crate::run_parallel(cases.len(), |idx| {
+        let (command, ref change) = cases[idx];
+        let mut s = base.scratch();
+        s.execute(command, change).unwrap_or_else(|e| panic!("{command} {change}: {e}"));
+        let reply = s.execute("surface.midsurface", &json!({"body": "Part", "body_name": "Mid"})).unwrap_or_else(|e| panic!("{e}"));
+        let warning = reply.get("warning").and_then(Value::as_str).unwrap_or_default().to_string();
+        let state = s.model.state();
+        let mid = state.body("Mid").unwrap_or_else(|| panic!("no midsurface: {reply}"));
+        (solidcraft_kernel::measure(&mid.body).unwrap_or_else(|e| panic!("{e}")).area, warning)
+    });
+    for ((_, change), (area, warning)) in cases.iter().zip(&results) {
         assert!((area - 10_200.0).abs() < 1e-6, "{change}: {area}, {warning}");
     }
-    // A round one of radius 5 covers 25 pi, 78.5 mm², a fiftieth.
-    for (y, height, operation) in [(31.0, 1.5, "join"), (31.0, 1.0, "join"), (30.5, 1.0, "cut")] {
-        let round = json!({"base": [50, y, 25], "axis": "Y", "radius": 5, "height": height, "operation": operation, "targets": ["Part"]});
-        let (area, warning) = wall_on_a_plate_with("solid.cylinder", round.clone());
-        assert!((area - 10_200.0).abs() < 1e-6, "{round}: {area}, {warning}");
-    }
     // The pad whose pair is within the thickness limit is said to be left.
-    let (_, warning) = wall_on_a_plate(pad(1.0));
+    let warning = &results[1].1;
     assert!(warning.contains("need a decision"), "{warning}");
 }
 
@@ -1844,7 +1860,12 @@ fn a_filleted_ribbed_floors_rib_pairs_build_despite_local_sphere_patches() {
     ]});
     s.run_script(&script).unwrap_or_else(|e| panic!("{e}"));
     assert!(s.model.state().body("Part").is_some_and(|b| b.is_closed()));
-    let analysis = s.execute("surface.midsurface_analyze", &json!({"body": "Part"})).unwrap_or_else(|e| panic!("{e}"));
+    let (analysis, built) = std::thread::scope(|scope| {
+        let mut s_an = s.scratch();
+        let j_an = scope.spawn(move || s_an.execute("surface.midsurface_analyze", &json!({"body": "Part"})).unwrap_or_else(|e| panic!("{e}")));
+        let built = s.execute("surface.midsurface", &json!({"body": "Part", "body_name": "Mid"})).unwrap_or_else(|e| panic!("{e}"));
+        (j_an.join().unwrap(), built)
+    });
     let pairs = analysis.get("pairs").and_then(Value::as_array).unwrap_or_else(|| panic!("{analysis}"));
     // The crossing splits each rib into two walls: four pairs, between x = +/-1.5 or
     // y = +/-1.5. The floor is 4 thick, so the 3 mm pairs identify just these rib walls.
@@ -1856,7 +1877,6 @@ fn a_filleted_ribbed_floors_rib_pairs_build_despite_local_sphere_patches() {
     // No pairs remain review in this reproduction (the four floor pairs are high too).
     // Ball patches 30..33 remain uncovered, not paired: they are neither planes nor
     // cylinders. The exact ray can intersect them; their presence must not stop the rib sheets.
-    let built = s.execute("surface.midsurface", &json!({"body": "Part", "body_name": "Mid"})).unwrap_or_else(|e| panic!("{e}"));
     let bodies = built.get("created_bodies").and_then(Value::as_array).unwrap_or_else(|| panic!("{built}"));
     assert_eq!(bodies.len(), 1, "{built}");
     let name = bodies[0].as_str().unwrap_or_else(|| panic!("{built}"));
@@ -1922,7 +1942,9 @@ fn a_floor_beside_a_wall_twice_as_thick_in_places_reaches_every_halfway_plane() 
     let issue: &[(f64, f64)] = &[(36.0, 1.0), (38.4, 2.0), (45.6, 1.0)];
     let twice: &[(f64, f64)] = &[(20.0, 1.0), (25.0, 2.0), (30.0, 1.0), (15.0, 2.0), (30.0, 1.0)];
     let thick_ends: &[(f64, f64)] = &[(40.0, 2.0), (30.0, 1.0), (50.0, 2.0)];
-    for (lengths, turned) in [(issue, false), (issue, true), (twice, false), (thick_ends, false)] {
+    let cases = [(issue, false), (issue, true), (twice, false), (thick_ends, false)];
+    crate::run_parallel(cases.len(), |idx| {
+        let (lengths, turned) = cases[idx];
         let t = 3.0;
         let mut commands = vec![("solid.box", json!({"corner": [0, -30, 0], "length": 120, "width": 60, "height": 2, "body_name": "P"}))];
         let (mut x, mut expected) = (0.0, 0.0);
@@ -1950,7 +1972,7 @@ fn a_floor_beside_a_wall_twice_as_thick_in_places_reaches_every_halfway_plane() 
         }
         let [floor] = floors.as_slice() else { panic!("{lengths:?}, turned {turned}: {floors:?} of {names:?}, {reply}") };
         assert!((floor - expected).abs() < 1e-6, "{lengths:?}, turned {turned}: {floor} against {expected}, {reply}");
-    }
+    });
 }
 
 /// A floor whose edge beside one length of a wall (12.2 long, from x = 57.2) still stops 1.4625 mm

@@ -2338,9 +2338,8 @@ fn saved_sketch_holes_keep_legacy_tie_break_and_look_ahead_order() {
 }
 
 #[cfg(feature = "solidcore")]
-/// Build a ring sector (r 988..1000+eps, z -85..5, -63°..-45°) and drill two through countersunk
-/// holes (Ø 6.6, cs Ø 12.4, 90°) from a sketch on the plane tangent to r = 1000 at θ = -60.95°.
-fn ring_sector_with_tangent_countersink(eps: f64, inward_plane_normal: bool, flip: bool) -> (Session, f64) {
+/// Build the ring sector base (r 988..1000+eps, z -85..5, -63°..-45°) and return `(session, base_vol)`.
+fn ring_sector_base(eps: f64) -> (Session, f64) {
     let mut s = crate::session();
     let (a0, a1) = (-63.0_f64.to_radians(), -45.0_f64.to_radians());
     let (r_in, r_out) = (988.0_f64, 1000.0 + eps);
@@ -2375,7 +2374,13 @@ fn ring_sector_with_tangent_countersink(eps: f64, inward_plane_normal: bool, fli
         assert!(has_outer_radius, "eps = {eps:e}: outer cylindrical face did not keep radius {r_out}");
     }
     let base_vol = body_volume(&mut s, "SectorBody");
+    (s, base_vol)
+}
 
+#[cfg(feature = "solidcore")]
+/// Drill two through countersunk holes (Ø 6.6, cs Ø 12.4, 90°) on a ring-sector session from a
+/// sketch on the plane tangent to r = 1000 at θ = -60.95°.
+fn drill_tangent_countersink(mut s: Session, inward_plane_normal: bool, flip: bool) -> Session {
     let theta = -60.95_f64.to_radians();
     let (c, sn) = (theta.det_cos(), theta.det_sin());
     let x_dir = if inward_plane_normal { [sn, -c, 0.0] } else { [-sn, c, 0.0] };
@@ -2405,7 +2410,7 @@ fn ring_sector_with_tangent_countersink(eps: f64, inward_plane_normal: bool, fli
             "name": "Hole",
         }),
     );
-    (s, base_vol)
+    s
 }
 
 #[cfg(feature = "solidcore")]
@@ -2414,38 +2419,78 @@ fn ring_sector_with_tangent_countersink(eps: f64, inward_plane_normal: bool, fli
 /// amounts (1e-9 .. 1e-6 mm) as well as below and above the tolerance band.
 #[test]
 fn countersunk_hole_on_plane_tangent_to_cylinder_succeeds_across_tolerance_band() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     let bore_area_two = 2.0 * pi() * 3.3 * 3.3;
-    let (mut ref_s, ref_base) = ring_sector_with_tangent_countersink(0.0, false, false);
-    assert_eq!(said(&ref_s, "Hole"), "");
-    let ref_removed = ref_base - body_volume(&mut ref_s, "SectorBody");
+    // Build each unique ring sector once (reused for outward and inward normals via `scratch()`),
+    // and evaluate all 10 epsilons concurrently.
+    let epsilons: [(f64, bool); 10] = [
+        (-1e-7, true),
+        (0.0, true),
+        (1e-9, true),
+        (1e-8, true),
+        (3e-8, true),
+        (6.3e-8, true),
+        (1e-7, true),
+        (4e-7, true),
+        (1e-6, true),
+        (0.1, false),
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(epsilons.len()).max(1);
+    let next = AtomicUsize::new(0);
+    // (eps, outward_removed, Option<inward_removed>)
+    let results: Vec<Mutex<Option<(f64, f64, Option<f64>)>>> = (0..epsilons.len()).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(&(eps, check_inward)) = epsilons.get(i) else { break };
+                            let (base, base_vol) = ring_sector_base(eps);
+                            let check_one = |mut s: Session, label: &str| -> f64 {
+                                assert_eq!(said(&s, "Hole"), "", "{label} eps = {eps:e}");
+                                {
+                                    let state = s.model.state();
+                                    let body = &state.body("SectorBody").unwrap().body;
+                                    assert!(body.validity().is_empty(), "{label} eps = {eps:e}: {:?}", body.validity());
+                                }
+                                base_vol - body_volume(&mut s, "SectorBody")
+                            };
+                            let inward_removed = if check_inward {
+                                Some(check_one(drill_tangent_countersink(base.scratch(), true, false), "inward normal"))
+                            } else {
+                                None
+                            };
+                            let outward_removed = check_one(drill_tangent_countersink(base, false, false), "outward normal");
+                            *results[i].lock().unwrap() = Some((eps, outward_removed, inward_removed));
+                        }
+                    })
+                    .expect("spawn countersunk tolerance worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("countersunk tolerance worker panicked");
+        }
+    });
+    let results: Vec<(f64, f64, Option<f64>)> = results.into_iter().map(|m| m.into_inner().unwrap().unwrap()).collect();
+    let ref_removed = results[1].1;
     assert!((ref_removed - 1045.483).abs() < 0.5, "reference removed volume {ref_removed} mm³");
-
-    // Outward tangent plane normal across the full negative, sub-tolerance, and positive sweep.
-    for eps in [-1e-7, 0.0, 1e-9, 1e-8, 3e-8, 6.3e-8, 1e-7, 4e-7, 1e-6, 0.1] {
-        let (mut s, base_vol) = ring_sector_with_tangent_countersink(eps, false, false);
-        assert_eq!(said(&s, "Hole"), "", "outward normal eps = {eps:e}");
-        {
-            let state = s.model.state();
-            let body = &state.body("SectorBody").unwrap().body;
-            assert!(body.validity().is_empty(), "outward normal eps = {eps:e}: {:?}", body.validity());
-        }
-        let removed = base_vol - body_volume(&mut s, "SectorBody");
+    for (eps, outward_removed, inward_removed) in results {
         let expected = ref_removed + bore_area_two * eps;
-        assert!((removed - expected).abs() < 0.05, "outward normal eps = {eps:e}: removed {removed:.6} mm³, expected {expected:.6} mm³");
-    }
-
-    // Inward tangent plane normal across the sub-tolerance band (drilling inward from the outer face).
-    for eps in [-1e-7, 0.0, 1e-9, 1e-8, 3e-8, 6.3e-8, 1e-7, 4e-7, 1e-6] {
-        let (mut s, base_vol) = ring_sector_with_tangent_countersink(eps, true, false);
-        assert_eq!(said(&s, "Hole"), "", "inward normal eps = {eps:e}");
-        {
-            let state = s.model.state();
-            let body = &state.body("SectorBody").unwrap().body;
-            assert!(body.validity().is_empty(), "inward normal eps = {eps:e}: {:?}", body.validity());
+        assert!(
+            (outward_removed - expected).abs() < 0.05,
+            "outward normal eps = {eps:e}: removed {outward_removed:.6} mm³, expected {expected:.6} mm³"
+        );
+        if let Some(inward_removed) = inward_removed {
+            assert!(
+                (inward_removed - expected).abs() < 0.05,
+                "inward normal eps = {eps:e}: removed {inward_removed:.6} mm³, expected {expected:.6} mm³"
+            );
         }
-        let removed = base_vol - body_volume(&mut s, "SectorBody");
-        let expected = ref_removed + bore_area_two * eps;
-        assert!((removed - expected).abs() < 0.05, "inward normal eps = {eps:e}: removed {removed:.6} mm³, expected {expected:.6} mm³");
     }
 }
 
@@ -2455,26 +2500,52 @@ fn countersunk_hole_on_plane_tangent_to_cylinder_succeeds_across_tolerance_band(
 /// boolean radial-sector culling.
 #[test]
 fn countersunk_hole_on_plane_tangent_to_cylinder_with_flip_succeeds_across_tolerance_band() {
-    for inward in [false, true] {
-        for eps in [0.0, 1e-9, 1e-8, 6.3e-8, 4e-7] {
-            let (mut s, base_vol) = ring_sector_with_tangent_countersink(eps, inward, true);
-            {
-                let id = s.doc.find_feature("Hole").unwrap().id;
-                let res = s.model.result(id).unwrap();
-                assert!(res.error.is_none(), "inward={inward} eps={eps:e}: {:?}", res.error);
-                assert!(
-                    res.warning.as_deref().is_some_and(|w| w.contains("remove no material")),
-                    "inward={inward} eps={eps:e}: expected no-material warning, got {:?}",
-                    res.warning
-                );
-                let state = s.model.state();
-                let body = &state.body("SectorBody").unwrap().body;
-                assert!(body.validity().is_empty(), "inward={inward} eps={eps:e}: {:?}", body.validity());
-            }
-            let after_vol = body_volume(&mut s, "SectorBody");
-            assert!((after_vol - base_vol).abs() < 1e-3, "inward={inward} eps={eps:e}: flipped hole changed volume {base_vol} -> {after_vol}");
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let epsilons = [0.0_f64, 1e-9, 1e-8, 6.3e-8, 4e-7];
+    // Build each ring sector once and evaluate all 5 epsilons × 2 normals concurrently.
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(epsilons.len()).max(1);
+    let next = AtomicUsize::new(0);
+    let check_flipped = |mut s: Session, base_vol: f64, inward: bool, eps: f64| {
+        {
+            let id = s.doc.find_feature("Hole").unwrap().id;
+            let res = s.model.result(id).unwrap();
+            assert!(res.error.is_none(), "inward={inward} eps={eps:e}: {:?}", res.error);
+            assert!(
+                res.warning.as_deref().is_some_and(|w| w.contains("remove no material")),
+                "inward={inward} eps={eps:e}: expected no-material warning, got {:?}",
+                res.warning
+            );
+            let state = s.model.state();
+            let body = &state.body("SectorBody").unwrap().body;
+            assert!(body.validity().is_empty(), "inward={inward} eps={eps:e}: {:?}", body.validity());
         }
-    }
+        let after_vol = body_volume(&mut s, "SectorBody");
+        assert!((after_vol - base_vol).abs() < 1e-3, "inward={inward} eps={eps:e}: flipped hole changed volume {base_vol} -> {after_vol}");
+    };
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(&eps) = epsilons.get(i) else { break };
+                            let (base, base_vol) = ring_sector_base(eps);
+                            let s_in = drill_tangent_countersink(base.scratch(), true, true);
+                            let s_out = drill_tangent_countersink(base, false, true);
+                            check_flipped(s_out, base_vol, false, eps);
+                            check_flipped(s_in, base_vol, true, eps);
+                        }
+                    })
+                    .expect("spawn flipped countersunk worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("flipped countersunk worker panicked");
+        }
+    });
 }
 
 /// A start 1.5 mm in the air beside a cylinder's side is in the air whatever the cylinder's size:

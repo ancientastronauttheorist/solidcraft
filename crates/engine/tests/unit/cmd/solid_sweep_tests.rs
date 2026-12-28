@@ -299,17 +299,31 @@ fn a_solid_sweep_makes_a_new_component_and_keeps_what_it_cut() {
 /// gives (#36423).
 #[test]
 fn a_torus_carried_along_a_line_keeps_its_holes_track() {
-    let mut s = crate::session();
-    run(&mut s, "solid.torus", json!({"major": 3, "minor": 1, "body_name": "Ring"}));
-    run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Path"}));
-    run(&mut s, "sketch.line", json!({"points": [[0, 0], [9, 0]], "ids": ["a"]}));
-    run(&mut s, "sketch.finish", json!({}));
-    run(&mut s, "solid.solid_sweep", json!({"tool": "Ring", "motion": "path", "path_sketch": "Path", "path": ["a"], "body_name": "Swept"}));
-    run(&mut s, "solid.solid_sweep", json!({"tool": "Ring", "motion": "slide", "direction": [1, 0, 0], "distance": 9, "body_name": "Slid"}));
+    let mut s_swept = crate::session();
+    run(&mut s_swept, "solid.torus", json!({"major": 3, "minor": 1, "body_name": "Ring"}));
+    run(&mut s_swept, "sketch.create", json!({"plane": "XY", "name": "Path"}));
+    run(&mut s_swept, "sketch.line", json!({"points": [[0, 0], [9, 0]], "ids": ["a"]}));
+    run(&mut s_swept, "sketch.finish", json!({}));
+    let mut s_slid = s_swept.scratch();
+    let (v_swept, v_slid) = std::thread::scope(|scope| {
+        let h = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                run(
+                    &mut s_slid,
+                    "solid.solid_sweep",
+                    json!({"tool": "Ring", "motion": "slide", "direction": [1, 0, 0], "distance": 9, "body_name": "Slid"}),
+                );
+                volume_of(&s_slid, "Slid")
+            })
+            .expect("spawn torus slide worker");
+        run(&mut s_swept, "solid.solid_sweep", json!({"tool": "Ring", "motion": "path", "path_sketch": "Path", "path": ["a"], "body_name": "Swept"}));
+        let v_swept = volume_of(&s_swept, "Swept");
+        (v_swept, h.join().expect("torus slide worker panicked"))
+    });
     let pi = std::f64::consts::PI;
     let expected = 108.0 + 9.0 * pi + pi * (18.0 + 3.0 * pi + 4.0 / 3.0);
-    for name in ["Swept", "Slid"] {
-        let v = volume_of(&s, name);
+    for (name, v) in [("Swept", v_swept), ("Slid", v_slid)] {
         assert!((v - expected).abs() < 1e-6 * expected, "{name}: {v} (closed form {expected})");
     }
 }
@@ -320,25 +334,50 @@ fn a_torus_carried_along_a_line_keeps_its_holes_track() {
 /// silhouette, `36 - 2(1 - π/4)`.
 #[test]
 fn a_mill_with_a_filleted_rim_is_swept() {
-    let mut s = crate::session();
-    run(&mut s, "solid.cylinder", json!({"base": [0, 0, 0], "radius": 3, "height": 6, "body_name": "Mill"}));
-    run(&mut s, "solid.fillet", json!({"edges": [[3, 0, 0]], "radius": 1, "body": "Mill"}));
-    run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Line"}));
-    run(&mut s, "sketch.line", json!({"points": [[0, 0], [9, 0]], "ids": ["a"]}));
-    run(&mut s, "sketch.finish", json!({}));
-    run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Arc"}));
-    run(&mut s, "sketch.arc.center_point", json!({"center": [0, 12], "start": [0, 0], "end": [12, 12], "id": "b"}));
-    run(&mut s, "sketch.finish", json!({}));
-    run(&mut s, "solid.solid_sweep", json!({"tool": "Mill", "motion": "path", "path_sketch": "Line", "path": ["a"], "body_name": "Along"}));
-    run(&mut s, "solid.solid_sweep", json!({"tool": "Mill", "motion": "path", "path_sketch": "Arc", "path": ["b"], "body_name": "Round"}));
-    run(&mut s, "solid.solid_sweep", json!({"tool": "Mill", "motion": "slide", "direction": [1, 0, 0], "distance": 9, "body_name": "Slid"}));
+    let mut base = crate::session();
+    run(&mut base, "solid.cylinder", json!({"base": [0, 0, 0], "radius": 3, "height": 6, "body_name": "Mill"}));
+    run(&mut base, "solid.fillet", json!({"edges": [[3, 0, 0]], "radius": 1, "body": "Mill"}));
+    run(&mut base, "sketch.create", json!({"plane": "XY", "name": "Line"}));
+    run(&mut base, "sketch.line", json!({"points": [[0, 0], [9, 0]], "ids": ["a"]}));
+    run(&mut base, "sketch.finish", json!({}));
+    run(&mut base, "sketch.create", json!({"plane": "XY", "name": "Arc"}));
+    run(&mut base, "sketch.arc.center_point", json!({"center": [0, 12], "start": [0, 0], "end": [12, 12], "id": "b"}));
+    run(&mut base, "sketch.finish", json!({}));
+    let (mut s_along, mut s_round, mut s_slid) = (base.scratch(), base.scratch(), base);
+    let (v_along, v_round, v_slid) = std::thread::scope(|scope| {
+        let h_along = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                run(
+                    &mut s_along,
+                    "solid.solid_sweep",
+                    json!({"tool": "Mill", "motion": "path", "path_sketch": "Line", "path": ["a"], "body_name": "Along"}),
+                );
+                volume_of(&s_along, "Along")
+            })
+            .expect("spawn mill along worker");
+        let h_round = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                run(
+                    &mut s_round,
+                    "solid.solid_sweep",
+                    json!({"tool": "Mill", "motion": "path", "path_sketch": "Arc", "path": ["b"], "body_name": "Round"}),
+                );
+                volume_of(&s_round, "Round")
+            })
+            .expect("spawn mill round worker");
+        run(&mut s_slid, "solid.solid_sweep", json!({"tool": "Mill", "motion": "slide", "direction": [1, 0, 0], "distance": 9, "body_name": "Slid"}));
+        let v_slid = volume_of(&s_slid, "Slid");
+        (h_along.join().expect("mill along panicked"), h_round.join().expect("mill round panicked"), v_slid)
+    });
     let pi = std::f64::consts::PI;
     // the corner's moment about the axis: a unit square at 2.5 less a quarter disc at 2 + 4/3π
     let corner = 2.5 - pi / 4.0 * (2.0 + 4.0 / (3.0 * pi));
     let mill = 54.0 * pi - 2.0 * pi * corner;
     let side = 36.0 - 2.0 * (1.0 - pi / 4.0);
-    for (name, way) in [("Along", 9.0), ("Round", 6.0 * pi), ("Slid", 9.0)] {
-        let (v, expected) = (volume_of(&s, name), mill + way * side);
+    for (name, v, way) in [("Along", v_along, 9.0), ("Round", v_round, 6.0 * pi), ("Slid", v_slid, 9.0)] {
+        let expected = mill + way * side;
         assert!((v - expected).abs() < 1e-6 * expected, "{name}: {v} (closed form {expected})");
     }
 }

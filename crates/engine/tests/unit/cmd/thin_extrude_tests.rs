@@ -589,20 +589,48 @@ fn a_thin_groove_with_spline_corner_walls_chamfers_past_its_rim() {
         let body = &s.model.state().bodies[0].body;
         solidcraft_kernel::tangent_chain(body, &[pick]).and_then(|chain| solidcraft_kernel::chamfer(body, &chain, d))
     };
-    let mut s = Session::default();
-    rod_with_slanted_groove(&mut s, 20.0, 0.25);
-    let before = volume(&mut s);
-    assert!(plain(&s).is_err());
-    chamfer(&mut s);
-    let added = volume(&mut s) - before;
-    assert_eq!(body_count(&mut s), 1);
-    let mut deep = Session::default();
-    rod_with_slanted_groove(&mut deep, 21.0, 1.25);
-    let by_plain = solidcraft_kernel::measure(&plain(&deep).unwrap()).unwrap().volume;
-    chamfer(&mut deep);
-    close(volume(&mut deep), by_plain);
-    run(&mut deep, "solid.cylinder", json!({"radius": 20, "height": 60, "base": [0, 0, -55], "operation": "intersect", "targets": ["Main"]}));
-    let want = volume(&mut deep) - before;
+    let ((before, added), deep_vol) = std::thread::scope(|scope| {
+        let h_deep = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let mut deep = Session::default();
+                rod_with_slanted_groove(&mut deep, 21.0, 1.25);
+                let mut deep_chamfer = deep.scratch();
+                let (by_plain, chamfer_vol) = std::thread::scope(|inner| {
+                    let h_plain = std::thread::Builder::new()
+                        .stack_size(8 << 20)
+                        .spawn_scoped(inner, || solidcraft_kernel::measure(&plain(&deep).unwrap()).unwrap().volume)
+                        .expect("spawn deep plain worker");
+                    chamfer(&mut deep_chamfer);
+                    let chamfer_vol = volume(&mut deep_chamfer);
+                    (h_plain.join().expect("deep plain panicked"), chamfer_vol)
+                });
+                close(chamfer_vol, by_plain);
+                run(
+                    &mut deep_chamfer,
+                    "solid.cylinder",
+                    json!({"radius": 20, "height": 60, "base": [0, 0, -55], "operation": "intersect", "targets": ["Main"]}),
+                );
+                volume(&mut deep_chamfer)
+            })
+            .expect("spawn deep rod worker");
+
+        let mut s = Session::default();
+        rod_with_slanted_groove(&mut s, 20.0, 0.25);
+        let before = volume(&mut s);
+        let mut s_chamfer = s.scratch();
+        let (plain_is_err, after) = std::thread::scope(|inner| {
+            let h_plain =
+                std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(inner, || plain(&s).is_err()).expect("spawn shallow plain worker");
+            chamfer(&mut s_chamfer);
+            let after = volume(&mut s_chamfer);
+            assert_eq!(body_count(&mut s_chamfer), 1);
+            (h_plain.join().expect("shallow plain panicked"), after)
+        });
+        assert!(plain_is_err);
+        ((before, after - before), h_deep.join().expect("deep rod worker panicked"))
+    });
+    let want = deep_vol - before;
     assert!(added > 0.0 && (added - want).abs() <= 1e-9 * want, "added {added}, want {want}");
     let bound = d * d / 2.0 * (island_floor_loop_length(19.75) + std::f64::consts::TAU * d);
     assert!(added < bound, "added {added}, bound {bound}");

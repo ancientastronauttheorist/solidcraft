@@ -9264,7 +9264,8 @@ fn a_ball_join_that_comes_out_without_a_volume_is_done_the_other_way() {
 /// turn both cuts take: 0, 40, 45 and 50 degrees of 360.
 #[test]
 fn ball_parts_whose_growth_reaches_a_pole_still_join() {
-    for (radius, [a, b, c], cuts, [into, other], both) in [
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let cases = [
         (6.0, [120, 30, 40], [45, 135], ["A", "B"], 0.0),
         (6.0, [220, 200, 290], [130, 180], ["A", "B"], 40.0),
         (10.876, [180, 90, 45], [135, 90], ["A", "B"], 45.0),
@@ -9273,29 +9274,51 @@ fn ball_parts_whose_growth_reaches_a_pole_still_join() {
         (6.0, [90, 50, 200], [60, 100], ["B", "A"], 50.0),
         (6.0, [120, 50, 150], [45, 160], ["B", "A"], 0.0),
         (6.0, [180, 30, 150], [60, 160], ["B", "A"], 0.0),
-    ] {
-        let want = 4.0 / 3.0 * std::f64::consts::PI * radius * radius * radius * (1.0 - both / 360.0);
-        let mut s = crate::session();
-        let mut run = |command: &str, params: Value| {
-            s.execute(command, &params).unwrap_or_else(|e| panic!("{a} {b} {c}, {cuts:?}: {command}: {e}"));
-        };
-        for name in ["A", "B"] {
-            run("solid.sphere", json!({"center": [0, 0, 0], "radius": radius, "operation": "new", "body_name": name}));
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(cases.len()).max(1);
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(&(radius, [a, b, c], cuts, [into, other], both)) = cases.get(i) else { break };
+                            let want = 4.0 / 3.0 * std::f64::consts::PI * radius * radius * radius * (1.0 - both / 360.0);
+                            let mut s = crate::session();
+                            let mut run = |command: &str, params: Value| {
+                                s.execute(command, &params).unwrap_or_else(|e| panic!("{a} {b} {c}, {cuts:?}: {command}: {e}"));
+                            };
+                            for name in ["A", "B"] {
+                                run("solid.sphere", json!({"center": [0, 0, 0], "radius": radius, "operation": "new", "body_name": name}));
+                            }
+                            for (axis, angle) in [([0, 0, 1], a), ([0, 1, 0], b), ([0, 0, 1], c)] {
+                                run("solid.move", json!({"bodies": ["A"], "axis": axis, "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
+                            }
+                            for (body, tool, angle) in [("A", "QA", cuts[0]), ("B", "QB", cuts[1])] {
+                                run(
+                                    "solid.box",
+                                    json!({"corner": [0, 0, -40], "length": 60, "width": 60, "height": 80, "operation": "new", "body_name": tool}),
+                                );
+                                run("solid.move", json!({"bodies": [tool], "axis": [0, 0, 1], "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
+                                run("solid.combine", json!({"target": body, "tools": [tool], "operation": "cut"}));
+                            }
+                            run("solid.combine", json!({"target": into, "tools": [other], "operation": "join"}));
+                            let state = s.model.state();
+                            assert_eq!(state.bodies.len(), 1, "{a} {b} {c}, {cuts:?}");
+                            let volume = solidcraft_kernel::measure(&state.bodies[0].body).unwrap().volume;
+                            assert!((volume - want).abs() < 1e-6 * want, "{a} {b} {c}, {cuts:?}: {volume}, not {want}");
+                        }
+                    })
+                    .expect("spawn ball pole worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("ball pole worker panicked");
         }
-        for (axis, angle) in [([0, 0, 1], a), ([0, 1, 0], b), ([0, 0, 1], c)] {
-            run("solid.move", json!({"bodies": ["A"], "axis": axis, "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
-        }
-        for (body, tool, angle) in [("A", "QA", cuts[0]), ("B", "QB", cuts[1])] {
-            run("solid.box", json!({"corner": [0, 0, -40], "length": 60, "width": 60, "height": 80, "operation": "new", "body_name": tool}));
-            run("solid.move", json!({"bodies": [tool], "axis": [0, 0, 1], "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
-            run("solid.combine", json!({"target": body, "tools": [tool], "operation": "cut"}));
-        }
-        run("solid.combine", json!({"target": into, "tools": [other], "operation": "join"}));
-        let state = s.model.state();
-        assert_eq!(state.bodies.len(), 1, "{a} {b} {c}, {cuts:?}");
-        let volume = solidcraft_kernel::measure(&state.bodies[0].body).unwrap().volume;
-        assert!((volume - want).abs() < 1e-6 * want, "{a} {b} {c}, {cuts:?}: {volume}, not {want}");
-    }
+    });
 }
 
 /// The joins of #38360: balls of one size and centre, turned against each other, each with a
@@ -9305,28 +9328,42 @@ fn ball_parts_whose_growth_reaches_a_pole_still_join() {
 /// two of two pieces build since #38250; the one of three may still be refused.
 #[test]
 fn joined_ball_pieces_hold_the_whole_ball_or_are_refused() {
-    for (case, script, r, builds) in [
+    let cases = [
         ("two pieces", include_str!("../../../../examples/regressions/ball_pieces_join_1.json"), 120.0_f64, true),
         ("two pieces turned otherwise", include_str!("../../../../examples/regressions/ball_pieces_join_2.json"), 120.0, true),
         ("three pieces", include_str!("../../../../examples/regressions/ball_pieces_join_3.json"), 6.0, false),
-    ] {
-        let script: Value = serde_json::from_str(script).unwrap();
-        let (join, pieces) = script["commands"].as_array().unwrap().split_last().unwrap();
-        let mut s = crate::session();
-        for c in pieces {
-            s.execute(c["command"].as_str().unwrap(), &c["params"]).unwrap_or_else(|e| panic!("{case}: {e}"));
+    ];
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(case, script, r, builds)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let script: Value = serde_json::from_str(script).unwrap();
+                        let (join, pieces) = script["commands"].as_array().unwrap().split_last().unwrap();
+                        let mut s = crate::session();
+                        for c in pieces {
+                            s.execute(c["command"].as_str().unwrap(), &c["params"]).unwrap_or_else(|e| panic!("{case}: {e}"));
+                        }
+                        if let Err(e) = s.execute(join["command"].as_str().unwrap(), &join["params"]) {
+                            assert!(!builds, "{case}: refused: {e}");
+                            println!("{case}: refused: {e}");
+                            return;
+                        }
+                        let state = s.model.state();
+                        assert_eq!(state.bodies.len(), 1, "{case}");
+                        let want = 4.0 / 3.0 * std::f64::consts::PI * (r * r * r);
+                        let got = volume(&s, "A");
+                        assert!((got - want).abs() < 1e-6 * want, "{case}: {got} expected {want}");
+                    })
+                    .expect("spawn ball pieces worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("ball pieces worker panicked");
         }
-        if let Err(e) = s.execute(join["command"].as_str().unwrap(), &join["params"]) {
-            assert!(!builds, "{case}: refused: {e}");
-            println!("{case}: refused: {e}");
-            continue;
-        }
-        let state = s.model.state();
-        assert_eq!(state.bodies.len(), 1, "{case}");
-        let want = 4.0 / 3.0 * std::f64::consts::PI * (r * r * r);
-        let got = volume(&s, "A");
-        assert!((got - want).abs() < 1e-6 * want, "{case}: {got} expected {want}");
-    }
+    });
 }
 
 /// Joins that hold exactly their largest piece, or all of them, stay joins: a ball inside a

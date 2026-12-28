@@ -1987,33 +1987,52 @@ fn sixty_four_open_holes_after_a_far_join_measure_no_hole_space() {
 
 #[test]
 fn the_space_prefilter_never_changes_what_a_callout_reads() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     // Material near a Ø6 through hole (bore radius 3, its space 4 thousandths inside), from
     // well clear to well inside, on top of the plate, over the exit and as a thin web.
     // Whatever the pre-check decides, the answer is the full check's.
     let dists = [3.5, 3.0 + 1e-3, 3.0, 3.0 - 1e-6, 3.0 - 1e-4, 3.0 - 1e-3, 3.0 - 2e-3, 3.0 - 3e-3, 2.996, 2.996 - 1e-6, 2.99, 2.9, 2.0];
+    let mut base = crate::session();
+    through_plate(&mut base);
+    let mut cases: Vec<(f64, &'static str, Value)> = Vec::with_capacity(dists.len() * 3);
     for d in dists {
-        let tops = [
-            ("block on top", json!({"corner": [15.0 + d, 5, 8], "length": 10, "width": 20, "height": 3, "operation": "join"})),
-            ("web on top", json!({"corner": [5, 15.0 + d, 8], "length": 20, "width": 0.2, "height": 3, "operation": "join"})),
-            ("slab at the exit", json!({"corner": [15.0 + d, 0, -3], "length": 10, "width": 30, "height": 3, "operation": "join"})),
-        ];
-        for (what, p) in tops {
-            let mut s = crate::session();
-            through_plate(&mut s);
-            run(&mut s, "solid.box", p);
-            let (c, ms) = same_with_and_without_the_prefilter(&format!("{what} at {d}"), &mut s, "H");
-            if d >= 3.0 {
-                assert_eq!(lines(&c), ["⌀6.00 THRU"], "{what} at {d}: {c}");
-            }
-            if d >= 3.0 + 1e-3 {
-                assert_eq!(ms, 0.0, "{what} at {d} is proved clear without a boolean: {c}");
-            }
-            if d <= 2.9 {
-                assert_eq!(c["status"], "failed", "{what} at {d}: {c}");
-                assert!(ms > 0.0, "{what} at {d} is measured: {c}");
-            }
-        }
+        cases.push((d, "block on top", json!({"corner": [15.0 + d, 5, 8], "length": 10, "width": 20, "height": 3, "operation": "join"})));
+        cases.push((d, "web on top", json!({"corner": [5, 15.0 + d, 8], "length": 20, "width": 0.2, "height": 3, "operation": "join"})));
+        cases.push((d, "slab at the exit", json!({"corner": [15.0 + d, 0, -3], "length": 10, "width": 30, "height": 3, "operation": "join"})));
     }
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(cases.len()).max(1);
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some((d, what, p)) = cases.get(i) else { break };
+                            let mut s = base.scratch();
+                            run(&mut s, "solid.box", p.clone());
+                            let (c, ms) = same_with_and_without_the_prefilter(&format!("{what} at {d}"), &mut s, "H");
+                            if *d >= 3.0 {
+                                assert_eq!(lines(&c), ["⌀6.00 THRU"], "{what} at {d}: {c}");
+                            }
+                            if *d >= 3.0 + 1e-3 {
+                                assert_eq!(ms, 0.0, "{what} at {d} is proved clear without a boolean: {c}");
+                            }
+                            if *d <= 2.9 {
+                                assert_eq!(c["status"], "failed", "{what} at {d}: {c}");
+                                assert!(ms > 0.0, "{what} at {d} is measured: {c}");
+                            }
+                        }
+                    })
+                    .expect("spawn prefilter worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("prefilter worker panicked");
+        }
+    });
 }
 
 #[test]

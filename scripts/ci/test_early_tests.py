@@ -174,9 +174,9 @@ class EarlyTests(unittest.TestCase):
             self.assertEqual((code, want in out), (1, True), (program, tests, ends))
 
     def test_a_build_made_another_way_throws_the_early_results_away(self):
-        moved = self.moved()
-        for real in (listing(*ALL, meta="b"), moved):
-            code, log, reports = self.go(listing(*ALL), wait=True, hang=True, real=real)
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        reals = (listing(*ALL, meta="b"), self.moved())
+        for code, log, reports, _, _, _ in self.go_many([(listing(*ALL), default_what, {"wait": True, "hang": True, "real": real}) for real in reals]):
             self.assertEqual((code, log[-1], reports), (0, self.WHOLE, sorted(ALL)))
 
     def stamped(self, commit):
@@ -223,10 +223,14 @@ class EarlyTests(unittest.TestCase):
         code, log, reports = self.go(data("/t/lib-1", "/t/bin-1"), wait=True, built=new, real=data("/t/lib-2", "/t/bin-2"), paths=True)
         self.assertEqual((code, log[0], log[-1], reports), (
             0, "paths early /t/bin-2 /t/lib-2 /t/solidcraft-cli::integration-1 /t/solidcraft-doc-1", self.LATE, sorted([*ALL, "both", "both::bin/both"])))
-        for order in (new, [new[-1], *new[:-1]]):
-            for lost in ("/t/bin-2", "/t/lib-2"):
-                code, log, _ = self.go(data("/t/lib-1", "/t/bin-1"), built=[b for b in order if b[4] != lost], real=data("/t/lib-2", "/t/bin-2"))
-                self.assertEqual((code, log[0], "nothing started early: both 1 " in self.out), (0, "built", True), lost)
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        calls = [
+            (data("/t/lib-1", "/t/bin-1"), default_what, {"built": [b for b in order if b[4] != lost], "real": data("/t/lib-2", "/t/bin-2")})
+            for order in (new, [new[-1], *new[:-1]])
+            for lost in ("/t/bin-2", "/t/lib-2")
+        ]
+        for (_, _, _), (code, log, _, _, out, _) in zip(calls, self.go_many(calls)):
+            self.assertEqual((code, log[0], "nothing started early: both 1 " in out), (0, "built", True))
 
     def test_two_binaries_of_one_name_start_nothing_early(self):
         twins = listing(*ALL)
@@ -235,12 +239,19 @@ class EarlyTests(unittest.TestCase):
         self.assertIn("no list from an earlier build", self.out)
 
     def test_the_log_names_what_differs(self):
-        self.go(listing(*ALL), wait=True, hang=True, real=listing(*ALL, meta="b"))
-        self.assertIn("differs from the list at /rust-build-meta/note:", self.out)
-        self.go(self.stamped("a"), wait=True, hang=True, real=listing(*ALL), scripts={"sys 1": [], "cli 1": [["COMMIT", "a"]]})
-        self.assertIn("differs from the list at /rust-build-meta/build-script-info:", self.out)
-        self.go(listing(*ALL), wait=True, hang=True, real=self.stamped("a"))
-        self.assertIn("differs from the list at /rust-build-meta/build-script-info:", self.out)
+        default_what = ("run", "--profile", "ci-merge", "--filter", "all()", "--junit", "out/junit.xml")
+        calls = [
+            (listing(*ALL), default_what, {"wait": True, "hang": True, "real": listing(*ALL, meta="b")}),
+            (self.stamped("a"), default_what, {"wait": True, "hang": True, "real": listing(*ALL), "scripts": {"sys 1": [], "cli 1": [["COMMIT", "a"]]}}),
+            (listing(*ALL), default_what, {"wait": True, "hang": True, "real": self.stamped("a")}),
+        ]
+        wants = (
+            "differs from the list at /rust-build-meta/note:",
+            "differs from the list at /rust-build-meta/build-script-info:",
+            "differs from the list at /rust-build-meta/build-script-info:",
+        )
+        for want, res in zip(wants, self.go_many(calls)):
+            self.assertIn(want, res[4])
 
     def test_a_failed_build_fails_and_runs_nothing_more(self):
         code, log, _ = self.go(listing(*ALL), wait=True, hang=True, build=101)
@@ -323,8 +334,10 @@ def _run_parallel_main() -> int:
     results: list[tuple[str, unittest.TestResult]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         results.extend(pool.map(_run_one, parallel))
-    for name in timing:
-        results.append(_run_one(name))
+    # The three timing tests are sleep-bound (near-zero CPU) once `parallel` finishes, so running
+    # them side by side overlaps their sleeps without risking CPU starvation.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(timing))) as pool:
+        results.extend(pool.map(_run_one, timing))
     for _name, res in results:
         for case, tb in (*res.failures, *res.errors):
             failed += 1

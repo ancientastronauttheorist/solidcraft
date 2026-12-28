@@ -403,47 +403,55 @@ fn the_proposed_diameter_is_five_root_t_of_the_thinnest_sheet() {
 #[test]
 fn a_spot_through_a_stack_reaches_both_outer_faces() {
     let stacks: [&[f64]; 2] = [&[1.0, 1.5, 1.0], &[2.0, 0.8, 1.2, 3.0]];
+    let mut cases = Vec::new();
     for t in stacks {
+        for (i, style) in STYLES.iter().enumerate().filter(|(_, s)| s.ball.is_none()) {
+            cases.push((t, i, *style));
+        }
+    }
+    run_cases_parallel(&cases, |&(t, i, style)| {
         let (first, last) = (t[0], t[t.len() - 1]);
         let above: f64 = t.iter().skip(1).sum();
         let d = proposed_spot_diameter(t).unwrap();
-        for (i, style) in STYLES.iter().enumerate().filter(|(_, s)| s.ball.is_none()) {
-            let got = pieces(&SpotWeld { thicknesses: t.to_vec(), diameter: d, ..spot(*style) });
-            // the two outer sheets as a two-sheet spot, plus the pin through the middle
-            let pin = style.pin.map_or(0.0, |p| PI * (p.diameter * d / 2.0).det_powi(2) * (above - last));
-            let want = style_volume(style, (last, first, d)) + pin;
-            let mut sum = 0.0;
-            for piece in &got {
-                let (lo, hi) = extent(&piece.body);
-                let ok = match piece.side {
-                    SpotSide::Upper => (lo - above).abs() < 1e-9,
-                    SpotSide::Lower => (hi + first).abs() < 1e-9,
-                    SpotSide::Through => (lo + first).abs() < 1e-9 && (hi - above).abs() < 1e-9,
-                };
-                assert!(ok, "style {i} on {t:?} {:?}: {lo}..{hi}", piece.side);
-                check(&piece.body, &format!("style {i} on {t:?}"));
-                sum += volume(&piece.body);
-            }
-            close(sum, want, &format!("style {i} on {t:?}"));
+        let got = pieces(&SpotWeld { thicknesses: t.to_vec(), diameter: d, ..spot(style) });
+        // the two outer sheets as a two-sheet spot, plus the pin through the middle
+        let pin = style.pin.map_or(0.0, |p| PI * (p.diameter * d / 2.0).det_powi(2) * (above - last));
+        let want = style_volume(&style, (last, first, d)) + pin;
+        let mut sum = 0.0;
+        for piece in &got {
+            let (lo, hi) = extent(&piece.body);
+            let ok = match piece.side {
+                SpotSide::Upper => (lo - above).abs() < 1e-9,
+                SpotSide::Lower => (hi + first).abs() < 1e-9,
+                SpotSide::Through => (lo + first).abs() < 1e-9 && (hi - above).abs() < 1e-9,
+            };
+            assert!(ok, "style {i} on {t:?} {:?}: {lo}..{hi}", piece.side);
+            check(&piece.body, &format!("style {i} on {t:?}"));
+            sum += volume(&piece.body);
         }
-    }
+        close(sum, want, &format!("style {i} on {t:?}"));
+    });
 }
 
 /// Every look builds on (1, 1.5) and (8, 8) at the proposed diameter and its bodies pass the check;
 /// every look shows on both outer faces, the ball's included.
 #[test]
 fn every_look_builds_and_its_bodies_pass_the_check() {
+    let mut cases = Vec::with_capacity(SpotLook::ALL.len() * 2);
     for look in SpotLook::ALL {
         for (t_u, t_l) in [(1.0, 1.5), (8.0, 8.0)] {
-            let got = pieces(&SpotWeld { thicknesses: vec![t_l, t_u], diameter: proposed_spot_diameter(&[t_l, t_u]).unwrap(), ..spot(look.style()) });
-            let marks = got.iter().filter(|p| p.zone == SpotZone::Core).count();
-            let ball_shows = look == SpotLook::Ball && t_u < 2.0;
-            assert_eq!(marks, if ball_shows { 0 } else { 2 }, "{look:?} on {t_u}/{t_l}");
-            for piece in &got {
-                check(&piece.body, &format!("{look:?}"));
-            }
+            cases.push((look, t_u, t_l));
         }
     }
+    run_cases_parallel(&cases, |&(look, t_u, t_l)| {
+        let got = pieces(&SpotWeld { thicknesses: vec![t_l, t_u], diameter: proposed_spot_diameter(&[t_l, t_u]).unwrap(), ..spot(look.style()) });
+        let marks = got.iter().filter(|p| p.zone == SpotZone::Core).count();
+        let ball_shows = look == SpotLook::Ball && t_u < 2.0;
+        assert_eq!(marks, if ball_shows { 0 } else { 2 }, "{look:?} on {t_u}/{t_l}");
+        for piece in &got {
+            check(&piece.body, &format!("{look:?}"));
+        }
+    });
 }
 
 /// On three sheets the looks without a ball build, marks on both outer faces; the ball looks are
@@ -845,7 +853,7 @@ fn on_flat_square_sheets_the_curved_site_and_bodies_are_the_flat_ones() {
     for (a, b) in flat.sheets.iter().zip(&curved.sheets) {
         assert!((a.sheet, a.near, a.far) == (b.sheet, b.near, b.far) && (a.thickness - b.thickness).abs() < 1e-9, "{a:?} {b:?}");
     }
-    for style in STYLES {
+    run_cases_parallel(&STYLES, |&style| {
         let spot = SpotWeld { at: flat.at, normal: flat.normal, thicknesses: flat.sheets.iter().map(|x| x.thickness).collect(), diameter: D, style };
         let want = pieces(&spot);
         let got = spot_weld_on(both, &curved, D, style).unwrap();
@@ -854,7 +862,7 @@ fn on_flat_square_sheets_the_curved_site_and_bodies_are_the_flat_ones() {
             assert_eq!((g.zone, g.side), (w.zone, w.side));
             close(volume(&g.body), volume(&w.body), "flat stack through the curved path");
         }
-    }
+    });
 }
 
 /// A pressed dome (concentric sphere shells, R 50 to 51.5 below, 51.5 to 52.5 above), picked on
@@ -1171,13 +1179,13 @@ fn marks_thicker_than_a_concave_face_curves_are_refused_with_a_diameter_that_bui
 
 /// Every look on `site` builds with [`spot_weld_on`], each body passing the kernel's check.
 fn every_look_builds_on(sheets: &[&Body], site: &SpotSite, what: &str) {
-    for style in STYLES {
+    run_cases_parallel(&STYLES, |&style| {
         let got = spot_weld_on(sheets, site, D, style).unwrap_or_else(|e| panic!("{what}, {style:?}: {e:?}"));
         assert!(!got.is_empty(), "{what}, {style:?}");
         for piece in &got {
             check(&piece.body, what);
         }
-    }
+    });
 }
 
 /// A sheet whose top is a gentle bump along x (a B-spline profile extruded along y, the wall an

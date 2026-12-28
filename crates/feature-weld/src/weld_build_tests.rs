@@ -2914,30 +2914,53 @@ fn resistance_welds_on_sheets_apart_build_and_tell_the_gap() {
     let parts = [("lower", &lower), ("upper", &upper)];
     let top = face_at(&upper, UP, [0.0, 0.0, 3.0]);
     let area = vec![face("lower", face_at(&lower, UP, [0.0; 3]), [0.0; 3])];
-    for (weld_type, process, size, kind, points) in [
+    let cases = [
         ("spot", None, ("d", 5.0), "point", vec![[2.0, 3.0, 3.0], [-8.0, -6.0, 3.0]]),
         ("spot", Some("23"), ("d", 4.0), "point", vec![[-10.0, 0.0, 3.0], [10.0, 0.0, 3.0]]),
         ("seam", None, ("w", 5.0), "line", vec![[-10.0, 0.0, 3.0], [0.0, 0.0, 3.0], [5.0, 5.0, 3.0]]),
-    ] {
-        let picks = points.iter().map(|&p| face("upper", top, p)).collect();
-        let s = saved(weld_type, &[size], vec![(kind, picks), ("area", area.clone())], |s| s.process = process.map(Into::into));
-        let got = build_weld(&s, &parts).unwrap_or_else(|e| panic!("{weld_type} {process:?}: {e}"));
-        assert!(!got.bodies.is_empty());
-        let gaps: Vec<f64> = got
-            .notices
-            .iter()
-            .filter_map(|n| match n {
-                WeldNotice::FitUp { part, notice: SpotNotice::Gap { gap, .. }, .. } if part == "lower" => Some(*gap),
-                // the seam's path turns a corner, told as before; the spots' places (pg2-4)
-                WeldNotice::Seam(_) | WeldNotice::Sections { .. } => None,
-                n => panic!("{weld_type} {process:?}: {n:?}"),
+    ];
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let cases = &cases;
+                let parts = &parts;
+                let area = &area;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((weld_type, process, size, kind, points)) = cases.get(idx) else { break };
+                            let picks = points.iter().map(|&p| face("upper", top, p)).collect();
+                            let s = saved(weld_type, &[*size], vec![(kind, picks), ("area", area.clone())], |s| s.process = process.map(Into::into));
+                            let got = build_weld(&s, parts).unwrap_or_else(|e| panic!("{weld_type} {process:?}: {e}"));
+                            assert!(!got.bodies.is_empty());
+                            let gaps: Vec<f64> = got
+                                .notices
+                                .iter()
+                                .filter_map(|n| match n {
+                                    WeldNotice::FitUp { part, notice: SpotNotice::Gap { gap, .. }, .. } if part == "lower" => Some(*gap),
+                                    // the seam's path turns a corner, told as before; the spots' places (pg2-4)
+                                    WeldNotice::Seam(_) | WeldNotice::Sections { .. } => None,
+                                    n => panic!("{weld_type} {process:?}: {n:?}"),
+                                })
+                                .collect();
+                            // one per spot or projection, one for the seam
+                            let want = if *weld_type == "seam" { 1 } else { points.len() };
+                            assert_eq!(gaps.len(), want, "{weld_type} {process:?}: {:?}", got.notices);
+                            assert!(gaps.iter().all(|g| (g - 0.5).abs() < 1e-9), "{gaps:?}");
+                        }
+                    })
+                    .expect("spawn resistance weld worker")
             })
             .collect();
-        // one per spot or projection, one for the seam
-        let want = if weld_type == "seam" { 1 } else { points.len() };
-        assert_eq!(gaps.len(), want, "{weld_type} {process:?}: {:?}", got.notices);
-        assert!(gaps.iter().all(|g| (g - 0.5).abs() < 1e-9), "{gaps:?}");
-    }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// W24 wiring review: a spot and a projection weld from one click on the upper sheet's top, no sheet
@@ -4111,23 +4134,57 @@ fn a_fillet_all_around_the_playground_box_section_wraps_its_corners() {
     let one = open + 3.0 * 9.0 * (z / 3.0) * std::f64::consts::FRAC_PI_2 + z.det_powi(3) / 3.0;
     let clicked = [440.0, 560.0, 10.0];
     let mitre_at = |at: Option<[f64; 3]>| at.map(|at| crate::weld::CornerAt { at, corners: "mitred".into() }).into_iter().collect::<Vec<_>>();
-    for (how, line) in [("A edge once", a.clone()), ("B each side's edge", b), ("C faces", c)] {
-        for (order, parts) in [("plate first", parts), ("tube first", [parts[1], parts[0]])] {
-            for (corners, at, want) in [("", None, wrapped), ("mitred", None, mitred), ("", Some(clicked), one)] {
-                let s = saved("fillet", &[("a", 3.0)], vec![("line", line.clone())], |s| {
-                    (s.face, s.ends, s.all_around, s.corners) = ("standard".into(), "square".into(), true, corners.into());
-                    s.corners_at = mitre_at(at);
-                });
-                let bodies = built(&s, &parts);
-                let v: f64 = bodies.iter().map(|b| b.volume_at(1e-9).unwrap()).sum();
-                assert!(
-                    bodies.len() == 1 && (v - want).abs() < 2e-3 * want,
-                    "{how}, {order}, {corners:?} {at:?}: {} bodies, {v} against {want} (open corners {open})",
-                    bodies.len()
-                );
+    let lines = [("A edge once", a.clone()), ("B each side's edge", b), ("C faces", c)];
+    let orders = [("plate first", parts), ("tube first", [parts[1], parts[0]])];
+    let corner_opts = [("", None, wrapped), ("mitred", None, mitred), ("", Some(clicked), one)];
+    let mut cases = Vec::with_capacity(lines.len() * orders.len() * corner_opts.len());
+    for (li, _) in lines.iter().enumerate() {
+        for (oi, _) in orders.iter().enumerate() {
+            for (ci, _) in corner_opts.iter().enumerate() {
+                cases.push((li, oi, ci));
             }
         }
     }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let cases = &cases;
+                let lines = &lines;
+                let orders = &orders;
+                let corner_opts = &corner_opts;
+                let mitre_at = &mitre_at;
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(li, oi, ci)) = cases.get(idx) else { break };
+                            let (how, ref line) = lines[li];
+                            let (order, parts) = orders[oi];
+                            let (corners, at, want) = corner_opts[ci];
+                            let s = saved("fillet", &[("a", 3.0)], vec![("line", line.clone())], |s| {
+                                (s.face, s.ends, s.all_around, s.corners) = ("standard".into(), "square".into(), true, corners.into());
+                                s.corners_at = mitre_at(at);
+                            });
+                            let bodies = built(&s, &parts);
+                            let v: f64 = bodies.iter().map(|b| b.volume_at(1e-9).unwrap()).sum();
+                            assert!(
+                                bodies.len() == 1 && (v - want).abs() < 2e-3 * want,
+                                "{how}, {order}, {corners:?} {at:?}: {} bodies, {v} against {want} (open corners {open})",
+                                bodies.len()
+                            );
+                        }
+                    })
+                    .expect("spawn playground box fillet worker")
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
     // the four corners told for the Weld panel to draw, each one that can turn the other way
     let s = saved("fillet", &[("a", 3.0)], vec![("line", a)], |s| {
         (s.face, s.ends, s.all_around) = ("standard".into(), "square".into(), true);

@@ -314,10 +314,21 @@ fn a_see_through_body_shows_its_section_cap_and_hatch() {
     };
     let lum = |p: [u8; 4]| p[..3].iter().map(|c| u32::from(*c)).sum::<u32>();
     let cap = |img: &[u8]| pixels(img).filter(|p| i32::from(p[0]) - i32::from(p[2]) > 20).count();
+    let solid_session = body(1.0);
+    let solid_home = view::home_camera(&solid_session).unwrap();
+    let solid_renders: Vec<(f64, Vec<u8>)> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
+            let mut cam = solid_home;
+            cam.fov = fov;
+            (fov, c.rgba(&view::scene(&solid_session, &cam).unwrap(), &cam, 300, 220).unwrap())
+        })
+        .collect();
     for opacity in [0.66, 0.3] {
         let s = body(opacity);
-        for fov in [0.0, 0.6] {
-            let mut cam = view::home_camera(&s).unwrap();
+        let home = view::home_camera(&s).unwrap();
+        for (fi, &fov) in [0.0, 0.6].iter().enumerate() {
+            let mut cam = home;
             cam.fov = fov;
             let mut sc = view::scene(&s, &cam).unwrap();
             assert!(sc.meshes.iter().all(|m| m.glass()), "opacity {opacity}: the body is drawn see-through");
@@ -334,10 +345,13 @@ fn a_see_through_body_shows_its_section_cap_and_hatch() {
                 on_top: false,
                 motion_slot: 0,
             });
-            let img = c.rgba(&sc, &cam, 300, 220).unwrap();
+            let (img, cpu) = std::thread::scope(|scope| {
+                let cpu_h = scope.spawn(|| solidcraft_viewport::render(&sc, &cam, 300, 220).rgba);
+                let img = c.rgba(&sc, &cam, 300, 220).unwrap();
+                (img, cpu_h.join().unwrap())
+            });
             let marker = pixels(&img).filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60).count();
             assert_eq!(marker, 0, "opacity {opacity}, fov {fov}: the inside shows through the cut face");
-            let cpu = solidcraft_viewport::render(&sc, &cam, 300, 220).rgba;
             let (gpu_cap, cpu_cap) = (cap(&img), cap(&cpu));
             assert!(gpu_cap > 500, "opacity {opacity}, fov {fov}: cap pixels {gpu_cap}");
             assert!(gpu_cap.abs_diff(cpu_cap) * 10 < cpu_cap, "opacity {opacity}, fov {fov}: GPU cap {gpu_cap} px, CPU {cpu_cap} px");
@@ -354,11 +368,11 @@ fn a_see_through_body_shows_its_section_cap_and_hatch() {
             let (gpu_angle, cpu_angle) = (hatch_angle(&img, 300, (x, y), 10), hatch_angle(&cpu, 300, (x, y), 10));
             assert!(angle_between(gpu_angle, cpu_angle) <= 3.0, "opacity {opacity}, fov {fov}: GPU hatch at {gpu_angle} degrees, CPU at {cpu_angle}");
             // The top the section keeps, behind the cut: blended, so unlike the solid body's.
-            let solid = c.rgba(&view::scene(&body(1.0), &cam).unwrap(), &cam, 300, 220).unwrap();
+            let solid = &solid_renders[fi].1;
             let top = Vec3::new(20.0, 25.0, 20.0);
             assert_ne!(
                 pixel_at(&img, &cam, (300, 220), sc.radius, top),
-                pixel_at(&solid, &cam, (300, 220), sc.radius, top),
+                pixel_at(solid, &cam, (300, 220), sc.radius, top),
                 "opacity {opacity}, fov {fov}: the kept top is see-through"
             );
         }
@@ -375,17 +389,47 @@ fn pixel_index(img: &[u8], w: usize, x: usize, y: usize) -> [u8; 4] {
 /// which the pixels keep their shade, at every step up to half the square.
 fn hatch_angle(rgba: &[u8], w: usize, (cx, cy): (usize, usize), half: usize) -> f64 {
     let lum = |x: usize, y: usize| rgba.get((y * w + x) * 4..(y * w + x) * 4 + 3).map_or(0, |p| p.iter().map(|c| u32::from(*c)).sum::<u32>());
-    let window = || (cy - half..cy + half).flat_map(move |y| (cx - half..cx + half).map(move |x| (x, y)));
-    let (lo, hi) = window().map(|(x, y)| lum(x, y)).fold((u32::MAX, 0), |(a, b), l| (a.min(l), b.max(l)));
-    let dark = |x: usize, y: usize| lum(x, y) * 2 < lo + hi;
+    let x0 = cx - half;
+    let y0 = cy - half;
+    let side = 2 * half;
+    let (mut lo, mut hi) = (u32::MAX, 0u32);
+    let mut lums = vec![0u32; side * side];
+    for dy in 0..side {
+        for dx in 0..side {
+            let l = lum(x0 + dx, y0 + dy);
+            lums[dy * side + dx] = l;
+            lo = lo.min(l);
+            hi = hi.max(l);
+        }
+    }
+    let threshold = lo + hi;
+    let dark_at = |x: usize, y: usize| -> bool {
+        if x >= x0 && x < x0 + side && y >= y0 && y < y0 + side {
+            lums[(y - y0) * side + (x - x0)] * 2 < threshold
+        } else {
+            lum(x, y) * 2 < threshold
+        }
+    };
+    let dark_win: Vec<bool> = lums.iter().map(|&l| l * 2 < threshold).collect();
     let mismatches = |deg: f64| {
         let (c, s) = (deg.to_radians().cos(), -deg.to_radians().sin());
-        (1..=half / 2)
-            .map(|r| {
-                let (dx, dy) = (c * r as f64, s * r as f64);
-                window().filter(|&(x, y)| dark(x, y) != dark((x as f64 + dx).round() as usize, (y as f64 + dy).round() as usize)).count()
-            })
-            .sum::<usize>()
+        let mut total = 0usize;
+        for r in 1..=half / 2 {
+            let (dx, dy) = (c * r as f64, s * r as f64);
+            for wy in 0..side {
+                let y = y0 + wy;
+                let ny = (y as f64 + dy).round() as usize;
+                let row = wy * side;
+                for wx in 0..side {
+                    let x = x0 + wx;
+                    let nx = (x as f64 + dx).round() as usize;
+                    if dark_win[row + wx] != dark_at(nx, ny) {
+                        total += 1;
+                    }
+                }
+            }
+        }
+        total
     };
     (0..180).map(f64::from).min_by_key(|d| mismatches(*d)).unwrap_or(f64::NAN)
 }
@@ -487,8 +531,11 @@ fn pictures_cap_a_cut_that_reaches_past_another_plane() {
             )
             .unwrap();
             sc.part_hatch = None;
-            let img = c.rgba(&sc, &cam, size.0 as u32, size.1 as u32).unwrap();
-            let cpu = solidcraft_viewport::render(&sc, &cam, size.0, size.1).rgba;
+            let (img, cpu) = std::thread::scope(|scope| {
+                let cpu_h = scope.spawn(|| solidcraft_viewport::render(&sc, &cam, size.0, size.1).rgba);
+                let img = c.rgba(&sc, &cam, size.0 as u32, size.1 as u32).unwrap();
+                (img, cpu_h.join().unwrap())
+            });
             for y in (2..19).step_by(2) {
                 for z in (2..top as i32 - 1).step_by(2) {
                     let p = Vec3::new(0.0, f64::from(y), f64::from(z));
@@ -549,17 +596,16 @@ fn a_hidden_surface_body_shows_no_cap() {
         for fov in [0.0, 0.5] {
             let mut cam = view::home_camera(&s).unwrap().looking_from(from);
             cam.fov = fov;
-            let picture = |s: &Session| {
-                let sc = view::scene_with_guides(
-                    s,
-                    &cam,
-                    &s.section,
-                    Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
-                )
-                .unwrap();
-                (c.rgba(&sc, &cam, size.0 as u32, size.1 as u32).unwrap(), solidcraft_viewport::render(&sc, &cam, size.0, size.1).rgba)
-            };
-            let ((gpu, cpu), (want_gpu, want_cpu)) = (picture(&s), picture(&alone));
+            let guides = Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT };
+            let sc_s = view::scene_with_guides(&s, &cam, &s.section, guides).unwrap();
+            let sc_alone = view::scene_with_guides(&alone, &cam, &alone.section, guides).unwrap();
+            let ((gpu, want_gpu), (cpu, want_cpu)) = std::thread::scope(|scope| {
+                let cpu_a = scope.spawn(|| solidcraft_viewport::render(&sc_s, &cam, size.0, size.1).rgba);
+                let cpu_b = scope.spawn(|| solidcraft_viewport::render(&sc_alone, &cam, size.0, size.1).rgba);
+                let gpu = c.rgba(&sc_s, &cam, size.0 as u32, size.1 as u32).unwrap();
+                let want_gpu = c.rgba(&sc_alone, &cam, size.0 as u32, size.1 as u32).unwrap();
+                ((gpu, want_gpu), (cpu_a.join().unwrap(), cpu_b.join().unwrap()))
+            });
             let differ = |a: &[u8], b: &[u8]| pixels(a).zip(pixels(b)).filter(|(a, b)| a != b).count();
             let count = |img: &[u8]| pixels(img).filter(|p| warm(*p)).count();
             assert_eq!((count(&gpu), count(&cpu)), (0, 0), "from {from:?}, fov {fov}: cap pixels on the GPU and the CPU");
@@ -689,21 +735,22 @@ fn a_surface_inside_a_cut_solid_hides_under_the_cap() {
             s.execute("inspect.section", &json!({"plane": {"origin": [20, 0, 0], "normal": [1, 0, 0]}, "hatch": hatch})).unwrap();
         }
         // From the sheet's two sides, looking at the cut face.
+        let home = view::home_camera(&alone).unwrap();
+        let guides = Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT };
         for from in [Vec3::new(1.0, 0.5, 0.6), Vec3::new(1.0, -0.5, 0.6)] {
             for fov in [0.0, 0.6] {
-                let mut cam = view::home_camera(&alone).unwrap().looking_from(from);
+                let mut cam = home.looking_from(from);
                 cam.fov = fov;
-                let picture = |s: &Session| {
-                    let sc = view::scene_with_guides(
-                        s,
-                        &cam,
-                        &s.section,
-                        Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
-                    )
-                    .unwrap();
-                    (c.rgba(&sc, &cam, 300, 220).unwrap(), solidcraft_viewport::render(&sc, &cam, 300, 220).rgba, sc.radius)
-                };
-                let ((gpu, cpu, radius), (want_gpu, want_cpu, _)) = (picture(&with), picture(&alone));
+                let sc_with = view::scene_with_guides(&with, &cam, &with.section, guides).unwrap();
+                let sc_alone = view::scene_with_guides(&alone, &cam, &alone.section, guides).unwrap();
+                let radius = sc_with.radius;
+                let ((gpu, want_gpu), (cpu, want_cpu)) = std::thread::scope(|scope| {
+                    let cpu_a = scope.spawn(|| solidcraft_viewport::render(&sc_with, &cam, 300, 220).rgba);
+                    let cpu_b = scope.spawn(|| solidcraft_viewport::render(&sc_alone, &cam, 300, 220).rgba);
+                    let gpu = c.rgba(&sc_with, &cam, 300, 220).unwrap();
+                    let want_gpu = c.rgba(&sc_alone, &cam, 300, 220).unwrap();
+                    ((gpu, want_gpu), (cpu_a.join().unwrap(), cpu_b.join().unwrap()))
+                });
                 // The sheet stands at y = 20 from z = 0 to 20, so the plane x = 20 cuts it in this
                 // segment, drawn 1.6 px wide: its antialiased pixels lie within 3 px of it. The
                 // sheet's kept 15 mm reach some 20 px or more to its side.
@@ -817,24 +864,20 @@ fn zebra_on_flat_faces_holds_still_while_the_view_turns() {
     let mut s = session(&[("solid.box", json!({"length": 60, "width": 40, "height": 20}))]);
     s.execute("inspect.zebra", &json!({})).unwrap();
     let home = view::home_camera(&s).unwrap();
+    // With grid and axes off, `scene_with_guides` depends only on `cam.half_height()` and
+    // `cam.target`, which stay fixed as `cam.yaw` turns.
+    let sc = view::scene_with_guides(
+        &s,
+        &home,
+        &[],
+        Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
+    )
+    .unwrap();
     let whites: Vec<usize> = (0..24)
         .map(|step| {
             let mut cam = home;
             cam.yaw += f64::from(step) * 0.11_f64.to_radians();
-            let img = c
-                .rgba(
-                    &view::scene_with_guides(
-                        &s,
-                        &cam,
-                        &[],
-                        Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
-                    )
-                    .unwrap(),
-                    &cam,
-                    320,
-                    200,
-                )
-                .unwrap();
+            let img = c.rgba(&sc, &cam, 320, 200).unwrap();
             pixels(&img).filter(|p| p[0] > 225 && p[1] > 225 && p[2] > 225).count()
         })
         .collect();

@@ -40,15 +40,38 @@ fn or_skip(c: Result<&'static Capturer, &'static GpuError>) -> Option<&'static C
 }
 
 /// The device's own depth, then the 24-bit fallback (the same device kind, its own instance).
+/// Both capturers are initialized concurrently on first use so shader compilation overlaps.
 fn capturers() -> Vec<(&'static str, &'static Capturer)> {
     static FALLBACK: OnceLock<solidcraft_viewport_gpu::Result<Capturer>> = OnceLock::new();
-    let Some(own) = or_skip(capture::shared(policy())) else { return Vec::new() };
-    let Some(fallback) = or_skip(FALLBACK.get_or_init(|| Capturer::headless_with_depth(policy(), wgpu::TextureFormat::Depth24PlusStencil8)).as_ref())
-    else {
-        return Vec::new();
-    };
+    let p = policy();
+    let (own, fallback) = std::thread::scope(|scope| {
+        let fb = scope.spawn(|| FALLBACK.get_or_init(|| Capturer::headless_with_depth(p, wgpu::TextureFormat::Depth24PlusStencil8)).as_ref());
+        let own = capture::shared(p);
+        (own, fb.join().unwrap())
+    });
+    let Some(own) = or_skip(own) else { return Vec::new() };
+    let Some(fallback) = or_skip(fallback) else { return Vec::new() };
     eprintln!("GPU: {}, depth {:?} and {:?}", own.adapter_name(), own.depth_format(), fallback.depth_format());
     vec![("own", own), ("24-bit", fallback)]
+}
+
+/// Run `f` across both depth capturers concurrently (each holds its own `wgpu::Device`).
+fn for_each_capturer(f: impl Fn(&'static str, &'static Capturer) + Sync) {
+    let list = capturers();
+    if list.len() <= 1 {
+        for (mode, c) in list {
+            f(mode, c);
+        }
+        return;
+    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = list.into_iter().map(|(mode, c)| scope.spawn(|| f(mode, c))).collect();
+        for h in handles {
+            if let Err(panic) = h.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    });
 }
 
 fn reversed(c: &Capturer) -> bool {
@@ -72,22 +95,6 @@ fn session(script: &[(&str, serde_json::Value)]) -> Session {
     s
 }
 
-fn picture(c: &Capturer, s: &Session, cam: &Camera, w: u32, h: u32) -> Vec<u8> {
-    c.rgba(
-        &view::scene_with_guides(
-            s,
-            cam,
-            &[],
-            Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
-        )
-        .unwrap(),
-        cam,
-        w,
-        h,
-    )
-    .unwrap()
-}
-
 fn differing(a: &[u8], b: &[u8]) -> usize {
     pixels(a).zip(pixels(b)).filter(|(p, q)| p.iter().zip(q).any(|(x, y)| x.abs_diff(*y) > 24)).count()
 }
@@ -106,13 +113,22 @@ fn a_washer_behind_a_plate_stays_hidden_on_a_large_design() {
     let washer = ("solid.cylinder", json!({"radius": 15, "height": 3, "base": [100, 22, 100], "axis": "Y", "body_name": "washer"}));
     let without = session(&plate);
     let with = session(&[plate[0].clone(), plate[1].clone(), plate[2].clone(), washer]);
-    for (mode, c) in capturers() {
-        for fov in [0.0, 0.6] {
+    let guides = Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT };
+    let cases: Vec<(f64, Camera, Scene, Scene)> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
             let cam = Camera { target: Vec3::new(100.0, 10.0, 100.0), yaw: 0.35, pitch: 0.25, roll: 0.0, distance: 450.0, fov, ..Default::default() };
-            let n = differing(&picture(c, &with, &cam, 400, 300), &picture(c, &without, &cam, 400, 300));
+            let sc_with = view::scene_with_guides(&with, &cam, &[], guides).unwrap();
+            let sc_without = view::scene_with_guides(&without, &cam, &[], guides).unwrap();
+            (fov, cam, sc_with, sc_without)
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (fov, cam, sc_with, sc_without) in &cases {
+            let n = differing(&c.rgba(sc_with, cam, 400, 300).unwrap(), &c.rgba(sc_without, cam, 400, 300).unwrap());
             assert_eq!(n, 0, "{mode} depth, fov {fov}: the washer shows through the plate in {n} pixels");
         }
-    }
+    });
 }
 
 /// #1434's second reproduction, in perspective at 10 m: a 2 m plate, a 600 mm washer 12–15 mm
@@ -132,15 +148,18 @@ fn at_ten_metres_a_thin_label_is_whole_and_a_washer_behind_stays_hidden() {
     let cam =
         Camera { target: Vec3::new(1000.0, 5.0, 1000.0), yaw: 0.35, pitch: 0.25, roll: 0.0, distance: 10_000.0, fov: 0.6, ..Default::default() };
     let (w, h) = (800, 600);
-    for (mode, c) in capturers() {
-        let img = picture(c, &with, &cam, w, h);
-        let n = differing(&img, &picture(c, &without, &cam, w, h));
+    let guides = Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT };
+    let sc_with = view::scene_with_guides(&with, &cam, &[], guides).unwrap();
+    let sc_without = view::scene_with_guides(&without, &cam, &[], guides).unwrap();
+    let radius = sc_with.radius;
+    for_each_capturer(|mode, c| {
+        let img = c.rgba(&sc_with, &cam, w, h).unwrap();
+        let n = differing(&img, &c.rgba(&sc_without, &cam, w, h).unwrap());
         assert_eq!(n, 0, "{mode} depth: the washer shows through the plate in {n} pixels");
         if !reversed(c) {
-            continue;
+            return;
         }
         // The label's front face (y = -0.3), sampled inside its outline.
-        let radius = view::scene(&with, &cam).unwrap().radius;
         let mut grey = Vec::new();
         for i in 1..20 {
             for j in 1..20 {
@@ -155,7 +174,7 @@ fn at_ten_metres_a_thin_label_is_whole_and_a_washer_behind_stays_hidden() {
             }
         }
         assert!(grey.is_empty(), "{mode} depth: the label speckles at {} of 361 points: {:?}", grey.len(), &grey[..grey.len().min(5)]);
-    }
+    });
 }
 
 /// A 30 × 40 mm sheet at y = z·tan(`tilt`) (facing the front camera when `tilt` is 0).
@@ -194,25 +213,30 @@ fn red_pixels(c: &Capturer, scene: &Scene, cam: &Camera) -> usize {
 /// or not (#6328: the section's marking pass draws the faces unpushed, then pushes them).
 #[test]
 fn an_edge_on_a_face_draws_whole_at_any_angle() {
-    for (mode, c) in capturers() {
-        for tilt in [0.0_f64, 60.0, 80.0] {
+    let cases: Vec<_> = [0.0_f64, 60.0, 80.0]
+        .into_iter()
+        .flat_map(|tilt| {
             let t = tilt.to_radians().tan();
             // Across the sheet, at z = 5: y = 5·tan(tilt).
             let (a, b) = (Vec3::new(-12.0, 5.0 * t, 5.0), Vec3::new(12.0, 5.0 * t, 5.0));
-            for radius in [30.0, 17_000.0] {
-                for (fov, section) in [0.0, 0.6].into_iter().flat_map(|fov| [(fov, false), (fov, true)]) {
-                    let (on, cam) = front(sheet(tilt.to_radians()), vec![red_line(a, b, false)], radius, fov, section);
-                    let (top, _) = front(sheet(tilt.to_radians()), vec![red_line(a, b, true)], radius, fov, section);
-                    let (shown, all) = (red_pixels(c, &on, &cam), red_pixels(c, &top, &cam));
-                    assert!(all > 50, "{mode}: the line itself ({all} px)");
-                    assert!(
-                        shown * 10 >= all * 9,
-                        "{mode} depth, tilt {tilt}°, radius {radius}, fov {fov}, section {section}: {shown} of {all} px drawn"
-                    );
-                }
-            }
+            let mesh = sheet(tilt.to_radians());
+            [30.0, 17_000.0].into_iter().flat_map(move |radius| {
+                let mesh = mesh.clone();
+                [0.0, 0.6].into_iter().flat_map(|fov| [(fov, false), (fov, true)]).map(move |(fov, section)| {
+                    let (on, cam) = front(mesh.clone(), vec![red_line(a, b, false)], radius, fov, section);
+                    let (top, _) = front(mesh.clone(), vec![red_line(a, b, true)], radius, fov, section);
+                    (tilt, radius, fov, section, on, top, cam)
+                })
+            })
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (tilt, radius, fov, section, on, top, cam) in &cases {
+            let (shown, all) = (red_pixels(c, on, cam), red_pixels(c, top, cam));
+            assert!(all > 50, "{mode}: the line itself ({all} px)");
+            assert!(shown * 10 >= all * 9, "{mode} depth, tilt {tilt}°, radius {radius}, fov {fov}, section {section}: {shown} of {all} px drawn");
         }
-    }
+    });
 }
 
 /// A selected edge's highlight from `a` to `b` on a face of normal `n`, in a highlight scene of
@@ -232,36 +256,47 @@ fn highlight(a: Vec3, b: Vec3, n: Vec3) -> solidcraft_viewport_gpu::view::GpuSce
 fn a_selected_edge_on_a_grazing_face_draws_whole() {
     let reference =
         |a: Vec3, b: Vec3| vec![SceneLine { points: vec![a, b], color: Rgb(255, 0, 0), alpha: 1.0, width: 6.0, on_top: true, motion_slot: 0 }];
-    for (mode, c) in capturers() {
-        for tilt in [60.0_f64, 80.0, 85.0, 88.0] {
+    let grazing: Vec<_> = [60.0_f64, 80.0, 85.0, 88.0]
+        .into_iter()
+        .flat_map(|tilt| {
             let tr = tilt.to_radians();
             let t = tr.tan();
             let n = Vec3::new(0.0, -tr.cos(), tr.sin());
             let (a, b) = (Vec3::new(-12.0, 5.0 * t, 5.0), Vec3::new(12.0, 5.0 * t, 5.0));
-            // The small design holds the edge, 5·tan(tilt) behind the sheet's middle: at 88° that
-            // is 143 mm, past the far plane of a design of radius 30, where the reference band drew
-            // nothing (the check only passed by counting a band left from another picture).
-            for radius in [(5.0 * t).max(30.0), 17_000.0] {
-                for fov in [0.0, 0.6] {
-                    let (plain, cam) = front(sheet(tr), Vec::new(), radius, fov, false);
-                    let (top, _) = front(sheet(tr), reference(a, b), radius, fov, false);
-                    let shown = pixels(&c.rgba_highlighted(&plain, Some(highlight(a, b, n)), &cam, 200, 200).unwrap()).filter(|p| red(*p)).count();
-                    let all = red_pixels(c, &top, &cam);
-                    assert!(all > 100, "{mode}: the band itself ({all} px)");
-                    assert!(shown * 10 >= all * 9, "{mode} depth, tilt {tilt}°, radius {radius}, fov {fov}: {shown} of {all} px drawn");
-                }
-            }
-        }
-        for radius in [30.0, 17_000.0] {
-            for fov in [0.0, 0.6] {
-                let (a, b) = (Vec3::new(-12.0, 5.0, 5.0), Vec3::new(12.0, 5.0, 5.0));
+            let mesh = sheet(tr);
+            [(5.0 * t).max(30.0), 17_000.0].into_iter().flat_map(move |radius| {
+                let mesh = mesh.clone();
+                [0.0, 0.6].into_iter().map(move |fov| {
+                    let (plain, cam) = front(mesh.clone(), Vec::new(), radius, fov, false);
+                    let (top, _) = front(mesh.clone(), reference(a, b), radius, fov, false);
+                    (tilt, radius, fov, a, b, n, plain, top, cam)
+                })
+            })
+        })
+        .collect();
+    let behind: Vec<_> = [30.0, 17_000.0]
+        .into_iter()
+        .flat_map(|radius| {
+            [0.0, 0.6].into_iter().map(move |fov| {
                 let (plain, cam) = front(sheet(0.0), Vec::new(), radius, fov, false);
-                let img = c.rgba_highlighted(&plain, Some(highlight(a, b, Vec3::new(0.0, -1.0, 0.0))), &cam, 200, 200).unwrap();
-                let n = pixels(&img).filter(|p| red(*p)).count();
-                assert_eq!(n, 0, "{mode} depth, radius {radius}, fov {fov}: the band behind shows in {n} px");
-            }
+                (radius, fov, plain, cam)
+            })
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (tilt, radius, fov, a, b, n, plain, top, cam) in &grazing {
+            let shown = pixels(&c.rgba_highlighted(plain, Some(highlight(*a, *b, *n)), cam, 200, 200).unwrap()).filter(|p| red(*p)).count();
+            let all = red_pixels(c, top, cam);
+            assert!(all > 100, "{mode}: the band itself ({all} px)");
+            assert!(shown * 10 >= all * 9, "{mode} depth, tilt {tilt}°, radius {radius}, fov {fov}: {shown} of {all} px drawn");
         }
-    }
+        for (radius, fov, plain, cam) in &behind {
+            let (a, b) = (Vec3::new(-12.0, 5.0, 5.0), Vec3::new(12.0, 5.0, 5.0));
+            let img = c.rgba_highlighted(plain, Some(highlight(a, b, Vec3::new(0.0, -1.0, 0.0))), cam, 200, 200).unwrap();
+            let n = pixels(&img).filter(|p| red(*p)).count();
+            assert_eq!(n, 0, "{mode} depth, radius {radius}, fov {fov}: the band behind shows in {n} px");
+        }
+    });
 }
 
 /// A picture drawn without a highlight shows none of the highlight of the picture before it. The
@@ -356,45 +391,103 @@ fn a_cap_covers_the_body_its_cut_body_touches() {
     let open = session(&[block, shell, far_face, cut]);
     assert!(open.world_state().unwrap().body("shell").unwrap().body.is_surface());
     let (w, h) = (360, 280);
-    for (mode, c) in capturers() {
-        for (what, other) in [("the touching plate", &touching), ("an open shell behind", &open)] {
-            for fov in [0.0, 0.6] {
-                let mut cam = view::home_camera(&touching).unwrap();
-                (cam.fov, cam.yaw, cam.pitch) = (fov, -0.3, 0.2);
-                let radius = view::scene(&touching, &cam).unwrap().radius;
-                let shot = |s: &Session| {
-                    c.rgba(&Scene { grid: Vec::new(), lines: Vec::new(), radius, ..view::scene(s, &cam).unwrap() }, &cam, w, h).unwrap()
-                };
-                let (a, b) = (shot(&alone), shot(other));
-                // The cap on screen: the cut's rectangle (x 0..40, z 0..20 at y = 15), 2 px in.
-                let corner = |x: f64, z: f64| cam.to_screen(Vec3::new(x, 15.0, z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y));
-                let cap: Vec<(f64, f64)> = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)].iter().filter_map(|(x, z)| corner(*x, *z)).collect();
-                assert_eq!(cap.len(), 4, "fov {fov}: the cut is on screen");
-                let turn = (0..4).map(|i| cap[i].0 * cap[(i + 1) % 4].1 - cap[(i + 1) % 4].0 * cap[i].1).sum::<f64>().signum();
-                let inside = |x: f64, y: f64| {
-                    (0..4).all(|i| {
-                        let ((ax, ay), (bx, by)) = (cap[i], cap[(i + 1) % 4]);
+    let base_cam = view::home_camera(&touching).unwrap();
+    let fov_cases: Vec<_> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
+            let mut cam = base_cam;
+            (cam.fov, cam.yaw, cam.pitch) = (fov, -0.3, 0.2);
+            let sc_touching = view::scene(&touching, &cam).unwrap();
+            let radius = sc_touching.radius;
+            let strip = |sc: Scene| Scene { grid: Vec::new(), lines: Vec::new(), radius, ..sc };
+            let sc_alone = strip(view::scene(&alone, &cam).unwrap());
+            let sc_touching = strip(sc_touching);
+            let sc_open = strip(view::scene(&open, &cam).unwrap());
+            // The cap on screen: the cut's rectangle (x 0..40, z 0..20 at y = 15), 2 px in.
+            let corner = |x: f64, z: f64| cam.to_screen(Vec3::new(x, 15.0, z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y));
+            let cap: Vec<(f64, f64)> = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)].iter().filter_map(|(x, z)| corner(*x, *z)).collect();
+            assert_eq!(cap.len(), 4, "fov {fov}: the cut is on screen");
+            let turn = (0..4).map(|i| cap[i].0 * cap[(i + 1) % 4].1 - cap[(i + 1) % 4].0 * cap[i].1).sum::<f64>().signum();
+            let inside_idx: Vec<usize> = (0..(w as usize * h as usize))
+                .filter(|&i| {
+                    let (x, y) = ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
+                    (0..4).all(|k| {
+                        let ((ax, ay), (bx, by)) = (cap[k], cap[(k + 1) % 4]);
                         ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (bx - ax).hypot(by - ay) * turn >= 2.0
                     })
-                };
-                let (mut shown, mut all) = (0, 0);
-                for (i, (p, q)) in pixels(&a).zip(pixels(&b)).enumerate() {
-                    if inside((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5) {
-                        all += 1;
-                        shown += usize::from(p.iter().zip(q).any(|(u, v)| u.abs_diff(v) > 24));
+                })
+                .collect();
+            (fov, cam, sc_alone, sc_touching, sc_open, inside_idx)
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (fov, cam, sc_alone, sc_touching, sc_open, inside_idx) in &fov_cases {
+            let a = c.rgba(sc_alone, cam, w, h).unwrap();
+            let all = inside_idx.len();
+            assert!(all > 3000, "{mode}, fov {fov}: the cap ({all} px)");
+            for (what, sc_other) in [("the touching plate", sc_touching), ("an open shell behind", sc_open)] {
+                let b = c.rgba(sc_other, cam, w, h).unwrap();
+                let mut shown = 0;
+                for &i in inside_idx {
+                    let off = i * 4;
+                    let (p, q) = (&a[off..off + 4], &b[off..off + 4]);
+                    if p[0].abs_diff(q[0]) > 24 || p[1].abs_diff(q[1]) > 24 || p[2].abs_diff(q[2]) > 24 || p[3].abs_diff(q[3]) > 24 {
+                        shown += 1;
                     }
                 }
-                assert!(all > 3000, "{mode}, fov {fov}: the cap ({all} px)");
                 assert_eq!(shown, 0, "{mode} depth, fov {fov}: {what} shows through {shown} of {all} cap px");
             }
         }
+    });
+}
+
+fn clone_scene_without_lines(sc: &Scene) -> Scene {
+    Scene {
+        meshes: sc
+            .meshes
+            .iter()
+            .map(|m| SceneMesh {
+                mesh: Arc::clone(&m.mesh),
+                color: m.color,
+                face_colors: m.face_colors.clone(),
+                finish: m.finish,
+                opacity: m.opacity,
+                shown: m.shown,
+                closed: m.closed,
+                hatch: m.hatch,
+                values: m.values.as_ref().map(Arc::clone),
+                motion_slot: m.motion_slot,
+            })
+            .collect(),
+        lines: Vec::new(),
+        grid: sc
+            .grid
+            .iter()
+            .map(|l| SceneLine {
+                points: l.points.clone(),
+                color: l.color,
+                alpha: l.alpha,
+                width: l.width,
+                on_top: l.on_top,
+                motion_slot: l.motion_slot,
+            })
+            .collect(),
+        background: sc.background,
+        background_middle: sc.background_middle,
+        transparent: sc.transparent,
+        radius: sc.radius,
+        clip: sc.clip.clone(),
+        clip_hatch: sc.clip_hatch.clone(),
+        cap: sc.cap,
+        plain_cap: sc.plain_cap,
+        part_hatch: sc.part_hatch,
+        analysis: sc.analysis,
+        supersample: sc.supersample,
     }
 }
 
-/// Pixels of the model's edges lying behind the section plane (recoloured red) that draw over
-/// the cap: the cap's pixels are where the picture without lines shows the hatch (warm, with
-/// warm pixels 3 px around, so the cut's outline doesn't count).
-fn edges_through_the_cap(c: &Capturer, s: &Session, cam: &Camera, (origin, normal): (Vec3, Vec3), (w, h): (u32, u32)) -> usize {
+/// Prepare the pair of scenes (`with_behind_edges`, `without_lines`) for [`edges_through_the_cap_scenes`].
+fn prepare_edges_through_the_cap(s: &Session, cam: &Camera, (origin, normal): (Vec3, Vec3)) -> (Scene, Scene) {
     let mut sc = view::scene(s, cam).unwrap();
     let behind = |p: &Vec3| (*p - origin).dot(normal) < -0.5;
     let segments = sc
@@ -402,22 +495,32 @@ fn edges_through_the_cap(c: &Capturer, s: &Session, cam: &Camera, (origin, norma
         .iter()
         .flat_map(|l| l.points.windows(2).filter(|w| w.iter().all(behind)).map(|w| SceneLine { points: w.to_vec(), color: Rgb(255, 0, 0), ..*l }))
         .collect();
+    let without = clone_scene_without_lines(&sc);
     sc.lines = segments;
-    let with = c.rgba(&sc, cam, w, h).unwrap();
-    sc.lines.clear();
-    let without = c.rgba(&sc, cam, w, h).unwrap();
-    let warm = |x: i64, y: i64| {
-        let at = (y * i64::from(w) + x) as usize * 4;
-        without.get(at..at + 3).is_some_and(|p| p[0] > 60 && p[0] > p[2].saturating_add(15))
+    (sc, without)
+}
+
+/// Pixels of the model's edges lying behind the section plane (recoloured red) that draw over
+/// the cap: the cap's pixels are where the picture without lines shows the hatch (warm, with
+/// warm pixels 3 px around, so the cut's outline doesn't count).
+fn edges_through_the_cap_scenes(c: &Capturer, sc_with: &Scene, sc_without: &Scene, cam: &Camera, (w, h): (u32, u32)) -> usize {
+    let with = c.rgba(sc_with, cam, w, h).unwrap();
+    let without = c.rgba(sc_without, cam, w, h).unwrap();
+    let w_usize = w as usize;
+    let warm = |x: usize, y: usize| {
+        let at = (y * w_usize + x) * 4;
+        let p = &without[at..at + 3];
+        p[0] > 60 && p[0] > p[2].saturating_add(15)
     };
     let mut n = 0;
-    for y in 3..i64::from(h) - 3 {
-        for x in 3..i64::from(w) - 3 {
-            let at = (y * i64::from(w) + x) as usize * 4;
-            let cap = [(0, 0), (3, 0), (-3, 0), (0, 3), (0, -3)].iter().all(|(dx, dy)| warm(x + dx, y + dy));
-            // Redder than the cap there: a red line, whole or blended at its sides.
-            let redness = |img: &[u8]| img.get(at..at + 3).map_or(0, |p| i32::from(p[0]) - i32::from(p[1]));
-            if cap && redness(&with) > redness(&without) + 30 {
+    for y in 3..h as usize - 3 {
+        let row = y * w_usize;
+        for x in 3..w_usize - 3 {
+            let at = (row + x) * 4;
+            // Check redness before the 5-point warm neighbourhood: >99.9% of pixels fail here.
+            let red_with = i32::from(with[at]) - i32::from(with[at + 1]);
+            let red_without = i32::from(without[at]) - i32::from(without[at + 1]);
+            if red_with > red_without + 30 && warm(x, y) && warm(x + 3, y) && warm(x - 3, y) && warm(x, y + 3) && warm(x, y - 3) {
                 n += 1;
             }
         }
@@ -437,14 +540,22 @@ fn edges_of_a_pocket_behind_the_cut_stay_under_the_cap() {
     ]);
     let plane = (Vec3::new(0.0, -16.0, 0.0), Vec3::new(0.0, -1.0, 0.0));
     s.execute("inspect.section", &json!({"plane": {"origin": [0, -16, 0], "normal": [0, -1, 0]}})).unwrap();
-    for (mode, c) in capturers() {
-        for fov in [0.0, 0.6] {
-            let mut cam = view::home_camera(&s).unwrap();
+    let home = view::home_camera(&s).unwrap();
+    let cases: Vec<_> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
+            let mut cam = home;
             cam.fov = fov;
-            let n = edges_through_the_cap(c, &s, &cam, plane, (360, 300));
+            let (sc_with, sc_without) = prepare_edges_through_the_cap(&s, &cam, plane);
+            (fov, cam, sc_with, sc_without)
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (fov, cam, sc_with, sc_without) in &cases {
+            let n = edges_through_the_cap_scenes(c, sc_with, sc_without, cam, (360, 300));
             assert!(n <= 2, "{mode} depth, fov {fov}: the pocket's edges show through the cap in {n} px");
         }
-    }
+    });
 }
 
 /// The same while the view turns: a filleted hub with a bore and a cross hole, cut through the
@@ -461,18 +572,54 @@ fn edges_of_a_cut_hub_stay_under_the_cap_as_the_view_turns() {
     ]);
     let plane = (Vec3::new(0.0, -2.0, 0.0), Vec3::new(0.0, -1.0, 0.0));
     s.execute("inspect.section", &json!({"plane": {"origin": [0, -2, 0], "normal": [0, -1, 0]}})).unwrap();
-    for (mode, c) in capturers() {
-        for fov in [0.0, 0.6] {
-            let mut shown = Vec::new();
-            for i in 0..12 {
-                let mut cam = view::home_camera(&s).unwrap();
+    let home = view::home_camera(&s).unwrap();
+    // Build all 24 (fov, angle) scenes once in parallel and share across both depth capturers.
+    let cam_list: Vec<(usize, Camera)> = [0.0, 0.6]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(fi, fov)| {
+            (0..12).map(move |i| {
+                let mut cam = home;
                 (cam.fov, cam.yaw, cam.pitch) = (fov, -1.2 + 0.075 * f64::from(i), 0.35);
-                shown.push(edges_through_the_cap(c, &s, &cam, plane, (900, 760)));
+                (fi, cam)
+            })
+        })
+        .collect();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(cam_list.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut built: Vec<Option<(usize, Camera, Scene, Scene)>> = (0..cam_list.len()).map(|_| None).collect();
+    let slots = std::sync::Mutex::new(&mut built);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let cam_list = &cam_list;
+            let s = &s;
+            let next = &next;
+            let slots = &slots;
+            scope.spawn(move || {
+                loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(&(fi, cam)) = cam_list.get(idx) else { break };
+                    let (sc_with, sc_without) = prepare_edges_through_the_cap(s, &cam, plane);
+                    slots.lock().unwrap()[idx] = Some((fi, cam, sc_with, sc_without));
+                }
+            });
+        }
+    });
+    let mut views: [Vec<(Camera, Scene, Scene)>; 2] = [Vec::with_capacity(12), Vec::with_capacity(12)];
+    for item in built.into_iter().map(Option::unwrap) {
+        views[item.0].push((item.1, item.2, item.3));
+    }
+    let views = [(0.0_f64, views[0].as_slice()), (0.6_f64, views[1].as_slice())];
+    for_each_capturer(|mode, c| {
+        for &(fov, scenes) in &views {
+            let mut shown = Vec::with_capacity(scenes.len());
+            for (cam, sc_with, sc_without) in scenes {
+                shown.push(edges_through_the_cap_scenes(c, sc_with, sc_without, cam, (900, 760)));
             }
             let total: usize = shown.iter().sum();
             assert!(total <= 6, "{mode} depth, fov {fov}: edges show through the cap, px per view {shown:?}");
         }
-    }
+    });
 }
 
 /// #6328, bherbruck's block: 40 × 40 × 30 mm with a hole and a pocket, cut on XZ at y = -16, 2 mm in
@@ -505,17 +652,22 @@ fn a_cut_hides_the_edges_behind_it() {
     let cut = ("inspect.section", json!({"plane": "XZ", "at": -16, "flip": true}));
     let plain = session(&[&block[..], std::slice::from_ref(&cut)].concat());
     let cut_through = session(&[&block[..], &behind[..], &[cut]].concat());
+    let kept_session = session(&[("solid.box", json!({"length": 40, "width": 36, "height": 30, "corner": [-20, -16, 0]}))]);
     let (w, h) = (400, 300);
-    for (mode, c) in capturers() {
-        for fov in [0.0, 0.6] {
-            let mut cam = view::home_camera(&plain).unwrap();
+    let home = view::home_camera(&plain).unwrap();
+    let fov_cases: Vec<_> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
+            let mut cam = home;
             cam.fov = fov;
-            let radius = view::scene(&plain, &cam).unwrap().radius;
+            let sc_plain = Scene { grid: Vec::new(), ..view::scene(&plain, &cam).unwrap() };
+            let radius = sc_plain.radius;
+            let sc_cut = Scene { grid: Vec::new(), ..view::scene(&cut_through, &cam).unwrap() };
+            let sc_kept = Scene { grid: Vec::new(), ..view::scene(&kept_session, &cam).unwrap() };
             // The cap on screen: the cut's rectangle, its outline left out (2 px in).
             let corner = |x: f64, z: f64| cam.to_screen(Vec3::new(x, -16.0, z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y));
             let cap: Vec<(f64, f64)> = [(-20.0, 0.0), (20.0, 0.0), (20.0, 30.0), (-20.0, 30.0)].iter().filter_map(|(x, z)| corner(*x, *z)).collect();
             assert_eq!(cap.len(), 4, "fov {fov}: the cut is on screen");
-            // Which way the corners run on screen, so a point's distance inside each edge is positive.
             let turn = (0..4).map(|i| cap[i].0 * cap[(i + 1) % 4].1 - cap[(i + 1) % 4].0 * cap[i].1).sum::<f64>().signum();
             let inside_by = |x: f64, y: f64, by: f64| {
                 let side = |i: usize| {
@@ -524,33 +676,46 @@ fn a_cut_hides_the_edges_behind_it() {
                 };
                 (0..4).all(|i| side(i) * turn >= by)
             };
-            let inside = |x: f64, y: f64| inside_by(x, y, 2.0);
-            // Without the ground grid, whose extent follows the design.
-            let shot = |s: &Session| c.rgba(&Scene { grid: Vec::new(), ..view::scene(s, &cam).unwrap() }, &cam, w, h).unwrap();
-            let (a, b) = (shot(&plain), shot(&cut_through));
-            let (mut shown, mut all) = (0, 0);
-            for (i, (p, q)) in pixels(&a).zip(pixels(&b)).enumerate() {
-                if inside((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5) {
-                    all += 1;
-                    shown += usize::from(p.iter().zip(q).any(|(u, v)| u.abs_diff(v) > 24));
+            let mut inside_idx = Vec::new();
+            let mut outside_idx = Vec::new();
+            for i in 0..(w as usize * h as usize) {
+                let (x, y) = ((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5);
+                if inside_by(x, y, 2.0) {
+                    inside_idx.push(i);
+                } else if !inside_by(x, y, -8.0) {
+                    outside_idx.push(i);
                 }
             }
+            (fov, cam, sc_plain, sc_cut, sc_kept, inside_idx, outside_idx)
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (fov, cam, sc_plain, sc_cut, sc_kept, inside_idx, outside_idx) in &fov_cases {
+            let a = c.rgba(sc_plain, cam, w, h).unwrap();
+            let b = c.rgba(sc_cut, cam, w, h).unwrap();
+            let all = inside_idx.len();
+            let shown = inside_idx
+                .iter()
+                .filter(|&&i| {
+                    let off = i * 4;
+                    let (p, q) = (&a[off..off + 4], &b[off..off + 4]);
+                    p[0].abs_diff(q[0]) > 24 || p[1].abs_diff(q[1]) > 24 || p[2].abs_diff(q[2]) > 24 || p[3].abs_diff(q[3]) > 24
+                })
+                .count();
             assert!(all > 5000, "{mode}, fov {fov}: the cap ({all} px)");
             assert!(shown <= 8, "{mode} depth, fov {fov}: {shown} of {all} cap px show what lies behind the cut");
-            // Away from the cut, the picture is a box of just the kept part's (no cap along the far
-            // edges either).
-            let kept = shot(&session(&[("solid.box", json!({"length": 40, "width": 36, "height": 30, "corner": [-20, -16, 0]}))]));
-            let fringe = pixels(&a)
-                .zip(pixels(&kept))
-                .enumerate()
-                .filter(|(i, (p, q))| {
-                    !inside_by((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5, -8.0)
-                        && p.iter().zip(q).any(|(u, v)| u.abs_diff(*v) > 24)
+            let kept = c.rgba(sc_kept, cam, w, h).unwrap();
+            let fringe = outside_idx
+                .iter()
+                .filter(|&&i| {
+                    let off = i * 4;
+                    let (p, q) = (&a[off..off + 4], &kept[off..off + 4]);
+                    p[0].abs_diff(q[0]) > 24 || p[1].abs_diff(q[1]) > 24 || p[2].abs_diff(q[2]) > 24 || p[3].abs_diff(q[3]) > 24
                 })
                 .count();
             assert!(fringe <= 8, "{mode} depth, fov {fov}: {fringe} px away from the cut differ from the kept part alone");
         }
-    }
+    });
 }
 
 /// The hatch a picture shows over the pixels `at`: the colour most of them have (the fill,
@@ -613,17 +778,19 @@ fn touching_caps_are_hatched_apart_and_keep_their_hatch() {
     };
     let (a, b) = (cap_pixels(0.0), cap_pixels(20.0));
     assert!(a.len() > 1500 && b.len() > 1500, "the caps ({} and {} px)", a.len(), b.len());
-    for (mode, c) in capturers() {
-        let by_part = c.rgba(&Scene { grid: Vec::new(), ..view::scene(&s, &cam).unwrap() }, &cam, w, h).unwrap();
+    let sc_by_part = Scene { grid: Vec::new(), ..view::scene(&s, &cam).unwrap() };
+    let sc_one = Scene { grid: Vec::new(), part_hatch: None, ..view::scene(&s, &cam).unwrap() };
+    for_each_capturer(|mode, c| {
+        let by_part = c.rgba(&sc_by_part, &cam, w, h).unwrap();
         let (la, lb) = (hatch_seen(&by_part, w, &a), hatch_seen(&by_part, w, &b));
         assert_ne!(la, lb, "{mode} depth: the touching caps look alike");
         let expect = |hatch: solidcraft_viewport::hatch::Hatch| hatch.turned();
         assert_eq!((la.1, lb.1), (expect(first[0]), expect(first[1])), "{mode} depth: the caps' angles");
-        let one = c.rgba(&Scene { grid: Vec::new(), part_hatch: None, ..view::scene(&s, &cam).unwrap() }, &cam, w, h).unwrap();
+        let one = c.rgba(&sc_one, &cam, w, h).unwrap();
         let (oa, ob) = (hatch_seen(&one, w, &a), hatch_seen(&one, w, &b));
         assert_eq!(oa, ob, "{mode} depth: one hatch for every body");
         assert!(!oa.1, "{mode} depth: one hatch runs at 45 degrees");
-    }
+    });
 }
 
 /// A 40 × 20 × 30 mm box centred on the origin, a flat-shaded face per side, and its 12 edges
@@ -730,53 +897,70 @@ fn a_shaft_in_its_bore_leaves_the_hubs_cap_whole() {
     let alone = session(&[&hub[..], std::slice::from_ref(&cut)].concat());
     let fitted = session(&[&hub[..], &[shaft, cut]].concat());
     let (w, h) = (480, 400);
-    for (mode, c) in capturers() {
-        for fov in [0.0, 0.6] {
-            let mut shown = Vec::new();
-            for i in 0..6 {
-                let mut cam = view::home_camera(&fitted).unwrap();
-                (cam.fov, cam.yaw, cam.pitch) = (fov, -1.1 + 0.3 * f64::from(i), 0.3);
-                let with = view::scene(&fitted, &cam).unwrap();
-                let radius = with.radius;
-                // The hub alone, framed as the design with the shaft.
-                let without = Scene { radius, ..view::scene(&alone, &cam).unwrap() };
-                let shot = |sc: Scene| c.rgba(&Scene { grid: Vec::new(), ..sc }, &cam, w, h).unwrap();
-                let (a, b) = (shot(without), shot(with));
-                // The hub's cut on screen: a rectangle each side of the bore, its outline left out.
-                let rects: Vec<Vec<(f64, f64)>> = [(8.0, 20.0), (-20.0, -8.0)]
-                    .iter()
-                    .map(|(x0, x1)| {
-                        [(*x0, 0.0), (*x1, 0.0), (*x1, 40.0), (*x0, 40.0)]
-                            .iter()
-                            .filter_map(|(x, z)| cam.to_screen(Vec3::new(*x, 0.0, *z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y)))
-                            .collect()
-                    })
-                    .collect();
-                let inside = |x: f64, y: f64| {
-                    rects.iter().any(|q| {
-                        q.len() == 4 && {
-                            let turn = (0..4).map(|i| q[i].0 * q[(i + 1) % 4].1 - q[(i + 1) % 4].0 * q[i].1).sum::<f64>().signum();
-                            (0..4).all(|i| {
-                                let ((ax, ay), (bx, by)) = (q[i], q[(i + 1) % 4]);
-                                ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (bx - ax).hypot(by - ay) * turn >= 2.0
+    let home = view::home_camera(&fitted).unwrap();
+    let fov_views: Vec<_> = [0.0, 0.6]
+        .into_iter()
+        .map(|fov| {
+            let views: Vec<_> = (0..6)
+                .map(|i| {
+                    let mut cam = home;
+                    (cam.fov, cam.yaw, cam.pitch) = (fov, -1.1 + 0.3 * f64::from(i), 0.3);
+                    let with = Scene { grid: Vec::new(), ..view::scene(&fitted, &cam).unwrap() };
+                    let radius = with.radius;
+                    let without = Scene { grid: Vec::new(), radius, ..view::scene(&alone, &cam).unwrap() };
+                    let rects: Vec<Vec<(f64, f64)>> = [(8.0, 20.0), (-20.0, -8.0)]
+                        .iter()
+                        .map(|(x0, x1)| {
+                            [(*x0, 0.0), (*x1, 0.0), (*x1, 40.0), (*x0, 40.0)]
+                                .iter()
+                                .filter_map(|(x, z)| {
+                                    cam.to_screen(Vec3::new(*x, 0.0, *z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y))
+                                })
+                                .collect()
+                        })
+                        .collect();
+                    let inside_idx: Vec<usize> = (0..(w as usize * h as usize))
+                        .filter(|&px| {
+                            let (x, y) = ((px % w as usize) as f64 + 0.5, (px / w as usize) as f64 + 0.5);
+                            rects.iter().any(|q| {
+                                q.len() == 4 && {
+                                    let turn = (0..4).map(|k| q[k].0 * q[(k + 1) % 4].1 - q[(k + 1) % 4].0 * q[k].1).sum::<f64>().signum();
+                                    (0..4).all(|k| {
+                                        let ((ax, ay), (bx, by)) = (q[k], q[(k + 1) % 4]);
+                                        ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (bx - ax).hypot(by - ay) * turn >= 2.0
+                                    })
+                                }
                             })
-                        }
+                        })
+                        .collect();
+                    (i, cam, without, with, inside_idx)
+                })
+                .collect();
+            (fov, views)
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (fov, views) in &fov_views {
+            let mut shown = Vec::with_capacity(views.len());
+            for (i, cam, without, with, inside_idx) in views {
+                let a = c.rgba(without, cam, w, h).unwrap();
+                let b = c.rgba(with, cam, w, h).unwrap();
+                let all = inside_idx.len();
+                let differ = inside_idx
+                    .iter()
+                    .filter(|&&px| {
+                        let off = px * 4;
+                        let (p, q) = (&a[off..off + 4], &b[off..off + 4]);
+                        p[0].abs_diff(q[0]) > 24 || p[1].abs_diff(q[1]) > 24 || p[2].abs_diff(q[2]) > 24 || p[3].abs_diff(q[3]) > 24
                     })
-                };
-                let (mut differ, mut all) = (0, 0);
-                for (i, (p, q)) in pixels(&a).zip(pixels(&b)).enumerate() {
-                    if inside((i % w as usize) as f64 + 0.5, (i / w as usize) as f64 + 0.5) {
-                        all += 1;
-                        differ += usize::from(p.iter().zip(q).any(|(u, v)| u.abs_diff(v) > 24));
-                    }
-                }
+                    .count();
                 assert!(all > 3000, "{mode}, fov {fov}, view {i}: the hub's cap ({all} px)");
                 shown.push(differ);
             }
             let total: usize = shown.iter().sum();
             assert!(total <= 12, "{mode} depth, fov {fov}: the shaft shows through the hub's cap, px per view {shown:?}");
         }
-    }
+    });
 }
 
 /// A post standing on a plate, cut through by a section: the post's cut is its own (blue) cap
@@ -792,34 +976,40 @@ fn a_body_standing_on_another_keeps_its_own_cap() {
         ("appearance.assign", json!({"bodies": ["Post"], "appearance": "ABS - Blue"})),
         ("inspect.section", json!({"plane": {"origin": [0, 25, 0], "normal": [0, -1, 0]}})),
     ];
-    for post_first in [false, true] {
-        let mut script = if post_first { vec![post.clone(), plate.clone()] } else { vec![plate.clone(), post.clone()] };
-        script.extend(colours.iter().cloned());
-        let s = session(&script);
-        for (mode, c) in capturers() {
-            for fov in [0.0, 0.6] {
-                let mut cam = view::home_camera(&s).unwrap();
+    let prepared: Vec<_> = [false, true]
+        .into_iter()
+        .flat_map(|post_first| {
+            let mut script = if post_first { vec![post.clone(), plate.clone()] } else { vec![plate.clone(), post.clone()] };
+            script.extend(colours.iter().cloned());
+            let s = session(&script);
+            let home = view::home_camera(&s).unwrap();
+            [0.0, 0.6].into_iter().map(move |fov| {
+                let mut cam = home;
                 cam.fov = fov;
-                // The session's section (`scene_with_guides` takes its own).
                 let scene = view::scene(&s, &cam).unwrap();
-                let img = c.rgba(&scene, &cam, 400, 400).unwrap();
-                let vp = cam.view_proj(1.0, scene.radius);
-                // The post's cut, 1–4 mm above the plate (a pixel is about 0.4 mm).
-                let mut wrong = Vec::new();
-                for x in (10..=30).map(f64::from) {
-                    for z in [11.0, 12.0, 13.0, 14.0] {
-                        let q = vp.apply(Vec3::new(x, 25.0, z));
-                        let (px, py) = (((q[0] / q[3] + 1.0) * 200.0) as usize, ((1.0 - q[1] / q[3]) * 200.0) as usize);
-                        let p = pixels(&img).nth(py * 400 + px).unwrap();
-                        if i16::from(p[2]) <= i16::from(p[0]) + 25 {
-                            wrong.push(((x, z), p));
-                        }
+                (post_first, fov, cam, scene)
+            })
+        })
+        .collect();
+    for_each_capturer(|mode, c| {
+        for (post_first, fov, cam, scene) in &prepared {
+            let img = c.rgba(scene, cam, 400, 400).unwrap();
+            let vp = cam.view_proj(1.0, scene.radius);
+            let mut wrong = Vec::new();
+            for x in (10..=30).map(f64::from) {
+                for z in [11.0, 12.0, 13.0, 14.0] {
+                    let q = vp.apply(Vec3::new(x, 25.0, z));
+                    let (px, py) = (((q[0] / q[3] + 1.0) * 200.0) as usize, ((1.0 - q[1] / q[3]) * 200.0) as usize);
+                    let off = (py * 400 + px) * 4;
+                    let p = [img[off], img[off + 1], img[off + 2], img[off + 3]];
+                    if i16::from(p[2]) <= i16::from(p[0]) + 25 {
+                        wrong.push(((x, z), p));
                     }
                 }
-                assert!(wrong.is_empty(), "{mode} depth, fov {fov}, post first {post_first}: not the post's cap at {wrong:?}");
             }
+            assert!(wrong.is_empty(), "{mode} depth, fov {fov}, post first {post_first}: not the post's cap at {wrong:?}");
         }
-    }
+    });
 }
 
 /// The same tie seen into the cut at an angle (#4622 review): two boxes of one footprint stacked
@@ -858,43 +1048,41 @@ fn a_body_standing_on_another_keeps_its_own_cap_seen_at_an_angle() {
             lower_cut: grid(12..=48, 25.0, &[3.0, 5.0, 7.0]),
         },
     ];
-    for case in &cases {
+    let guides = Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT };
+    let mut prepared = Vec::new();
+    for (ci, case) in cases.iter().enumerate() {
         for upper_first in [false, true] {
             let mut script = if upper_first { vec![case.upper.clone(), case.lower.clone()] } else { vec![case.lower.clone(), case.upper.clone()] };
             script.push(("appearance.assign", json!({"bodies": ["Lower"], "appearance": "ABS - Red"})));
             script.push(("appearance.assign", json!({"bodies": ["Upper"], "appearance": "ABS - Blue"})));
             script.push(("inspect.section", case.section.clone()));
             let s = session(&script);
-            for (mode, c) in capturers() {
-                for fov in [0.0, 0.6] {
-                    let mut cam = view::home_camera(&s).unwrap();
-                    (cam.target, cam.yaw, cam.pitch, cam.distance, cam.fov) = (case.camera.0, case.camera.1, case.camera.2, case.camera.3, fov);
-                    // Without the origin's axes: the Z axis runs through the samples at x = 0.
-                    let scene = view::scene_with_guides(
-                        &s,
-                        &cam,
-                        &s.section,
-                        Guides { grid: false, axes: false, viewport_height_px: 0, ladder: solidcraft_engine::view::GridLadder::DEFAULT },
-                    )
-                    .unwrap();
-                    let img = c.rgba(&scene, &cam, 400, 400).unwrap();
-                    let vp = cam.view_proj(1.0, scene.radius);
-                    let at = |p: Vec3| {
-                        let q = vp.apply(p);
-                        let (x, y) = ((q[0] / q[3] + 1.0) * 200.0, (1.0 - q[1] / q[3]) * 200.0);
-                        assert!((0.0..400.0).contains(&x) && (0.0..400.0).contains(&y), "fov {fov}: {p:?} is out of the picture");
-                        pixels(&img).nth(y as usize * 400 + x as usize)
-                    };
-                    let blue = |p: [u8; 4]| i16::from(p[2]) > i16::from(p[0]) + 25;
-                    let wrong: Vec<_> = case.upper_cut.iter().filter_map(|p| at(*p).filter(|q| !blue(*q)).map(|q| (p.x, p.z, q))).collect();
-                    assert!(wrong.is_empty(), "{mode} depth, fov {fov}, upper first {upper_first}: not the upper body's cap at {wrong:?}");
-                    let wrong: Vec<_> = case.lower_cut.iter().filter_map(|p| at(*p).filter(|q| blue(*q)).map(|q| (p.x, p.z, q))).collect();
-                    assert!(
-                        wrong.is_empty(),
-                        "{mode} depth, fov {fov}, upper first {upper_first}: the upper body's colour on the lower cut at {wrong:?}"
-                    );
-                }
+            let home = view::home_camera(&s).unwrap();
+            for fov in [0.0, 0.6] {
+                let mut cam = home;
+                (cam.target, cam.yaw, cam.pitch, cam.distance, cam.fov) = (case.camera.0, case.camera.1, case.camera.2, case.camera.3, fov);
+                let scene = view::scene_with_guides(&s, &cam, &s.section, guides).unwrap();
+                prepared.push((ci, upper_first, fov, cam, scene));
             }
         }
     }
+    for_each_capturer(|mode, c| {
+        for (ci, upper_first, fov, cam, scene) in &prepared {
+            let case = &cases[*ci];
+            let img = c.rgba(scene, cam, 400, 400).unwrap();
+            let vp = cam.view_proj(1.0, scene.radius);
+            let at = |p: Vec3| {
+                let q = vp.apply(p);
+                let (x, y) = ((q[0] / q[3] + 1.0) * 200.0, (1.0 - q[1] / q[3]) * 200.0);
+                assert!((0.0..400.0).contains(&x) && (0.0..400.0).contains(&y), "fov {fov}: {p:?} is out of the picture");
+                let off = (y as usize * 400 + x as usize) * 4;
+                img.get(off..off + 4).map(|p| [p[0], p[1], p[2], p[3]])
+            };
+            let blue = |p: [u8; 4]| i16::from(p[2]) > i16::from(p[0]) + 25;
+            let wrong: Vec<_> = case.upper_cut.iter().filter_map(|p| at(*p).filter(|q| !blue(*q)).map(|q| (p.x, p.z, q))).collect();
+            assert!(wrong.is_empty(), "{mode} depth, fov {fov}, upper first {upper_first}: not the upper body's cap at {wrong:?}");
+            let wrong: Vec<_> = case.lower_cut.iter().filter_map(|p| at(*p).filter(|q| blue(*q)).map(|q| (p.x, p.z, q))).collect();
+            assert!(wrong.is_empty(), "{mode} depth, fov {fov}, upper first {upper_first}: the upper body's colour on the lower cut at {wrong:?}");
+        }
+    });
 }

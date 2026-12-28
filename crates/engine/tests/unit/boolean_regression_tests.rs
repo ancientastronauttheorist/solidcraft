@@ -4465,37 +4465,39 @@ fn crossed_hollow_twisted_vanes_join() {
 /// gives 400.0753 mm³ at 89°, where the kernel already built 400.0752.
 #[test]
 fn a_twisted_strip_joins_its_quarter_turned_copy() {
-    let strips = |s: &mut Session| {
-        for (command, params) in [
-            ("sketch.create", json!({"plane": "XY", "name": "Low"})),
-            ("sketch.line", json!({"points": [[50, 0], [-50, 0]]})),
-            ("sketch.finish", json!({})),
-            ("sketch.create", json!({"plane": {"origin": [0, 0, 100], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "High"})),
-            ("sketch.line", json!({"points": [[0, 50], [0, -50]]})),
-            ("sketch.finish", json!({})),
-            ("surface.loft", json!({"sections": [{"sketch": "Low", "curves": ["l1"]}, {"sketch": "High", "curves": ["l1"]}]})),
-            ("surface.thicken", json!({"bodies": ["Body1"], "thickness": "2 mm", "symmetric": true, "body_name": "Strip"})),
-            ("solid.move", json!({"bodies": ["Strip"], "angle": "-90 deg", "origin": [0, 0, 50], "copy": true})),
-        ] {
-            s.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"));
-        }
-    };
+    let mut base = crate::session();
+    for (command, params) in [
+        ("sketch.create", json!({"plane": "XY", "name": "Low"})),
+        ("sketch.line", json!({"points": [[50, 0], [-50, 0]]})),
+        ("sketch.finish", json!({})),
+        ("sketch.create", json!({"plane": {"origin": [0, 0, 100], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "High"})),
+        ("sketch.line", json!({"points": [[0, 50], [0, -50]]})),
+        ("sketch.finish", json!({})),
+        ("surface.loft", json!({"sections": [{"sketch": "Low", "curves": ["l1"]}, {"sketch": "High", "curves": ["l1"]}]})),
+        ("surface.thicken", json!({"bodies": ["Body1"], "thickness": "2 mm", "symmetric": true, "body_name": "Strip"})),
+        ("solid.move", json!({"bodies": ["Strip"], "angle": "-90 deg", "origin": [0, 0, 50], "copy": true})),
+    ] {
+        base.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"));
+    }
+    let (a, b) = (volume(&base, "Strip"), volume(&base, "Strip (2)"));
+    assert!((a - 17215.0799).abs() < 1e-6 * a && (a - b).abs() < 1e-6 * a, "{a} vs {b}");
+    let both = a + b;
     let combined = |operation: &str| {
-        let mut s = crate::session();
-        strips(&mut s);
-        let (a, b) = (volume(&s, "Strip"), volume(&s, "Strip (2)"));
-        assert!((a - 17215.0799).abs() < 1e-6 * a && (a - b).abs() < 1e-6 * a, "{a} vs {b}");
+        let mut s = base.scratch();
         s.execute("solid.combine", &json!({"target": "Strip", "tools": ["Strip (2)"], "operation": operation}))
             .unwrap_or_else(|e| panic!("{operation}: {e}"));
         let state = s.model.state();
         let body = state.body("Strip").unwrap();
         assert!(body.body.validity().is_empty(), "{operation}: {:?}", body.body.validity());
         assert!(state.body("Strip (2)").is_none(), "{operation}");
-        (a + b, volume(&s, "Strip"))
+        volume(&s, "Strip")
     };
-    let (both, common) = combined("intersect");
+    let (common, joined) = std::thread::scope(|scope| {
+        let h_join = std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || combined("join")).unwrap();
+        let common = combined("intersect");
+        (common, h_join.join().unwrap())
+    });
     assert!((common - 400.0143).abs() < 1e-5 * common, "{common}");
-    let (_, joined) = combined("join");
     assert!((joined + common - both).abs() < 1e-6 * both, "{joined} + {common} vs {both}");
 }
 
@@ -4514,38 +4516,78 @@ fn a_twisted_strip_joins_its_quarter_turned_copy() {
 /// the ends) and 400.0149 mm³ at 89.9°.
 #[test]
 fn a_twisted_strip_joins_its_turned_copy_through_the_end_faces_branch_point() {
-    for (angle, common) in [("-60 deg", 461.9442), ("-89.9 deg", 400.0149)] {
-        let strips = |s: &mut Session| {
-            for (command, params) in [
-                ("sketch.create", json!({"plane": "XY", "name": "Low"})),
-                ("sketch.line", json!({"points": [[50, 0], [-50, 0]]})),
-                ("sketch.finish", json!({})),
-                ("sketch.create", json!({"plane": {"origin": [0, 0, 100], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "High"})),
-                ("sketch.line", json!({"points": [[0, 50], [0, -50]]})),
-                ("sketch.finish", json!({})),
-                ("surface.loft", json!({"sections": [{"sketch": "Low", "curves": ["l1"]}, {"sketch": "High", "curves": ["l1"]}]})),
-                ("surface.thicken", json!({"bodies": ["Body1"], "thickness": "2 mm", "symmetric": true, "body_name": "Strip"})),
-                ("solid.move", json!({"bodies": ["Strip"], "angle": angle, "origin": [0, 0, 50], "copy": true})),
-            ] {
-                s.execute(command, &params).unwrap_or_else(|e| panic!("{angle} {command}: {e}"));
-            }
-        };
-        let combined = |operation: &str| {
-            let mut s = crate::session();
-            strips(&mut s);
-            let (a, b) = (volume(&s, "Strip"), volume(&s, "Strip (2)"));
-            assert!((a - 17215.0799).abs() < 1e-6 * a && (a - b).abs() < 1e-6 * a, "{angle}: {a} vs {b}");
-            s.execute("solid.combine", &json!({"target": "Strip", "tools": ["Strip (2)"], "operation": operation}))
-                .unwrap_or_else(|e| panic!("{angle} {operation}: {e}"));
-            let state = s.model.state();
-            let body = state.body("Strip").unwrap();
-            assert!(body.body.validity().is_empty(), "{angle} {operation}: {:?}", body.body.validity());
-            assert!(state.body("Strip (2)").is_none(), "{angle} {operation}");
-            (a + b, volume(&s, "Strip"))
-        };
-        let (both, got) = combined("intersect");
+    // Build the thickened ruled loft once, then turn copies for both angles and run all 4 booleans in parallel.
+    let mut base = crate::session();
+    for (command, params) in [
+        ("sketch.create", json!({"plane": "XY", "name": "Low"})),
+        ("sketch.line", json!({"points": [[50, 0], [-50, 0]]})),
+        ("sketch.finish", json!({})),
+        ("sketch.create", json!({"plane": {"origin": [0, 0, 100], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "High"})),
+        ("sketch.line", json!({"points": [[0, 50], [0, -50]]})),
+        ("sketch.finish", json!({})),
+        ("surface.loft", json!({"sections": [{"sketch": "Low", "curves": ["l1"]}, {"sketch": "High", "curves": ["l1"]}]})),
+        ("surface.thicken", json!({"bodies": ["Body1"], "thickness": "2 mm", "symmetric": true, "body_name": "Strip"})),
+    ] {
+        base.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"));
+    }
+    let angles = [("-60 deg", 461.9442_f64), ("-89.9 deg", 400.0149_f64)];
+    let base_ref = &base;
+    let turned: Vec<(Session, f64)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = angles
+            .into_iter()
+            .map(|(angle, _)| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mut s = base_ref.scratch();
+                        s.execute("solid.move", &json!({"bodies": ["Strip"], "angle": angle, "origin": [0, 0, 50], "copy": true}))
+                            .unwrap_or_else(|e| panic!("{angle} solid.move: {e}"));
+                        let (a, b) = (volume(&s, "Strip"), volume(&s, "Strip (2)"));
+                        assert!((a - 17215.0799).abs() < 1e-6 * a && (a - b).abs() < 1e-6 * a, "{angle}: {a} vs {b}");
+                        (s, a + b)
+                    })
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let jobs: [(usize, &str); 4] = [(0, "intersect"), (0, "join"), (1, "intersect"), (1, "join")];
+    let results: Vec<std::sync::Mutex<Option<f64>>> = (0..4).map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(4).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let ji = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(ai, operation)) = jobs.get(ji) else { break };
+                            let angle = angles[ai].0;
+                            let mut s = turned[ai].0.scratch();
+                            s.execute("solid.combine", &json!({"target": "Strip", "tools": ["Strip (2)"], "operation": operation}))
+                                .unwrap_or_else(|e| panic!("{angle} {operation}: {e}"));
+                            let state = s.model.state();
+                            let body = state.body("Strip").unwrap();
+                            assert!(body.body.validity().is_empty(), "{angle} {operation}: {:?}", body.body.validity());
+                            assert!(state.body("Strip (2)").is_none(), "{angle} {operation}");
+                            *results[ji].lock().unwrap() = Some(volume(&s, "Strip"));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let vols: Vec<f64> = results.into_iter().map(|m| m.into_inner().unwrap().unwrap()).collect();
+    for (ai, &(angle, common)) in angles.iter().enumerate() {
+        let both = turned[ai].1;
+        let got = vols[ai * 2];
+        let joined = vols[ai * 2 + 1];
         assert!((got - common).abs() < 1e-5 * common, "{angle}: {got} vs {common}");
-        let (_, joined) = combined("join");
         assert!((joined + got - both).abs() < 1e-6 * both, "{angle}: {joined} + {got} vs {both}");
     }
 }
@@ -9179,39 +9221,61 @@ fn a_tilted_ball_is_cut_out_of_a_block_with_a_corner_beside_its_centre() {
 ///   build at the second try, with every latitude from the distance to the axis.
 #[test]
 fn turned_balls_cut_through_their_poles_join() {
-    for (turns, quarters, want) in [
+    let cases = [
         ([90, 90, 40], [60, 160], 288.0),
         ([210, 90, 200], [45, 120], 276.0),
         ([300, 90, 150], [75, 160], 284.0),
         ([300, 30, 150], [75, 160], 284.0),
         ([240, 90, 150], [60, 160], 288.0),
         ([300, 50, 200], [45, 135], 288.0),
-    ] {
-        let want = want * std::f64::consts::PI;
-        let mut s = crate::session();
-        let mut run = |command: &str, params: Value| {
-            s.execute(command, &params).unwrap_or_else(|e| panic!("{turns:?} {command}: {e}"));
-        };
-        for name in ["A", "B"] {
-            run("solid.sphere", json!({"center": [0, 0, 0], "radius": 6, "operation": "new", "body_name": name}));
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(turns, quarters, want)) = cases.get(idx) else { break };
+                            let want = want * std::f64::consts::PI;
+                            let mut s = crate::session();
+                            let mut run = |command: &str, params: Value| {
+                                s.execute(command, &params).unwrap_or_else(|e| panic!("{turns:?} {command}: {e}"));
+                            };
+                            for name in ["A", "B"] {
+                                run("solid.sphere", json!({"center": [0, 0, 0], "radius": 6, "operation": "new", "body_name": name}));
+                            }
+                            for (axis, angle) in [[0, 0, 1], [0, 1, 0], [0, 0, 1]].into_iter().zip(turns) {
+                                run("solid.move", json!({"bodies": ["A"], "axis": axis, "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
+                            }
+                            for ((body, tool), angle) in [("A", "QA"), ("B", "QB")].into_iter().zip(quarters) {
+                                run(
+                                    "solid.box",
+                                    json!({"corner": [0, 0, -40], "length": 60, "width": 60, "height": 80, "operation": "new", "body_name": tool}),
+                                );
+                                run("solid.move", json!({"bodies": [tool], "axis": [0, 0, 1], "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
+                                run("solid.combine", json!({"target": body, "tools": [tool], "operation": "cut"}));
+                            }
+                            run("solid.combine", json!({"target": "A", "tools": ["B"], "operation": "join"}));
+                            let state = s.model.state();
+                            assert_eq!(state.bodies.len(), 1, "{turns:?}");
+                            for b in &state.bodies {
+                                assert!(b.body.validity().is_empty(), "{turns:?}: {:?}", b.body.validity());
+                            }
+                            let got = volume(&s, "A");
+                            assert!((got - want).abs() < 1e-6 * want, "{turns:?}: {got} expected {want}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        for (axis, angle) in [[0, 0, 1], [0, 1, 0], [0, 0, 1]].into_iter().zip(turns) {
-            run("solid.move", json!({"bodies": ["A"], "axis": axis, "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
-        }
-        for ((body, tool), angle) in [("A", "QA"), ("B", "QB")].into_iter().zip(quarters) {
-            run("solid.box", json!({"corner": [0, 0, -40], "length": 60, "width": 60, "height": 80, "operation": "new", "body_name": tool}));
-            run("solid.move", json!({"bodies": [tool], "axis": [0, 0, 1], "origin": [0, 0, 0], "angle": format!("{angle} deg")}));
-            run("solid.combine", json!({"target": body, "tools": [tool], "operation": "cut"}));
-        }
-        run("solid.combine", json!({"target": "A", "tools": ["B"], "operation": "join"}));
-        let state = s.model.state();
-        assert_eq!(state.bodies.len(), 1, "{turns:?}");
-        for b in &state.bodies {
-            assert!(b.body.validity().is_empty(), "{turns:?}: {:?}", b.body.validity());
-        }
-        let got = volume(&s, "A");
-        assert!((got - want).abs() < 1e-6 * want, "{turns:?}: {got} expected {want}");
-    }
+    });
 }
 
 /// #37283: two balls of radius 120 at the origin, each turned from its own half circle and with a

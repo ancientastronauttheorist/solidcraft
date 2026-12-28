@@ -239,7 +239,7 @@ fn strict_keeps_todays_errors() {
 /// it refuses over a key has one. (A call with a key the handler ignores is told apart below.)
 #[test]
 fn the_types_read_each_key_as_the_handlers_do() {
-    let (_, lines) = frame_session(ParamCheck::Off);
+    let (base, lines) = frame_session(ParamCheck::Off);
     let line = lines.first().cloned().unwrap_or_default();
     let member = |extra: Value| {
         let mut p = json!({"sketch": "Frame", "profile": tube()});
@@ -311,12 +311,31 @@ fn the_types_read_each_key_as_the_handlers_do() {
         (member(json!({"profiles": "none", "exact_regions": "yes"})), true),
         (member(json!({"profiles": null})), true),
     ];
-    for (p, takes) in cases {
-        let (mut s, _) = frame_session(ParamCheck::Off);
-        let outcome = s.execute("frame.member", &p);
-        assert_eq!(outcome.is_ok(), takes, "{p}: {outcome:?}");
-        assert_eq!(issues("frame.member", &p).is_empty(), takes, "{p}: {:?}", issues("frame.member", &p));
-    }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers.min(cases.len()))
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((p, takes)) = cases.get(idx) else { break };
+                            let mut s = base.scratch();
+                            s.param_check = ParamCheck::Off;
+                            let outcome = s.execute("frame.member", p);
+                            assert_eq!(outcome.is_ok(), *takes, "{p}: {outcome:?}");
+                            assert_eq!(issues("frame.member", p).is_empty(), *takes, "{p}: {:?}", issues("frame.member", p));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 
     // One of `profile` and `profile_sketch`: with both or neither the handler refuses before it
     // reads the section's keys, and the check, which can't see the design, leaves it that.
@@ -327,14 +346,16 @@ fn the_types_read_each_key_as_the_handlers_do() {
         json!({"sketch": "Frame"}),
         json!({"sketch": "Frame", "profiles": "none"}),
     ] {
-        let (mut s, _) = frame_session(ParamCheck::Off);
+        let mut s = base.scratch();
+        s.param_check = ParamCheck::Off;
         let error = s.execute("frame.member", &p).unwrap_err().to_string();
         assert!(error.contains("`profile`") && error.contains("one of them"), "{p}: {error}");
         assert!(issues("frame.member", &p).is_empty(), "{p}: {:?}", issues("frame.member", &p));
     }
 
     // The properties and insert commands.
-    let (mut s, _) = frame_session(ParamCheck::Off);
+    let mut s = base.scratch();
+    s.param_check = ParamCheck::Off;
     let bar = json!({"kind": "round_bar", "diameter": 10});
     for (p, takes) in [
         (json!({"profile": bar}), true),
@@ -535,7 +556,8 @@ fn the_multi_trim_schema_takes_what_the_handler_reads() {
 
 #[test]
 fn the_multi_trim_types_read_each_key_as_the_handler_does() {
-    let (_, lines) = frame_session(ParamCheck::Off);
+    let (mut base, lines) = frame_session(ParamCheck::Off);
+    base.execute("frame.member", &json!({"sketch": "Frame", "profile": tube(), "corner": "mitre", "name": "Rect"})).unwrap_or_else(|e| panic!("{e}"));
     let (a, b) = (lines.first().cloned().unwrap_or_default(), lines.get(1).cloned().unwrap_or_default());
     let trim = |extra: Value| {
         let mut p = json!({"feature": "Rect", "members": [a, b]});
@@ -544,7 +566,7 @@ fn the_multi_trim_types_read_each_key_as_the_handler_does() {
         }
         p
     };
-    for (p, takes) in [
+    let cases = [
         (trim(json!({})), true),
         (trim(json!({"kind": "mitre", "gap": "2 mm"})), true),
         (trim(json!({"kind": null, "flip": null, "gap": null, "remove": null})), true),
@@ -557,14 +579,32 @@ fn the_multi_trim_types_read_each_key_as_the_handler_does() {
         (trim(json!({"remove": "yes"})), false),
         (trim(json!({"members": [a]})), false),
         (trim(json!({"members": "l1"})), false),
-    ] {
-        let (mut s, _) = frame_session(ParamCheck::Off);
-        s.execute("frame.member", &json!({"sketch": "Frame", "profile": tube(), "corner": "mitre", "name": "Rect"}))
-            .unwrap_or_else(|e| panic!("{e}"));
-        let outcome = s.execute("frame.multi_trim", &p);
-        assert_eq!(outcome.is_ok(), takes, "{p}: {outcome:?}");
-        assert_eq!(issues("frame.multi_trim", &p).is_empty(), takes, "{p}: {:?}", issues("frame.multi_trim", &p));
-    }
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).min(8).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(8 << 20)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((p, takes)) = cases.get(idx) else { break };
+                            let mut s = base.scratch();
+                            s.param_check = ParamCheck::Off;
+                            let outcome = s.execute("frame.multi_trim", p);
+                            assert_eq!(outcome.is_ok(), *takes, "{p}: {outcome:?}");
+                            assert_eq!(issues("frame.multi_trim", p).is_empty(), *takes, "{p}: {:?}", issues("frame.multi_trim", p));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The "not blank" patterns are the shared one, which `conforms` doesn't read: pin where they are.

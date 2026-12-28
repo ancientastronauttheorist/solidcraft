@@ -18,7 +18,7 @@ use solidcraft_kernel::{Body, BoolOp, MeshTolerance, boolean, sphere};
 /// way, the triangles with two corners at one point or repeating another's corners, and the
 /// volume (divergence theorem).
 fn closed(m: &Mesh) -> (usize, usize, f64) {
-    let mut id: HashMap<[u64; 3], usize> = HashMap::new();
+    let mut id: HashMap<[u64; 3], usize> = HashMap::with_capacity(m.positions.len());
     let ids: Vec<usize> = m
         .positions
         .iter()
@@ -27,9 +27,10 @@ fn closed(m: &Mesh) -> (usize, usize, f64) {
             *id.entry([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).or_insert(n)
         })
         .collect();
-    let mut uses: HashMap<(usize, usize), usize> = HashMap::new();
+    let tri_count = m.triangles.len();
+    let mut uses: HashMap<(usize, usize), u32> = HashMap::with_capacity(tri_count * 3);
+    let mut seen: std::collections::HashSet<[usize; 3]> = std::collections::HashSet::with_capacity(tri_count);
     let (mut degenerate, mut volume) = (0, 0.0);
-    let mut seen: std::collections::HashSet<[usize; 3]> = std::collections::HashSet::new();
     let o = m.positions.first().copied().unwrap_or(Vec3::new(0.0, 0.0, 0.0));
     for t in &m.triangles {
         let [a, b, c] = t.map(|i| ids[i as usize]);
@@ -53,11 +54,20 @@ fn closed(m: &Mesh) -> (usize, usize, f64) {
 /// least 1e-5) must be closed and, with `whole`, hold its volume.
 fn meshes_closed(name: &str, body: &Body, thin: f64, whole: bool) {
     let tol = (body.size() * 5e-5).min(thin).max(1e-5);
-    let m = body.mesh(&MeshTolerance::chord(tol)).unwrap();
+    let (m, exact) = if whole {
+        std::thread::scope(|scope| {
+            let h = std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || solidcraft_kernel::measure(body).unwrap().volume).unwrap();
+            let m = body.mesh(&MeshTolerance::chord(tol)).unwrap();
+            (m, Some(h.join().unwrap()))
+        })
+    } else {
+        (body.mesh(&MeshTolerance::chord(tol)).unwrap(), None)
+    };
     let (open, degenerate, volume) = closed(&m);
-    let exact = solidcraft_kernel::measure(body).unwrap().volume;
     assert_eq!((open, degenerate), (0, 0), "{name}: {} triangles: open edges, and degenerate or repeated triangles", m.triangles.len());
-    assert!(!whole || (volume - exact).abs() <= 1e-3 * exact, "{name}: the triangles hold {volume}, the body {exact}");
+    if let Some(exact) = exact {
+        assert!((volume - exact).abs() <= 1e-3 * exact, "{name}: the triangles hold {volume}, the body {exact}");
+    }
 }
 
 fn union(a: &Body, b: &Body) -> Body {
@@ -74,9 +84,17 @@ fn a_chain_of_three_balls_halved_meshes_closed() {
     let b = sphere(Vec3::new(7.0, 0.0, 0.0), 4.0).unwrap();
     let c = sphere(Vec3::new(10.0, 4.0, 0.0), 3.0).unwrap();
     let chain = union(&union(&a, &b), &c);
-    meshes_closed("chain", &chain, 5e-4 * 5.0 / 3.0, true);
-    let (above, _) = solidcraft_kernel::half_space(&chain, &solidcore_record::Plane::XY, true).unwrap();
-    meshes_closed("chain halved", &above.unwrap(), 5e-4 * 5.0 / 3.0, true);
+    std::thread::scope(|scope| {
+        let h = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let (above, _) = solidcraft_kernel::half_space(&chain, &solidcore_record::Plane::XY, true).unwrap();
+                meshes_closed("chain halved", &above.unwrap(), 5e-4 * 5.0 / 3.0, true);
+            })
+            .unwrap();
+        meshes_closed("chain", &chain, 5e-4 * 5.0 / 3.0, true);
+        h.join().unwrap();
+    });
 }
 
 /// scale/balls-united-a-million-from-the-origin: closed in f64 (the bench's STL rounds every
@@ -100,8 +118,16 @@ fn a_helical_pipe_of_forty_turns_meshes_closed() {
     let tangent = Vec3::new(0.0, std::f64::consts::TAU * 10.0, 5.0);
     let plane = Plane::from_normal(Vec3::new(10.0, 0.0, 0.0), tangent).unwrap();
     let disc = Region2 { outer: Loop2::circle(Vec2::new(0.0, 0.0), 1.0), holes: vec![] };
-    for turns in [3.0, 40.0] {
-        let pipe = solidcraft_kernel::sweep_helix(&plane, &disc, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 5.0, turns).unwrap();
-        meshes_closed(&format!("{turns} turns"), &pipe, 5e-4 * 0.5, turns < 10.0);
-    }
+    std::thread::scope(|scope| {
+        let h = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let pipe = solidcraft_kernel::sweep_helix(&plane, &disc, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 5.0, 3.0).unwrap();
+                meshes_closed("3 turns", &pipe, 5e-4 * 0.5, true);
+            })
+            .unwrap();
+        let pipe = solidcraft_kernel::sweep_helix(&plane, &disc, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 5.0, 40.0).unwrap();
+        meshes_closed("40 turns", &pipe, 5e-4 * 0.5, false);
+        h.join().unwrap();
+    });
 }

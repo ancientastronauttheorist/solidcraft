@@ -375,9 +375,12 @@ fn a_loop_on_the_front_of_a_cylinder_leaves_the_back_whole() {
         let sides = split_piece_sides(&split, &faces, tool).unwrap().sides;
         (a.iter().map(|x| x.0).collect::<Vec<_>>(), sides, split)
     };
-    let (areas, _, _) = patches(&through);
-    assert_eq!(areas.len(), 3, "swept through, the back is cut too: {areas:?}");
-    let (areas, sides, split) = patches(&held);
+    let ((areas_through, _, _), (areas, sides, split)) = std::thread::scope(|scope| {
+        let h_through = scope.spawn(|| patches(&through));
+        let held_res = patches(&held);
+        (h_through.join().unwrap(), held_res)
+    });
+    assert_eq!(areas_through.len(), 3, "swept through, the back is cut too: {areas_through:?}");
     assert_eq!(areas.len(), 2, "{areas:?}");
     assert!(areas[0] < 719.99 && areas[0] > 719.99 * 0.998, "{areas:?}");
     assert!(rel(areas[0] + areas[1], 80.0 * PI * 100.0) < 1e-6, "{areas:?}");

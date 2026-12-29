@@ -633,56 +633,65 @@ fn allows(root: &Value, node: &Value) -> Vec<String> {
 /// schema. The same calls go through in strict.
 #[test]
 fn export_replies_match_the_output_schema() {
-    let dir = folder("replies");
-    let at = |name: &str| dir.join(name).to_string_lossy().to_string();
     let schema = output_schema_for::<FileExportResult>();
     let schema = schema.as_value();
-    let calls = [
-        json!({"path": at("a.stl")}),
-        json!({"path": at("b.stl"), "format": "stla", "quality": "finest"}),
-        json!({"path": at("c.obj"), "quality": "fine"}),
-        json!({"path": at("d.step")}),
-        json!({"path": at("e.3mf"), "objects": "component"}),
-        json!({"path": at("f.bin"), "format": "3mf-tagged"}),
-        json!({"path": at("g.json")}),
-        json!({"path": at("h.urdf"), "mesh_prefix": "package://robot/meshes/", "effort": 50, "velocity": 2}),
-        // With a print face marked: `print_faces` in the first, and in the second a warning (the
-        // body is a part of a component's object, so it stays as it lies).
-        json!({"path": at("i.stl"), "lay_on_print_faces": true}),
-        json!({"path": at("j.3mf"), "objects": "component", "lay_on_print_faces": true}),
-        json!({"path": at("k.step"), "writer": "cadmpeg"}),
-        json!({"path": at("l.igs"), "writer": "cadmpeg"}),
-        json!({"path": at("m.3dm")}),
+    let tasks = [
+        (ParamCheck::Warn, "replies-warn-a", 0usize, 7usize),
+        (ParamCheck::Warn, "replies-warn-b", 7usize, 13usize),
+        (ParamCheck::Strict, "replies-strict-a", 0usize, 7usize),
+        (ParamCheck::Strict, "replies-strict-b", 7usize, 13usize),
     ];
-    for level in [ParamCheck::Warn, ParamCheck::Strict] {
+    crate::run_parallel(tasks.len(), |ti| {
+        let (level, tag, lo, hi) = tasks[ti];
+        let dir = folder(tag);
+        let at = |name: &str| dir.join(name).to_string_lossy().to_string();
+        let calls = [
+            json!({"path": at("a.stl")}),
+            json!({"path": at("b.stl"), "format": "stla", "quality": "finest"}),
+            json!({"path": at("c.obj"), "quality": "fine"}),
+            json!({"path": at("d.step")}),
+            json!({"path": at("e.3mf"), "objects": "component"}),
+            json!({"path": at("f.bin"), "format": "3mf-tagged"}),
+            json!({"path": at("g.json")}),
+            json!({"path": at("h.urdf"), "mesh_prefix": "package://robot/meshes/", "effort": 50, "velocity": 2}),
+            // With a print face marked: `print_faces` in the first, and in the second a warning (the
+            // body is a part of a component's object, so it stays as it lies).
+            json!({"path": at("i.stl"), "lay_on_print_faces": true}),
+            json!({"path": at("j.3mf"), "objects": "component", "lay_on_print_faces": true}),
+            json!({"path": at("k.step"), "writer": "cadmpeg"}),
+            json!({"path": at("l.igs"), "writer": "cadmpeg"}),
+            json!({"path": at("m.3dm")}),
+        ];
         let mut s = two_cubes();
         s.param_check = level;
         mark_a_print_face(&mut s);
-        for p in &calls {
+        for p in &calls[lo..hi] {
             let reply = run(&mut s, "file.export", p.clone());
             assert!(reply.get("param_warnings").is_none(), "{p}: {reply}");
             assert!(conforms(schema, schema, &reply), "{p}: {reply} doesn't match {schema}");
         }
-        // #18780: ExportResult with skipped bodies conforms to schema
-        let reply_with_skipped = json!({
-            "path": at("k.3mf"),
-            "bytes": 1024,
-            "format": "ThreeMf",
-            "skipped": ["BrokenBody"]
-        });
-        assert!(conforms(schema, schema, &reply_with_skipped));
-        // #24613: a STEP export with modelled threads says how many it modelled, and the schema
-        // declares that key (it accepts undeclared keys, so conforming alone would not show it).
-        let reply_with_threads = json!({
-            "path": at("n.step"),
-            "bytes": 2048,
-            "format": "Step",
-            "modelled_threads": 2
-        });
-        assert!(conforms(schema, schema, &reply_with_threads), "{reply_with_threads} doesn't match {schema}");
-        assert!(schema.to_string().contains("\"modelled_threads\""), "the export reply declares modelled_threads: {schema}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
+        if lo == 0 {
+            // #18780: ExportResult with skipped bodies conforms to schema
+            let reply_with_skipped = json!({
+                "path": at("k.3mf"),
+                "bytes": 1024,
+                "format": "ThreeMf",
+                "skipped": ["BrokenBody"]
+            });
+            assert!(conforms(schema, schema, &reply_with_skipped));
+            // #24613: a STEP export with modelled threads says how many it modelled, and the schema
+            // declares that key (it accepts undeclared keys, so conforming alone would not show it).
+            let reply_with_threads = json!({
+                "path": at("n.step"),
+                "bytes": 2048,
+                "format": "Step",
+                "modelled_threads": 2
+            });
+            assert!(conforms(schema, schema, &reply_with_threads), "{reply_with_threads} doesn't match {schema}");
+            assert!(schema.to_string().contains("\"modelled_threads\""), "the export reply declares modelled_threads: {schema}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    });
 }
 
 /// A misspelt key is reported in warn and refused in strict, before anything is written; a key of

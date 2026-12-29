@@ -506,19 +506,20 @@ fn a_misspelt_key_is_reported_in_warn_and_refused_in_strict() {
         let xy = scene_on(ParamCheck::Off, "XY");
         (xy, h.join().unwrap())
     });
-    for (id, p) in cases {
-        let base = if id == "sketch.spun_profile" { &base_xz } else { &base_xy };
+    crate::run_parallel(cases.len(), |i| {
+        let (id, p) = &cases[i];
+        let base = if *id == "sketch.spun_profile" { &base_xz } else { &base_xy };
         let mut s = base.scratch();
         s.param_check = ParamCheck::Warn;
-        let r = s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+        let r = s.execute(id, p).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
         let warnings = r["param_warnings"].as_array().unwrap_or_else(|| panic!("{id} {p}: {r}"));
         assert_eq!(warnings.len(), 1, "{id} {p}: {r}");
         assert!(warnings[0].as_str().is_some_and(|w| w.contains("unknown key")), "{id}: {r}");
         let mut s_strict = base_xy.scratch();
         s_strict.param_check = ParamCheck::Strict;
-        let error = s_strict.execute(id, &p).err().map(|e| e.to_string()).unwrap_or_default();
+        let error = s_strict.execute(id, p).err().map(|e| e.to_string()).unwrap_or_default();
         assert!(error.contains("unknown key"), "{id}: {error}");
-    }
+    });
     let mut s = base_xy.scratch();
     s.param_check = ParamCheck::Warn;
     let r = s.execute("sketch.auto_project", &json!({"vlaue": false})).unwrap_or_default();

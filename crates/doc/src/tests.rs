@@ -2294,30 +2294,65 @@ fn no_errors(m: &Model) {
 /// bodies match an evaluation from scratch.
 #[test]
 fn an_edit_in_one_component_recomputes_only_what_reads_it() {
-    for plane in [false, true] {
-        let mut doc = three_parts(plane);
-        let mut m = Model::new();
-        m.evaluate(&doc);
-        no_errors(&m);
-        for h in ["11 mm", "12 mm", "13 mm"] {
-            doc.set_param("A_h", h, None, None).unwrap();
-            m.evaluate(&doc);
-            no_errors(&m);
-            // The extrude, and the plane offset by `A_h`.
-            assert_eq!(m.last_recomputed, 1 + usize::from(plane), "A_h = {h}, plane: {plane}");
-            assert_eq!(summary(&m.state()), from_scratch(&doc));
+    let mut checks = Vec::new();
+    let per_plane: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = [false, true]
+            .into_iter()
+            .map(|plane| {
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut doc = three_parts(plane);
+                        let mut m = Model::new();
+                        m.evaluate(&doc);
+                        no_errors(&m);
+                        let mut local = Vec::new();
+                        for h in ["11 mm", "12 mm", "13 mm"] {
+                            doc.set_param("A_h", h, None, None).unwrap();
+                            m.evaluate(&doc);
+                            no_errors(&m);
+                            // The extrude, and the plane offset by `A_h`.
+                            assert_eq!(m.last_recomputed, 1 + usize::from(plane), "A_h = {h}, plane: {plane}");
+                            local.push((doc.clone(), summary(&m.state())));
+                        }
+                        // The last fillet recomputes alone, as before.
+                        doc.set_param("C_r", "2 mm", None, None).unwrap();
+                        m.evaluate(&doc);
+                        assert_eq!(m.last_recomputed, 1);
+                        local.push((doc.clone(), summary(&m.state())));
+                        // Back where it was: every result comes from the cache.
+                        doc.set_param("A_h", "10 mm", None, None).unwrap();
+                        doc.set_param("C_r", "1 mm", None, None).unwrap();
+                        m.evaluate(&doc);
+                        local.push((doc.clone(), summary(&m.state())));
+                        local
+                    })
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    checks.extend(per_plane);
+    let idx = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(checks.len()).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let (idx, checks) = (&idx, &checks);
+                std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        while let Some((doc, warm)) = checks.get(idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                            assert_eq!(warm, &from_scratch(doc));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        // The last fillet recomputes alone, as before.
-        doc.set_param("C_r", "2 mm", None, None).unwrap();
-        m.evaluate(&doc);
-        assert_eq!(m.last_recomputed, 1);
-        assert_eq!(summary(&m.state()), from_scratch(&doc));
-        // Back where it was: every result comes from the cache.
-        doc.set_param("A_h", "10 mm", None, None).unwrap();
-        doc.set_param("C_r", "1 mm", None, None).unwrap();
-        m.evaluate(&doc);
-        assert_eq!(summary(&m.state()), from_scratch(&doc));
-    }
+    });
 }
 
 /// A component deleted, or another added before the rest, changes the bodies before the other

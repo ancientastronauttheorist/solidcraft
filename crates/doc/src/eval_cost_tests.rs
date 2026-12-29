@@ -2043,24 +2043,35 @@ fn imports_past_the_naming_limit_are_not_read_ahead_for_nothing() {
     add_imported_part(&mut doc, "PartB", "BlockB", 20.0, 10.0);
     add_imported_part(&mut doc, "PartC", "BlockC", 40.0, 10.0);
 
-    let mut model = Model::new();
-    let initial = counted(|| model.evaluate(&doc));
-    assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
-    assert_eq!(initial.imports_read, 3, "{initial:?}");
-    let before_b = &model.results[model.results.len() - 3].state;
-    assert!(crate::naming::past_limit(before_b), "the imports stand past the naming limit");
+    let mut after_doc = doc.clone();
+    after_doc.remove_component_tree(comp_a).unwrap();
 
-    // PartA goes: the design's components change, so nothing is taken as the last evaluation left
-    // it, and PartB and PartC replay their kept changes without their files being read again.
-    doc.remove_component_tree(comp_a).unwrap();
-    // Two cores at least, so the work ahead of the timeline runs on any machine.
-    let work = counted(|| super::parallel::with_cores(2, || model.evaluate(&doc)));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(work.imports_read, 0, "PartB and PartC replay: {work:?}");
-    assert_eq!(work.imports_prefetched, 0, "and are not read ahead for nothing: {work:?}");
-    let mut fresh = Model::new();
-    fresh.evaluate(&doc);
-    assert_eq!(import_snapshot(&model), import_snapshot(&fresh));
+    let (warm_snap, fresh_snap) = std::thread::scope(|scope| {
+        let h_fresh = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut fresh = Model::new();
+                fresh.evaluate(&after_doc);
+                import_snapshot(&fresh)
+            })
+            .unwrap();
+        let mut model = Model::new();
+        let initial = counted(|| model.evaluate(&doc));
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+        assert_eq!(initial.imports_read, 3, "{initial:?}");
+        let before_b = &model.results[model.results.len() - 3].state;
+        assert!(crate::naming::past_limit(before_b), "the imports stand past the naming limit");
+
+        // PartA goes: the design's components change, so nothing is taken as the last evaluation left
+        // it, and PartB and PartC replay their kept changes without their files being read again.
+        // Two cores at least, so the work ahead of the timeline runs on any machine.
+        let work = counted(|| super::parallel::with_cores(2, || model.evaluate(&after_doc)));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(work.imports_read, 0, "PartB and PartC replay: {work:?}");
+        assert_eq!(work.imports_prefetched, 0, "and are not read ahead for nothing: {work:?}");
+        (import_snapshot(&model), h_fresh.join().unwrap())
+    });
+    assert_eq!(warm_snap, fresh_snap);
 }
 
 /// Inserting a STEP file past the naming limit, as `file.insert_step` does: the import is added and
@@ -2077,24 +2088,37 @@ fn an_insert_past_the_naming_limit_reads_no_import_ahead() {
     add_imported_part(&mut doc, "PartA", "BlockA", 0.0, 10.0);
     add_imported_part(&mut doc, "PartB", "BlockB", 20.0, 10.0);
     add_imported_part(&mut doc, "PartC", "BlockC", 40.0, 10.0);
-    let mut model = Model::new();
-    model.evaluate(&doc);
-    assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
 
-    let (comp_d, _) = add_imported_part(&mut doc, "PartD", "BlockD", 60.0, 10.0);
-    let added = counted(|| model.evaluate(&doc));
-    assert_eq!(added.imports_read, 1, "only PartD's file is read: {added:?}");
-    assert!(crate::naming::past_limit(&model.results[model.results.len() - 2].state), "PartD stands past the naming limit");
+    let mut doc_with_d = doc.clone();
+    let (comp_d, _) = add_imported_part(&mut doc_with_d, "PartD", "BlockD", 60.0, 10.0);
+    let mut doc_placed = doc_with_d.clone();
+    doc_placed.body_components.insert("BlockD".into(), comp_d);
 
-    doc.body_components.insert("BlockD".into(), comp_d);
-    // Two cores at least, so the work ahead of the timeline runs on any machine.
-    let placed = counted(|| super::parallel::with_cores(2, || model.evaluate(&doc)));
-    assert!(model.results.iter().all(|r| r.error.is_none()));
-    assert_eq!(placed.imports_read, 0, "every import replays its kept change: {placed:?}");
-    assert_eq!(placed.imports_prefetched, 0, "and none is read ahead for nothing: {placed:?}");
-    let mut fresh = Model::new();
-    fresh.evaluate(&doc);
-    assert_eq!(import_snapshot(&model), import_snapshot(&fresh));
+    let (warm_snap, fresh_snap) = std::thread::scope(|scope| {
+        let h_fresh = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut fresh = Model::new();
+                fresh.evaluate(&doc_placed);
+                import_snapshot(&fresh)
+            })
+            .unwrap();
+        let mut model = Model::new();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+
+        let added = counted(|| model.evaluate(&doc_with_d));
+        assert_eq!(added.imports_read, 1, "only PartD's file is read: {added:?}");
+        assert!(crate::naming::past_limit(&model.results[model.results.len() - 2].state), "PartD stands past the naming limit");
+
+        // Two cores at least, so the work ahead of the timeline runs on any machine.
+        let placed = counted(|| super::parallel::with_cores(2, || model.evaluate(&doc_placed)));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(placed.imports_read, 0, "every import replays its kept change: {placed:?}");
+        assert_eq!(placed.imports_prefetched, 0, "and none is read ahead for nothing: {placed:?}");
+        (import_snapshot(&model), h_fresh.join().unwrap())
+    });
+    assert_eq!(warm_snap, fresh_snap);
 }
 
 /// An import's change is held for its feature, outside the bounded changes, and the read-ahead
@@ -5312,7 +5336,7 @@ fn grouped_thread_work(mode: kernel::Validation, refuse_trim: bool, continuous_f
 #[test]
 fn a_grouped_modelled_thread_cuts_and_checks_each_target_once() {
     use solidcraft_kernel::api::record::brep::Surface;
-    for continuous_flanks in [false, true] {
+    let _ = run_fresh_parallel(&[false, true], |&continuous_flanks| {
         let (work, model, _) = grouped_thread_work(kernel::Validation::EachFeature, false, continuous_flanks);
         assert_eq!(work.thread_cuts, 1);
         assert_eq!(work.kept_checks, 1);
@@ -5337,7 +5361,7 @@ fn a_grouped_modelled_thread_cuts_and_checks_each_target_once() {
         } else {
             assert!(flanks > 8, "historical half-turn faces remain segmented");
         }
-    }
+    });
 }
 
 /// A refused grouped trim returns to the existing per-face square-stop fallback.
@@ -6469,13 +6493,24 @@ fn tools_in_any_kind_of_contact_leave_what_cuts_one_by_one_leave() {
         ("cylinder tangent to box, blind", vec![b(100.0, 100.0, 2.0, 6.0, 6.0, 6.0), cylinder_tool(108.0, 103.0)]),
         ("box pocket edge to pocket", vec![b(100.0, 100.0, 2.0, 6.0, 6.0, 3.0), b(106.0, 106.0, 2.0, 6.0, 6.0, 3.0)]),
     ];
-    for (name, touching) in cases {
-        let mut kinds: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
-        kinds.extend(touching);
-        let (volume, faces, names, _) = plate_cut_by(kinds.clone(), None);
-        let (one_volume, one_faces, one_names, _) = plate_cut_by(kinds, Some(1));
+    let jobs: Vec<(&str, Vec<FeatureKind>, Option<usize>)> = cases
+        .into_iter()
+        .flat_map(|(name, touching)| {
+            let mut kinds: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
+            kinds.extend(touching);
+            [(name, kinds.clone(), None), (name, kinds, Some(1))]
+        })
+        .collect();
+    let results = run_fresh_parallel(&jobs, |(_, kinds, limit)| {
+        let (volume, faces, names, _) = plate_cut_by(kinds.clone(), *limit);
+        (volume, faces, names)
+    });
+    for (idx, pair) in results.chunks_exact(2).enumerate() {
+        let (volume, faces, names) = &pair[0];
+        let (one_volume, one_faces, one_names) = &pair[1];
+        let name = jobs[idx * 2].0;
         assert!((volume - one_volume).abs() <= 1e-9 * volume, "{name}: {volume} vs {one_volume}");
-        assert_eq!((faces, &names), (one_faces, &one_names), "{name}");
+        assert_eq!((faces, names), (one_faces, one_names), "{name}");
     }
 }
 
@@ -7044,21 +7079,25 @@ fn targeted_holes_and_their_copies_classify_only_the_plate() {
 /// each copy when the tools look at the material there (#7942).
 #[test]
 fn copies_of_a_plain_hole_move_its_tools_and_a_drill_point_drills_each() {
+    let specs = [
+        serde_json::json!({}),
+        serde_json::json!({"hole": {"type": "counterbore", "cb_diameter": "5", "cb_depth": "1"}}),
+        serde_json::json!({"depth": "1", "hole": {"type": "drilled", "tip_angle": "118 deg"}}),
+    ];
+    let results = run_fresh_parallel(&specs, |spec| plate_with_hole_grid(spec.clone()));
     // A plain hole's tools are the same at every copy, moved: they are built for the hole and
     // for the pattern's first copy, and the 90 holes are all cut (#7942).
-    let (v, hole, work) = plate_with_hole_grid(serde_json::json!({}));
+    let (v, hole, work) = results[0];
     assert!((v - (20_000.0 - 90.0 * hole)).abs() < 1e-6 * hole, "{v}");
     assert_eq!(work.hole_tools, 2, "{work:?}");
     // A counterbore's are too.
-    let cb = serde_json::json!({"hole": {"type": "counterbore", "cb_diameter": "5", "cb_depth": "1"}});
-    let (v, hole, work) = plate_with_hole_grid(cb);
+    let (v, hole, work) = results[1];
     let pocket = std::f64::consts::PI * (2.5 * 2.5 - 1.5 * 1.5) * 1.0;
     assert!((v - (20_000.0 - 90.0 * (hole + pocket))).abs() < 1e-6 * hole, "{v}");
     assert_eq!(work.hole_tools, 2, "{work:?}");
     // A blind hole with a drill point looks at the material at each copy, so each copy is
     // drilled on its own, as before.
-    let drilled = serde_json::json!({"depth": "1", "hole": {"type": "drilled", "tip_angle": "118 deg"}});
-    let (_, _, work) = plate_with_hole_grid(drilled);
+    let (_, _, work) = results[2];
     assert_eq!(work.hole_tools, 90, "{work:?}");
 }
 
@@ -7124,13 +7163,13 @@ fn rectangular_cut_tools_batch_beyond_cap_only_when_exactly_apart() {
 /// cut the plate once, rather than in 4 or 16 batches. Counted, not timed (#14587).
 #[test]
 fn a_pattern_of_512_holes_cuts_the_plate_once() {
-    for (count1, count2) in [(16, 8), (32, 16)] {
+    let _ = run_fresh_parallel(&[(16, 8), (32, 16)], |&(count1, count2)| {
         let (v, hole, work) = plate_with_hole_pattern(count1, count2);
         let n = (count1 * count2) as f64;
         assert!((v - (20_000.0 - n * hole)).abs() < 1e-6 * n * hole, "{n} holes: {v}");
         assert_eq!((work.cut_tools, work.miss_intersects), (1, 0), "{n} holes: {work:?}");
         assert_eq!(work.joined_apart, 1, "{n} holes: {work:?}");
-    }
+    });
 }
 
 /// A refused whole-set boolean must restart with the historical capped groups.
@@ -7142,13 +7181,21 @@ fn a_refused_whole_set_cut_retries_capped_groups() {
             super::WHOLE_SET_CUT_ERROR.with(|e| e.borrow_mut().take());
         }
     }
-    let _reset = Reset;
-    let (normal, hole, normal_work) = plate_with_hole_pattern(16, 8);
-    super::WHOLE_SET_CUT_ERROR.with(|e| {
-        *e.borrow_mut() = Some(DocError::Kernel(kernel::KernelError::Failed("forced whole-set cut failure".into())));
+    let results = run_fresh_parallel(&[false, true], |&force_fail| {
+        let _reset = Reset;
+        if force_fail {
+            super::WHOLE_SET_CUT_ERROR.with(|e| {
+                *e.borrow_mut() = Some(DocError::Kernel(kernel::KernelError::Failed("forced whole-set cut failure".into())));
+            });
+        }
+        let out = plate_with_hole_pattern(16, 8);
+        if force_fail {
+            assert!(super::WHOLE_SET_CUT_ERROR.with(|e| e.borrow().is_none()), "the whole-set cut must be attempted");
+        }
+        out
     });
-    let (retried, _, work) = plate_with_hole_pattern(16, 8);
-    assert!(super::WHOLE_SET_CUT_ERROR.with(|e| e.borrow().is_none()), "the whole-set cut must be attempted");
+    let (normal, hole, normal_work) = results[0];
+    let (retried, _, work) = results[1];
     // The seed is already cut; the 127 copies retry in four groups of at most 32.
     assert_eq!(work.cut_tools, normal_work.cut_tools + 4, "{work:?}");
     // 200 x 100 x 1 plate minus 128 cylinders of radius 1 and depth 1.
@@ -8506,24 +8553,35 @@ fn a_round_too_large_is_refused_once_with_certify_geometry_off() {
             saved_radii: Vec::new(),
         };
         let fillet = doc.add_feature(kind, None).unwrap();
-        // Evaluated apart from the preview (no shared cache): the fast run alone.
-        let mut apart = Model::new();
-        let work = counted(|| apart.evaluate(&doc));
-        let error = apart.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
-        assert!(error.contains("larger than the faces beside its edges allow"), "{error}");
-        assert_eq!(work.blends, 1, "no certified run of a round too large: {work:?}");
-        // The preview, on a copy sharing the model's cache: the fast run alone.
-        let mut preview = model.clone();
-        preview.set_preview(true);
-        let work = counted(|| preview.evaluate(&doc));
-        let shown = preview.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
-        assert_eq!(shown, error);
-        assert_eq!(work.blends, 1, "the preview runs the round once: {work:?}");
-        // OK: the preview's refusal, from the cache.
-        let work = counted(|| model.evaluate(&doc));
-        let ok = model.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
-        assert_eq!(ok, error);
-        assert_eq!(work.blends, 0, "OK takes the preview's refusal: {work:?}");
+        let results = run_fresh_parallel(&[false, true], |&is_preview| {
+            kernel::rigor::following_designs(|| {
+                if !is_preview {
+                    // Evaluated apart from the preview (no shared cache): the fast run alone.
+                    let mut apart = Model::new();
+                    let work = counted(|| apart.evaluate(&doc));
+                    let error = apart.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+                    assert!(error.contains("larger than the faces beside its edges allow"), "{error}");
+                    assert_eq!(work.blends, 1, "no certified run of a round too large: {work:?}");
+                    (error, String::new())
+                } else {
+                    // The preview, on a copy sharing the model's cache: the fast run alone.
+                    let mut local_model = model.clone();
+                    let mut preview = local_model.clone();
+                    preview.set_preview(true);
+                    let work = counted(|| preview.evaluate(&doc));
+                    let shown = preview.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+                    assert_eq!(work.blends, 1, "the preview runs the round once: {work:?}");
+                    // OK: the preview's refusal, from the cache.
+                    let work = counted(|| local_model.evaluate(&doc));
+                    let ok = local_model.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+                    assert_eq!(work.blends, 0, "OK takes the preview's refusal: {work:?}");
+                    (shown, ok)
+                }
+            })
+        });
+        let error = &results[0].0;
+        assert_eq!(&results[1].0, error);
+        assert_eq!(&results[1].1, error);
     });
 }
 
@@ -10209,8 +10267,9 @@ fn mirroring_overlapping_holes_flushes_and_matches_sequential_cut() {
         names.sort();
         (disc_volume(&model), body.body.face_count(), names)
     };
-    let (v_batch, f_batch, n_batch) = run(super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq) = run(1);
+    let results = run_fresh_parallel(&[super::MAX_JOINED_TOOLS, 1], |&limit| run(limit));
+    let (v_batch, f_batch, n_batch) = &results[0];
+    let (v_seq, f_seq, n_seq) = &results[1];
     assert!((v_batch - v_seq).abs() < 1e-6 * v_seq.max(1.0), "{v_batch} vs {v_seq}");
     assert_eq!(f_batch, f_seq);
     assert_eq!(n_batch, n_seq);
@@ -12685,12 +12744,14 @@ fn feature_error_codes_do_not_describe_recovered_kernel_failures() {
 /// placement transforms, mesh vertices, normals, and triangle topology.
 fn assert_world_bit_exact(doc: &Document, reused: &Model, label: &str) {
     assert!(reused.results.iter().all(|r| r.error.is_none()), "{label}: reused errors: {:?}", reused.results.iter().find(|r| r.error.is_some()));
-    let mut cold = Model::new();
-    cold.no_cache = true;
-    cold.evaluate(doc);
+    let cold = cold_model(doc);
+    assert_world_bit_exact_state(doc, &reused.state(), &cold, label);
+}
+
+fn assert_world_bit_exact_state(doc: &Document, reused_state: &ModelState, cold: &Model, label: &str) {
     assert!(cold.results.iter().all(|r| r.error.is_none()), "{label}: cold errors: {:?}", cold.results.iter().find(|r| r.error.is_some()));
 
-    let actual = world_state(doc, &reused.state()).unwrap();
+    let actual = world_state(doc, reused_state).unwrap();
     let expected = world_state(doc, &cold.state()).unwrap();
     assert_eq!(actual.bodies.len(), expected.bodies.len(), "{label}: world body count");
     for (a, b) in actual.bodies.iter().zip(&expected.bodies) {
@@ -17740,8 +17801,20 @@ fn rectangular_counterbore_and_countersink_hole_patterns_batch_per_slot() {
         "type": "hole", "position": [15, 15, 10], "direction": [0, 0, -1], "diameter": "4",
         "hole": {"type": "counterbore", "cb_diameter": "8", "cb_depth": "3"}
     });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(plate.clone(), cb_hole.clone(), rect_4x4.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(plate.clone(), cb_hole, rect_4x4.clone(), 1);
+    // Countersink: bore d=4 (r=2), csink d=8 (r=4) at 90 deg through 10 mm plate (16 holes total).
+    let cs_hole = serde_json::json!({
+        "type": "hole", "position": [15, 15, 10], "direction": [0, 0, -1], "diameter": "4",
+        "hole": {"type": "countersink", "cs_diameter": "8", "cs_angle": "90 deg"}
+    });
+    let jobs = [
+        (plate.clone(), cb_hole.clone(), rect_4x4.clone(), super::MAX_JOINED_TOOLS),
+        (plate.clone(), cb_hole, rect_4x4.clone(), 1),
+        (plate.clone(), cs_hole.clone(), rect_4x4.clone(), super::MAX_JOINED_TOOLS),
+        (plate, cs_hole, rect_4x4, 1),
+    ];
+    let results = run_fresh_parallel(&jobs, |(base, hole, pat, limit)| run_hole_pattern_case(base.clone(), hole.clone(), pat.clone(), *limit));
+    let (v_batch, f_batch, n_batch, w_batch) = &results[0];
+    let (v_seq, f_seq, n_seq, _) = &results[1];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.apart_unions, w_batch.miss_intersects), (1, 2, 0, 0), "{w_batch:?}");
     assert_eq!(w_batch.hole_tools, 1, "pattern reuses one counterbore template: {w_batch:?}");
     let one_cb = std::f64::consts::PI * (2.0 * 2.0 * 10.0 + (4.0 * 4.0 - 2.0 * 2.0) * 3.0);
@@ -17751,13 +17824,8 @@ fn rectangular_counterbore_and_countersink_hole_patterns_batch_per_slot() {
     assert_eq!(f_batch, f_seq);
     assert_eq!(n_batch, n_seq);
 
-    // Countersink: bore d=4 (r=2), csink d=8 (r=4) at 90 deg through 10 mm plate (16 holes total).
-    let cs_hole = serde_json::json!({
-        "type": "hole", "position": [15, 15, 10], "direction": [0, 0, -1], "diameter": "4",
-        "hole": {"type": "countersink", "cs_diameter": "8", "cs_angle": "90 deg"}
-    });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(plate.clone(), cs_hole.clone(), rect_4x4.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(plate, cs_hole, rect_4x4, 1);
+    let (v_batch, f_batch, n_batch, w_batch) = &results[2];
+    let (v_seq, f_seq, n_seq, _) = &results[3];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.apart_unions, w_batch.miss_intersects), (1, 2, 0, 0), "{w_batch:?}");
     assert_eq!(w_batch.hole_tools, 1, "pattern reuses one countersink template: {w_batch:?}");
     // Frustum from r=4 to r=2 over height h=2 adds PI*h/3*(4^2 + 4*2 + 2^2) - PI*2^2*2 to the bore.
@@ -17785,8 +17853,29 @@ fn circular_counterbore_and_countersink_hole_patterns_batch_per_slot() {
         "type": "hole", "position": [35, 0, 10], "direction": [0, 0, -1], "diameter": "4",
         "hole": {"type": "counterbore", "cb_diameter": "8", "cb_depth": "3"}
     });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(disc.clone(), cb_wide.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(disc.clone(), cb_wide, circ_12.clone(), 1);
+    // Tight bolt circle (R = 20): chord 10.35 mm > cb_diameter 8 mm (disjoint cylinders), while
+    // adjacent copies near 45° have overlapping AABBs (dx = dy = 7.32 < 8), exercising exact-shape
+    // disjointness per slot.
+    let cb_tight = serde_json::json!({
+        "type": "hole", "position": [20, 0, 10], "direction": [0, 0, -1], "diameter": "3.5",
+        "hole": {"type": "counterbore", "cb_diameter": "8", "cb_depth": "3"}
+    });
+    // Circular countersink pattern (R = 30).
+    let cs_circ = serde_json::json!({
+        "type": "hole", "position": [30, 0, 10], "direction": [0, 0, -1], "diameter": "4",
+        "hole": {"type": "countersink", "cs_diameter": "8", "cs_angle": "90 deg"}
+    });
+    let jobs = [
+        (disc.clone(), cb_wide.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS),
+        (disc.clone(), cb_wide, circ_12.clone(), 1),
+        (disc.clone(), cb_tight.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS),
+        (disc.clone(), cb_tight, circ_12.clone(), 1),
+        (disc.clone(), cs_circ.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS),
+        (disc, cs_circ, circ_12, 1),
+    ];
+    let results = run_fresh_parallel(&jobs, |(base, hole, pat, limit)| run_hole_pattern_case(base.clone(), hole.clone(), pat.clone(), *limit));
+    let (v_batch, f_batch, n_batch, w_batch) = &results[0];
+    let (v_seq, f_seq, n_seq, _) = &results[1];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.apart_unions, w_batch.miss_intersects), (1, 2, 0, 0), "{w_batch:?}");
     let disc_v = std::f64::consts::PI * 2500.0 * 10.0;
     let one_cb = std::f64::consts::PI * (4.0 * 10.0 + 12.0 * 3.0);
@@ -17796,27 +17885,15 @@ fn circular_counterbore_and_countersink_hole_patterns_batch_per_slot() {
     assert_eq!(f_batch, f_seq);
     assert_eq!(n_batch, n_seq);
 
-    // Tight bolt circle (R = 20): chord 10.35 mm > cb_diameter 8 mm (disjoint cylinders), while
-    // adjacent copies near 45° have overlapping AABBs (dx = dy = 7.32 < 8), exercising exact-shape
-    // disjointness per slot.
-    let cb_tight = serde_json::json!({
-        "type": "hole", "position": [20, 0, 10], "direction": [0, 0, -1], "diameter": "3.5",
-        "hole": {"type": "counterbore", "cb_diameter": "8", "cb_depth": "3"}
-    });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(disc.clone(), cb_tight.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(disc.clone(), cb_tight, circ_12.clone(), 1);
+    let (v_batch, f_batch, n_batch, w_batch) = &results[2];
+    let (v_seq, f_seq, n_seq, _) = &results[3];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.apart_unions, w_batch.miss_intersects), (1, 2, 1, 0), "{w_batch:?}");
     assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
     assert_eq!(f_batch, f_seq);
     assert_eq!(n_batch, n_seq);
 
-    // Circular countersink pattern (R = 30).
-    let cs_circ = serde_json::json!({
-        "type": "hole", "position": [30, 0, 10], "direction": [0, 0, -1], "diameter": "4",
-        "hole": {"type": "countersink", "cs_diameter": "8", "cs_angle": "90 deg"}
-    });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(disc.clone(), cs_circ.clone(), circ_12.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(disc, cs_circ, circ_12, 1);
+    let (v_batch, f_batch, n_batch, w_batch) = &results[4];
+    let (v_seq, f_seq, n_seq, _) = &results[5];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.miss_intersects), (1, 2, 0), "{w_batch:?}");
     assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
     assert_eq!(f_batch, f_seq);
@@ -17838,13 +17915,6 @@ fn overlapping_counterbore_hole_pattern_falls_back_to_sequential() {
         "type": "pattern",
         "pattern": {"type": "rectangular", "dir1": [1, 0, 0], "count1": "4", "spacing1": "8"}
     });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(plate.clone(), cb_rect.clone(), rect_overlap.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(plate, cb_rect, rect_overlap, 1);
-    assert_eq!(w_batch.cut_tools, 6, "3 overlapping copies fall back to 6 sequential tools: {w_batch:?}");
-    assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
-    assert_eq!(f_batch, f_seq);
-    assert_eq!(n_batch, n_seq);
-
     // Circular: R = 12, 12 copies -> chord 6.21 mm < cb_diameter 8 mm (adjacent counterbores overlap).
     let disc = serde_json::json!({"type": "cylinder", "base": [0, 0, 0], "axis": [0, 0, 1], "radius": "30", "height": "10"});
     let cb_circ = serde_json::json!({
@@ -17855,8 +17925,22 @@ fn overlapping_counterbore_hole_pattern_falls_back_to_sequential() {
         "type": "pattern",
         "pattern": {"type": "circular", "origin": [0, 0, 0], "axis": [0, 0, 1], "count": "12", "angle": "360 deg"}
     });
-    let (v_batch, f_batch, n_batch, w_batch) = run_hole_pattern_case(disc.clone(), cb_circ.clone(), circ_overlap.clone(), super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run_hole_pattern_case(disc, cb_circ, circ_overlap, 1);
+    let jobs = [
+        (plate.clone(), cb_rect.clone(), rect_overlap.clone(), super::MAX_JOINED_TOOLS),
+        (plate, cb_rect, rect_overlap, 1),
+        (disc.clone(), cb_circ.clone(), circ_overlap.clone(), super::MAX_JOINED_TOOLS),
+        (disc, cb_circ, circ_overlap, 1),
+    ];
+    let results = run_fresh_parallel(&jobs, |(base, hole, pat, limit)| run_hole_pattern_case(base.clone(), hole.clone(), pat.clone(), *limit));
+    let (v_batch, f_batch, n_batch, w_batch) = &results[0];
+    let (v_seq, f_seq, n_seq, _) = &results[1];
+    assert_eq!(w_batch.cut_tools, 6, "3 overlapping copies fall back to 6 sequential tools: {w_batch:?}");
+    assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
+    assert_eq!(f_batch, f_seq);
+    assert_eq!(n_batch, n_seq);
+
+    let (v_batch, f_batch, n_batch, w_batch) = &results[2];
+    let (v_seq, f_seq, n_seq, _) = &results[3];
     assert_eq!(w_batch.cut_tools, 22, "11 overlapping copies fall back to 22 sequential tools: {w_batch:?}");
     assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
     assert_eq!(f_batch, f_seq);
@@ -17897,8 +17981,9 @@ fn multi_point_counterbore_hole_batches_per_slot() {
         names.sort();
         (disc_volume(&model), body.body.face_count(), names, work)
     };
-    let (v_batch, f_batch, n_batch, w_batch) = run(super::MAX_JOINED_TOOLS);
-    let (v_seq, f_seq, n_seq, _) = run(1);
+    let results = run_fresh_parallel(&[super::MAX_JOINED_TOOLS, 1], |&limit| run(limit));
+    let (v_batch, f_batch, n_batch, w_batch) = &results[0];
+    let (v_seq, f_seq, n_seq, _) = &results[1];
     assert_eq!((w_batch.cut, w_batch.cut_tools, w_batch.apart_unions), (1, 2, 0), "{w_batch:?}");
     assert!((v_batch - v_seq).abs() < 1e-6 * v_seq, "{v_batch} vs {v_seq}");
     assert_eq!(f_batch, f_seq);
@@ -19195,8 +19280,9 @@ fn copies_of_a_chamfer_that_meet_are_chamfered_one_by_one_without_a_search_for_a
         let tried = (super::FILLET_COPIES_BLENDED_TOGETHER.with(Cell::get), super::FILLET_FIRST_COPIES_REDONE.with(Cell::get));
         (b.body.face_count(), kernel::measure(&b.body).unwrap().volume, tried, super::CHAMFER_FIT_SEARCHES.with(Cell::get))
     };
-    let (faces_one, volume_one, tried_one, _) = made(false);
-    let (faces, volume, tried, searches) = made(true);
+    let results = run_fresh_parallel(&[false, true], |&together| made(together));
+    let (faces_one, volume_one, tried_one, _) = results[0];
+    let (faces, volume, tried, searches) = results[1];
     assert_eq!(tried_one, (0, 0), "an older pattern goes one by one from the start");
     assert_eq!(tried, (0, 1), "the copies were tried together, which failed, then made one by one");
     assert_eq!(searches, 0, "the failed try looks for no size that fits");
@@ -22200,34 +22286,37 @@ fn a_preview_takes_checked_builds_and_a_checked_evaluation_never_takes_unchecked
 /// the one measured against the closed form in `solidcore-ops`' sweep tests.
 #[test]
 fn a_default_modelled_thread_builds_as_its_half_turn_flanks_do() {
-    for designation in ["M8", "1/4-20 UNC"] {
+    let jobs: Vec<(&str, bool, bool)> = ["M8", "1/4-20 UNC"]
+        .into_iter()
+        .flat_map(|designation| [false, true].into_iter().flat_map(move |internal| [(designation, internal, true), (designation, internal, false)]))
+        .collect();
+    let volumes = run_fresh_parallel(&jobs, |&(designation, internal, continuous)| {
         let t = crate::thread_forms::read_thread(designation).unwrap();
         let (d, p) = (t.major_diameter, t.pitch);
         let h = 8.0 * p;
-        for internal in [false, true] {
-            let volume_with = |continuous: bool| {
-                let mut doc = Document::new("thread");
-                let pick = if internal {
-                    block(&mut doc, "Part", Vec3::ZERO, [3.0 * d, 3.0 * d, h]);
-                    doc.add_feature(cutter(Vec3::new(1.5 * d, 1.5 * d, -1.0), (d - p) / 2.0, h + 2.0), None).unwrap();
-                    Vec3::new(1.5 * d + (d - p) / 2.0, 1.5 * d, h / 2.0)
-                } else {
-                    shaft(&mut doc, "Part", Vec3::ZERO, d / 2.0, h);
-                    Vec3::new(d / 2.0, 0.0, h / 2.0)
-                };
-                let mut kind = marking(pick);
-                if let FeatureKind::Thread { designation: des, modeled, continuous_flanks, series, .. } = &mut kind {
-                    *des = Some(designation.into());
-                    *modeled = true;
-                    *continuous_flanks = continuous;
-                    *series = t.series;
-                }
-                doc.add_feature(kind, None).unwrap();
-                volume(&built(&doc), "Part")
-            };
-            let (joined, pieces) = (volume_with(true), volume_with(false));
-            assert!((joined - pieces).abs() <= 1e-9 * pieces.abs(), "{designation} internal {internal}: continuous {joined}, half turns {pieces}");
+        let mut doc = Document::new("thread");
+        let pick = if internal {
+            block(&mut doc, "Part", Vec3::ZERO, [3.0 * d, 3.0 * d, h]);
+            doc.add_feature(cutter(Vec3::new(1.5 * d, 1.5 * d, -1.0), (d - p) / 2.0, h + 2.0), None).unwrap();
+            Vec3::new(1.5 * d + (d - p) / 2.0, 1.5 * d, h / 2.0)
+        } else {
+            shaft(&mut doc, "Part", Vec3::ZERO, d / 2.0, h);
+            Vec3::new(d / 2.0, 0.0, h / 2.0)
+        };
+        let mut kind = marking(pick);
+        if let FeatureKind::Thread { designation: des, modeled, continuous_flanks, series, .. } = &mut kind {
+            *des = Some(designation.into());
+            *modeled = true;
+            *continuous_flanks = continuous;
+            *series = t.series;
         }
+        doc.add_feature(kind, None).unwrap();
+        volume(&built(&doc), "Part")
+    });
+    for (idx, pair) in volumes.chunks_exact(2).enumerate() {
+        let (designation, internal, _) = jobs[idx * 2];
+        let (joined, pieces) = (pair[0], pair[1]);
+        assert!((joined - pieces).abs() <= 1e-9 * pieces.abs(), "{designation} internal {internal}: continuous {joined}, half turns {pieces}");
     }
 }
 
@@ -22312,6 +22401,7 @@ fn a_drive_keeps_a_modelled_thread_on_a_screw_standing_in_a_plate() {
     let first = counted(|| assert!(model.evaluate_shared(&doc)));
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
     assert!(first.thread_cuts >= 1, "the first evaluation cuts the thread: {first:?}");
+    let mut cold_checks = Vec::new();
     for deg in [20.0, 45.0, 0.0] {
         let work = counted(|| assert!(turn_joint(&mut doc, &mut model, deg)));
         assert!(model.results.iter().all(|r| r.error.is_none()), "deg={deg}");
@@ -22319,8 +22409,7 @@ fn a_drive_keeps_a_modelled_thread_on_a_screw_standing_in_a_plate() {
         // one built again.
         assert_eq!(model.last_recomputed, 1, "deg={deg}: only the cut is built again: {work:?}");
         assert_eq!(work.thread_cuts, 0, "deg={deg}: the drive must not cut the thread again: {work:?}");
-        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&doc)), "deg={deg}: reuse must match a fresh evaluation");
-        assert_world_bit_exact(&doc, &model, &format!("deg={deg}"));
+        cold_checks.push((format!("deg={deg}"), (*doc).clone(), full_eval_snapshot(&model), Some(model.state())));
     }
 
     // Soundness: what a thread reads is still read. The plate it stands in changing (thinner, so it
@@ -22332,7 +22421,7 @@ fn a_drive_keeps_a_modelled_thread_on_a_screw_standing_in_a_plate() {
     let work = counted(|| model.evaluate(&thinner));
     assert!(model.results.iter().all(|r| r.error.is_none()));
     assert!(work.thread_cuts >= 1, "a changed plate cuts the thread again: {work:?}");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&thinner)));
+    cold_checks.push(("thinner".into(), thinner.clone(), full_eval_snapshot(&model), None));
     // A body made to stand in the thread's box builds it again too.
     let mut crowded = thinner.clone();
     block(&mut crowded, fixed, Vec3::new(318.0, -2.0, 6.0), [6.0, 4.0, 2.0], "Washer");
@@ -22343,7 +22432,15 @@ fn a_drive_keeps_a_modelled_thread_on_a_screw_standing_in_a_plate() {
     let work = counted(|| model.evaluate(&crowded));
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
     assert!(work.thread_cuts >= 1, "a body in the thread's box cuts it again: {work:?}");
-    assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&crowded)));
+    cold_checks.push(("crowded".into(), crowded, full_eval_snapshot(&model), None));
+
+    let _ = run_fresh_parallel(&cold_checks, |(label, d, warm_snap, warm_state)| {
+        let cold = cold_model(d);
+        assert_eq!(warm_snap, &full_eval_snapshot(&cold), "{label}: reuse must match a fresh evaluation");
+        if let Some(st) = warm_state {
+            assert_world_bit_exact_state(d, st, &cold, label);
+        }
+    });
 }
 
 /// A thread whose neighbour changes on every drive (the turned arm sweeps through the box the
@@ -22415,12 +22512,17 @@ fn a_thread_beside_a_part_the_joint_moves_matches_a_fresh_evaluation_on_every_dr
     let mut model = Model::new();
     let first = counted(|| assert!(model.evaluate_shared(&doc)));
     assert!(first.thread_cuts >= 1, "{first:?}");
+    let mut cold_checks = Vec::new();
     for deg in [20.0, 45.0, 10.0, 0.0] {
         assert!(turn_joint(&mut doc, &mut model, deg), "deg={deg}: the cut across parts makes the drive evaluate");
         assert!(model.results.iter().all(|r| r.error.is_none()), "deg={deg}");
-        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&doc)), "deg={deg}");
-        assert_world_bit_exact(&doc, &model, &format!("deg={deg}"));
+        cold_checks.push((format!("deg={deg}"), (*doc).clone(), full_eval_snapshot(&model), model.state()));
     }
+    let _ = run_fresh_parallel(&cold_checks, |(label, d, warm_snap, warm_state)| {
+        let cold = cold_model(d);
+        assert_eq!(warm_snap, &full_eval_snapshot(&cold), "{label}");
+        assert_world_bit_exact_state(d, warm_state, &cold, label);
+    });
 }
 
 /// A still part and a turned part each carry `screws` plates with a screw standing in each; the
@@ -22708,8 +22810,8 @@ fn what_a_thread_reads_beside_its_target_follows_bodies_added_removed_renamed_re
 #[test]
 fn a_modelled_threads_result_stays_inside_the_box_its_naming_is_read_in() {
     use super::thread_naming_box;
-    let mut checked = 0;
-    for (radius, designation) in [(2.2, "M5"), (2.9, "M6"), (3.6, "M8"), (4.4, "M10"), (5.4, "M12"), (7.2, "M16"), (9.0, "M20"), (10.8, "M24")] {
+    let specs = [(2.2, "M5"), (2.9, "M6"), (3.6, "M8"), (4.4, "M10"), (5.4, "M12"), (7.2, "M16"), (9.0, "M20"), (10.8, "M24")];
+    let checked: usize = run_fresh_parallel(&specs, |&(radius, designation)| {
         let mut doc = Document::new("thread box");
         let screw = doc
             .add_feature(
@@ -22734,22 +22836,24 @@ fn a_modelled_threads_result_stays_inside_the_box_its_naming_is_read_in() {
         }
         let mut seed = Model::new();
         seed.evaluate(&doc);
-        let Ok(names) = face_point_names(&doc, &seed.state(), &kind, 0) else { continue };
+        let Ok(names) = face_point_names(&doc, &seed.state(), &kind, 0) else { return 0 };
         let thread = doc.add_feature(kind, Some("Thread")).unwrap();
         doc.feature_mut(thread).unwrap().face_names = names;
         let mut model = Model::new();
         model.evaluate(&doc);
         let at = model.results.iter().position(|r| r.id == thread).unwrap();
         if model.results[at].error.is_some() {
-            continue;
+            return 0;
         }
         let before = model.results[at - 1].state.body("Screw").unwrap().clone();
         let after = model.results[at].state.body("Screw").unwrap().clone();
         let bb = thread_naming_box(doc.feature(thread).unwrap(), &before).unwrap();
         let mb = after.mesh_bounds();
         assert!(bb.contains(mb.min) && bb.contains(mb.max), "{designation} on radius {radius}: result {mb:?} outside the box {bb:?}");
-        checked += 1;
-    }
+        1usize
+    })
+    .into_iter()
+    .sum();
     assert!(checked >= 6, "{checked} threads built");
 }
 

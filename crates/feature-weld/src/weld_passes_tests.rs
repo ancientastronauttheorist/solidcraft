@@ -54,31 +54,63 @@ fn left_over(body: &Body, cutters: &[&Body]) -> f64 {
 #[test]
 fn a_v_groove_s_passes_fill_it_round_bead_on_round_bead() {
     let (left, right, weld) = vee();
+    let weld_vol = vol(&weld);
     let passes = weld_passes(&weld, &frame(), &[&left, &right], &[1, 2, 3]).unwrap();
     assert_eq!(passes.iter().map(|p| (p.layer, p.number)).collect::<Vec<_>>(), vec![(0, 1), (1, 2), (1, 3), (2, 4), (2, 5), (2, 6)]);
     for p in &passes {
         assert_eq!(p.body.lumps().unwrap().len(), 1, "pass {}", p.number);
-        // no pass reaches into a plate
-        for part in [&left, &right] {
-            let inside = solidcraft_kernel::boolean(&p.body, part, BoolOp::Intersect).unwrap().map_or(0.0, |b| vol(&b));
-            assert!(inside <= 1e-9 * vol(&weld), "pass {} enters a plate by {inside}", p.number);
+    }
+    let pass_recs: Vec<_> = passes.iter().map(|p| (p.number, p.body.try_record().unwrap().clone())).collect();
+    let plate_recs = [left.try_record().unwrap().clone(), right.try_record().unwrap().clone()];
+    let pairs: Vec<(usize, usize)> = (0..pass_recs.len()).flat_map(|k| (k + 1..pass_recs.len()).map(move |m| (k, m))).collect();
+    let mid = pairs.len() / 2;
+    let check_pairs = |slice: &[(usize, usize)]| {
+        let bodies: Vec<_> = pass_recs.iter().map(|(n, r)| (*n, Body::from_record(r.clone()).unwrap())).collect();
+        for &(k, m) in slice {
+            let (nk, ref bk) = bodies[k];
+            let (nm, ref bm) = bodies[m];
+            let shared = solidcraft_kernel::boolean(bk, bm, BoolOp::Intersect).unwrap().map_or(0.0, |b| vol(&b));
+            assert!(shared <= 1e-9 * weld_vol, "passes {nk} and {nm} share {shared}");
         }
-    }
-    // no two passes share material (the cuts left out between passes whose boxes stay clear
-    // took nothing from them)
-    for (k, p) in passes.iter().enumerate() {
-        for q in &passes[k + 1..] {
-            let shared = solidcraft_kernel::boolean(&p.body, &q.body, BoolOp::Intersect).unwrap().map_or(0.0, |b| vol(&b));
-            assert!(shared <= 1e-9 * vol(&weld), "passes {} and {} share {shared}", p.number, q.number);
+    };
+    std::thread::scope(|sc| {
+        // no pass reaches into a plate (split across 2 workers with independent Bodies)
+        let h_plates_a = sc.spawn(|| {
+            let parts = [Body::from_record(plate_recs[0].clone()).unwrap(), Body::from_record(plate_recs[1].clone()).unwrap()];
+            for (num, rec) in &pass_recs[..3] {
+                let body = Body::from_record(rec.clone()).unwrap();
+                for part in &parts {
+                    let inside = solidcraft_kernel::boolean(&body, part, BoolOp::Intersect).unwrap().map_or(0.0, |b| vol(&b));
+                    assert!(inside <= 1e-9 * weld_vol, "pass {num} enters a plate by {inside}");
+                }
+            }
+        });
+        let h_plates_b = sc.spawn(|| {
+            let parts = [Body::from_record(plate_recs[0].clone()).unwrap(), Body::from_record(plate_recs[1].clone()).unwrap()];
+            for (num, rec) in &pass_recs[3..] {
+                let body = Body::from_record(rec.clone()).unwrap();
+                for part in &parts {
+                    let inside = solidcraft_kernel::boolean(&body, part, BoolOp::Intersect).unwrap().map_or(0.0, |b| vol(&b));
+                    assert!(inside <= 1e-9 * weld_vol, "pass {num} enters a plate by {inside}");
+                }
+            }
+        });
+        // no two passes share material (the cuts left out between passes whose boxes stay clear
+        // took nothing from them)
+        let h_pairs_a = sc.spawn(|| check_pairs(&pairs[..mid]));
+        let h_pairs_b = sc.spawn(|| check_pairs(&pairs[mid..]));
+        // every point of the weld lies in a pass
+        let bodies: Vec<&Body> = passes.iter().map(|p| &p.body).collect();
+        assert!(left_over(&weld, &bodies) <= 1e-9 * weld_vol, "the passes leave a gap in the weld");
+        // the cap passes stand proud of the weld's face (y = 0)
+        for p in &passes[3..] {
+            assert!(p.body.exact_bounds().unwrap().max.y > 0.1, "cap pass {} is not proud", p.number);
         }
-    }
-    // every point of the weld lies in a pass
-    let bodies: Vec<&Body> = passes.iter().map(|p| &p.body).collect();
-    assert!(left_over(&weld, &bodies) <= 1e-9 * vol(&weld), "the passes leave a gap in the weld");
-    // the cap passes stand proud of the weld's face (y = 0)
-    for p in &passes[3..] {
-        assert!(p.body.exact_bounds().unwrap().max.y > 0.1, "cap pass {} is not proud", p.number);
-    }
+        h_plates_a.join().unwrap();
+        h_plates_b.join().unwrap();
+        h_pairs_a.join().unwrap();
+        h_pairs_b.join().unwrap();
+    });
 }
 
 #[test]
@@ -122,16 +154,23 @@ fn layouts_out_of_range_are_refused() {
 
 #[test]
 fn with_no_parts_the_passes_are_kept_to_the_weld_and_fill_it_exactly() {
-    let (left, right, weld) = vee();
     // pg2 group 5 task 3 and 5b task 1: the time with the room round the parts and kept to the
     // weld, printed for the run's log (`--nocapture`); laid out as 3D bodies, kept to the weld
     // took 2.9 s in the test build
-    let clock = std::time::Instant::now();
-    weld_passes(&weld, &frame(), &[&left, &right], &[1, 2, 3]).unwrap();
-    let round_parts = clock.elapsed();
-    let clock = std::time::Instant::now();
-    let passes = weld_passes(&weld, &frame(), &[], &[1, 2, 3]).unwrap();
-    eprintln!("pass timing, 6 passes: room round the parts {round_parts:?}, kept to the weld {:?}", clock.elapsed());
+    let (round_parts, (weld, passes, kept_elapsed)) = std::thread::scope(|sc| {
+        let h_round = sc.spawn(|| {
+            let (left, right, weld) = vee();
+            let clock = std::time::Instant::now();
+            weld_passes(&weld, &frame(), &[&left, &right], &[1, 2, 3]).unwrap();
+            clock.elapsed()
+        });
+        let (_, _, weld) = vee();
+        let clock = std::time::Instant::now();
+        let passes = weld_passes(&weld, &frame(), &[], &[1, 2, 3]).unwrap();
+        let kept_elapsed = clock.elapsed();
+        (h_round.join().unwrap(), (weld, passes, kept_elapsed))
+    });
+    eprintln!("pass timing, 6 passes: room round the parts {round_parts:?}, kept to the weld {kept_elapsed:?}");
     assert_eq!(passes.len(), 6);
     // no pass outside the weld, and the passes, laid apart, add up to it
     let bodies: Vec<&Body> = passes.iter().map(|p| &p.body).collect();
@@ -216,20 +255,36 @@ fn the_section_s_area_is_the_groove_s() {
 /// many, each of the same volume, and together the whole weld.
 #[test]
 fn a_prism_weld_s_passes_are_the_body_booleans_passes_kept_to_it() {
-    let (left, right, weld) = vee();
     let b = 30f64.to_radians().det_tan() * T;
     let p = [[-GAP / 2.0, -T], [GAP / 2.0, -T], [GAP / 2.0 + b, 0.0], [-GAP / 2.0 - b, 0.0]].map(|[x, y]| Vec2::new(x, y));
     let section = Region2 { outer: Loop2 { segs: (0..4).map(|i| Seg2::Line { a: p[i], b: p[(i + 1) % 4] }).collect() }, holes: Vec::new() };
     let layout = [1, 2, 3];
-    let planar = prism_weld_passes(&weld, &section, [0.0, LEN], &frame(), &[&left, &right], &layout)
-        .unwrap()
-        .unwrap_or_else(|why| panic!("the passes were not worked in the section: {why}"));
-    let kept: Vec<f64> = weld_passes(&weld, &frame(), &[&left, &right], &layout)
-        .unwrap()
-        .iter()
-        .filter_map(|p| solidcraft_kernel::boolean(&p.body, &weld, BoolOp::Intersect).unwrap())
-        .map(|b| vol(&b))
-        .collect();
+    let ((weld, planar), kept) = std::thread::scope(|sc| {
+        let h_planar = sc.spawn(|| {
+            let (left, right, weld) = vee();
+            let planar = prism_weld_passes(&weld, &section, [0.0, LEN], &frame(), &[&left, &right], &layout)
+                .unwrap()
+                .unwrap_or_else(|why| panic!("the passes were not worked in the section: {why}"));
+            (weld, planar)
+        });
+        let (left, right, weld) = vee();
+        let weld_rec = weld.try_record().unwrap().clone();
+        let raw = weld_passes(&weld, &frame(), &[&left, &right], &layout).unwrap();
+        let kept: Vec<f64> = std::thread::scope(|inner| {
+            let handles: Vec<_> = raw
+                .iter()
+                .map(|pass| {
+                    let weld_rec = &weld_rec;
+                    inner.spawn(move || {
+                        let w = Body::from_record(weld_rec.clone()).unwrap();
+                        solidcraft_kernel::boolean(&pass.body, &w, BoolOp::Intersect).unwrap().map(|b| vol(&b))
+                    })
+                })
+                .collect();
+            handles.into_iter().filter_map(|h| h.join().unwrap()).collect()
+        });
+        (h_planar.join().unwrap(), kept)
+    });
     assert_eq!(planar.len(), kept.len());
     for (p, v) in planar.iter().zip(&kept) {
         assert!((vol(&p.body) - v).abs() <= 1e-6 * vol(&weld), "pass {}: {} against {v}", p.number, vol(&p.body));

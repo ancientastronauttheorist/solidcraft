@@ -75,7 +75,7 @@ fn save_frame(h: &mut Harness, textures: &mut HashMap<TextureId, ColorImage>, mu
         background,
         egui::epaint::ClippedShape::new(rect, egui::Shape::image(id, rect, Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)), egui::Color32::WHITE)),
     );
-    raster::raster(h, textures, out).save(path).unwrap();
+    raster::save_png(&raster::raster(h, textures, out), path);
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn joint_move_has_readable_rotation_and_translation_in_both_themes() {
 fn joint_move_zero_degree_warning_is_readable_in_both_themes() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/joint-move-review");
     std::fs::create_dir_all(&dir).unwrap();
-    for dark in [false, true] {
+    crate::support::run_parallel(&[false, true], |&dark| {
         // A grounded part: Move/Copy can't take it and it has no joint axis, so Move warns.
         let (mut h, _) = bearing("revolute");
         h.app.run("occurrence.ground", json!({"occurrence":"Bearing:1","grounded":true})).unwrap();
@@ -222,14 +222,14 @@ fn joint_move_zero_degree_warning_is_readable_in_both_themes() {
         assert!(out.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().contains("この部品は移動できません"))));
         assert_eq!(h.app.session.doc.to_json(), before);
         let rect = scenario::rect_of("dialog:window").unwrap();
-        let image = raster::raster(&mut h, &textures, out);
+        let ppp = out.pixels_per_point;
+        let vp = h.ctx.viewport_rect().size();
+        let (full_w, full_h) = ((vp.x * ppp) as u32, (vp.y * ppp) as u32);
         let x = (rect.min.x.max(0.) as u32).saturating_sub(8);
         let y = (rect.min.y.max(0.) as u32).saturating_sub(8);
-        let width = (rect.width().ceil() as u32 + 16).min(image.width() - x);
-        let height = (rect.height().ceil() as u32 + 16).min(image.height() - y);
-        image::imageops::crop_imm(&image, x, y, width, height)
-            .to_image()
-            .save(dir.join(format!("{}-warning.png", if dark { "dark" } else { "light" })))
-            .unwrap();
-    }
+        let width = (rect.width().ceil() as u32 + 16).min(full_w.saturating_sub(x));
+        let height = (rect.height().ceil() as u32 + 16).min(full_h.saturating_sub(y));
+        let cropped = raster::raster_pixels(&mut h, &textures, out, x, y, width, height);
+        raster::save_png(&cropped, &dir.join(format!("{}-warning.png", if dark { "dark" } else { "light" })));
+    });
 }

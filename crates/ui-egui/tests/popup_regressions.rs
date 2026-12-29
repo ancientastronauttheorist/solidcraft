@@ -16,7 +16,7 @@ fn setup(dark: bool, ppp: f32) -> Harness {
     h
 }
 
-fn capture(h: &mut Harness, name: &str) -> (image::RgbaImage, egui::FullOutput) {
+fn capture(h: &mut Harness, name: &str) -> (image::RgbaImage, Rect, egui::FullOutput) {
     // Control calls run layout frames. A fresh context ensures this renderer receives
     // the initial font atlas and every icon texture, including the white fill texel.
     h.ctx = egui::Context::default();
@@ -37,25 +37,23 @@ fn capture(h: &mut Harness, name: &str) -> (image::RgbaImage, egui::FullOutput) 
         }
     }
     let out = raster::paint(h, &mut textures, vec![]);
-    let image = raster::raster(h, &textures, out.clone());
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/popup-regressions");
-    std::fs::create_dir_all(&dir).unwrap();
     let card = scenario::rect_of("dialog:window")
         .unwrap_or_else(|| scenario::rect_of("dialog:header").unwrap().union(scenario::rect_of("dialog:footer").unwrap()));
-    let ppp = h.ctx.pixels_per_point();
-    crop(&image, card, ppp).save(dir.join(format!("{name}.png"))).unwrap();
-    (image, out)
+    let card_image = raster::raster_rect(h, &textures, out.clone(), card);
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/popup-regressions");
+    std::fs::create_dir_all(&dir).unwrap();
+    raster::save_png(&card_image, &dir.join(format!("{name}.png")));
+    (card_image, card, out)
 }
 
-fn crop(image: &image::RgbaImage, rect: Rect, ppp: f32) -> image::RgbaImage {
-    image::imageops::crop_imm(
-        image,
-        (rect.left() * ppp).max(0.0) as u32,
-        (rect.top() * ppp).max(0.0) as u32,
-        (rect.width() * ppp) as u32,
-        (rect.height() * ppp) as u32,
-    )
-    .to_image()
+fn crop_from_card(card_image: &image::RgbaImage, card: Rect, rect: Rect, ppp: f32) -> image::RgbaImage {
+    let origin_x = (card.left() * ppp).max(0.0) as u32;
+    let origin_y = (card.top() * ppp).max(0.0) as u32;
+    let x = ((rect.left() * ppp).max(0.0) as u32).saturating_sub(origin_x);
+    let y = ((rect.top() * ppp).max(0.0) as u32).saturating_sub(origin_y);
+    let w = ((rect.width() * ppp) as u32).min(card_image.width().saturating_sub(x));
+    let h = ((rect.height() * ppp) as u32).min(card_image.height().saturating_sub(y));
+    image::imageops::crop_imm(card_image, x, y, w, h).to_image()
 }
 
 #[test]
@@ -75,7 +73,7 @@ fn parameter_transfer_buttons_use_existing_distinct_tray_arrows_at_1x_and_2x() {
                             let Some(&(dark, ppp)) = cases.get(idx) else { break };
                             let mut h = setup(dark, ppp);
                             h.app.start("parameters.change");
-                            let (image, out) = capture(&mut h, &format!("parameters-{dark}-{ppp}x"));
+                            let (card_image, card, out) = capture(&mut h, &format!("parameters-{dark}-{ppp}x"));
                             let meshes = h.ctx.tessellate(out.shapes, ppp);
                             let t = Tokens::get();
                             for (label, id, handle) in [
@@ -99,7 +97,10 @@ fn parameter_transfer_buttons_use_existing_distinct_tray_arrows_at_1x_and_2x() {
                                     "{label} must render {expected} inside its own button"
                                 );
                                 let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/popup-regressions");
-                                crop(&image, button, ppp).save(dir.join(format!("{id}-{label}-{dark}-{ppp}x.png"))).unwrap();
+                                raster::save_png(
+                                    &crop_from_card(&card_image, card, button, ppp),
+                                    &dir.join(format!("{id}-{label}-{dark}-{ppp}x.png")),
+                                );
                             }
                             assert_ne!(
                                 solidcraft_ui_egui::icon_svg::resolve("import_tray").master,
@@ -168,7 +169,7 @@ fn crash_card_has_no_horizontal_bar_but_long_reports_still_scroll_vertically() {
                                 if expanded {
                                     h.step(&json!({"click":{"handle":format!("dialog:card:{REPORT}:toggle")}})).unwrap();
                                 }
-                                let (image, out) = capture(&mut h, &format!("crash-{dark}-{ppp}x-expanded-{expanded}-long-{long}"));
+                                let (card_image, dialog_rect, out) = capture(&mut h, &format!("crash-{dark}-{ppp}x-expanded-{expanded}-long-{long}"));
                                 let viewport = scenario::rect_of("dialog:list:reports:viewport").unwrap();
                                 let card = scenario::rect_of(&format!("dialog:card:{REPORT}")).unwrap();
                                 let toggle = scenario::rect_of(&format!("dialog:card:{REPORT}:toggle")).unwrap();
@@ -208,7 +209,8 @@ fn crash_card_has_no_horizontal_bar_but_long_reports_still_scroll_vertically() {
                                     pos2(viewport.right() - 4.0, viewport.top() + 2.0),
                                     pos2(viewport.right(), viewport.bottom() - 2.0),
                                 );
-                                let bar_pixels = crop(&image, right, ppp).pixels().filter(|p| p.0 == t.form_ink.to_array()).count();
+                                let bar_pixels =
+                                    crop_from_card(&card_image, dialog_rect, right, ppp).pixels().filter(|p| p.0 == t.form_ink.to_array()).count();
                                 assert_eq!(
                                     bar_pixels > 0,
                                     long,

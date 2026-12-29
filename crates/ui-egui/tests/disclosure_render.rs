@@ -24,7 +24,7 @@ fn appearance_and_browser_folds_keep_handles_and_render_both_states() {
     let previous = solidcraft_theme::is_dark();
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/disclosure-review");
     std::fs::create_dir_all(&dir).unwrap();
-    for dark in [false, true] {
+    crate::support::run_parallel(&[false, true], |&dark| {
         let mut h = Harness::new();
         h.app.home.open = false;
         h.call("ui.resize", json!({"width":1100,"height":1500}));
@@ -56,16 +56,16 @@ fn appearance_and_browser_folds_keep_handles_and_render_both_states() {
             let screenshot = raster::raster(&mut h, &textures, output);
             let mode = if dark { "dark" } else { "light" };
             let state = if open { "open" } else { "closed" };
-            screenshot.save(dir.join(format!("{mode}-{state}.png"))).unwrap();
+            raster::save_png(&screenshot, &dir.join(format!("{mode}-{state}.png")));
             for (name, rect) in [("appearance", scenario::rect_of("dialog:header").unwrap()), ("browser", rect(panel(&h, "browser").header))] {
                 let bounds = rect.intersect(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(screenshot.width() as f32, screenshot.height() as f32)));
-                image::imageops::crop_imm(&screenshot, bounds.left() as u32, bounds.top() as u32, bounds.width() as u32, bounds.height() as u32)
-                    .to_image()
-                    .save(dir.join(format!("{mode}-{state}-{name}.png")))
-                    .unwrap();
+                let cropped =
+                    image::imageops::crop_imm(&screenshot, bounds.left() as u32, bounds.top() as u32, bounds.width() as u32, bounds.height() as u32)
+                        .to_image();
+                raster::save_png(&cropped, &dir.join(format!("{mode}-{state}-{name}.png")));
             }
         }
-    }
+    });
     solidcraft_theme::set_dark(previous);
 }
 
@@ -79,7 +79,7 @@ fn trim_cutting_sheet_and_missing_inputs_render_at_full_and_small_sizes() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/trim-review"));
     std::fs::create_dir_all(&dir).unwrap();
-    for (width, height) in [(1280, 720), (640, 480)] {
+    crate::support::run_parallel(&[(1280u32, 720u32), (640, 480)], |&(width, height)| {
         let mut h = Harness::new();
         h.app.home.open = false;
         h.call("ui.resize", json!({"width":width,"height":height}));
@@ -132,16 +132,17 @@ fn trim_cutting_sheet_and_missing_inputs_render_at_full_and_small_sizes() {
             let output = raster::paint_at(&mut h, &mut textures, vec![], size);
             assert_eq!(scenario::rect_of("dialog:trim_missing_input").is_some(), state == "missing");
             assert_eq!(scenario::count_of("dialog:ok:enabled"), Some(f64::from(state == "ready")));
-            raster::raster(&mut h, &textures, output).save(dir.join(format!("trim-{width}-{height}-{state}.png"))).unwrap();
+            let img = raster::raster(&mut h, &textures, output);
+            raster::save_png(&img, &dir.join(format!("trim-{width}-{height}-{state}.png")));
         }
-    }
+    });
 }
 
 #[test]
 fn render_browser_uses_shared_rows_in_both_lenses_and_themes() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/render-browser-review");
     std::fs::create_dir_all(&dir).unwrap();
-    for dark in [false, true] {
+    crate::support::run_parallel(&[false, true], |&dark| {
         let mut h = Harness::new();
         h.app.home.open = false;
         h.app.session.run_script(&solidcraft_engine::sample::script()).unwrap();
@@ -197,20 +198,10 @@ fn render_browser_uses_shared_rows_in_both_lenses_and_themes() {
             assert_eq!(solidcraft_theme::is_dark(), dark);
             assert_eq!(scenario::rect_of("render:tree:look:0").is_some(), lens == "look");
             let browser = rect(panel(&h, "render-browser").outer);
-            let screenshot = raster::raster(&mut h, &textures, output);
-            let ppp = h.ctx.pixels_per_point();
-            image::imageops::crop_imm(
-                &screenshot,
-                (browser.left() * ppp) as u32,
-                (browser.top() * ppp) as u32,
-                (browser.width() * ppp) as u32,
-                (browser.height() * ppp) as u32,
-            )
-            .to_image()
-            .save(dir.join(format!("{}-{lens}.png", if dark { "dark" } else { "light" })))
-            .unwrap();
+            let cropped = raster::raster_rect(&mut h, &textures, output, browser);
+            raster::save_png(&cropped, &dir.join(format!("{}-{lens}.png", if dark { "dark" } else { "light" })));
         }
-    }
+    });
 }
 
 #[test]
@@ -235,7 +226,15 @@ fn stand_up_memory_controls_apply_and_forget_with_visible_evidence() {
                 return;
             }
             h.call("ui.scroll", json!({"x":page.center().x,"y":page.center().y,"delta":-100}));
-            h.frames(20);
+            for _ in 0..20 {
+                h.frame();
+                if handles
+                    .iter()
+                    .all(|name| scenario::handle_at(name).is_some_and(|at| page.shrink(solidcraft_theme::Tokens::get().space_16).contains(at)))
+                {
+                    return;
+                }
+            }
         }
         panic!("preference controls were not revealed: {handles:?}");
     };
@@ -287,10 +286,13 @@ fn stand_up_memory_controls_apply_and_forget_with_visible_evidence() {
             );
             for _ in 0..20 {
                 raster::paint(h, &mut textures, vec![]);
+                if scenario::handle_at("prefs:clear_imports").is_some_and(|at| page.contains(at)) {
+                    break;
+                }
             }
         }
         let output = raster::paint(h, &mut textures, vec![]);
-        raster::raster(h, &textures, output).save(dir.join(name)).unwrap();
+        raster::save_png(&raster::raster(h, &textures, output), &dir.join(name));
         // The raster pass keeps its own clock; the harness goes on with a fresh context, so its
         // later frames are not earlier than the ones the raster pass ran.
         h.ctx = egui::Context::default();

@@ -623,18 +623,24 @@ fn the_schemas_take_what_the_handlers_read() {
     assert_eq!(defaults(input_schema_for::<StudioApplyParams>(), "replace_stage"), json!(false));
     // Every call that works conforms to its schema; so does no call that is missing a required
     // key or has a value of the wrong type.
-    let mut conforming = 0;
-    for (id, p) in apply_and_prepare_calls() {
+    let base = with_a_target(ParamCheck::Off);
+    let calls = apply_and_prepare_calls();
+    let conforming: usize = crate::run_parallel(calls.len(), |i| {
+        let (id, p) = &calls[i];
         let schema = crate::cmd::find_command(id).and_then(|c| c.contract).map(|c| c.input_schema()).unwrap();
         let schema = schema.as_value();
-        let works = with_a_target(ParamCheck::Off).execute(id, &p).is_ok();
-        let fits = conforms(schema, schema, &p);
+        let mut s = base.scratch();
+        s.param_check = ParamCheck::Off;
+        let works = s.execute(id, p).is_ok();
+        let fits = conforms(schema, schema, p);
         assert!(!works || fits, "{id} {p} works but doesn't match its schema");
-        conforming += usize::from(fits);
         let object = p.as_object().unwrap();
         let required = schema["required"].as_array().unwrap();
         assert!(required.iter().all(|k| object.contains_key(k.as_str().unwrap())) || !fits, "{id} {p}");
-    }
+        usize::from(fits)
+    })
+    .into_iter()
+    .sum();
     assert!(conforming > 40, "{conforming}");
 }
 
@@ -671,13 +677,23 @@ fn the_id_pattern_the_confirmations_and_the_set_cap_are_pinned() {
         assert_eq!(set["type"], json!("object"), "{name}");
     }
     // The schema says what the handlers do about them.
-    let apply = |p: Value| with_a_target(ParamCheck::Off).execute("render.library.studio.apply", &p).is_err();
+    let base = with_a_target(ParamCheck::Off);
+    let apply = |p: Value| {
+        let mut s = base.scratch();
+        s.param_check = ParamCheck::Off;
+        s.execute("render.library.studio.apply", &p).is_err()
+    };
     assert!(apply(json!({"name": "Rig", "rig": {"id": "RIG-001", "variant": "emitters_only", "center_mm": [0, 0, 0], "subject_extent_mm": 1}})));
-    let physical = with_a_target(ParamCheck::Off)
-        .execute("render.library.physical.prepare", &json!({"id": "PHYS-001", "name": "x", "acknowledge_reference": false}));
+    let mut s_phys = base.scratch();
+    s_phys.param_check = ParamCheck::Off;
+    let physical = s_phys.execute("render.library.physical.prepare", &json!({"id": "PHYS-001", "name": "x", "acknowledge_reference": false}));
     assert!(physical.is_err());
     // Without `name`, enable_indirect true is refused; with it, it makes no difference to a prepare.
-    let prepare = |p: Value| with_a_target(ParamCheck::Off).execute("render.library.studio.prepare", &p);
+    let prepare = |p: Value| {
+        let mut s = base.scratch();
+        s.param_check = ParamCheck::Off;
+        s.execute("render.library.studio.prepare", &p)
+    };
     let rig = json!({"id": "RIG-001", "variant": "emitters_only", "center_mm": [0, 0, 0], "subject_extent_mm": 100});
     let mut with = rig.clone();
     with["enable_indirect"] = json!(true);
@@ -839,6 +855,7 @@ fn a_misspelt_key_is_reported_in_warn_and_refused_in_strict() {
             "intensity",
         ),
     ];
+    let base = with_a_target(ParamCheck::Off);
     for (id, mut p, typo, key) in cases {
         let ok = p.clone();
         p[typo] = json!(1);
@@ -847,7 +864,8 @@ fn a_misspelt_key_is_reported_in_warn_and_refused_in_strict() {
         let want = format!("unknown key `{typo}`; did you mean `{key}`?");
         assert_eq!(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>(), [want.as_str()], "{id}");
         for level in [ParamCheck::Warn, ParamCheck::Strict] {
-            let mut s = with_a_target(level);
+            let mut s = base.scratch();
+            s.param_check = level;
             let error = s.execute(id, &p).err().map(|e| e.to_string()).unwrap_or_default();
             assert!(error.contains(typo), "{id} {level:?}: {error}");
             assert_eq!(error.contains(&want), level == ParamCheck::Strict, "{id} {level:?}: {error}");

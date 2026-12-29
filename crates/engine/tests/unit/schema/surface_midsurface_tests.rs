@@ -46,6 +46,7 @@ fn plate(level: ParamCheck) -> Session {
 /// design lacks, and limits that don't evaluate or have the wrong unit.
 #[test]
 fn strict_keeps_todays_errors() {
+    let base = plate(ParamCheck::Off);
     for cmd in ["surface.midsurface", "surface.midsurface_analyze"] {
         for p in [
             json!({}),
@@ -56,7 +57,11 @@ fn strict_keeps_todays_errors() {
             json!({"body": "Plate", "max_thickness": "30 deg"}),
             json!({"body": "Plate", "min_thickness": "nonsense"}),
         ] {
-            let error = |level: ParamCheck| plate(level).execute(cmd, &p).err().map(|e| e.to_string());
+            let error = |level: ParamCheck| {
+                let mut s = base.scratch();
+                s.param_check = level;
+                s.execute(cmd, &p).err().map(|e| e.to_string())
+            };
             let off = error(ParamCheck::Off);
             assert!(off.is_some(), "{cmd} {p} should fail today");
             assert_eq!(error(ParamCheck::Strict), off, "{cmd} {p}");
@@ -70,6 +75,7 @@ fn strict_keeps_todays_errors() {
 /// the parameter check off, and with nothing added to the design.
 #[test]
 fn unreadable_limits_and_an_empty_pair_list_are_refused_not_defaulted() {
+    let base = plate(ParamCheck::Off);
     for p in [
         json!({"body": "Plate", "max_thickness": ""}),
         json!({"body": "Plate", "max_thickness": "5 mm", "min_thickness": " "}),
@@ -86,7 +92,7 @@ fn unreadable_limits_and_an_empty_pair_list_are_refused_not_defaulted() {
         json!({"body": "Plate", "max_thickness": "5 mm", "keep_original": "false"}),
         json!({"body": "Plate", "max_thickness": "5 mm", "include_review_pairs": "yes"}),
     ] {
-        let mut s = plate(ParamCheck::Off);
+        let mut s = base.scratch();
         let before = s.doc.features.len();
         assert!(s.execute("surface.midsurface", &p).is_err(), "{p}");
         assert_eq!(s.doc.features.len(), before, "{p}");
@@ -94,16 +100,16 @@ fn unreadable_limits_and_an_empty_pair_list_are_refused_not_defaulted() {
     }
     // The pair list is read before the body is scanned: an empty one is refused as such even
     // where the body could not be analysed.
-    let mut s = plate(ParamCheck::Off);
+    let mut s = base.scratch();
     let error = s.execute("surface.midsurface", &json!({"body": "Nope", "pairs": []})).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(error.contains("`pairs` is empty"), "{error}");
     // So are the true/false options.
-    let mut s = plate(ParamCheck::Off);
+    let mut s = base.scratch();
     let error = s.execute("surface.midsurface", &json!({"body": "Nope", "stitch": "false"})).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(error.contains("`stitch` must be true or false"), "{error}");
     // Left out or null, the defaults stand: the plate's one pair is built, one surface body, and
     // the plate is kept.
-    let mut s = plate(ParamCheck::Off);
+    let mut s = base.scratch();
     let reply = s
         .execute(
             "surface.midsurface",
@@ -910,18 +916,24 @@ fn a_hollow_sphere_and_torus_give_their_exact_mid_surfaces() {
     // The pair's `area` is the mean of its faces' areas, the sheet's plus (t/2)^2 times the total
     // Gaussian curvature (Steiner): 4 pi more for the sphere, the same for the torus (whose total
     // curvature is 0).
-    for (make, want, curvature) in [
+    let shapes = [
         (("solid.sphere", json!({"radius": 20, "body_name": "P"})), 4.0 * PI * 19.0 * 19.0, 4.0 * PI),
         (("solid.torus", json!({"major": 30, "minor": 8, "body_name": "P"})), 4.0 * PI * PI * 30.0 * 7.0, 0.0),
-    ] {
-        let mut s = design(&[make, ("solid.shell", json!({"body": "P", "faces": [], "thickness": 2}))]);
-        let (pairs, _) = analysed(&mut s, "P", json!({}));
+    ];
+    crate::run_parallel(shapes.len(), |i| {
+        let (make, want, curvature) = &shapes[i];
+        let mut s = design(&[make.clone(), ("solid.shell", json!({"body": "P", "faces": [], "thickness": 2}))]);
+        let ((pairs, _), (area, _)) = std::thread::scope(|scope| {
+            let mut s_an = s.scratch();
+            let j_an = scope.spawn(move || analysed(&mut s_an, "P", json!({})));
+            let mid = midsurface_area(&mut s, "P", json!({}));
+            (j_an.join().unwrap(), mid)
+        });
         let p = one_exact_wall(&pairs, 2.0, 1e-9);
-        let estimate = want + curvature;
+        let estimate = *want + *curvature;
         assert!((num(&p, "area") - estimate).abs() <= 1e-6 * estimate, "{p} against {estimate}");
-        let (area, _) = midsurface_area(&mut s, "P", json!({}));
-        assert!((area - want).abs() <= 1e-6 * want, "{area} against {want}");
-    }
+        assert!((area - *want).abs() <= 1e-6 * *want, "{area} against {want}");
+    });
 }
 
 /// Points along each open edge of the body `name` (its ends and seven between on each edge), one
@@ -969,21 +981,27 @@ fn ends_on_circles(s: &Session, circles: &[(f64, f64)], z: [f64; 2]) {
 #[test]
 fn a_shelled_frustum_gives_the_cone_halfway_between() {
     use std::f64::consts::PI;
-    for t in [2.0_f64, 4.0] {
+    let ts = [2.0_f64, 4.0];
+    crate::run_parallel(ts.len(), |i| {
+        let t = ts[i];
         let mut s = design(&[
             ("solid.cone", json!({"radius": 20, "top_radius": 10, "height": 30, "body_name": "P"})),
             ("solid.shell", json!({"body": "P", "faces": [[0, 0, 0], [0, 0, 30]], "thickness": t})),
         ]);
-        let (pairs, a) = analysed(&mut s, "P", json!({}));
+        let ((pairs, a), (area, warning)) = std::thread::scope(|scope| {
+            let mut s_an = s.scratch();
+            let j_an = scope.spawn(move || analysed(&mut s_an, "P", json!({})));
+            let mid = midsurface_area(&mut s, "P", json!({}));
+            (j_an.join().unwrap(), mid)
+        });
         let cos = 3.0 / 10.0_f64.sqrt();
         one_exact_wall(&pairs, t, 1e-9);
         assert_eq!(leftovers_with(&a, "rim"), 2, "{t}: {a}");
-        let (area, warning) = midsurface_area(&mut s, "P", json!({}));
         let true_mid = PI * (30.0 - t / cos) * 1000.0_f64.sqrt();
         assert!((area - true_mid).abs() <= 1e-6 * true_mid, "{t}: {area} against {true_mid}");
         assert!(warning.contains("its whole surface cut where it meets faces"), "{t}: {warning}");
         ends_on_circles(&s, &[(0.0, 20.0 - 0.5 * t / cos), (30.0, 10.0 - 0.5 * t / cos)], [0.0, 30.0]);
-    }
+    });
 }
 
 /// A sphere's and a torus's rims cut off their centres cross the wall at a slant, as a frustum's
@@ -1000,34 +1018,46 @@ fn a_shelled_frustum_gives_the_cone_halfway_between() {
 #[test]
 fn a_sphere_and_torus_cut_off_centre_end_their_sheets_on_their_rims_mid_lines() {
     use std::f64::consts::PI;
-    let sphere = [
-        ("solid.sphere", json!({"radius": 20, "body_name": "P"})),
-        ("solid.box", json!({"length": 60, "width": 60, "height": 30, "center": [0, 0, -10], "operation": "cut", "targets": ["P"]})),
-        ("solid.shell", json!({"body": "P", "faces": [[0, 0, 5]], "thickness": 2})),
-    ];
-    let mut s = design(&sphere);
-    let (pairs, _) = analysed(&mut s, "P", json!({}));
-    one_exact_wall(&pairs, 2.0, 1e-9);
-    let (area, warning) = midsurface_area(&mut s, "P", json!({}));
-    let want = 2.0 * PI * 19.0 * 14.0;
-    assert!((area - want).abs() <= 1e-6 * want, "{area} against {want}");
-    assert!(warning.contains("its whole surface cut where it meets faces"), "{warning}");
-    ends_on_circles(&s, &[(5.0, 336.0_f64.sqrt())], [5.0, 19.0]);
-
-    let torus = [
-        ("solid.torus", json!({"major": 30, "minor": 8, "body_name": "P"})),
-        ("solid.box", json!({"length": 100, "width": 100, "height": 30, "center": [0, 0, -12], "operation": "cut", "targets": ["P"]})),
-        ("solid.shell", json!({"body": "P", "faces": [[30, 0, 3]], "thickness": 2})),
-    ];
-    let mut s = design(&torus);
-    let (pairs, _) = analysed(&mut s, "P", json!({}));
-    one_exact_wall(&pairs, 2.0, 1e-9);
-    let (area, warning) = midsurface_area(&mut s, "P", json!({}));
-    let want = 2.0 * PI * 7.0 * 30.0 * (PI - 2.0 * (3.0_f64 / 7.0).det_asin());
-    assert!((area - want).abs() <= 1e-6 * want, "{area} against {want}");
-    assert!(warning.contains("its whole surface cut where it meets faces"), "{warning}");
-    let r = 40.0_f64.sqrt();
-    ends_on_circles(&s, &[(3.0, 30.0 - r), (3.0, 30.0 + r)], [3.0, 7.0]);
+    crate::run_parallel(2, |i| {
+        if i == 0 {
+            let sphere = [
+                ("solid.sphere", json!({"radius": 20, "body_name": "P"})),
+                ("solid.box", json!({"length": 60, "width": 60, "height": 30, "center": [0, 0, -10], "operation": "cut", "targets": ["P"]})),
+                ("solid.shell", json!({"body": "P", "faces": [[0, 0, 5]], "thickness": 2})),
+            ];
+            let mut s = design(&sphere);
+            let ((pairs, _), (area, warning)) = std::thread::scope(|scope| {
+                let mut s_an = s.scratch();
+                let j_an = scope.spawn(move || analysed(&mut s_an, "P", json!({})));
+                let mid = midsurface_area(&mut s, "P", json!({}));
+                (j_an.join().unwrap(), mid)
+            });
+            one_exact_wall(&pairs, 2.0, 1e-9);
+            let want = 2.0 * PI * 19.0 * 14.0;
+            assert!((area - want).abs() <= 1e-6 * want, "{area} against {want}");
+            assert!(warning.contains("its whole surface cut where it meets faces"), "{warning}");
+            ends_on_circles(&s, &[(5.0, 336.0_f64.sqrt())], [5.0, 19.0]);
+        } else {
+            let torus = [
+                ("solid.torus", json!({"major": 30, "minor": 8, "body_name": "P"})),
+                ("solid.box", json!({"length": 100, "width": 100, "height": 30, "center": [0, 0, -12], "operation": "cut", "targets": ["P"]})),
+                ("solid.shell", json!({"body": "P", "faces": [[30, 0, 3]], "thickness": 2})),
+            ];
+            let mut s = design(&torus);
+            let ((pairs, _), (area, warning)) = std::thread::scope(|scope| {
+                let mut s_an = s.scratch();
+                let j_an = scope.spawn(move || analysed(&mut s_an, "P", json!({})));
+                let mid = midsurface_area(&mut s, "P", json!({}));
+                (j_an.join().unwrap(), mid)
+            });
+            one_exact_wall(&pairs, 2.0, 1e-9);
+            let want = 2.0 * PI * 7.0 * 30.0 * (PI - 2.0 * (3.0_f64 / 7.0).det_asin());
+            assert!((area - want).abs() <= 1e-6 * want, "{area} against {want}");
+            assert!(warning.contains("its whole surface cut where it meets faces"), "{warning}");
+            let r = 40.0_f64.sqrt();
+            ends_on_circles(&s, &[(3.0, 30.0 - r), (3.0, 30.0 + r)], [3.0, 7.0]);
+        }
+    });
 }
 
 /// The loft of two cubic splines, thickened 2 (#24360's case): the wall between the loft and its
@@ -1132,8 +1162,9 @@ fn spline_loft(top: [[i32; 2]; 4]) -> Vec<(&'static str, Value)> {
 /// against it; none given stores none (each wall's default).
 #[test]
 fn the_tolerance_is_checked_and_stored() {
+    let base = plate(ParamCheck::Off);
     for bad in [json!("0 mm"), json!("-1 mm"), json!("30 deg"), json!("nonsense")] {
-        let mut s = plate(ParamCheck::Off);
+        let mut s = base.scratch();
         let p = json!({"body": "Plate", "max_thickness": "5 mm", "tolerance": bad});
         assert!(s.execute("surface.midsurface", &p).is_err(), "{p}");
         assert!(s.execute("surface.midsurface_analyze", &p).is_err(), "{p}");
@@ -1755,7 +1786,9 @@ fn offsets_of_a_plate_that_ribs_part_in_two_stay_on_their_parts() {
         ("surface.offset", json!({"faces": [[66.8, 12.2, 2]], "distance": 5, "body_name": "Inside"})),
     ]);
     let inside = 48.0 * 36.966;
-    for mut s in [opened_without_sheet_walls(&made), made] {
+    let sessions = [opened_without_sheet_walls(&made), made];
+    crate::run_parallel(sessions.len(), |i| {
+        let mut s = sessions[i].scratch();
         for high in ["12", "22", "9"] {
             s.execute("parameters.change", &json!({"name": "H", "value": high})).unwrap_or_else(|e| panic!("{e}"));
             for (name, area) in [("Inside", inside), ("Outside", 160.0 * 50.0 - inside)] {
@@ -1766,7 +1799,7 @@ fn offsets_of_a_plate_that_ribs_part_in_two_stay_on_their_parts() {
                 assert!(!doubtful(&s, name), "H = {high}: {name} is told by its upper wall");
             }
         }
-    }
+    });
 }
 
 /// #39192: a wall cut shorter than the saved point is not the one picked there, though the two are
@@ -1920,14 +1953,18 @@ fn a_plate_rounded_at_its_corners_and_then_along_its_top_edge_builds_by_default(
         ("solid.fillet", json!({"body": "Plate", "radius": 1, "edges": top})),
     ]);
     assert!(s.model.state().body("Plate").is_some_and(|b| b.is_closed()));
-    let a = s.execute("surface.midsurface_analyze", &json!({"body": "Plate"})).unwrap_or_else(|e| panic!("{e}"));
+    let (a, built) = std::thread::scope(|scope| {
+        let mut s_an = s.scratch();
+        let j_an = scope.spawn(move || s_an.execute("surface.midsurface_analyze", &json!({"body": "Plate"})).unwrap_or_else(|e| panic!("{e}")));
+        let built = s.execute("surface.midsurface", &json!({"body": "Plate", "body_name": "Mid"})).unwrap_or_else(|e| panic!("{e}"));
+        (j_an.join().unwrap(), built)
+    });
     let pairs = a.get("pairs").and_then(Value::as_array).unwrap_or_else(|| panic!("{a}"));
     assert_eq!(pairs.len(), 1, "{a}");
     assert_eq!(pairs[0].get("confidence").and_then(Value::as_str), Some("high"), "{a}");
     assert!(pairs[0].get("notes").and_then(Value::as_array).is_some_and(Vec::is_empty), "{a}");
     let limit = a.get("max_thickness").and_then(Value::as_f64).unwrap_or_else(|| panic!("{a}"));
     assert!((limit - 6.0).abs() < 1e-9, "{a}");
-    let built = s.execute("surface.midsurface", &json!({"body": "Plate", "body_name": "Mid"})).unwrap_or_else(|e| panic!("{e}"));
     assert!(s.model.state().body("Mid").is_some(), "{built}");
 }
 

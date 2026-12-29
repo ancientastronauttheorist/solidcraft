@@ -2607,66 +2607,78 @@ fn app_bar_edit_separator_delta_and_paint_cards_stay_between_chrome_at_every_wid
     use crate::app_bar_items::{Layout, Zone as SavedZone};
     use crate::app_bar_layout::application::{EDIT_SEPARATOR_WIDTH, SEPARATOR_WIDTH, SPACE_WIDTH, set_editing, spec_with_items};
     let defaults = Layout::default_for(["a", "b", "c", "d", "e"]);
-    for mixed in [false, true] {
-        let mut saved = defaults.clone();
-        if mixed {
-            saved.move_before("file", SavedZone::End, Some("version"), &defaults);
-            saved.move_before("separator:1", SavedZone::End, Some("version"), &defaults);
-        }
-        saved.add_space(SavedZone::Start, None, &defaults);
-        saved.add_space(SavedZone::End, None, &defaults);
-        for width in 200..=3840 {
-            let normal = spec_with_items(
-                (width as f32, 78.0, 138.0),
-                measured_bar(),
-                &saved,
-                &["save", "undo", "redo"],
-                &["a", "b", "c", "d", "e"],
-                &["donate", "discord"],
-            );
-            let mut bare = normal.clone();
-            bare.items.retain(|p| !p.id.starts_with("separator:"));
-            let plain = layout(&bare);
-            set_editing(&mut bare, true);
-            let decorated = layout(&bare);
-            assert_eq!(plain.placements, decorated.placements, "paint cards consume no layout space");
-            assert_eq!(plain.overflow, decorated.overflow);
-            assert_eq!(plain.centre, decorated.centre);
-            assert_eq!(plain.overflow_button, decorated.overflow_button);
-            let mut edited = normal.clone();
-            set_editing(&mut edited, true);
-            for (a, b) in normal.items.iter().zip(&edited.items) {
-                if a.id.starts_with("separator:") {
-                    assert_eq!(a.ladder, [SEPARATOR_WIDTH]);
-                    assert_eq!(b.ladder, [EDIT_SEPARATOR_WIDTH]);
-                } else {
-                    assert_eq!(a, b, "other items' fit ladders are identical");
-                    if a.id.starts_with("space:") {
-                        assert_eq!(a.ladder, [SPACE_WIDTH]);
+    std::thread::scope(|s| {
+        for mixed in [false, true] {
+            let defaults = &defaults;
+            s.spawn(move || {
+                let mut saved = defaults.clone();
+                if mixed {
+                    saved.move_before("file", SavedZone::End, Some("version"), defaults);
+                    saved.move_before("separator:1", SavedZone::End, Some("version"), defaults);
+                }
+                saved.add_space(SavedZone::Start, None, defaults);
+                saved.add_space(SavedZone::End, None, defaults);
+                let mut normal = spec_with_items(
+                    (200.0, 78.0, 138.0),
+                    measured_bar(),
+                    &saved,
+                    &["save", "undo", "redo"],
+                    &["a", "b", "c", "d", "e"],
+                    &["donate", "discord"],
+                );
+                let mut bare_plain = normal.clone();
+                bare_plain.items.retain(|p| !p.id.starts_with("separator:"));
+                let mut bare_edited = bare_plain.clone();
+                set_editing(&mut bare_edited, true);
+                let mut edited = normal.clone();
+                set_editing(&mut edited, true);
+                for (a, b) in normal.items.iter().zip(&edited.items) {
+                    if a.id.starts_with("separator:") {
+                        assert_eq!(a.ladder, [SEPARATOR_WIDTH]);
+                        assert_eq!(b.ladder, [EDIT_SEPARATOR_WIDTH]);
+                    } else {
+                        assert_eq!(a, b, "other items' fit ladders are identical");
+                        if a.id.starts_with("space:") {
+                            assert_eq!(a.ladder, [SPACE_WIDTH]);
+                        }
                     }
                 }
-            }
-            let delta = edited.items.iter().map(|i| i.ladder[0]).sum::<f32>() - normal.items.iter().map(|i| i.ladder[0]).sum::<f32>();
-            assert_eq!(delta, 2.0 * (EDIT_SEPARATOR_WIDTH - SEPARATOR_WIDTH));
-            for spec in [&normal, &edited] {
-                let p = layout(spec);
-                assert_sound(spec, &p);
-                assert_edit_cards(spec, &p);
-                for (item, slot) in spec.items.iter().zip(&p.placements) {
-                    if item.zone == Zone::End
-                        && let Some(slot) = slot
-                    {
-                        assert!(
-                            slot.right() + spec.gap <= spec.width - spec.captions_right + EPS,
-                            "the End stack leaves one gap before window buttons in both modes"
-                        );
+                let delta = edited.items.iter().map(|i| i.ladder[0]).sum::<f32>() - normal.items.iter().map(|i| i.ladder[0]).sum::<f32>();
+                assert_eq!(delta, 2.0 * (EDIT_SEPARATOR_WIDTH - SEPARATOR_WIDTH));
+                let mut roundtrip = edited.clone();
+                set_editing(&mut roundtrip, false);
+                assert_eq!(normal, roundtrip, "leaving edit mode restores the exact spec");
+                for width in 200..=3840 {
+                    let w = width as f32;
+                    normal.width = w;
+                    bare_plain.width = w;
+                    bare_edited.width = w;
+                    edited.width = w;
+                    let plain = layout(&bare_plain);
+                    let decorated = layout(&bare_edited);
+                    assert_eq!(plain.placements, decorated.placements, "paint cards consume no layout space");
+                    assert_eq!(plain.overflow, decorated.overflow);
+                    assert_eq!(plain.centre, decorated.centre);
+                    assert_eq!(plain.overflow_button, decorated.overflow_button);
+                    for spec in [&normal, &edited] {
+                        let p = layout(spec);
+                        assert_sound(spec, &p);
+                        assert_edit_cards(spec, &p);
+                        for (item, slot) in spec.items.iter().zip(&p.placements) {
+                            if item.zone == Zone::End
+                                && let Some(slot) = slot
+                            {
+                                assert!(
+                                    slot.right() + spec.gap <= spec.width - spec.captions_right + EPS,
+                                    "the End stack leaves one gap before window buttons in both modes"
+                                );
+                            }
+                        }
                     }
                 }
-            }
-            set_editing(&mut edited, false);
-            assert_eq!(normal, edited, "leaving edit mode restores the exact spec");
+            });
         }
-    }
+    });
     assert_eq!(height(true), height(false));
 }
 
@@ -3382,6 +3394,7 @@ fn app_bar_random_sanitized_layouts_never_overlap() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         seed >> 32
     };
+    let mut layouts = Vec::with_capacity(16);
     for _ in 0..16 {
         let mut saved = defaults.clone();
         for i in (1..saved.items.len()).rev() {
@@ -3401,24 +3414,46 @@ fn app_bar_random_sanitized_layouts_never_overlap() {
         saved.add_space(SavedZone::End, None, &defaults);
         saved.sanitize(&defaults);
         assert!(saved.items.iter().any(|p| p.id == "file" && p.shown), "random hide/removal attempts cannot lose File");
-        for width in 200..=3840 {
-            let mut measurements = measured_bar();
-            measurements.managed = Some(130.0);
-            let mut spec =
-                spec_with_items((width as f32, 78.0, 138.0), measurements, &saved, &["save", "undo", "redo"], &quick, &["donate", "discord"]);
-            for editing in [false, true] {
-                crate::app_bar_layout::application::set_editing(&mut spec, editing);
-                let placed = layout(&spec);
-                assert_sound(&spec, &placed);
-                assert_edit_cards(&spec, &placed);
-                let g = placed.application.as_ref().unwrap();
-                for (i, x) in &g.quick_slots {
-                    let slot = placed.placements[index_of(&spec, &format!("quick:{i}"))].unwrap();
-                    assert!(*x - ITEM_HEIGHT / 2.0 >= slot.x - EPS && *x + ITEM_HEIGHT / 2.0 <= slot.right() + EPS);
-                }
-            }
-        }
+        layouts.push(saved);
     }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(layouts.len()).min(8).max(1);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let layouts = &layouts;
+            let next = &next;
+            s.spawn(move || {
+                loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(saved) = layouts.get(idx) else { break };
+                    let mut measurements = measured_bar();
+                    measurements.managed = Some(130.0);
+                    let mut spec_plain =
+                        spec_with_items((200.0, 78.0, 138.0), measurements, saved, &["save", "undo", "redo"], &quick, &["donate", "discord"]);
+                    let mut spec_edited = spec_plain.clone();
+                    crate::app_bar_layout::application::set_editing(&mut spec_edited, true);
+                    let quick_indices: Vec<Option<usize>> =
+                        (0..quick.len()).map(|i| spec_plain.items.iter().position(|it| it.id == format!("quick:{i}"))).collect();
+                    for width in 200..=3840 {
+                        let w = width as f32;
+                        spec_plain.width = w;
+                        spec_edited.width = w;
+                        for spec in [&spec_plain, &spec_edited] {
+                            let placed = layout(spec);
+                            assert_sound(spec, &placed);
+                            assert_edit_cards(spec, &placed);
+                            let g = placed.application.as_ref().unwrap();
+                            for &(i, x) in &g.quick_slots {
+                                let qi = quick_indices[i].unwrap_or_else(|| index_of(spec, &format!("quick:{i}")));
+                                let slot = placed.placements[qi].unwrap();
+                                assert!(x - ITEM_HEIGHT / 2.0 >= slot.x - EPS && x + ITEM_HEIGHT / 2.0 <= slot.right() + EPS);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
 }
 
 // Re-captured to give the End stack the same four-point gap before window chrome as

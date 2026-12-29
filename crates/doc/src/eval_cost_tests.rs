@@ -19825,20 +19825,19 @@ mod placement_component_table {
     }
 
     /// `modified_or_created_bodies_owned_by` as it was before the kept diffs (e6ac67a307d): both
-    /// states' bodies indexed by name and compared, every time. The reference the new one is held to.
-    fn old_modified_or_created(
+    /// states' bodies indexed by name and compared, every time. Returns `(require_any = false, require_any = true)`.
+    fn old_modified_or_created_both(
         doc: &Document,
         comps: &std::collections::HashMap<u64, u64>,
         before: &ModelState,
         after: &ModelState,
         own: u64,
-        require_any: bool,
-    ) -> bool {
+    ) -> (bool, bool) {
         let own_body = |b: &ModelBody| old_owned(doc, comps, b, own);
         let before_by_name: std::collections::HashMap<&str, &ModelBody> = before.bodies.iter().map(|b| (b.name.as_str(), b)).collect();
         let after_by_name: std::collections::HashMap<&str, &ModelBody> = after.bodies.iter().map(|b| (b.name.as_str(), b)).collect();
         if before_by_name.len() != before.bodies.len() || after_by_name.len() != after.bodies.len() {
-            return false;
+            return (false, false);
         }
         let mut any = false;
         for old in &before.bodies {
@@ -19847,13 +19846,13 @@ mod placement_component_table {
                 Some(now) => {
                     any = true;
                     if !own_body(old) || !own_body(now) {
-                        return false;
+                        return (false, false);
                     }
                 }
                 None => {
                     any = true;
                     if !own_body(old) {
-                        return false;
+                        return (false, false);
                     }
                 }
             }
@@ -19862,11 +19861,11 @@ mod placement_component_table {
             if !before_by_name.contains_key(now.name.as_str()) {
                 any = true;
                 if !own_body(now) {
-                    return false;
+                    return (false, false);
                 }
             }
         }
-        !require_any || any
+        (true, any)
     }
 
     /// `face_names_owned_by` as it was before the kept lookups (e6ac67a307d).
@@ -19946,22 +19945,23 @@ mod placement_component_table {
         let mut prev = model.empty.clone();
         for (f, r) in doc.features.iter().zip(&model.results) {
             let own = f.component;
+            let (old_any_false, old_any_true) = old_modified_or_created_both(doc, &components, &prev, &r.state, own);
+            let old_faces = old_face_names(doc, &components, &prev, f, own);
             for owners in [&owners, &plain] {
                 owners.at(&prev, &r.state);
-                for require_any in [false, true] {
-                    assert_eq!(
-                        modified_or_created_bodies_owned_by(doc, owners, &prev, &r.state, own, require_any),
-                        old_modified_or_created(doc, &components, &prev, &r.state, own, require_any),
-                        "{label}: feature {} bodies, require_any {require_any}",
-                        f.id
-                    );
-                }
                 assert_eq!(
-                    face_names_owned_by(doc, owners, &prev, f, own),
-                    old_face_names(doc, &components, &prev, f, own),
-                    "{label}: feature {} face names",
+                    modified_or_created_bodies_owned_by(doc, owners, &prev, &r.state, own, false),
+                    old_any_false,
+                    "{label}: feature {} bodies, require_any false",
                     f.id
                 );
+                assert_eq!(
+                    modified_or_created_bodies_owned_by(doc, owners, &prev, &r.state, own, true),
+                    old_any_true,
+                    "{label}: feature {} bodies, require_any true",
+                    f.id
+                );
+                assert_eq!(face_names_owned_by(doc, owners, &prev, f, own), old_faces, "{label}: feature {} face names", f.id);
             }
             prev = r.state.clone();
         }
@@ -19980,23 +19980,25 @@ mod placement_component_table {
     /// states coming back from the cache.
     #[test]
     fn the_proof_kept_across_edits_is_the_proof_worked_out_again() {
-        let mut x: u64 = 0x5eed_3325_7aaa_0001;
-        let mut next = |n: usize| {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            (x % n as u64) as usize
-        };
-        let (mut local, mut not_local, mut compared, mut disagree, mut refused) = (0, 0, 0, 0, 0);
-        let mut added = [0usize; 5];
-        for run in 0..10 {
-            let mut doc = Document::new("edits");
-            let a = doc.add_component(Some("A"), 0).unwrap();
-            let b = doc.add_component(Some("B"), 0).unwrap();
-            let parts = [0, a, b];
-            for &p in &parts {
-                blocks_with_cuts(&mut doc, p, 3, 2);
-            }
+        let mut base_doc = Document::new("edits");
+        let a = base_doc.add_component(Some("A"), 0).unwrap();
+        let b = base_doc.add_component(Some("B"), 0).unwrap();
+        let parts = [0, a, b];
+        for &p in &parts {
+            blocks_with_cuts(&mut base_doc, p, 3, 2);
+        }
+        let runs: Vec<usize> = (0..10).collect();
+        let stats = run_fresh_parallel(&runs, |&run| {
+            let mut x: u64 = 0x5eed_3325_7aaa_0001u64.wrapping_add((run as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut next = |n: usize| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x % n as u64) as usize
+            };
+            let (mut local, mut not_local, mut compared, mut disagree, mut refused) = (0usize, 0usize, 0usize, 0usize, 0usize);
+            let mut added = [0usize; 5];
+            let mut doc = base_doc.clone();
             let mut model = Model::new();
             model.evaluate(&doc);
             let mut holes: Vec<u64> = Vec::new();
@@ -20102,6 +20104,19 @@ mod placement_component_table {
                 } else {
                     not_local += 1;
                 }
+            }
+            (local, not_local, compared, disagree, refused, added)
+        });
+        let (mut local, mut not_local, mut compared, mut disagree, mut refused) = (0, 0, 0, 0, 0);
+        let mut added = [0usize; 5];
+        for (l, nl, c, d, r, a) in stats {
+            local += l;
+            not_local += nl;
+            compared += c;
+            disagree += d;
+            refused += r;
+            for k in 0..5 {
+                added[k] += a[k];
             }
         }
         eprintln!("compared {compared}, local {local}, not {not_local}, disagree {disagree}, refused {refused}, added {added:?}");
@@ -20353,43 +20368,72 @@ pub(in crate::eval) mod plan_mesh_once_tests {
     /// made before it or after; at Normal, made before, it is that very mesh.
     #[test]
     fn plan_meshes_are_the_old_ones_whichever_mesh_comes_first() {
-        for (name, body) in bodies(0x5EED_2821_9000_0001, 12) {
-            for q in DisplayQuality::ALL {
-                let old = old_plan_mesh_at(&fresh(&name, &body), q);
-                assert!(old.is_some(), "{name} {q:?}: a solid has a plan");
+        let all = bodies(0x5EED_2821_9000_0001, 12);
+        let tasks: Vec<(usize, DisplayQuality)> = (0..all.len()).flat_map(|i| DisplayQuality::ALL.into_iter().map(move |q| (i, q))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(8).min(tasks.len()).max(1);
+        std::thread::scope(|s| {
+            for _ in 0..workers {
+                s.spawn(|| {
+                    loop {
+                        let t = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if t >= tasks.len() {
+                            break;
+                        }
+                        let (i, q) = tasks[t];
+                        let (ref name, ref body) = all[i];
+                        let old = old_plan_mesh_at(&fresh(name, body), q);
+                        assert!(old.is_some(), "{name} {q:?}: a solid has a plan");
 
-                let after = fresh(&name, &body);
-                let reference = after.mesh();
-                let new = after.plan_mesh_at(q);
-                assert!(same(&new, &old), "{name} {q:?}: asked after the reference mesh");
-                let shared = new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &reference));
-                assert_eq!(shared, q == DisplayQuality::Normal, "{name} {q:?}: the reference mesh is taken at Normal only");
+                        let after = fresh(name, body);
+                        let reference = after.mesh();
+                        let new = after.plan_mesh_at(q);
+                        assert!(same(&new, &old), "{name} {q:?}: asked after the reference mesh");
+                        let shared = new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &reference));
+                        assert_eq!(shared, q == DisplayQuality::Normal, "{name} {q:?}: the reference mesh is taken at Normal only");
 
-                let before = fresh(&name, &body);
-                let new = before.plan_mesh_at(q);
-                assert!(same(&new, &old), "{name} {q:?}: asked before the reference mesh");
-                assert!(!new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &before.mesh())), "{name} {q:?}: no reference to take yet");
+                        let before = fresh(name, body);
+                        let new = before.plan_mesh_at(q);
+                        assert!(same(&new, &old), "{name} {q:?}: asked before the reference mesh");
+                        assert!(!new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &before.mesh())), "{name} {q:?}: no reference to take yet");
+                    }
+                });
             }
-        }
+        });
     }
 
     /// Bodies that keep their display plan (an import's) or their meshes give the same meshes as
     /// before, and share at Normal too.
     #[test]
     fn bodies_keeping_their_plans_or_meshes_give_the_old_meshes() {
-        for (name, body) in bodies(0x0BAD_5EED_0000_2821, 4) {
-            for (how, kept) in [("plans", body.keeping_plans()), ("meshes", body.keeping_meshes())] {
-                for q in DisplayQuality::ALL {
-                    let old = old_plan_mesh_at(&fresh(&name, &kept), q);
-                    let mb = fresh(&name, &kept);
-                    let reference = mb.mesh();
-                    let new = mb.plan_mesh_at(q);
-                    assert!(same(&new, &old), "{name} keeping {how}, {q:?}");
-                    let shared = new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &reference));
-                    assert_eq!(shared, q == DisplayQuality::Normal, "{name} keeping {how}, {q:?}");
-                }
+        let all = bodies(0x0BAD_5EED_0000_2821, 4);
+        let tasks: Vec<(usize, bool, DisplayQuality)> = (0..all.len())
+            .flat_map(|i| [false, true].into_iter().flat_map(move |m| DisplayQuality::ALL.into_iter().map(move |q| (i, m, q))))
+            .collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(8).min(tasks.len()).max(1);
+        std::thread::scope(|s| {
+            for _ in 0..workers {
+                s.spawn(|| {
+                    loop {
+                        let t = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if t >= tasks.len() {
+                            break;
+                        }
+                        let (i, meshes, q) = tasks[t];
+                        let (ref name, ref body) = all[i];
+                        let (how, kept) = if meshes { ("meshes", body.keeping_meshes()) } else { ("plans", body.keeping_plans()) };
+                        let old = old_plan_mesh_at(&fresh(name, &kept), q);
+                        let mb = fresh(name, &kept);
+                        let reference = mb.mesh();
+                        let new = mb.plan_mesh_at(q);
+                        assert!(same(&new, &old), "{name} keeping {how}, {q:?}");
+                        let shared = new.as_ref().is_some_and(|m| Arc::ptr_eq(m, &reference));
+                        assert_eq!(shared, q == DisplayQuality::Normal, "{name} keeping {how}, {q:?}");
+                    }
+                });
             }
-        }
+        });
     }
 
     /// A placed copy of a part shows its definition's plan mesh moved, as before: nothing is taken
@@ -23215,18 +23259,24 @@ fn many_cosmetic_threads_edited_many_times_hold_no_body_once_the_model_is_droppe
             None,
         );
     }
-    let mut seed = Model::new();
-    seed.evaluate(&doc);
-    for k in 0..100 {
-        let mut kind = marking(at(k) + Vec3::new(3.0, 0.0, 3.0));
-        if let FeatureKind::Thread { target_bodies, .. } = &mut kind {
-            *target_bodies = vec![format!("Screw{k}").as_str().into()];
-        }
-        let names = face_point_names(&doc, &seed.state(), &kind, 0).unwrap();
+    let mut model = Model::new();
+    model.evaluate(&doc);
+    let seed_state = model.state();
+    let thread_specs: Vec<(usize, FeatureKind)> = (0..100)
+        .map(|k| {
+            let mut kind = marking(at(k) + Vec3::new(3.0, 0.0, 3.0));
+            if let FeatureKind::Thread { target_bodies, .. } = &mut kind {
+                *target_bodies = vec![format!("Screw{k}").as_str().into()];
+            }
+            (k, kind)
+        })
+        .collect();
+    let all_names: Vec<Vec<String>> = run_fresh_parallel(&thread_specs, |(_, kind)| face_point_names(&doc, &seed_state, kind, 0).unwrap());
+    drop(seed_state);
+    for ((k, kind), names) in thread_specs.into_iter().zip(all_names) {
         let id = twin_add(&mut doc, 0, kind, &format!("Thread{k}"), None, None);
         doc.feature_mut(id).unwrap().face_names = names;
     }
-    let mut model = Model::new();
     model.evaluate(&doc);
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
     let mut seen: Vec<kernel::WeakBodyIdentity> = model.state().bodies.iter().map(|b| b.body.weak_identity()).collect();
@@ -23242,7 +23292,6 @@ fn many_cosmetic_threads_edited_many_times_hold_no_body_once_the_model_is_droppe
     }
     assert!(seen.iter().any(|w| w.is_alive()));
     drop(model);
-    drop(seed);
     drop(doc);
     let held = seen.iter().filter(|w| w.is_alive()).count();
     assert_eq!(held, 0, "{held} of {} bodies are still held after the model and the design are dropped", seen.len());

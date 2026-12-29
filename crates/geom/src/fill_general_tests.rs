@@ -61,22 +61,32 @@ fn window(r: f64, a: f64, h: f64) -> impl FnMut(usize, &[f64]) -> Result<Vec<Sta
 
 #[test]
 fn a_tube_end_capped_g1_meets_the_wall_and_rises_over_it() {
-    for g2 in [false, true] {
-        let f = fill_general(1, &mut tube_end(10.0, g2), &spec(&[])).unwrap();
-        eprintln!(
-            "tube end (g2 {g2}): {:?} spans, {} stations, off the rim {:e}, normals within {:.4}°, curvature mismatch {:e}",
-            f.spans,
-            f.stations,
-            f.deviation,
-            f.normal_deviation.to_degrees(),
-            f.curvature_mismatch
-        );
-        assert!(f.deviation <= TOL && f.normal_deviation <= ANGLE);
-        // The middle rises over the rim (the cap leaves the wall upwards).
-        let mid = at(&f.surface, 0.5, 0.5);
-        eprintln!("the cap's middle: {mid:?}");
-        assert!(mid.z > 2.0 && mid.x.det_hypot(mid.y) < 1.0, "{mid:?}");
-    }
+    std::thread::scope(|s| {
+        let handles: Vec<_> = [false, true]
+            .into_iter()
+            .map(|g2| {
+                s.spawn(move || {
+                    let f = fill_general(1, &mut tube_end(10.0, g2), &spec(&[])).unwrap();
+                    eprintln!(
+                        "tube end (g2 {g2}): {:?} spans, {} stations, off the rim {:e}, normals within {:.4}°, curvature mismatch {:e}",
+                        f.spans,
+                        f.stations,
+                        f.deviation,
+                        f.normal_deviation.to_degrees(),
+                        f.curvature_mismatch
+                    );
+                    assert!(f.deviation <= TOL && f.normal_deviation <= ANGLE);
+                    // The middle rises over the rim (the cap leaves the wall upwards).
+                    let mid = at(&f.surface, 0.5, 0.5);
+                    eprintln!("the cap's middle: {mid:?}");
+                    assert!(mid.z > 2.0 && mid.x.det_hypot(mid.y) < 1.0, "{mid:?}");
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -87,22 +97,32 @@ fn a_window_in_a_cylinder_wrapping_past_half_way_fills_close_to_the_cylinder() {
     eprintln!("window: {:?} spans, off {:e}, normals within {:.4}°", f.spans, f.deviation, f.normal_deviation.to_degrees());
     assert!(f.deviation <= TOL && f.normal_deviation <= ANGLE);
     // Inside, the fill stays near the cylinder it was cut from (it is the least-bending surface
-    // with the cylinder's boundary data, not the cylinder itself).
-    let mut worst = 0.0f64;
-    for k in 1..20 {
-        for j in 1..20 {
-            let (ang, z) = (-a + 2.0 * a * k as f64 / 20.0, h * j as f64 / 20.0);
-            // The fill's point nearest this cylinder point, by a coarse search.
-            let target = radial(ang) * r + Vec3::Z * z;
-            let mut best = f64::INFINITY;
-            for u in 0..=120 {
-                for v in 0..=120 {
-                    best = best.min(at(&f.surface, u as f64 / 120.0, v as f64 / 120.0).dist(target));
-                }
-            }
-            worst = worst.max(best);
-        }
-    }
+    // with the cylinder's boundary data, not the cylinder itself). Precompute the invariant
+    // 121 × 121 surface sample grid once outside the (k, j) loop.
+    let surface = &f.surface;
+    let grid: Vec<Vec3> = (0..=120).flat_map(|u| (0..=120).map(move |v| at(surface, u as f64 / 120.0, v as f64 / 120.0))).collect();
+    let targets: Vec<Vec3> = (1..20)
+        .flat_map(|k| {
+            (1..20).map(move |j| {
+                let (ang, z) = (-a + 2.0 * a * k as f64 / 20.0, h * j as f64 / 20.0);
+                radial(ang) * r + Vec3::Z * z
+            })
+        })
+        .collect();
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(targets.len()).max(1);
+    let chunk = targets.len().div_ceil(workers);
+    let grid_ref = &grid;
+    let worst = std::thread::scope(|s| {
+        let handles: Vec<_> = targets
+            .chunks(chunk)
+            .map(|slice| {
+                s.spawn(move || {
+                    slice.iter().map(|&target| grid_ref.iter().map(|&p| p.dist(target)).fold(f64::INFINITY, f64::min)).fold(0.0f64, f64::max)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).fold(0.0f64, f64::max)
+    });
     eprintln!("window: the cylinder is within {worst} of the fill");
     assert!(worst < 0.25, "{worst}");
 }

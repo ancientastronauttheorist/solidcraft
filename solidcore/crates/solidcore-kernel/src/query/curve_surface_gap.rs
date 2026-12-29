@@ -56,6 +56,7 @@ use crate::geom::nurbs_enclosure::{
 use crate::kernel::Kernel;
 use crate::math::Point2;
 use crate::nurbs::b_spline_curve::BSplineCurve;
+use crate::nurbs::curve_enclosure::{curve_derivs_over_into, curve_plain_and_about_single_span};
 use crate::surface::surface::trim_row_gap::{
     bezier_chain, end_row, minus, norm_upper, point_of, psi_shift, row_lipschitz,
     row_piece_trim_gap_bound, swapped_uv,
@@ -1845,18 +1846,27 @@ fn psi_over(psi: &NurbsCurve, t: Ivl, ld: usize, [lo, hi]: [f64; 2]) -> Result<O
 /// order of the piece: the box is within a second-order term of the curve's range, and its
 /// overshoot past a side the curve is tangent to is of the order of `h^2` (#22037).
 fn uv_derivs_over(wn: &NurbsCurve, s: Ivl, ld: usize) -> Result<Vec<V3<Ivl>>> {
-    let plain = curve_derivs_over(wn, s, ld, None)?;
-    if s.lo >= s.hi {
-        return Ok(plain);
-    }
-    let middle = curve_derivs_over(wn, Ivl::from(s.mid()), 0, None)?;
-    let Some(c) = middle.first().map(|p| [p.x.mid(), p.y.mid(), p.z.mid()]) else {
-        return Ok(plain);
-    };
-    if !c.iter().all(|x| x.is_finite()) {
-        return Ok(plain);
-    }
-    let about = curve_derivs_over_about(wn, s, ld, None, c)?;
+    let (plain, c, about) =
+        if let Some((plain, maybe_about)) = curve_plain_and_about_single_span(wn, s, ld)? {
+            match maybe_about {
+                Some((c, about)) => (plain, c, about),
+                None => return Ok(plain),
+            }
+        } else {
+            let plain = curve_derivs_over(wn, s, ld, None)?;
+            if s.lo >= s.hi {
+                return Ok(plain);
+            }
+            let middle = curve_derivs_over(wn, Ivl::from(s.mid()), 0, None)?;
+            let Some(c) = middle.first().map(|p| [p.x.mid(), p.y.mid(), p.z.mid()]) else {
+                return Ok(plain);
+            };
+            if !c.iter().all(|x| x.is_finite()) {
+                return Ok(plain);
+            }
+            let about = curve_derivs_over_about(wn, s, ld, None, c)?;
+            (plain, c, about)
+        };
     let meet = |a: Ivl, b: Ivl| {
         let m = Ivl::new(a.lo.max(b.lo), a.hi.min(b.hi));
         // (each holds the curve's: they meet, but where either is not finite, or not an
@@ -1906,25 +1916,26 @@ struct Sides<'a> {
 
 /// The enclosure of the gap at one trim parameter.
 fn reparametrised_endpoint(sides: &Sides<'_>, s: &NetSurface, t: f64) -> Result<Option<f64>> {
-    let Some(r) = psi_over(sides.psi, Ivl::from(t), 0, sides.range)? else {
+    let mut r_buf = [crate::blend::fillet_section::series::VZ];
+    curve_derivs_over_into(sides.psi, Ivl::from(t), 0, None, &mut r_buf)?;
+    let r = r_buf[0].x;
+    let [lo, hi] = sides.range;
+    let (a, b) = (r.lo.max(lo), r.hi.min(hi));
+    if !(a <= b && r.is_finite()) {
         return Ok(None);
-    };
-    let Some(&r0) = r.first() else {
-        return Ok(None);
-    };
-    gap_at(sides, s, r0, t)
+    }
+    gap_at(sides, s, Ivl::new(a, b), t)
 }
 
 /// The enclosure of the gap at the trim parameter `t`, the curve taken over `at`: the
 /// enclosure of `ψ(t)` ([`reparametrised_endpoint`]), or one parameter of the curve alone.
 fn gap_at(sides: &Sides<'_>, s: &NetSurface, at: Ivl, t: f64) -> Result<Option<f64>> {
-    let c = curve_derivs_over(sides.curve, at, 0, None)?;
-    let w = curve_derivs_over(sides.trim, Ivl::from(t), 0, None)?;
-    let (Some(c0), Some(_)) = (c.first().copied(), w.first()) else {
-        return Ok(None);
-    };
-    let surf = s.partials(&w, 0, 0)?.0.at(0, 0);
-    Ok(norm_upper(minus(c0, surf)))
+    let mut c_buf = [crate::blend::fillet_section::series::VZ];
+    let mut w_buf = [crate::blend::fillet_section::series::VZ];
+    curve_derivs_over_into(sides.curve, at, 0, None, &mut c_buf)?;
+    curve_derivs_over_into(sides.trim, Ivl::from(t), 0, None, &mut w_buf)?;
+    let surf = s.partials(&w_buf, 0, 0)?.0.at(0, 0);
+    Ok(norm_upper(minus(c_buf[0], surf)))
 }
 
 /// Not upstream: how many equal pieces of the range [`gap_shown_past`] looks at the ends of:
@@ -1987,18 +1998,21 @@ fn gap_shown_past(
         }
     }
     let at_least = |t: f64| -> Result<Option<f64>> {
-        let Some(r) = psi_over(sides.psi, Ivl::from(t), 0, sides.range)? else {
+        let mut r_buf = [crate::blend::fillet_section::series::VZ];
+        curve_derivs_over_into(sides.psi, Ivl::from(t), 0, None, &mut r_buf)?;
+        let r = r_buf[0].x;
+        let (a, b) = (r.lo.max(lo), r.hi.min(hi));
+        if !(a <= b && r.is_finite()) {
             return Ok(None);
-        };
-        let Some(&at) = r.first() else {
-            return Ok(None);
-        };
-        let c = curve_derivs_over(sides.curve, at, 0, None)?;
-        let w = curve_derivs_over(sides.trim, Ivl::from(t), 0, None)?;
-        let (Some(c0), Some(_)) = (c.first().copied(), w.first()) else {
-            return Ok(None);
-        };
-        Ok(norm_lower(minus(c0, s.partials(&w, 0, 0)?.0.at(0, 0))))
+        }
+        let mut c_buf = [crate::blend::fillet_section::series::VZ];
+        let mut w_buf = [crate::blend::fillet_section::series::VZ];
+        curve_derivs_over_into(sides.curve, Ivl::new(a, b), 0, None, &mut c_buf)?;
+        curve_derivs_over_into(sides.trim, Ivl::from(t), 0, None, &mut w_buf)?;
+        Ok(norm_lower(minus(
+            c_buf[0],
+            s.partials(&w_buf, 0, 0)?.0.at(0, 0),
+        )))
     };
     for t in ts {
         k.check_cancelled(OP)?;

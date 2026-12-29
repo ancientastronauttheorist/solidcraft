@@ -177,8 +177,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.phase in ("scripts", "all"):
         checks.extend(script_checks(root))
 
+    cpus = os.cpu_count() or 4
+    effective_jobs = max(1, min(args.jobs, len(checks) or 1))
+    # Cap inner thread pools when multiple internally-parallel checks run concurrently so we keep
+    # CPU cores saturated without N*N thread oversubscription thrashing caches.
+    if args.phase == "xtask" and effective_jobs > 1:
+        effective_jobs = min(effective_jobs, max(2, cpus // 2))
+        env.setdefault("SOLIDCRAFT_XTASK_THREADS", str(max(1, cpus // effective_jobs)))
+    elif args.phase in ("scripts", "all") and effective_jobs > 1:
+        env.setdefault("SOLIDCRAFT_XTASK_THREADS", str(max(1, cpus // 2)))
+        env.setdefault("SOLIDCRAFT_TEST_WORKERS", str(max(1, cpus // 2)))
+
     t0 = time.monotonic()
-    results = run_parallel(checks, cwd=root, env=env, jobs=args.jobs)
+    results = run_parallel(checks, cwd=root, env=env, jobs=effective_jobs)
     wall = time.monotonic() - t0
 
     failed = [r for r in results if r.returncode != 0]

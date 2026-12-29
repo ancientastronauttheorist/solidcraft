@@ -38,17 +38,18 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
         Ok::<_, String>((text, canonical))
     })?;
     let mut stale = Vec::new();
+    let mut texts: Vec<(&PathBuf, String)> = Vec::with_capacity(files.len());
     for (path, read) in files.iter().zip(read) {
         let (text, canonical) = read?;
-        if canonical == text.replace("\r\n", "\n") {
-            continue;
+        if canonical != text.replace("\r\n", "\n") {
+            if fix {
+                std::fs::write(path, &canonical).map_err(|e| format!("{}: {e}", path.display()))?;
+                println!("lists: sorted {}", path.display());
+            } else {
+                stale.push(path.strip_prefix(root).unwrap_or(path).display().to_string());
+            }
         }
-        if fix {
-            std::fs::write(path, &canonical).map_err(|e| format!("{}: {e}", path.display()))?;
-            println!("lists: sorted {}", path.display());
-        } else {
-            stale.push(path.strip_prefix(root).unwrap_or(path).display().to_string());
-        }
+        texts.push((path, if fix { canonical } else { text }));
     }
     if !stale.is_empty() {
         return Err(format!(
@@ -56,7 +57,7 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
             stale.join(", ")
         ));
     }
-    check_signs(root, &files)?;
+    check_signs(root, &texts)?;
     check_arrays(root)?;
     let hostile_params = "crates/engine/src/tests.rs";
     let source = std::fs::read_to_string(root.join(hostile_params)).map_err(|e| format!("{hostile_params}: {e}"))?;
@@ -170,6 +171,16 @@ const KEPT_STAND_INS: &[(&str, &str)] = &[
 /// passes, and so does a hyphen that joins: a thread (`1/4-20`), a standard (`ISO 7380-1`), a
 /// range (`0-255`), a word and its number (`ל-256`).
 fn stand_ins(text: &str) -> Vec<(&'static str, &'static str)> {
+    // Lossless fast-path: every stand-in contains '-', "...", or one of mm2/mm3/cm2/cm3.
+    if !text.contains('-')
+        && !text.contains("...")
+        && !text.contains("mm2")
+        && !text.contains("mm3")
+        && !text.contains("cm2")
+        && !text.contains("cm3")
+    {
+        return Vec::new();
+    }
     // Every second piece is code; the backtick kept in its place still parts what stood around it.
     let shown: Vec<char> = text.split('`').step_by(2).collect::<Vec<_>>().join("`").chars().collect();
     let digit = |c: Option<&char>| c.is_some_and(char::is_ascii_digit);
@@ -212,21 +223,39 @@ fn stand_ins(text: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 /// Fails on a message with a typed stand-in, in the sorted catalogs `files` and the pending ones.
-fn check_signs(root: &Path, files: &[PathBuf]) -> Result<(), String> {
+fn check_signs(root: &Path, files: &[(&PathBuf, String)]) -> Result<(), String> {
     type Messages = BTreeMap<String, String>;
     let dir = root.join(crate::pending::LOCALES_PENDING);
     let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut pending: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
     pending.sort();
-    let sources: Vec<(&PathBuf, bool)> = files.iter().map(|p| (p, false)).chain(pending.iter().map(|p| (p, true))).collect();
-    let found = crate::parallel::map(&sources, |(path, pending)| {
+    enum Source<'a> {
+        Catalog(&'a PathBuf, &'a str),
+        Pending(&'a PathBuf),
+    }
+    let sources: Vec<Source<'_>> = files.iter().map(|(p, t)| Source::Catalog(p, t.as_str())).chain(pending.iter().map(Source::Pending)).collect();
+    let found = crate::parallel::map(&sources, |src| {
+        let (path, pending, owned_text);
+        let text: &str = match src {
+            Source::Catalog(p, t) => {
+                path = *p;
+                pending = false;
+                t
+            }
+            Source::Pending(p) => {
+                path = *p;
+                pending = true;
+                let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
+                owned_text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
+                &owned_text
+            }
+        };
         let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
-        let catalogs: BTreeMap<String, Messages> = if *pending {
-            serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?
+        let catalogs: BTreeMap<String, Messages> = if pending {
+            serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?
         } else {
             let locale = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            BTreeMap::from([(locale, serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?)])
+            BTreeMap::from([(locale, serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?)])
         };
         let mut found = Vec::new();
         for (locale, messages) in catalogs {

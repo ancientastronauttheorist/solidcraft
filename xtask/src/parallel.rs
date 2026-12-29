@@ -4,10 +4,23 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// Effective worker thread count for parallel xtask work: honours `SOLIDCRAFT_XTASK_THREADS`
+/// when set (used by `scripts/ci/run_repo_checks.py` to avoid oversubscribing cores when
+/// multiple xtask checks run concurrently), else `available_parallelism`.
+pub fn threads() -> usize {
+    if let Ok(raw) = std::env::var("SOLIDCRAFT_XTASK_THREADS")
+        && let Ok(n) = raw.trim().parse::<usize>()
+        && n > 0
+    {
+        return n;
+    }
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
 /// `f` of every item, on up to as many threads as the machine runs at once, in the items' order.
 /// A thread that panics makes it an error, so no item is ever dropped unseen.
 pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Result<Vec<R>, String> {
-    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len()).max(1);
+    let workers = threads().min(items.len()).max(1);
     let next = AtomicUsize::new(0);
     let finished = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..workers)

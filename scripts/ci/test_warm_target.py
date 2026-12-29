@@ -36,13 +36,15 @@ class WarmTarget(unittest.TestCase):
     _tpl_dir = None
     _tpl_repo = None
     _tpl_disk = None
+    _tpl_disk_both = None
 
     @classmethod
     def setUpClass(cls):
-        """Build one warm `(repo, disk)` baseline for `MAIN` once so tests starting from a warm main disk reuse it via `cp -a`."""
+        """Build warm `(repo, disk, disk_both)` baselines once so tests reuse them via `cp -a`."""
         cls._tpl_dir = tempfile.mkdtemp()
         cls._tpl_repo = os.path.join(cls._tpl_dir, "repo")
         cls._tpl_disk = os.path.join(cls._tpl_dir, "disk")
+        cls._tpl_disk_both = os.path.join(cls._tpl_dir, "disk_both")
         work = os.path.join(cls._tpl_dir, "work")
         os.makedirs(cls._tpl_disk)
         who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
@@ -59,7 +61,7 @@ class WarmTarget(unittest.TestCase):
         out = os.path.join(cls._tpl_dir, "output")
         open(out, "w", encoding="utf-8").close()
         subprocess.run(
-            [sys.executable, "-I", SCRIPT, "prepare", "--target", "target", "--writer"],
+            [sys.executable, "-IS", SCRIPT, "prepare", "--target", "target", "--writer"],
             cwd=work, check=True, capture_output=True, env={**os.environ, "GITHUB_OUTPUT": out},
         )
         env = {k: v for k, v in os.environ.items() if k not in ("CARGO_TARGET_DIR", "RUSTC_WRAPPER")}
@@ -68,30 +70,37 @@ class WarmTarget(unittest.TestCase):
         r = subprocess.run(["cargo", *MAIN, "--offline"], cwd=work, capture_output=True, text=True, env=env)
         if r.returncode != 0:
             raise RuntimeError(f"template warm build failed:\n{r.stderr}")
-        subprocess.run([sys.executable, "-I", SCRIPT, "seal", "--target", "target"], cwd=work, check=True, capture_output=True)
-        os.rename(os.path.join(work, "target"), cls._tpl_disk)
+        subprocess.run([sys.executable, "-IS", SCRIPT, "seal", "--target", "target"], cwd=work, check=True, capture_output=True)
+        subprocess.run(["cp", "-a", os.path.join(work, "target"), cls._tpl_disk], check=True)
+        r2 = subprocess.run(["cargo", *EXTRA, "--offline"], cwd=work, capture_output=True, text=True, env=env)
+        if r2.returncode != 0:
+            raise RuntimeError(f"template warm EXTRA build failed:\n{r2.stderr}")
+        subprocess.run([sys.executable, "-IS", SCRIPT, "seal", "--target", "target"], cwd=work, check=True, capture_output=True)
+        os.rename(os.path.join(work, "target"), cls._tpl_disk_both)
         shutil.rmtree(work)
 
     @classmethod
     def tearDownClass(cls):
         if cls._tpl_dir:
             shutil.rmtree(cls._tpl_dir, ignore_errors=True)
-            cls._tpl_dir = cls._tpl_repo = cls._tpl_disk = None
+            cls._tpl_dir = cls._tpl_repo = cls._tpl_disk = cls._tpl_disk_both = None
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
         self.repo, self.work, self.disk = (os.path.join(self.dir, d) for d in ("repo", "work", "disk"))
         os.makedirs(self.disk)
-        self.git("init", "-q", self.repo, at=self.dir)
-        self.commit(FILES)
+        subprocess.run(["cp", "-a", self._tpl_repo, self.repo], check=True)
 
     def use_warm_main(self):
-        """Seed `self.repo` and `self.disk` from the shared warm `MAIN` template."""
-        shutil.rmtree(self.repo)
+        """Seed `self.disk` from the shared warm `MAIN` template."""
         shutil.rmtree(self.disk)
-        subprocess.run(["cp", "-a", self._tpl_repo, self.repo], check=True)
         subprocess.run(["cp", "-a", self._tpl_disk, self.disk], check=True)
+
+    def use_warm_both(self):
+        """Seed `self.disk` from the shared warm `MAIN + EXTRA` template."""
+        shutil.rmtree(self.disk)
+        subprocess.run(["cp", "-a", self._tpl_disk_both, self.disk], check=True)
 
     def git(self, *args, at=None):
         who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
@@ -127,7 +136,7 @@ class WarmTarget(unittest.TestCase):
         if old:
             open(os.path.join(self.work, "target", ".warm-index"), "w", encoding="utf-8").close()
         else:
-            subprocess.run([sys.executable, "-I", SCRIPT, "prepare", "--target", "target", *(["--writer"] if writer else []),
+            subprocess.run([sys.executable, "-IS", SCRIPT, "prepare", "--target", "target", *(["--writer"] if writer else []),
                             *(["--incremental-limit", limit] if limit else [])],
                            cwd=self.work, check=True, capture_output=True, env={**os.environ, "GITHUB_OUTPUT": out})
         with open(out, encoding="utf-8") as f:
@@ -142,7 +151,7 @@ class WarmTarget(unittest.TestCase):
         target = os.path.join(self.work, "target")
         if writer:
             if all(code == 0 for code, _ in done):
-                subprocess.run([sys.executable, "-I", SCRIPT, "seal", "--target", "target"], cwd=self.work, check=True, capture_output=True)
+                subprocess.run([sys.executable, "-IS", SCRIPT, "seal", "--target", "target"], cwd=self.work, check=True, capture_output=True)
             os.rename(target, self.disk)
         else:
             shutil.rmtree(target)
@@ -160,7 +169,7 @@ class WarmTarget(unittest.TestCase):
         self.assertEqual(self.run_ci(MAIN), [(0, {"base", "user"})])
 
     def test_a_build_main_skipped_is_not_taken_as_fresh(self):
-        self.run_ci(MAIN, EXTRA, writer=True)
+        self.use_warm_both()
         self.commit(BROKEN)
         # Main builds the change but skips EXTRA, whose test the change breaks.
         self.assertEqual(self.run_ci(("build", "--workspace"), writer=True)[0][0], 0)
@@ -206,7 +215,7 @@ class WarmTarget(unittest.TestCase):
         self.assertFalse(os.path.exists(base))
 
     def test_a_file_removed_from_a_watched_directory_runs_the_build_script(self):
-        self.run_ci(MAIN, EXTRA, writer=True)
+        self.use_warm_both()
         self.commit({"base/data/b.txt": None})
         self.assertEqual(self.run_ci(MAIN, writer=True), [(0, {"base", "user"})])
         self.assertEqual(self.run_ci(MAIN, EXTRA), [(0, set()), (0, {"base", "user"})])
@@ -270,7 +279,7 @@ class WarmTarget(unittest.TestCase):
             out = os.path.join(sub, "output")
             open(out, "w", encoding="utf-8").close()
             subprocess.run(
-                [sys.executable, "-I", SCRIPT, "prepare", "--target", "target"],
+                [sys.executable, "-IS", SCRIPT, "prepare", "--target", "target"],
                 cwd=work, check=True, capture_output=True, env={**os.environ, "GITHUB_OUTPUT": out},
             )
             with open(out, encoding="utf-8") as f:
@@ -283,7 +292,8 @@ class WarmTarget(unittest.TestCase):
             shutil.rmtree(sub, ignore_errors=True)
             return text, r.returncode, built, warm
 
-        workers = min(len(bad_payloads), max(1, os.cpu_count() or 2))
+        cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 2))
+        workers = min(len(bad_payloads), max(1, cap // 2 if _IN_PARALLEL_SUITE else cap))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             for text, rc, built, warm in pool.map(check_payload, bad_payloads):
                 self.assertEqual((rc, built), (0, {"base", "other", "user"}), text)
@@ -294,10 +304,22 @@ class WarmTarget(unittest.TestCase):
         self.assertEqual(self.run_ci(MAIN), [(0, set())])
 
 
+_IN_PARALLEL_SUITE = False
+
+
 def _run_parallel_suite() -> int:
+    global _IN_PARALLEL_SUITE
     loader = unittest.defaultTestLoader
-    names = loader.getTestCaseNames(WarmTarget)
-    workers = min(len(names), max(1, os.cpu_count() or 2))
+    names = list(loader.getTestCaseNames(WarmTarget))
+    heavy = {
+        "test_damaged_times_are_replaced": 0,
+        "test_a_disk_from_before_the_times_keeps_its_dependencies_only": 1,
+        "test_a_rerun_of_main_from_before_the_times_is_not_taken_as_fresh": 2,
+        "test_nothing_changed_builds_nothing": 3,
+    }
+    names.sort(key=lambda n: (heavy.get(n, 99), n))
+    cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 2))
+    workers = min(len(names), max(1, cap))
 
     def run_one(name):
         res = unittest.TestResult()
@@ -307,6 +329,7 @@ def _run_parallel_suite() -> int:
     failures = []
     errors = []
     WarmTarget.setUpClass()
+    _IN_PARALLEL_SUITE = True
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             for name, res in pool.map(run_one, names):
@@ -315,6 +338,7 @@ def _run_parallel_suite() -> int:
                 sys.stderr.write("." if res.wasSuccessful() else ("E" if res.errors else "F"))
                 sys.stderr.flush()
     finally:
+        _IN_PARALLEL_SUITE = False
         WarmTarget.tearDownClass()
     sys.stderr.write(f"\nRan {len(names)} tests\n")
     for test, tb in failures + errors:

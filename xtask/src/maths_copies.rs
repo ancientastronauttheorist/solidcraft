@@ -17,7 +17,7 @@ use std::path::Path;
 use syn::visit::{self, Visit};
 
 use crate::app_geometry::{AppCrate, app_crates};
-use crate::mesh_decisions::{module_files, relative, test_only};
+use crate::mesh_decisions::{module_files_many, relative, test_only};
 
 pub const NAMES: &str = "xtask/maths-names.txt";
 pub const ALLOW: &str = "xtask/maths-copies.txt";
@@ -154,12 +154,9 @@ fn may_define_any(source: &str, names: &std::collections::HashSet<&[u8]>) -> boo
 
 /// Every definition in the app crates whose name `names` holds: `<file>:<name>` with its line.
 fn copies(root: &Path, crates: &[AppCrate], names: &BTreeSet<&str>) -> Result<BTreeMap<String, usize>, String> {
+    let roots: Vec<(std::path::PathBuf, bool)> = crates.iter().flat_map(|c| c.roots.iter().map(|r| (root.join(r), true))).collect();
     let mut files = Vec::new();
-    for c in crates {
-        for r in &c.roots {
-            module_files(&root.join(r), true, &mut files)?;
-        }
-    }
+    module_files_many(&roots, &mut files)?;
     files.sort();
     files.dedup();
     let name_bytes: std::collections::HashSet<&[u8]> = names.iter().map(|s| s.as_bytes()).collect();

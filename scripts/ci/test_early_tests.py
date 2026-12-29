@@ -12,8 +12,7 @@ import xml.etree.ElementTree as ET
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "early_tests.py")
 # `cargo` for the tests: plan.json says what the build makes, what nextest lists and how the parts end.
-CARGO = r'''#!%s
-import concurrent.futures
+CARGO = (r'''#!%s%s
 import json, os, subprocess, sys, time
 plan = json.load(open("plan.json")); a = sys.argv[1:]
 log = lambda x: open("log", "a").write(x + "\n")
@@ -25,7 +24,7 @@ def ask(name):
         return
     hangs = open("log").read().count("asked " + name + " ") < stuck.get(name, 0)
     if name in stuck: log("asked " + name + " " + ("hangs" if hangs else "answers"))
-    code = subprocess.run([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(slow.get(name, 0))]).returncode
+    code = subprocess.run([sys.executable, "-IS", "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(slow.get(name, 0))]).returncode
     if code: sys.exit(104)
 def pick_cases(a):
     if "--partition" not in a:
@@ -69,7 +68,7 @@ else:
     out = os.path.join(config[:-5], a[a.index("--profile") + 1]); os.makedirs(out)
     cases = pick_cases(a)
     open(os.path.join(out, "junit.xml"), "w").write('<testsuites tests="2" failures="1">' + "".join('<testsuite name="%%s">%%s</testsuite>' %% (i, "".join('<testcase name="%%s"/>' %% t for t in cases if [i, t] not in plan.get("lost", []))) for i in data["rust-binaries"]) + "</testsuites>"); sys.exit(plan.get(name, 0))
-''' % sys.executable
+''' % (sys.executable, " -IS" if os.name != "nt" else ""))
 
 
 def listing(*names, meta="a"):
@@ -110,7 +109,7 @@ class EarlyTests(unittest.TestCase):
             if saved is not None:
                 with open(f"{d}/target/.test-binaries.json", "w", encoding="utf-8") as f:
                     f.write(saved if isinstance(saved, str) else json.dumps(saved))
-            r = subprocess.run([sys.executable, "-I", SCRIPT, *what], cwd=d, env={**os.environ, "PATH": f"{d}/bin:{os.environ['PATH']}"},
+            r = subprocess.run([sys.executable, "-IS", SCRIPT, *what], cwd=d, env={**os.environ, "PATH": f"{d}/bin:{os.environ['PATH']}"},
                                capture_output=True, text=True, timeout=90)
             log = read(f"{d}/log").splitlines()
             text = read(f"{d}/out/junit.xml")
@@ -125,7 +124,11 @@ class EarlyTests(unittest.TestCase):
 
     def go_many(self, calls):
         """Runs independent `(saved, what, plan)` cases in parallel."""
-        workers = max(1, min(len(calls), os.cpu_count() or 1))
+        cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 1))
+        if _IN_PARALLEL_MAIN and len(calls) > 1:
+            workers = max(1, min(len(calls), max(1, cap // 2)))
+        else:
+            workers = max(1, min(len(calls), cap))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             return list(pool.map(lambda c: self._run_go(c[0], c[1], **c[2]), calls))
 
@@ -315,15 +318,27 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual(seen, expected)
 
 
+_IN_PARALLEL_MAIN = False
+
+
 def _run_parallel_main() -> int:
+    global _IN_PARALLEL_MAIN
     loader = unittest.defaultTestLoader
     names = list(loader.getTestCaseNames(EarlyTests))
     # Timing-sensitive `/proc` hang/slow tests already parallelize their subcases internally via
     # `go_many`; run them sequentially after the non-timing tests so subprocess startup jitter
     # under oversubscribed CPUs cannot race the 0.15s `--list-limit`.
     timing = [n for n in names if "hangs" in n or "answers_while_it_is_shown" in n]
-    parallel = [n for n in names if n not in timing]
-    workers = max(1, min(len(parallel), os.cpu_count() or 1))
+    heavy = {
+        "test_without_a_usable_list_everything_runs_after_the_build": 0,
+        "test_a_test_that_did_not_run_fails_the_job_by_name": 1,
+        "test_a_library_and_a_program_of_one_name_are_told_apart": 2,
+        "test_a_failure_in_either_part_is_the_result": 3,
+        "test_the_log_names_what_differs": 4,
+    }
+    parallel = sorted((n for n in names if n not in timing), key=lambda n: (heavy.get(n, 99), n))
+    cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 1))
+    workers = max(1, min(len(parallel), cap))
 
     def _run_one(name: str) -> tuple[str, unittest.TestResult]:
         res = unittest.TestResult()
@@ -332,8 +347,12 @@ def _run_parallel_main() -> int:
 
     failed = 0
     results: list[tuple[str, unittest.TestResult]] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        results.extend(pool.map(_run_one, parallel))
+    _IN_PARALLEL_MAIN = True
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            results.extend(pool.map(_run_one, parallel))
+    finally:
+        _IN_PARALLEL_MAIN = False
     # The three timing tests are sleep-bound (near-zero CPU) once `parallel` finishes, so running
     # them side by side overlaps their sleeps without risking CPU starvation.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(timing))) as pool:

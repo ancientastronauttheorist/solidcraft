@@ -185,6 +185,23 @@ const VECTOR_METHODS: &[(&str, usize)] = &[
 /// Transcendentals and roots, graded when they act on coordinates.
 const ON_COORDINATES: &[&str] = &["sqrt", "cbrt", "sin", "cos", "tan", "sin_cos", "asin", "acos", "atan", "exp", "ln", "powi", "powf"];
 
+/// `DetMath` method spellings (`det_sin` -> `"sin"`) checked without heap allocation per call.
+const DET_ON_COORDINATES: &[(&str, &str)] = &[
+    ("det_sqrt", "sqrt"),
+    ("det_cbrt", "cbrt"),
+    ("det_sin", "sin"),
+    ("det_cos", "cos"),
+    ("det_tan", "tan"),
+    ("det_sin_cos", "sin_cos"),
+    ("det_asin", "asin"),
+    ("det_acos", "acos"),
+    ("det_atan", "atan"),
+    ("det_exp", "exp"),
+    ("det_ln", "ln"),
+    ("det_powi", "powi"),
+    ("det_powf", "powf"),
+];
+
 /// The coordinate fields.
 const COORDINATES: &[&str] = &["x", "y", "z"];
 
@@ -699,7 +716,7 @@ fn parse_all(texts: &[(String, Modules)]) -> Vec<(ModuleFile, FileResult)> {
         }
         out
     };
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(PARSE_THREADS).min(texts.len());
+    let threads = crate::parallel::threads().min(PARSE_THREADS).min(texts.len()).max(1);
     std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
         workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|p| std::panic::resume_unwind(p))).collect()
@@ -874,15 +891,10 @@ impl<'ast> Visit<'ast> for Finder {
             if reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates) {
                 self.note(what);
             }
-        } else {
-            // `a.det_sin()` (the kernel's `DetMath`) is `a.sin()` with the same bits everywhere.
-            let name = e.method.to_string();
-            if let Some(std_name) = name.strip_prefix("det_")
-                && let Some(&what) = ON_COORDINATES.iter().find(|n| **n == std_name)
-                && (reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates))
-            {
-                self.note(what);
-            }
+        } else if let Some(&(_, std_name)) = DET_ON_COORDINATES.iter().find(|(det, _)| e.method == *det)
+            && (reads_coordinates(&e.receiver) || e.args.iter().any(reads_coordinates))
+        {
+            self.note(std_name);
         }
         visit::visit_expr_method_call(self, e);
     }

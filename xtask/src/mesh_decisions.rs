@@ -363,7 +363,12 @@ fn module(file: &Path, owns_dir: bool, model_body: bool) -> Result<(Sites, Vec<(
 /// `owns_dir` is whether `file` is a `lib.rs` or `mod.rs` (its submodules sit beside it) rather
 /// than `name.rs` (its submodules sit in `name/`).
 pub(crate) fn module_files(file: &Path, owns_dir: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let mut level = vec![(file.to_path_buf(), owns_dir)];
+    module_files_many(&[(file.to_path_buf(), owns_dir)], out)
+}
+
+/// Parallel breadth-first module discovery across many crate/module roots at once.
+pub(crate) fn module_files_many(roots: &[(PathBuf, bool)], out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let mut level: Vec<(PathBuf, bool)> = roots.to_vec();
     let mut seen = BTreeSet::new();
     while !level.is_empty() {
         let batch: Vec<(PathBuf, bool)> = level.drain(..).filter(|item| seen.insert(item.clone())).collect();

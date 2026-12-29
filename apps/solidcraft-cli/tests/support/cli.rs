@@ -98,15 +98,18 @@ pub fn run_parallel<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> Vec
     let slots: Vec<Mutex<Option<T>>> = (0..count).map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= count {
-                        break;
+            std::thread::Builder::new()
+                .stack_size(8 * 1024 * 1024)
+                .spawn_scoped(scope, || {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= count {
+                            break;
+                        }
+                        *slots[i].lock().unwrap() = Some(f(i));
                     }
-                    *slots[i].lock().unwrap() = Some(f(i));
-                }
-            });
+                })
+                .expect("spawn worker thread");
         }
     });
     slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()

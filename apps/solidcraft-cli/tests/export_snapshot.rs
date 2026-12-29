@@ -58,11 +58,19 @@ fn largest_x(snapshot: &Value) -> f64 {
 fn export_snapshot_writes_the_design_at_the_values_given() {
     let dir = Scratch::new();
     let design = dir.design();
-    let (a, b, wide) = (dir.0.join("a.json"), dir.0.join("b.json"), dir.0.join("wide.json"));
-    for out in [&a, &b] {
-        let o = export(&design, out, &[]);
+    let (a, b, wide, exact, first) =
+        (dir.0.join("a.json"), dir.0.join("b.json"), dir.0.join("wide.json"), dir.0.join("exact.json"), dir.0.join("first.json"));
+    let outputs = crate::cli_support::run_parallel(5, |i| match i {
+        0 => export(&design, &a, &[]),
+        1 => export(&design, &b, &[]),
+        2 => export(&design, &wide, &["--param", "w=35", "--param", "r=1.5 mm", "--relative-tolerance", "1e-4"]),
+        3 => export(&design, &exact, &["--record"]),
+        _ => cli().arg("export-snapshot").arg("--record").arg(&design).arg("--out").arg(&first).output().unwrap(),
+    });
+    for o in &outputs {
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     }
+
     let text = std::fs::read(&a).unwrap();
     assert_eq!(text, std::fs::read(&b).unwrap(), "the same bytes every time");
     let snapshot: Value = serde_json::from_slice(&text).unwrap();
@@ -72,8 +80,6 @@ fn export_snapshot_writes_the_design_at_the_values_given() {
     assert!(faces.iter().any(|f| f["surface"]["type"] == "cylinder" && (f["surface"]["radius"].as_f64().unwrap() - 2.0).abs() < 1e-9));
     assert!((largest_x(&snapshot) - 20.0).abs() < 1e-9);
 
-    let o = export(&design, &wide, &["--param", "w=35", "--param", "r=1.5 mm", "--relative-tolerance", "1e-4"]);
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let wide: Value = serde_json::from_slice(&std::fs::read(&wide).unwrap()).unwrap();
     assert!((largest_x(&wide) - 35.0).abs() < 1e-9);
     let names = |s: &Value| s["bodies"][0]["faces"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
@@ -83,24 +89,18 @@ fn export_snapshot_writes_the_design_at_the_values_given() {
     assert!(snapshot["bodies"][0].get("record").is_none_or(Value::is_null), "no record unless asked");
 
     // `--record`: each body's exact B-rep, as many faces as the body lists.
-    let exact = dir.0.join("exact.json");
-    let o = export(&design, &exact, &["--record"]);
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    let exact: Value = serde_json::from_slice(&std::fs::read(&exact).unwrap()).unwrap();
-    assert_eq!(exact["bodies"][0]["record"]["faces"].as_array().map(Vec::len), Some(7));
+    let exact_bytes = std::fs::read(&exact).unwrap();
+    let exact_val: Value = serde_json::from_slice(&exact_bytes).unwrap();
+    assert_eq!(exact_val["bodies"][0]["record"]["faces"].as_array().map(Vec::len), Some(7));
     // A switch before the design path is still a switch.
-    let first = dir.0.join("first.json");
-    let o = cli().arg("export-snapshot").arg("--record").arg(&design).arg("--out").arg(&first).output().unwrap();
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(std::fs::read(&first).unwrap(), std::fs::read(dir.0.join("exact.json")).unwrap());
+    assert_eq!(std::fs::read(&first).unwrap(), exact_bytes);
 }
 
 #[test]
 fn export_snapshot_refuses_what_it_cannot_write() {
     let dir = Scratch::new();
     let design = dir.design();
-    let out = dir.0.join("out.json");
-    for extra in [
+    let extras: [&[&str]; 9] = [
         &["--param", "r=50 mm"][..],
         &["--param", "nope=1"][..],
         &["--param", "w"][..],
@@ -109,22 +109,27 @@ fn export_snapshot_refuses_what_it_cannot_write() {
         &["--tolerance", "0.1", "--relative-tolerance", "1e-4"][..],
         &["--body", "Body7"][..],
         &["--color", "red"][..],
-    ] {
-        let o = export(&design, &out, extra);
+        &["second.sc"][..],
+    ];
+    let outputs = crate::cli_support::run_parallel(extras.len() + 1, |i| {
+        if i < extras.len() {
+            let out = dir.0.join(format!("out-{i}.json"));
+            let o = export(&design, &out, extras[i]);
+            assert!(!out.exists(), "{:?}", extras[i]);
+            o
+        } else {
+            cli().arg("export-snapshot").arg(&design).output().unwrap()
+        }
+    });
+    for (extra, o) in extras.iter().zip(&outputs) {
         assert_eq!(o.status.code(), Some(1), "{extra:?}");
-        assert!(!out.exists(), "{extra:?}");
     }
     // The failing fillet is named.
-    let o = export(&design, &out, &["--param", "r=50 mm"]);
-    assert!(String::from_utf8_lossy(&o.stderr).contains("Fillet1"), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&outputs[0].stderr).contains("Fillet1"), "{}", String::from_utf8_lossy(&outputs[0].stderr));
     // A second file is named, not left out without a word.
-    let o = export(&design, &out, &["second.sc"]);
-    let stderr = String::from_utf8_lossy(&o.stderr);
-    assert_eq!(o.status.code(), Some(1), "{stderr}");
+    let stderr = String::from_utf8_lossy(&outputs[8].stderr);
     assert!(stderr.contains("export-snapshot takes one design, and `second.sc` is a second one"), "{stderr}");
-    assert!(!out.exists());
-    let o = cli().arg("export-snapshot").arg(&design).output().unwrap();
-    assert_eq!(o.status.code(), Some(1), "--out is required");
+    assert_eq!(outputs[9].status.code(), Some(1), "--out is required");
 }
 
 /// `--suppress` rebuilds without the fillet (six planar faces); `--edits` cuts the block in two at

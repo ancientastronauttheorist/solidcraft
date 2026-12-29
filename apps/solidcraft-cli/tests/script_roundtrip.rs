@@ -51,8 +51,9 @@ fn params(s: &Session) -> Vec<solidcraft_engine::doc::Param> {
 
 #[test]
 fn corpus_designs_replay_from_their_scripts() {
-    let mut replayed = 0;
-    for p in corpus() {
+    let files = corpus();
+    let replayed = crate::cli_support::run_parallel(files.len(), |i| {
+        let p = &files[i];
         let name = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
         let mut s = crate::cli_support::session();
         s.execute("doc.open", &json!({"path": p.to_string_lossy()})).unwrap();
@@ -85,8 +86,10 @@ fn corpus_designs_replay_from_their_scripts() {
         assert_eq!(t.doc.links, s.doc.links, "{name}: linked designs");
         assert_eq!(errors(&t), errors(&s), "{name}: feature results");
         assert_eq!(bodies(&mut t), bodies(&mut s), "{name}: bodies");
-        replayed += 1;
-    }
+        1usize
+    })
+    .into_iter()
+    .sum::<usize>();
     assert!(replayed >= 7, "replayed {replayed} corpus designs");
 }
 

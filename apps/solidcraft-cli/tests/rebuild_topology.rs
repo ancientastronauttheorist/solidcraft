@@ -185,43 +185,53 @@ fn pi_case_sides_stay_whole_at_both_heights() {
         std::fs::write(&path, serde_json::to_vec(&d).unwrap()).unwrap();
         open(&path)
     };
-    let a = at("24 mm", "pi-24.solidcraft");
-    let mut b = at("24 mm", "pi-24-to-32.solidcraft");
-    b.execute("parameters.change", &json!({"name": "height", "expression": "32 mm"})).unwrap();
-    let c = at("32 mm", "pi-32.solidcraft");
-    let _ = std::fs::remove_dir_all(&dir);
-    let mut per_case = Vec::new();
-    for (case, s, h) in [("(a) at 24", a, 24.), ("(b) 24 changed to 32", b, 32.), ("(c) at 32", c, 32.)] {
-        assert!(errors(&s).is_empty(), "{case}: features fail: {:?}", errors(&s));
-        let mut steps = Vec::new();
-        // Sketch1 (1) is no body; the box (2) .. RectangularPattern2 (14).
-        for k in 2..=14 {
-            let mut t = s.scratch();
-            t.execute("timeline.rollback", &json!({"position": k})).unwrap();
-            let st = t.world_state().unwrap();
-            let body = st.bodies.iter().find(|b| b.name == "Body1").unwrap();
-            assert!(body.body.validity().is_empty(), "{case}: after feature {k}: {:?}", body.body.validity());
-            // Each outer side: the faces in its plane.
-            for (n, d) in [([0., -1., 0.], 33.), ([0., 1., 0.], 33.), ([-1., 0., 0.], 47.5), ([1., 0., 0.], 47.5), ([0., 0., -1.], 0.)] {
-                let on = (0..body.body.face_count())
-                    .filter(|&i| match face_surface(&body.body, i) {
-                        Some(FaceSurface::Plane { normal, point }) => {
-                            (normal.x - n[0]).abs() + (normal.y - n[1]).abs() + (normal.z - n[2]).abs() < 1e-6 && (normal.dot(point) - d).abs() < 1e-6
-                        }
-                        _ => false,
-                    })
-                    .count();
-                assert_eq!(on, 1, "{case}: after feature {k} the outer side facing {n:?} is {on} faces");
-            }
-            let bbox_top = body.mesh().bounds().max.z;
-            assert!((bbox_top - h).abs() < 1e-6, "{case}: height {bbox_top}");
-            steps.push(topology(&t));
+    let mut built = crate::cli_support::run_parallel(2, |i| {
+        if i == 0 {
+            let a = at("24 mm", "pi-24.solidcraft");
+            let mut b = a.scratch();
+            b.execute("parameters.change", &json!({"name": "height", "expression": "32 mm"})).unwrap();
+            vec![a, b]
+        } else {
+            vec![at("32 mm", "pi-32.solidcraft")]
         }
-        per_case.push((case, steps));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let c = built.pop().unwrap().pop().unwrap();
+    let mut ab = built.pop().unwrap();
+    let b = ab.pop().unwrap();
+    let a = ab.pop().unwrap();
+    let cases = [("(a) at 24", a, 24.), ("(b) 24 changed to 32", b, 32.), ("(c) at 32", c, 32.)];
+    for (case, s, _) in &cases {
+        assert!(errors(s).is_empty(), "{case}: features fail: {:?}", errors(s));
     }
+    // Sketch1 (1) is no body; the box (2) .. RectangularPattern2 (14).
+    let steps = crate::cli_support::run_parallel(cases.len() * 13, |idx| {
+        let (case_idx, k) = (idx / 13, 2 + (idx % 13));
+        let (case, s, h) = &cases[case_idx];
+        let mut t = s.scratch();
+        t.execute("timeline.rollback", &json!({"position": k})).unwrap();
+        let st = t.world_state().unwrap();
+        let body = st.bodies.iter().find(|b| b.name == "Body1").unwrap();
+        assert!(body.body.validity().is_empty(), "{case}: after feature {k}: {:?}", body.body.validity());
+        // Each outer side: the faces in its plane.
+        for (n, d) in [([0., -1., 0.], 33.), ([0., 1., 0.], 33.), ([-1., 0., 0.], 47.5), ([1., 0., 0.], 47.5), ([0., 0., -1.], 0.)] {
+            let on = (0..body.body.face_count())
+                .filter(|&i| match face_surface(&body.body, i) {
+                    Some(FaceSurface::Plane { normal, point }) => {
+                        (normal.x - n[0]).abs() + (normal.y - n[1]).abs() + (normal.z - n[2]).abs() < 1e-6 && (normal.dot(point) - d).abs() < 1e-6
+                    }
+                    _ => false,
+                })
+                .count();
+            assert_eq!(on, 1, "{case}: after feature {k} the outer side facing {n:?} is {on} faces");
+        }
+        let bbox_top = body.mesh().bounds().max.z;
+        assert!((bbox_top - h).abs() < 1e-6, "{case}: height {bbox_top}");
+        topology(&t)
+    });
     // (b) and (c): the same topology after every feature.
-    let (b, c) = (&per_case[1].1, &per_case[2].1);
-    for (k, (x, y)) in b.iter().zip(c).enumerate() {
+    let (b_steps, c_steps) = (&steps[13..26], &steps[26..39]);
+    for (k, (x, y)) in b_steps.iter().zip(c_steps).enumerate() {
         assert_eq!(x, y, "after feature {}: (b) differs from (c)", k + 2);
     }
 }
@@ -263,33 +273,35 @@ fn exact_relief_between_adjacent_leaning_folds() {
         [-relief, -32.7],
         [-relief, -32.0]
     ]);
+    let mut base = crate::cli_support::session();
+    run(&mut base, "sheet.manage_rules", json!({"name": "Steel 2", "thickness": 2.0, "bend_radius": 2.0, "k_factor": 0.4, "active": true}));
+    run(&mut base, "sketch.create", json!({"plane": "XY", "name": "Blank"}));
+    run(&mut base, "sketch.line", json!({"points": outline, "closed": true}));
+    run(&mut base, "sketch.finish", json!({}));
+    run(&mut base, "sheet.flange", json!({"sketch": "Blank"}));
+
     // Floor, two flat walls, two folded wall trapezoids, and two annular bend sectors.
     let expected = 25_052.542_601_221_72;
-    for bend_line in [33.905_899_543_177_81, 33.905_899_683_177_81] {
+    let cases = [(33.905_899_543_177_81, [0, 1]), (33.905_899_543_177_81, [1, 0]), (33.905_899_683_177_81, [0, 1]), (33.905_899_683_177_81, [1, 0])];
+    crate::cli_support::run_parallel(cases.len(), |idx| {
+        let (bend_line, order) = cases[idx];
         let folds = [
             json!({"points": [[-32.0, -bend_line, 0], [32.0, -bend_line, 0]], "angle": "78 deg", "fixed": [0, 0, 0]}),
             json!({"points": [[bend_line, -32.0, 0], [bend_line, 32.0, 0]], "angle": "78 deg", "fixed": [0, 0, 0]}),
         ];
-        for order in [[0, 1], [1, 0]] {
-            let mut s = crate::cli_support::session();
-            run(&mut s, "sheet.manage_rules", json!({"name": "Steel 2", "thickness": 2.0, "bend_radius": 2.0, "k_factor": 0.4, "active": true}));
-            run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Blank"}));
-            run(&mut s, "sketch.line", json!({"points": outline, "closed": true}));
-            run(&mut s, "sketch.finish", json!({}));
-            run(&mut s, "sheet.flange", json!({"sketch": "Blank"}));
-            for i in order {
-                run(&mut s, "sheet.fold", folds[i].clone());
-            }
-
-            let doc = solidcraft_engine::doc::Document::from_json(&s.doc.to_json()).unwrap();
-            let mut reopened = crate::cli_support::session_new(doc);
-            let state = reopened.world_state().unwrap();
-            assert_eq!(state.bodies.len(), 1);
-            let body = &state.bodies[0].body;
-            assert!(body.validity().is_empty() && body.shell_count() == 1);
-            assert_eq!(run(&mut reopened, "sheet.flat_pattern", json!({}))["bends"].as_array().unwrap().len(), 2);
-            let volume = run(&mut reopened, "inspect.measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
-            assert!((volume - expected).abs() < 1e-3, "expected {expected}, got {volume}");
+        let mut s = base.scratch();
+        for i in order {
+            run(&mut s, "sheet.fold", folds[i].clone());
         }
-    }
+
+        let doc = solidcraft_engine::doc::Document::from_json(&s.doc.to_json()).unwrap();
+        let mut reopened = crate::cli_support::session_new(doc);
+        let state = reopened.world_state().unwrap();
+        assert_eq!(state.bodies.len(), 1);
+        let body = &state.bodies[0].body;
+        assert!(body.validity().is_empty() && body.shell_count() == 1);
+        assert_eq!(run(&mut reopened, "sheet.flat_pattern", json!({}))["bends"].as_array().unwrap().len(), 2);
+        let volume = run(&mut reopened, "inspect.measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
+        assert!((volume - expected).abs() < 1e-3, "expected {expected}, got {volume}");
+    });
 }

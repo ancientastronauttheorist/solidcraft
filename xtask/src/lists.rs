@@ -438,90 +438,88 @@ impl<'ast> syn::visit::Visit<'ast> for ArrayGuard {
 fn may_have_array_const_or_static(source: &str) -> bool {
     let b = source.as_bytes();
     let is_id = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-    let mut i = 0;
-    while i < b.len() {
-        let kw_len = if b[i..].starts_with(b"const") && (i == 0 || !is_id(b[i - 1])) && b.get(i + 5).is_none_or(|&c| !is_id(c)) {
-            5
-        } else if b[i..].starts_with(b"static") && (i == 0 || !is_id(b[i - 1])) && b.get(i + 6).is_none_or(|&c| !is_id(c)) {
-            6
-        } else {
-            i += 1;
-            continue;
-        };
-        let mut j = i + kw_len;
-        while j < b.len() && b[j].is_ascii_whitespace() {
-            j += 1;
-        }
-        // Optional `mut` after `static`.
-        if kw_len == 6 && b[j..].starts_with(b"mut") && b.get(j + 3).is_none_or(|&c| !is_id(c)) {
-            j += 3;
+    for kw in ["const", "static"] {
+        let kw_len = kw.len();
+        let mut search = 0;
+        while let Some(rel) = source[search..].find(kw) {
+            let i = search + rel;
+            search = i + kw_len;
+            if (i > 0 && is_id(b[i - 1])) || b.get(i + kw_len).is_some_and(|&c| is_id(c)) {
+                continue;
+            }
+            let mut j = i + kw_len;
             while j < b.len() && b[j].is_ascii_whitespace() {
                 j += 1;
             }
-        }
-        // Item name identifier (rules out `const fn`, `const {`, `const unsafe`, etc.).
-        let name_start = j;
-        while j < b.len() && is_id(b[j]) {
-            j += 1;
-        }
-        if j == name_start || matches!(&b[name_start..j], b"fn" | b"unsafe" | b"extern" | b"impl" | b"trait") {
-            i += kw_len;
-            continue;
-        }
-        while j < b.len() && b[j].is_ascii_whitespace() {
-            j += 1;
-        }
-        if b.get(j) == Some(&b':') {
-            j += 1;
+            // Optional `mut` after `static`.
+            if kw_len == 6 && b[j..].starts_with(b"mut") && b.get(j + 3).is_none_or(|&c| !is_id(c)) {
+                j += 3;
+                while j < b.len() && b[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+            }
+            // Item name identifier (rules out `const fn`, `const {`, `const unsafe`, etc.).
+            let name_start = j;
+            while j < b.len() && is_id(b[j]) {
+                j += 1;
+            }
+            if j == name_start || matches!(&b[name_start..j], b"fn" | b"unsafe" | b"extern" | b"impl" | b"trait") {
+                continue;
+            }
             while j < b.len() && b[j].is_ascii_whitespace() {
                 j += 1;
             }
-            if b.get(j) == Some(&b'[') {
-                // Skip past the balanced `[T; N]` type annotation to `=`, then count newlines
-                // until the top-level `;` terminating the initializer (counting inside strings/
-                // comments too is strictly conservative — it can only overcount newlines).
-                let mut depth = 0usize;
-                let mut k = j;
-                while k < b.len() {
-                    match b[k] {
-                        b'[' | b'(' | b'{' => depth += 1,
-                        b']' | b')' | b'}' => {
-                            depth = depth.saturating_sub(1);
-                            if depth == 0 {
-                                k += 1;
-                                break;
-                            }
-                        }
-                        _ => {}
-                    }
-                    k += 1;
+            if b.get(j) == Some(&b':') {
+                j += 1;
+                while j < b.len() && b[j].is_ascii_whitespace() {
+                    j += 1;
                 }
-                while k < b.len() && b[k] != b'=' && b[k] != b';' {
-                    k += 1;
-                }
-                if b.get(k) == Some(&b'=') {
-                    k += 1;
-                    let mut newlines = 0usize;
-                    let mut init_depth = 0usize;
+                if b.get(j) == Some(&b'[') {
+                    // Skip past the balanced `[T; N]` type annotation to `=`, then count newlines
+                    // until the top-level `;` terminating the initializer (counting inside strings/
+                    // comments too is strictly conservative — it can only overcount newlines).
+                    let mut depth = 0usize;
+                    let mut k = j;
                     while k < b.len() {
                         match b[k] {
-                            b'\n' => {
-                                newlines += 1;
-                                if newlines >= 10 {
-                                    return true;
+                            b'[' | b'(' | b'{' => depth += 1,
+                            b']' | b')' | b'}' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    k += 1;
+                                    break;
                                 }
                             }
-                            b'[' | b'(' | b'{' => init_depth += 1,
-                            b']' | b')' | b'}' => init_depth = init_depth.saturating_sub(1),
-                            b';' if init_depth == 0 => break,
                             _ => {}
                         }
                         k += 1;
                     }
+                    while k < b.len() && b[k] != b'=' && b[k] != b';' {
+                        k += 1;
+                    }
+                    if b.get(k) == Some(&b'=') {
+                        k += 1;
+                        let mut newlines = 0usize;
+                        let mut init_depth = 0usize;
+                        while k < b.len() {
+                            match b[k] {
+                                b'\n' => {
+                                    newlines += 1;
+                                    if newlines >= 10 {
+                                        return true;
+                                    }
+                                }
+                                b'[' | b'(' | b'{' => init_depth += 1,
+                                b']' | b')' | b'}' => init_depth = init_depth.saturating_sub(1),
+                                b';' if init_depth == 0 => break,
+                                _ => {}
+                            }
+                            k += 1;
+                        }
+                    }
                 }
             }
         }
-        i += kw_len;
     }
     false
 }

@@ -901,13 +901,28 @@ impl Finder {
         }
     }
 
-    /// Lossless fast-path: every graded operation in `Finder` requires `.`, `+`, `-`, `*`, `/`,
-    /// `:` (path call), or `closest_on_triangle`. Skip `syn` macro-body reparsing when none appear.
+    /// Lossless fast-path: every graded operation in `Finder` requires at least one of these
+    /// identifiers (coordinate field, vector/solve/mesh method, transcendental, or
+    /// `closest_on_triangle`). Skip `syn` macro-body reparsing when none appear.
     fn macro_may_have_geometry(tokens: &proc_macro2::TokenStream) -> bool {
         for tt in tokens.clone() {
             match tt {
-                proc_macro2::TokenTree::Punct(p) if matches!(p.as_char(), '.' | '+' | '-' | '*' | '/' | ':') => return true,
-                proc_macro2::TokenTree::Ident(id) if id == "closest_on_triangle" => return true,
+                proc_macro2::TokenTree::Ident(id) => {
+                    if id == "x"
+                        || id == "y"
+                        || id == "z"
+                        || id == "triangles"
+                        || id == "solve"
+                        || id == "raycast"
+                        || id == "tangent_chain"
+                        || id == "closest_on_triangle"
+                        || VECTOR_METHODS.iter().any(|(n, _)| id == n)
+                        || ON_COORDINATES.iter().any(|n| id == n)
+                        || DET_ON_COORDINATES.iter().any(|(d, _)| id == d)
+                    {
+                        return true;
+                    }
+                }
                 proc_macro2::TokenTree::Group(g) if Self::macro_may_have_geometry(&g.stream()) => return true,
                 _ => {}
             }

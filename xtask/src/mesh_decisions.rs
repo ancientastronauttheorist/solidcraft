@@ -359,6 +359,33 @@ pub(crate) fn strip_test_only_items(source: &str) -> Cow<'_, str> {
     strip_top_level_test_items(source, true)
 }
 
+/// True when a whitespace-stripped attribute body is `cfg(test)` or `cfg(all(..., test, ...))`,
+/// matching [`test_only`].
+fn is_cfg_test_compact(compact: &[u8]) -> bool {
+    if compact == b"cfg(test)" {
+        return true;
+    }
+    let Some(inner) = compact.strip_prefix(b"cfg(all(").and_then(|s| s.strip_suffix(b"))")) else {
+        return false;
+    };
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, &c) in inner.iter().enumerate() {
+        match c {
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                if &inner[start..i] == b"test" {
+                    return true;
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    depth == 0 && &inner[start..] == b"test"
+}
+
 fn strip_top_level_test_items(source: &str, include_fn_and_macro: bool) -> Cow<'_, str> {
     if !source.contains("test") {
         return Cow::Borrowed(source);
@@ -542,7 +569,7 @@ fn strip_top_level_test_items(source: &str, include_fn_and_macro: bool) -> Cow<'
 
     let is_exact_cfg_test = |body: &[u8]| -> bool {
         let compact: Vec<u8> = body.iter().copied().filter(|c| !c.is_ascii_whitespace()).collect();
-        compact == b"cfg(test)"
+        is_cfg_test_compact(&compact)
     };
 
     let is_exact_test_attr = |body: &[u8]| -> bool {
@@ -907,19 +934,33 @@ pub(crate) fn module_files(file: &Path, owns_dir: bool, out: &mut Vec<PathBuf>) 
     module_files_many(&[(file.to_path_buf(), owns_dir)], out)
 }
 
+pub(crate) type ModList = Vec<(PathBuf, bool)>;
+
 /// Fast lossless out-of-line module discovery for `module_files_many`: scans top-level items (and
 /// inline `mod foo { ... }` bodies) using our exact Rust byte-lexer, skipping non-`mod` item
 /// `{ ... }` bodies without building a full `syn::File` AST. Returns `None` on any complex
 /// `#[cfg(...)]` / `#[path = ...]` or unbalanced delimiter so the caller falls back to `syn`.
-pub(crate) fn declared_modules_fast(source: &str, file: &Path, owns_dir: bool) -> Option<Vec<(PathBuf, bool)>> {
+pub(crate) fn declared_modules_fast(source: &str, file: &Path, owns_dir: bool) -> Option<ModList> {
     let here = file.parent().unwrap_or(Path::new("."));
     let dir = if owns_dir { here.to_path_buf() } else { here.join(file.file_stem().unwrap_or_default()) };
     let mut out = Vec::new();
-    declared_modules_fast_in(source, here, &dir, &mut out)?;
+    declared_modules_fast_in(source, here, &dir, &mut out, None)?;
     Some(out)
 }
 
-fn declared_modules_fast_in(source: &str, here: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
+/// Like [`declared_modules_fast`], returning both `(non_test_children, cfg_test_children)` so
+/// directory-walking checks (such as `ui-containers`) can identify out-of-line `#[cfg(test)]`
+/// module subtrees without scanning test-only files while still checking unreferenced files.
+pub(crate) fn declared_all_and_test_modules_fast(source: &str, file: &Path, owns_dir: bool) -> Option<(ModList, ModList)> {
+    let here = file.parent().unwrap_or(Path::new("."));
+    let dir = if owns_dir { here.to_path_buf() } else { here.join(file.file_stem().unwrap_or_default()) };
+    let mut non_test = Vec::new();
+    let mut cfg_test = Vec::new();
+    declared_modules_fast_in(source, here, &dir, &mut non_test, Some(&mut cfg_test))?;
+    Some((non_test, cfg_test))
+}
+
+fn declared_modules_fast_in(source: &str, here: &Path, dir: &Path, out: &mut ModList, mut test_out: Option<&mut ModList>) -> Option<()> {
     let b = source.as_bytes();
     let len = b.len();
     let is_id_start = |c: u8| c.is_ascii_alphabetic() || c == b'_';
@@ -1107,11 +1148,11 @@ fn declared_modules_fast_in(source: &str, here: &Path, dir: &Path, out: &mut Vec
             let trimmed = body.trim();
             if trimmed == "test" {
                 is_test = true;
-            } else if let Some(inner) = trimmed.strip_prefix("cfg") {
-                let compact: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
-                if compact == "(test)" {
+            } else if trimmed.starts_with("cfg") {
+                let compact: Vec<u8> = trimmed.bytes().filter(|c| !c.is_ascii_whitespace()).collect();
+                if is_cfg_test_compact(&compact) {
                     is_test = true;
-                } else if compact.contains("test") {
+                } else if compact.windows(4).any(|w| w == b"test") {
                     has_ambiguous_attr = true;
                 }
             } else if trimmed.starts_with("path") && trimmed[4..].trim_start().starts_with('=') {
@@ -1154,19 +1195,20 @@ fn declared_modules_fast_in(source: &str, here: &Path, dir: &Path, out: &mut Vec
             let name = &source[name_start..p];
             p = skip_ws_comments(p)?;
             if b.get(p) == Some(&b';') {
-                if !is_test {
+                let target_out = if is_test { test_out.as_deref_mut() } else { Some(&mut *out) };
+                if let Some(target_out) = target_out {
                     match custom_path.take() {
                         Some(cp) => {
                             let child = here.join(cp);
                             let owns = child.file_name().is_some_and(|f| f == "mod.rs");
-                            out.push((child, owns));
+                            target_out.push((child, owns));
                         }
                         None => {
                             let flat = dir.join(format!("{name}.rs"));
                             if flat.is_file() {
-                                out.push((flat, false));
+                                target_out.push((flat, false));
                             } else {
-                                out.push((dir.join(name).join("mod.rs"), true));
+                                target_out.push((dir.join(name).join("mod.rs"), true));
                             }
                         }
                     }
@@ -1179,12 +1221,16 @@ fn declared_modules_fast_in(source: &str, here: &Path, dir: &Path, out: &mut Vec
             }
             if b.get(p) == Some(&b'{') {
                 let end = skip_balanced(p)?;
+                let base = match custom_path.take() {
+                    Some(cp) => here.join(cp),
+                    None => dir.join(name),
+                };
                 if !is_test {
-                    let base = match custom_path.take() {
-                        Some(cp) => here.join(cp),
-                        None => dir.join(name),
-                    };
-                    declared_modules_fast_in(&source[p + 1..end - 1], &base, &base, out)?;
+                    declared_modules_fast_in(&source[p + 1..end - 1], &base, &base, out, test_out.as_deref_mut())?;
+                } else if let Some(ref mut tout) = test_out {
+                    // Any out-of-line `mod` declared inside an inline `#[cfg(test)] mod { ... }` is
+                    // also test-only.
+                    declared_modules_fast_in(&source[p + 1..end - 1], &base, &base, tout, None)?;
                 }
                 i = end;
                 is_test = false;

@@ -601,12 +601,42 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()
     Ok(())
 }
 
+/// Minimal set of substring needles covering every identifier in `idents`: any identifier that
+/// already contains a shorter identifier is redundant for a coarse substring pre-filter.
+fn minimal_ident_needles(idents: &[String]) -> Vec<&str> {
+    let mut sorted: Vec<&str> = idents.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+    sorted.sort_by_key(|s| (s.len(), *s));
+    sorted.dedup();
+    let mut needles: Vec<&str> = Vec::new();
+    for s in sorted {
+        if !needles.iter().any(|n| s.contains(n)) {
+            needles.push(s);
+        }
+    }
+    needles
+}
+
 /// Lossless pre-filter: `scan_tokens` only emits a path when a standalone identifier in `idents`
 /// is followed by `::` (e.g. `solidcore::...`) or preceded by `use`, `crate`, or `::` (e.g.
 /// `use solidcore;`, `extern crate solidcore;`, `use ::solidcore;`). Skipping files that only
 /// mention `solidcore` in prose comments or as part of another identifier (such as
 /// `solidcraft_kernel_solidcore`) avoids unnecessary `proc_macro2` tokenization.
 pub(crate) fn may_contain_ident_path(source: &str, idents: &std::collections::HashSet<&[u8]>) -> bool {
+    if idents.is_empty() {
+        return false;
+    }
+    let mut first_byte = [false; 128];
+    let mut min_len = usize::MAX;
+    let mut max_len = 0usize;
+    for &id in idents {
+        if let Some(&fb) = id.first()
+            && (fb as usize) < first_byte.len()
+        {
+            first_byte[fb as usize] = true;
+            min_len = min_len.min(id.len());
+            max_len = max_len.max(id.len());
+        }
+    }
     let b = source.as_bytes();
     let mut i = 0;
     let mut prev_use_or_crate_or_colons = false;
@@ -695,7 +725,7 @@ pub(crate) fn may_contain_ident_path(source: &str, idents: &std::collections::Ha
                 i += 1;
             }
             let tok = &b[start..i];
-            if idents.contains(tok) {
+            if tok.len() >= min_len && tok.len() <= max_len && (c as usize) < first_byte.len() && first_byte[c as usize] && idents.contains(tok) {
                 if prev_use_or_crate_or_colons {
                     return true;
                 }
@@ -725,9 +755,10 @@ pub fn scan(root: &Path, idents: &[String], public: &[String]) -> Result<BTreeMa
     walk(root, root, &mut files)?;
     files.sort();
     let ident_bytes: std::collections::HashSet<&[u8]> = idents.iter().map(|s| s.as_bytes()).collect();
+    let needles = minimal_ident_needles(idents);
     let scanned = crate::parallel::map(&files, |f| {
         let source = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        if !may_contain_ident_path(&source, &ident_bytes) {
+        if !needles.iter().any(|n| source.contains(n)) || !may_contain_ident_path(&source, &ident_bytes) {
             return Ok::<_, String>(None);
         }
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");

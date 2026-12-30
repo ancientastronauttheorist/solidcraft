@@ -30,6 +30,33 @@ fn server() -> Server {
     Server::new(Box::new(Headless::new(app_session())))
 }
 
+/// Runs `0..count` across a bounded worker pool (8 MiB thread stacks) and returns results in order.
+fn run_parallel<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(count).max(1);
+    let next = AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<T>>> = (0..count).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .stack_size(8 * 1024 * 1024)
+                .spawn_scoped(scope, || {
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= count {
+                            break;
+                        }
+                        *slots[i].lock().unwrap() = Some(f(i));
+                    }
+                })
+                .expect("spawn worker thread");
+        }
+    });
+    slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()
+}
+
 fn panel_headless() -> Headless {
     Headless::new(app_session()).with_panels(solidcraft_engine::panels::fixture_command_backend().unwrap())
 }
@@ -1360,16 +1387,19 @@ fn open_stands_a_y_up_step_file_up() {
 
 #[test]
 fn save_selects_container_or_json_and_reopens_by_contents() {
-    let mut s = server();
-    tool(&mut s, "execute", json!({"command": "solid.box", "params": {"length": 10, "width": 20, "height": 30}}));
+    let mut base = app_session();
+    base.execute("solid.box", &json!({"length": 10, "width": 20, "height": 30})).unwrap();
     let dir = std::env::temp_dir().join(format!("solidcraft-mcp-encodings-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    for (name, format, is_json) in [
+    let cases = [
         ("default.solidcraft", None, false),
         ("explicit.solidcraft", Some("json"), true),
         ("inferred.json", None, true),
         ("container.json", Some("container"), false),
-    ] {
+    ];
+    run_parallel(cases.len(), |i| {
+        let (name, format, is_json) = cases[i];
+        let mut s = Server::new(Box::new(Headless::new(base.scratch())));
         let path = dir.join(name);
         let mut args = json!({"path": path.to_string_lossy()});
         if let Some(format) = format {
@@ -1385,7 +1415,7 @@ fn save_selects_container_or_json_and_reopens_by_contents() {
         tool(&mut s, "new_design", json!({}));
         tool(&mut s, "open", json!({"path": path.to_string_lossy()}));
         assert!(rel(volume(&mut s), 6000.0) < 1e-9);
-    }
+    });
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -2405,65 +2435,75 @@ fn batch_refuses_a_step_with_an_unknown_key() {
 /// by its own step.
 #[test]
 fn batch_coalesces_parameter_edits() {
-    let mut s = server();
-    let mut build = vec![json!({"command": "solid.box", "params": {"length": 100, "width": 100, "height": 5, "body_name": "Plate"}})];
+    let mut base = app_session();
+    base.execute("solid.box", &json!({"length": 100, "width": 100, "height": 5, "body_name": "Plate"})).unwrap();
     for i in 0..5 {
-        build.push(json!({"command": "parameters.add", "params": {"name": format!("h{i}"), "expression": "5 mm"}}));
-        build.push(json!({"command": "solid.cylinder", "params": {"radius": 3, "height": format!("h{i}"), "base": [i * 15 - 30, 0, 5], "operation": "join"}}));
+        base.execute("parameters.add", &json!({"name": format!("h{i}"), "expression": "5 mm"})).unwrap();
+        base.execute("solid.cylinder", &json!({"radius": 3, "height": format!("h{i}"), "base": [i * 15 - 30, 0, 5], "operation": "join"})).unwrap();
     }
-    tool(&mut s, "batch", json!({"commands": build}));
     let edits: Vec<Value> = (0..5)
         .map(|i| json!({"command": "parameters.change", "params": {"name": format!("h{i}"), "expression": format!("{} mm", 10 + i)}}))
         .collect();
-    let r = tool(&mut s, "batch", json!({"commands": edits, "coalesce_parameters": true}));
-    let results = r["results"].as_array().unwrap();
-    assert_eq!(results.len(), 5, "{r}");
-    for (i, row) in results.iter().enumerate() {
-        assert_eq!(row["name"], format!("h{i}"), "{row}");
-        assert_eq!(row["coalesced"], 5, "{row}");
-        assert_eq!(row["value"], json!(10.0 + i as f64), "{row}");
-    }
-    // The plate and five pins, as tall as the new parameters make them.
-    let pins: f64 = (0..5).map(|i| std::f64::consts::PI * 9.0 * (10.0 + f64::from(i))).sum();
-    let v = tool(&mut s, "measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
-    assert!((v - (100.0 * 100.0 * 5.0 + pins)).abs() < 1e-3 * v, "{v}");
-    // The same edits step by step on a second design end in the same design and values.
-    let mut t = server();
-    tool(&mut t, "batch", json!({"commands": build}));
-    let one_by_one = tool(&mut t, "batch", json!({"commands": edits}));
-    for (a, b) in results.iter().zip(one_by_one["results"].as_array().unwrap()) {
+    let list = |s: &mut Server| tool(s, "execute", json!({"command": "parameters.list", "params": {"filter": "user"}}));
+
+    let mut both = run_parallel(2, |i| {
+        let mut s = Server::new(Box::new(Headless::new(base.scratch())));
+        if i == 0 {
+            let r = tool(&mut s, "batch", json!({"commands": edits, "coalesce_parameters": true}));
+            let results = r["results"].as_array().unwrap().clone();
+            assert_eq!(results.len(), 5, "{r}");
+            for (j, row) in results.iter().enumerate() {
+                assert_eq!(row["name"], format!("h{j}"), "{row}");
+                assert_eq!(row["coalesced"], 5, "{row}");
+                assert_eq!(row["value"], json!(10.0 + j as f64), "{row}");
+            }
+            // The plate and five pins, as tall as the new parameters make them.
+            let pins: f64 = (0..5).map(|j| std::f64::consts::PI * 9.0 * (10.0 + f64::from(j))).sum();
+            let v = tool(&mut s, "measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
+            assert!((v - (100.0 * 100.0 * 5.0 + pins)).abs() < 1e-3 * v, "{v}");
+            let params_list = list(&mut s);
+            // A new parameter in the run: the run goes step by step and still sets everything.
+            let r = tool(
+                &mut s,
+                "batch",
+                json!({"coalesce_parameters": true, "commands": [
+                    {"command": "parameters.change", "params": {"name": "h0", "expression": "6 mm"}},
+                    {"command": "parameters.change", "params": {"name": "spare", "expression": "2 mm"}},
+                ]}),
+            );
+            assert_eq!(r["results"].as_array().map(Vec::len), Some(2), "{r}");
+            assert!(r["results"][0].get("coalesced").is_none(), "{r}");
+            // A refused edit is named by its own step, and the batch goes back.
+            let r = raw_tool(
+                &mut s,
+                "batch",
+                json!({"coalesce_parameters": true, "commands": [
+                    {"command": "parameters.change", "params": {"name": "h1", "expression": "7 mm"}},
+                    {"command": "parameters.change", "params": {"name": "h2", "expression": "1 +"}},
+                ]}),
+            );
+            let body: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(body["failed"]["index"], 1, "{body}");
+            assert_eq!(body["rolled_back"], true, "{body}");
+            let rows = tool(&mut s, "execute", json!({"command": "parameters.list", "params": {"filter": "user"}}));
+            let h1 = rows.to_string();
+            assert!(h1.contains("11 mm"), "h1 kept its value after the refused batch: {h1}");
+            (results, v, params_list)
+        } else {
+            // The same edits step by step on a second design end in the same design and values.
+            let one_by_one = tool(&mut s, "batch", json!({"commands": edits}));
+            let w = tool(&mut s, "measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
+            let params_list = list(&mut s);
+            (one_by_one["results"].as_array().unwrap().clone(), w, params_list)
+        }
+    });
+    let (step_results, w, t_list) = both.pop().unwrap();
+    let (results, v, s_list) = both.pop().unwrap();
+    for (a, b) in results.iter().zip(&step_results) {
         assert_eq!((&a["name"], &a["value"]), (&b["name"], &b["value"]), "{a} vs {b}");
     }
-    let w = tool(&mut t, "measure", json!({}))["total"]["volume_mm3"].as_f64().unwrap();
     assert!((v - w).abs() < 1e-9 * w, "coalesced {v}, step by step {w}");
-    let list = |s: &mut Server| tool(s, "execute", json!({"command": "parameters.list", "params": {"filter": "user"}}));
-    assert_eq!(list(&mut s), list(&mut t));
-    // A new parameter in the run: the run goes step by step and still sets everything.
-    let r = tool(
-        &mut s,
-        "batch",
-        json!({"coalesce_parameters": true, "commands": [
-            {"command": "parameters.change", "params": {"name": "h0", "expression": "6 mm"}},
-            {"command": "parameters.change", "params": {"name": "spare", "expression": "2 mm"}},
-        ]}),
-    );
-    assert_eq!(r["results"].as_array().map(Vec::len), Some(2), "{r}");
-    assert!(r["results"][0].get("coalesced").is_none(), "{r}");
-    // A refused edit is named by its own step, and the batch goes back.
-    let r = raw_tool(
-        &mut s,
-        "batch",
-        json!({"coalesce_parameters": true, "commands": [
-            {"command": "parameters.change", "params": {"name": "h1", "expression": "7 mm"}},
-            {"command": "parameters.change", "params": {"name": "h2", "expression": "1 +"}},
-        ]}),
-    );
-    let body: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(body["failed"]["index"], 1, "{body}");
-    assert_eq!(body["rolled_back"], true, "{body}");
-    let rows = tool(&mut s, "execute", json!({"command": "parameters.list", "params": {"filter": "user"}}));
-    let h1 = rows.to_string();
-    assert!(h1.contains("11 mm"), "h1 kept its value after the refused batch: {h1}");
+    assert_eq!(s_list, t_list);
 }
 
 /// Regression: with a full undo history a failed batch reported `undone: 0` and left its
@@ -4683,23 +4723,48 @@ fn hidden_body_stays_hidden_after_save_and_reopen() {
 /// Single execute calls share batch compaction without changing geometry or inspection.
 #[test]
 fn compact_execute_keeps_changes_ids_and_default_replies() {
-    let mut s = server();
     let commands = json!([
         {"command": "solid.box", "params": {"length": 10, "width": 10, "height": 10, "body_name": "Base"}},
         {"command": "solid.box", "params": {"length": 4, "width": 4, "height": 10, "corner": [3, 3, 5], "operation": "cut", "targets": ["Base"]}},
         {"command": "sketch.create", "params": {"plane": "XY"}},
         {"command": "sketch.rectangle.two_point", "params": {"p0": [20, 0], "p1": [30, 10]}}
     ]);
-    let full: Vec<Value> = commands.as_array().unwrap().iter().map(|a| tool(&mut s, "execute", a.clone())).collect();
-    assert_eq!(full[0]["bodies"], json!(["Base"]));
-    assert_eq!(full[3]["curves"], full[3]["created"]["curves"]);
-    let expected_volume = volume(&mut s);
-    for verbose in [true, false] {
-        tool(&mut s, "new_design", json!({}));
-        for (a, expected) in commands.as_array().unwrap().iter().zip(&full) {
-            let mut a = a.clone();
-            a["verbose"] = json!(verbose);
-            let mut actual = tool(&mut s, "execute", a);
+    let runs = run_parallel(3, |i| {
+        let mut s = server();
+        if i == 0 {
+            let full: Vec<Value> = commands.as_array().unwrap().iter().map(|a| tool(&mut s, "execute", a.clone())).collect();
+            assert_eq!(full[0]["bodies"], json!(["Base"]));
+            assert_eq!(full[3]["curves"], full[3]["created"]["curves"]);
+            (full, volume(&mut s))
+        } else {
+            let verbose = i == 1;
+            let actuals: Vec<Value> = commands
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| {
+                    let mut a = a.clone();
+                    a["verbose"] = json!(verbose);
+                    tool(&mut s, "execute", a)
+                })
+                .collect();
+            let v = volume(&mut s);
+            let inspect = tool(&mut s, "execute", json!({"command": "sketch.inspect", "verbose": false}));
+            assert_eq!(inspect["curves"].as_array().map(Vec::len), Some(4));
+            let invalid = raw_tool(&mut s, "execute", json!({"command": "solid.box", "verbose": "no"}));
+            assert_eq!(invalid["error"]["code"], -32602);
+            assert!((volume(&mut s) - v).abs() < 1e-9);
+            let error = raw_tool(&mut s, "execute", json!({"command": "not.a.command", "verbose": false}));
+            assert_eq!(error["result"]["isError"], true);
+            (actuals, v)
+        }
+    });
+    let (full, expected_volume) = &runs[0];
+    for (idx, verbose) in [(1, true), (2, false)] {
+        let (actuals, v) = &runs[idx];
+        assert!((v - expected_volume).abs() < 1e-9);
+        for (actual, expected) in actuals.iter().zip(full) {
+            let mut actual = actual.clone();
             let mut expected = expected.clone();
             // Independent executions have different timings; the field must still be present.
             if expected.get("ms").is_some() {
@@ -4724,14 +4789,6 @@ fn compact_execute_keeps_changes_ids_and_default_replies() {
             }
             assert_eq!(actual, expected);
         }
-        assert!((volume(&mut s) - expected_volume).abs() < 1e-9);
-        let inspect = tool(&mut s, "execute", json!({"command": "sketch.inspect", "verbose": false}));
-        assert_eq!(inspect["curves"].as_array().map(Vec::len), Some(4));
-        let invalid = raw_tool(&mut s, "execute", json!({"command": "solid.box", "verbose": "no"}));
-        assert_eq!(invalid["error"]["code"], -32602);
-        assert!((volume(&mut s) - expected_volume).abs() < 1e-9);
-        let error = raw_tool(&mut s, "execute", json!({"command": "not.a.command", "verbose": false}));
-        assert_eq!(error["result"]["isError"], true);
     }
 }
 
@@ -4800,10 +4857,16 @@ fn compact_batch_reply_of_parameters_export_and_script() {
     assert_eq!((&steps[7]["command"], &steps[8]["command"]), (&json!("file.export_stl"), &json!("timeline.export_script")));
     verbose_steps[7]["params"]["path"] = json!(dir.path().join("disc-verbose.stl"));
     verbose_steps[8]["params"]["path"] = json!(dir.path().join("disc-verbose.json"));
-    let mut s = server();
-    let full = tool(&mut s, "batch", json!({"commands": verbose_steps}));
-    tool(&mut s, "new_design", json!({}));
-    let r = tool(&mut s, "batch", json!({"commands": steps, "verbose": false}));
+    let mut both = run_parallel(2, |i| {
+        let mut s = server();
+        if i == 0 {
+            tool(&mut s, "batch", json!({"commands": verbose_steps}))
+        } else {
+            tool(&mut s, "batch", json!({"commands": steps, "verbose": false}))
+        }
+    });
+    let r = both.pop().unwrap();
+    let full = both.pop().unwrap();
     let written = std::fs::read_to_string(&script).unwrap_or_default();
     assert_eq!(full["results"][0]["display_value"], json!(20.0), "{full}");
     assert_eq!(r["results"][0], json!({"name": "R", "unit": "mm", "value": 20.0}), "{r}");
@@ -5662,7 +5725,8 @@ fn silent_method_app(close_first: bool, method: &'static str) -> (String, std::s
 #[test]
 fn remote_engine_batch_is_not_resent_after_a_lost_reply() {
     use crate::backend::Backend;
-    for close_first in [false, true] {
+    run_parallel(2, |i| {
+        let close_first = i == 1;
         let (addr, seen) = silent_app(close_first);
         let mut remote = crate::Remote::connect(&addr).unwrap();
         let r = remote.call("engine.batch", json!({"commands": [{"command": "solid.box"}]}));
@@ -5675,7 +5739,7 @@ fn remote_engine_batch_is_not_resent_after_a_lost_reply() {
         if !close_first {
             assert_eq!(batches, 1);
         }
-    }
+    });
 }
 
 /// A bridge made before the app runs keeps its tools (#270): calls say the app is not running and
@@ -12299,22 +12363,31 @@ fn run_script_dry_run_refuses_every_command_that_writes_a_file() {
     {
         assert!(writers.contains(&id), "{id} is not seen as writing a file");
     }
-    let mut s = server();
-    for id in &writers {
-        let source = format!("cmd({}, {})", json!(id), with_path);
-        let r = raw_tool(&mut s, "run_script", json!({"dry_run": true, "source": source}));
-        let text = r["result"]["content"][0]["text"].as_str().unwrap_or_default();
-        assert_eq!(r["result"]["isError"], json!(true), "{id} ran in a dry run: {text}");
-        let reply: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-        // Refused as a dry-run write, or earlier as never allowed in a script at all.
-        let refused = |m: &str| ["dry run", "dry_run", "can't run inside a script", "changes tabs"].iter().any(|w| m.contains(w));
-        assert!(reply["error"]["message"].as_str().is_some_and(refused), "{id}: {text}");
-        assert_eq!(reply["steps"].as_array().map(Vec::len), Some(0), "{id} ran a step: {text}");
-        assert!(!std::path::Path::new(&path).exists(), "{id} wrote {path}");
-    }
-    let r = raw_tool(&mut s, "batch", json!({"dry_run": true, "commands": [{"command": "drawing.save_file", "params": {"path": path}}]}));
-    assert!(r.to_string().contains("dry_run"), "{r}");
-    assert!(!std::path::Path::new(&path).exists());
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(writers.len()).max(1);
+    let chunk_size = writers.len().div_ceil(workers);
+    let chunks: Vec<&[&str]> = writers.chunks(chunk_size).collect();
+    run_parallel(chunks.len(), |w| {
+        let mut s = server();
+        let wpath = dir.join(format!("never-{w}.out")).to_string_lossy().into_owned();
+        let w_with_path = json!({"path": wpath, "output_path": wpath, "overlay": wpath});
+        for id in chunks[w] {
+            let source = format!("cmd({}, {})", json!(id), w_with_path);
+            let r = raw_tool(&mut s, "run_script", json!({"dry_run": true, "source": source}));
+            let text = r["result"]["content"][0]["text"].as_str().unwrap_or_default();
+            assert_eq!(r["result"]["isError"], json!(true), "{id} ran in a dry run: {text}");
+            let reply: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+            // Refused as a dry-run write, or earlier as never allowed in a script at all.
+            let refused = |m: &str| ["dry run", "dry_run", "can't run inside a script", "changes tabs"].iter().any(|w| m.contains(w));
+            assert!(reply["error"]["message"].as_str().is_some_and(refused), "{id}: {text}");
+            assert_eq!(reply["steps"].as_array().map(Vec::len), Some(0), "{id} ran a step: {text}");
+            assert!(!std::path::Path::new(&wpath).exists(), "{id} wrote {wpath}");
+        }
+        if w == 0 {
+            let r = raw_tool(&mut s, "batch", json!({"dry_run": true, "commands": [{"command": "drawing.save_file", "params": {"path": path}}]}));
+            assert!(r.to_string().contains("dry_run"), "{r}");
+            assert!(!std::path::Path::new(&path).exists());
+        }
+    });
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "early_tests.py")
 # `cargo` for the tests: plan.json says what the build makes, what nextest lists and how the parts end.
 CARGO = (r'''#!%s%s
-import json, os, subprocess, sys, time
+import json, os, sys
 plan = json.load(open("plan.json")); a = sys.argv[1:]
 log = lambda x: open("log", "a").write(x + "\n")
 def ask(name):
@@ -22,6 +22,7 @@ def ask(name):
     slow = plan.get("slow", {})
     if name not in stuck and name not in slow:
         return
+    import subprocess
     hangs = open("log").read().count("asked " + name + " ") < stuck.get(name, 0)
     if name in stuck: log("asked " + name + " " + ("hangs" if hangs else "answers"))
     code = subprocess.run([sys.executable, "-IS", "-c", "import sys, time; time.sleep(float(sys.argv[-1]))", "--list", "--format", "terse", "30" if hangs else str(slow.get(name, 0))]).returncode
@@ -42,9 +43,11 @@ elif a[0] == "test":
         print(json.dumps({"reason": "build-script-executed", "package_id": x, "out_dir": f"/t/ci/build/{x}-1/out", "env": plan["scripts"][x]}), flush=True)
     for package, kind, name, test, path in plan["built"]:
         print(json.dumps({"reason": "compiler-artifact", "package_id": package, "target": {"kind": [kind], "name": name}, "profile": {"test": test}, "executable": path}), flush=True)
-    end = time.time() + 40
-    while plan.get("wait") and time.time() < end and "run early" not in (open("log").read() if os.path.exists("log") else ""):
-        time.sleep(0.02)
+    if plan.get("wait"):
+        import time
+        end = time.time() + 40
+        while time.time() < end and "run early" not in (open("log").read() if os.path.exists("log") else ""):
+            time.sleep(0.01)
     log("built"); sys.exit(plan.get("build", 0))
 elif a[:2] == ["nextest", "list"] and "--list-type" in a:
     print(json.dumps(plan["real"]))
@@ -64,7 +67,9 @@ else:
         log("run partition " + name + " " + a[a.index("--partition") + 1])
     log("run " + name + " " + " ".join(sorted(data["rust-binaries"])))
     ask(name)
-    if name == "early" and plan.get("hang"): time.sleep(60)
+    if name == "early" and plan.get("hang"):
+        import time
+        time.sleep(60)
     out = os.path.join(config[:-5], a[a.index("--profile") + 1]); os.makedirs(out)
     cases = pick_cases(a)
     open(os.path.join(out, "junit.xml"), "w").write('<testsuites tests="2" failures="1">' + "".join('<testsuite name="%%s">%%s</testsuite>' %% (i, "".join('<testcase name="%%s"/>' %% t for t in cases if [i, t] not in plan.get("lost", []))) for i in data["rust-binaries"]) + "</testsuites>"); sys.exit(plan.get(name, 0))
@@ -122,11 +127,13 @@ class EarlyTests(unittest.TestCase):
         code, log, reports, self.report, self.out, self.saved = self._run_go(saved, what, **plan)
         return code, log, reports
 
-    def go_many(self, calls):
+    def go_many(self, calls, *, sleep_bound=False):
         """Runs independent `(saved, what, plan)` cases in parallel."""
         cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 1))
-        if _IN_PARALLEL_MAIN and len(calls) > 1:
-            workers = max(1, min(len(calls), max(1, cap // 2)))
+        if sleep_bound:
+            workers = max(1, len(calls))
+        elif _IN_PARALLEL_MAIN and len(calls) > 1:
+            workers = max(2, min(len(calls), max(2, cap // 2)))
         else:
             workers = max(1, min(len(calls), cap))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -272,7 +279,7 @@ class EarlyTests(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_when_asked_for_its_tests_is_shown_and_asked_once_more(self):
         names = ("early", "late", "all")
-        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 1}}) for name in names])
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 1}}) for name in names], sleep_bound=True)
         for name, (code, log, reports, _, out, _) in zip(names, results):
             self.assertEqual((code, reports, [x for x in log if x.startswith("asked")]), (0, sorted(ALL), [f"asked {name} hangs", f"asked {name} answers"]), out)
             self.assertEqual((out.count("did not list its tests in 0.4 seconds"), out.count("::group::Threads of process")), (1, 1), name)
@@ -280,14 +287,14 @@ class EarlyTests(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_hangs_twice_fails_the_job(self):
         names = ("early", "late", "all")
-        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 9}}) for name in names])
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "stuck": {name: 9}}) for name in names], sleep_bound=True)
         for name, (code, log, _, _, out, _) in zip(names, results):
             self.assertEqual((code, [x for x in log if x.startswith("asked")]), (104, [f"asked {name} hangs"] * 2), out)
 
     @unittest.skipUnless(os.path.isdir("/proc"), "reads /proc")
     def test_a_program_that_answers_while_it_is_shown_keeps_its_first_result(self):
         names = ("early", "late")
-        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "slow": {name: 1.5}, name: 100}) for name in names])
+        results = self.go_many([(listing(*ALL), self.HANGS, {"wait": True, "slow": {name: 1.5}, name: 100}) for name in names], sleep_bound=True)
         for name, (code, log, reports, _, out, _) in zip(names, results):
             self.assertEqual((code, reports, [x.split()[1] for x in log if x.startswith("run ")]), (100, sorted(ALL), ["early", "late"]), out)
             self.assertEqual((out.count("did not list its tests in 0.4 seconds"), out.count("starting it once more")), (1, 0), name)

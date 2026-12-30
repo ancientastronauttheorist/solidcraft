@@ -293,7 +293,7 @@ class WarmTarget(unittest.TestCase):
             return text, r.returncode, built, warm
 
         cap = int(os.environ.get("SOLIDCRAFT_TEST_WORKERS", os.cpu_count() or 2))
-        workers = min(len(bad_payloads), max(1, cap // 2 if _IN_PARALLEL_SUITE else cap))
+        workers = min(len(bad_payloads), max(2, cap))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             for text, rc, built, warm in pool.map(check_payload, bad_payloads):
                 self.assertEqual((rc, built), (0, {"base", "other", "user"}), text)

@@ -349,7 +349,21 @@ fn has_mesh_keyword(source: &str) -> bool {
 /// Falls back cleanly to `Cow::Borrowed(source)` on any unbalanced delimiter/unterminated literal
 /// so `syn::parse_file` still fails closed identically on invalid Rust.
 pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
-    if !source.contains("cfg") || !source.contains("test") {
+    strip_top_level_test_items(source, false)
+}
+
+/// Like [`strip_cfg_test_mods`], and also strips top-level `#[test] fn ... { ... }`,
+/// `#[cfg(test)] fn ... { ... }`, and `#[cfg(test)] macro_rules! ... { ... }` items whose bodies
+/// are ignored by non-test repository checks (`ui-containers`, `app-geometry`).
+pub(crate) fn strip_test_only_items(source: &str) -> Cow<'_, str> {
+    strip_top_level_test_items(source, true)
+}
+
+fn strip_top_level_test_items(source: &str, include_fn_and_macro: bool) -> Cow<'_, str> {
+    if !source.contains("test") {
+        return Cow::Borrowed(source);
+    }
+    if !include_fn_and_macro && !source.contains("cfg") {
         return Cow::Borrowed(source);
     }
     let b = source.as_bytes();
@@ -531,6 +545,11 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
         compact == b"cfg(test)"
     };
 
+    let is_exact_test_attr = |body: &[u8]| -> bool {
+        let compact: Vec<u8> = body.iter().copied().filter(|c| !c.is_ascii_whitespace()).collect();
+        compact == b"test"
+    };
+
     let skip_ws_and_plain_comments = |mut p: usize| -> Option<usize> {
         loop {
             while p < len && b[p].is_ascii_whitespace() {
@@ -553,6 +572,7 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
     let mut i = 0usize;
     let mut attr_run_start: Option<usize> = None;
     let mut saw_cfg_test = false;
+    let mut saw_test_attr = false;
 
     while i < len {
         // Whitespace does not break an outer attribute/doc-comment run.
@@ -590,6 +610,8 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
             }
             if is_exact_cfg_test(&b[i + 2..end - 1]) {
                 saw_cfg_test = true;
+            } else if include_fn_and_macro && is_exact_test_attr(&b[i + 2..end - 1]) {
+                saw_test_attr = true;
             }
             i = end;
             continue;
@@ -599,12 +621,13 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
             let Some(end) = skip_balanced(i + 2) else { return Cow::Borrowed(source) };
             attr_run_start = None;
             saw_cfg_test = false;
+            saw_test_attr = false;
             i = end;
             continue;
         }
 
         // We are now at the start of a top-level item (or token).
-        if saw_cfg_test {
+        if saw_cfg_test || (include_fn_and_macro && saw_test_attr) {
             let run_start = attr_run_start.unwrap_or(i);
             let mut p = i;
             // Optional visibility `pub` or `pub(...)`.
@@ -618,7 +641,7 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
                     p = next;
                 }
             }
-            if b[p..].starts_with(b"mod") && b.get(p + 3).is_none_or(|&c| !is_id_cont(c)) {
+            if saw_cfg_test && b[p..].starts_with(b"mod") && b.get(p + 3).is_none_or(|&c| !is_id_cont(c)) {
                 p += 3;
                 let Some(next) = skip_ws_and_plain_comments(p) else { return Cow::Borrowed(source) };
                 p = next;
@@ -637,6 +660,7 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
                         i = p + 1;
                         attr_run_start = None;
                         saw_cfg_test = false;
+                        saw_test_attr = false;
                         continue;
                     }
                     if b.get(p) == Some(&b'{') {
@@ -645,15 +669,142 @@ pub(crate) fn strip_cfg_test_mods(source: &str) -> Cow<'_, str> {
                         i = end;
                         attr_run_start = None;
                         saw_cfg_test = false;
+                        saw_test_attr = false;
                         continue;
+                    }
+                }
+            } else if include_fn_and_macro {
+                // `#[cfg(test)] macro_rules! name { ... }`
+                if saw_cfg_test && p == i && b[p..].starts_with(b"macro_rules") && b.get(p + 11).is_none_or(|&c| !is_id_cont(c)) {
+                    let Some(mut q) = skip_ws_and_plain_comments(p + 11) else { return Cow::Borrowed(source) };
+                    if b.get(q) == Some(&b'!') {
+                        let Some(next) = skip_ws_and_plain_comments(q + 1) else { return Cow::Borrowed(source) };
+                        q = next;
+                        if q < len && is_id_start(b[q]) {
+                            q += 1;
+                            while q < len && is_id_cont(b[q]) {
+                                q += 1;
+                            }
+                            let Some(next) = skip_ws_and_plain_comments(q) else { return Cow::Borrowed(source) };
+                            q = next;
+                            if b.get(q) == Some(&b'{') {
+                                let Some(end) = skip_balanced(q) else { return Cow::Borrowed(source) };
+                                strips.push((run_start, end));
+                                i = end;
+                                attr_run_start = None;
+                                saw_cfg_test = false;
+                                saw_test_attr = false;
+                                continue;
+                            }
+                            if matches!(b.get(q), Some(&b'(' | &b'[')) {
+                                let Some(end) = skip_balanced(q) else { return Cow::Borrowed(source) };
+                                let Some(after) = skip_ws_and_plain_comments(end) else { return Cow::Borrowed(source) };
+                                if b.get(after) == Some(&b';') {
+                                    strips.push((run_start, after + 1));
+                                    i = after + 1;
+                                    attr_run_start = None;
+                                    saw_cfg_test = false;
+                                    saw_test_attr = false;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+                // `#[test]` / `#[cfg(test)]` free function: `[const] [async] [unsafe] [extern ["..."]] fn <ident> ... { ... }`
+                let mut q = p;
+                for kw in [b"const".as_slice(), b"async".as_slice(), b"unsafe".as_slice()] {
+                    if b[q..].starts_with(kw) && b.get(q + kw.len()).is_none_or(|&c| !is_id_cont(c)) {
+                        let Some(next) = skip_ws_and_plain_comments(q + kw.len()) else { return Cow::Borrowed(source) };
+                        q = next;
+                    }
+                }
+                if b[q..].starts_with(b"extern") && b.get(q + 6).is_none_or(|&c| !is_id_cont(c)) {
+                    let Some(next) = skip_ws_and_plain_comments(q + 6) else { return Cow::Borrowed(source) };
+                    q = next;
+                    if b.get(q) == Some(&b'"') {
+                        let Some(end) = skip_string(q) else { return Cow::Borrowed(source) };
+                        let Some(next) = skip_ws_and_plain_comments(end) else { return Cow::Borrowed(source) };
+                        q = next;
+                    }
+                }
+                if b[q..].starts_with(b"fn") && b.get(q + 2).is_none_or(|&c| !is_id_cont(c)) {
+                    let Some(next) = skip_ws_and_plain_comments(q + 2) else { return Cow::Borrowed(source) };
+                    q = next;
+                    if b[q..].starts_with(b"r#") {
+                        q += 2;
+                    }
+                    if q < len && is_id_start(b[q]) {
+                        q += 1;
+                        while q < len && is_id_cont(b[q]) {
+                            q += 1;
+                        }
+                        // Scan signature up to the opening `{` of the function body, tracking
+                        // `< ... >` depth (excluding `->`) so `Result<T, E>` return types are
+                        // handled cleanly while bailing out conservatively on const-generic braces.
+                        let mut angle_depth = 0usize;
+                        let mut body_open = None;
+                        while q < len {
+                            let Some(next) = skip_ws_and_plain_comments(q) else { return Cow::Borrowed(source) };
+                            q = next;
+                            if q >= len {
+                                break;
+                            }
+                            match b[q] {
+                                b'(' | b'[' => {
+                                    let Some(end) = skip_balanced(q) else { return Cow::Borrowed(source) };
+                                    q = end;
+                                }
+                                b'-' if b.get(q + 1) == Some(&b'>') => {
+                                    q += 2;
+                                }
+                                b'<' => {
+                                    angle_depth += 1;
+                                    q += 1;
+                                }
+                                b'>' => {
+                                    angle_depth = angle_depth.saturating_sub(1);
+                                    q += 1;
+                                }
+                                b'{' => {
+                                    if angle_depth == 0 {
+                                        body_open = Some(q);
+                                    }
+                                    break;
+                                }
+                                b';' => break,
+                                b'"' => {
+                                    let Some(end) = skip_string(q) else { return Cow::Borrowed(source) };
+                                    q = end;
+                                }
+                                b'\'' => {
+                                    if let Some(end) = skip_char_lit(q) {
+                                        q = end;
+                                    } else {
+                                        q += 1;
+                                    }
+                                }
+                                _ => q += 1,
+                            }
+                        }
+                        if let Some(open) = body_open {
+                            let Some(end) = skip_balanced(open) else { return Cow::Borrowed(source) };
+                            strips.push((run_start, end));
+                            i = end;
+                            attr_run_start = None;
+                            saw_cfg_test = false;
+                            saw_test_attr = false;
+                            continue;
+                        }
                     }
                 }
             }
         }
 
-        // Not a stripped `#[cfg(test)] mod`: advance past this top-level token/group cleanly.
+        // Not a stripped test item: advance past this top-level token/group cleanly.
         attr_run_start = None;
         saw_cfg_test = false;
+        saw_test_attr = false;
         match b[i] {
             b'{' | b'[' | b'(' => {
                 let Some(end) = skip_balanced(i) else { return Cow::Borrowed(source) };
@@ -726,7 +877,7 @@ pub(crate) fn parse_stripped_or_full(stripped: &str, source: &str) -> Result<syn
 }
 
 pub(crate) fn parse_non_test_file(source: &str) -> Result<syn::File, syn::Error> {
-    let stripped = strip_cfg_test_mods(source);
+    let stripped = strip_test_only_items(source);
     parse_stripped_or_full(&stripped, source)
 }
 
@@ -760,7 +911,7 @@ pub(crate) fn module_files(file: &Path, owns_dir: bool, out: &mut Vec<PathBuf>) 
 /// inline `mod foo { ... }` bodies) using our exact Rust byte-lexer, skipping non-`mod` item
 /// `{ ... }` bodies without building a full `syn::File` AST. Returns `None` on any complex
 /// `#[cfg(...)]` / `#[path = ...]` or unbalanced delimiter so the caller falls back to `syn`.
-fn declared_modules_fast(source: &str, file: &Path, owns_dir: bool) -> Option<Vec<(PathBuf, bool)>> {
+pub(crate) fn declared_modules_fast(source: &str, file: &Path, owns_dir: bool) -> Option<Vec<(PathBuf, bool)>> {
     let here = file.parent().unwrap_or(Path::new("."));
     let dir = if owns_dir { here.to_path_buf() } else { here.join(file.file_stem().unwrap_or_default()) };
     let mut out = Vec::new();
@@ -1495,6 +1646,20 @@ mod tests {
         // Unbalanced delimiters fall back cleanly so `syn::parse_file` fails closed.
         let broken = "#[cfg(test)]\nmod tests { fn x() {";
         assert!(matches!(strip_cfg_test_mods(broken), Cow::Borrowed(_)));
+        assert!(parse_non_test_file(broken).is_err());
+    }
+
+    #[test]
+    fn strip_test_only_items_strips_test_fns_and_cfg_test_macros_safely() {
+        let src = "fn keep() {}\n#[test]\n#[should_panic]\nfn drop_me() { egui::Window::new(\"x\"); }\n#[cfg(test)]\nmacro_rules! drop_mac { ($x:expr) => { $x }; }\n#[cfg(test)]\nfn drop_helper() { let s = \"}\"; }\nfn also_keep() {}\n";
+        let stripped = strip_test_only_items(src);
+        assert!(matches!(stripped, Cow::Owned(_)));
+        assert_eq!(stripped.lines().count(), src.lines().count(), "line numbers preserved");
+        assert!(stripped.contains("fn keep()") && stripped.contains("fn also_keep()"));
+        assert!(!stripped.contains("drop_me") && !stripped.contains("drop_mac") && !stripped.contains("drop_helper"));
+        // Unbalanced test function still falls back so `syn::parse_file` fails closed.
+        let broken = "#[test]\nfn broken() { let x = (;";
+        assert!(matches!(strip_test_only_items(broken), Cow::Borrowed(_)));
         assert!(parse_non_test_file(broken).is_err());
     }
 

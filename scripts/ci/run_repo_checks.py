@@ -185,8 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         effective_jobs = min(effective_jobs, max(2, cpus // 2))
         env.setdefault("SOLIDCRAFT_XTASK_THREADS", str(max(1, cpus // effective_jobs)))
     elif args.phase in ("scripts", "all") and effective_jobs > 1:
+        if args.phase == "scripts":
+            effective_jobs = min(effective_jobs, max(2, (cpus * 3 + 3) // 4))
         env.setdefault("SOLIDCRAFT_XTASK_THREADS", str(max(1, cpus // 2)))
-        env.setdefault("SOLIDCRAFT_TEST_WORKERS", str(max(1, cpus // 2)))
+        env.setdefault("SOLIDCRAFT_TEST_WORKERS", str(max(2, cpus // 2)))
 
     t0 = time.monotonic()
     results = run_parallel(checks, cwd=root, env=env, jobs=effective_jobs)

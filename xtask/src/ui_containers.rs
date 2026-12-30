@@ -341,7 +341,7 @@ fn may_have_ui_violation(source: &str) -> bool {
 }
 
 fn violations(source: &str) -> Result<Vec<String>, String> {
-    let stripped = crate::mesh_decisions::strip_cfg_test_mods(source);
+    let stripped = crate::mesh_decisions::strip_test_only_items(source);
     let ast = crate::mesh_decisions::parse_stripped_or_full(&stripped, source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
     if !may_have_ui_violation(&stripped) {
         return Ok(Vec::new());

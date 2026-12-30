@@ -65,7 +65,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use syn::visit::{self, Visit};
 
-use crate::mesh_decisions::{modules_of, parse_non_test_file, relative, test_only, type_name};
+use crate::mesh_decisions::{declared_modules_fast, may_have_out_of_line_mod, modules_of, parse_non_test_file, relative, test_only, type_name};
 
 pub const LIST: &str = "xtask/app-geometry.txt";
 
@@ -297,13 +297,15 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         return Ok(());
     }
     // Validate an explicitly named `--base REF` before parsing the whole workspace so a missing
-    // ref fails immediately rather than after scanning every crate.
-    let extracted = match extract_base(root, base_ref.as_deref(), &crates) {
+    // ref fails immediately rather than after scanning every crate. Only read the base revision's
+    // ledger now; extracting and re-parsing modified base `.rs` files is deferred and only done if
+    // the working tree actually has an unlisted site not already in `LIST`.
+    let base_rev = match resolve_base_rev(root, base_ref.as_deref()) {
         Ok(b) => Ok(b),
         Err(e) if base_ref.is_some() => return Err(e),
         Err(e) => Err(e),
     };
-    let parsed = Parsed::read_with_base(root, extracted.as_ref().ok(), &crates);
+    let mut parsed = Parsed::read(&[(root, false)], &crates);
     let found = scan(root, &crates, false, &parsed)?;
     let text = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
     let ceilings = match std::fs::read_to_string(root.join(EXCEPTIONS)) {
@@ -311,7 +313,19 @@ pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ceilings::new(),
         Err(e) => return Err(format!("{EXCEPTIONS}: {e}")),
     };
-    let base = match extracted.and_then(|b| b.scan(root, &crates, &parsed)) {
+    let has_unlisted = parse_list(&text).ok().is_none_or(|listed| {
+        let listed_sites: HashSet<&str> = listed.iter().map(|(s, _)| *s).collect();
+        found.keys().any(|site| !listed_sites.contains(site.as_str()))
+    });
+    let base = match base_rev.and_then(|b| {
+        if has_unlisted {
+            let extracted = b.extract(root, &crates)?;
+            parsed.extend_with_base(root, &extracted, &crates);
+            extracted.scan(root, &crates, &parsed)
+        } else {
+            Ok(BaseTree { rev: b.label, sites: BTreeSet::new(), list: b.list })
+        }
+    }) {
         Ok(b) => {
             println!("app-geometry: judging what this tree adds to {}", b.rev);
             Some(b)
@@ -375,16 +389,27 @@ impl ExtractedBase {
     }
 }
 
-/// The base this tree started from and its ledger: `git merge-base HEAD <base_ref>` when a base is
-/// given, else the first of `git merge-base HEAD origin/main` and `HEAD~1` that git has. Reads only
-/// the `.rs` files that differ between the base revision and the working tree via `git diff` +
-/// `git cat-file --batch`, avoiding full-tree archive extraction.
-fn extract_base(root: &Path, base_ref: Option<&str>, crates: &[AppCrate]) -> Result<ExtractedBase, String> {
+/// The resolved base commit and its ledger, before reading modified `.rs` files from git.
+struct BaseRev {
+    sha: String,
+    label: String,
+    list: Option<String>,
+}
+
+impl BaseRev {
+    fn extract(self, root: &Path, crates: &[AppCrate]) -> Result<ExtractedBase, String> {
+        let overlay = read_base_overlay(root, &self.sha, crates)?;
+        Ok(ExtractedBase { rev: self.label, list: self.list, overlay })
+    }
+}
+
+/// Resolves the base revision and reads its ledger (`LIST`) without extracting `.rs` blobs.
+fn resolve_base_rev(root: &Path, base_ref: Option<&str>) -> Result<BaseRev, String> {
     let git = |args: &[&str]| -> Option<String> {
         let out = Command::new("git").arg("-C").arg(root).args(args).stderr(Stdio::null()).output().ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned()).filter(|s| !s.is_empty())
     };
-    let (rev, how) = match base_ref {
+    let (sha, how) = match base_ref {
         Some(r) => git(&["merge-base", "HEAD", r])
             .map(|rev| (rev, format!("merge base with {r}")))
             .ok_or_else(|| format!("app-geometry: `git merge-base HEAD {r}` found no merge base: is `{r}` a commit git has (fetched)?"))?,
@@ -393,9 +418,18 @@ fn extract_base(root: &Path, base_ref: Option<&str>, crates: &[AppCrate]) -> Res
             .or_else(|| git(&["rev-parse", "--verify", "-q", "HEAD~1^{commit}"]).map(|r| (r, "HEAD~1".to_string())))
             .ok_or("neither `git merge-base HEAD origin/main` nor HEAD~1 is available")?,
     };
-    let overlay = read_base_overlay(root, &rev, crates)?;
-    let list = git(&["show", &format!("{rev}:{LIST}")]);
-    Ok(ExtractedBase { rev: format!("{} ({how})", &rev[..rev.len().min(10)]), list, overlay })
+    let list = git(&["show", &format!("{sha}:{LIST}")]);
+    let label = format!("{} ({how})", &sha[..sha.len().min(10)]);
+    Ok(BaseRev { sha, label, list })
+}
+
+/// The base this tree started from and its ledger: `git merge-base HEAD <base_ref>` when a base is
+/// given, else the first of `git merge-base HEAD origin/main` and `HEAD~1` that git has. Reads only
+/// the `.rs` files that differ between the base revision and the working tree via `git diff` +
+/// `git cat-file --batch`, avoiding full-tree archive extraction.
+#[cfg(test)]
+fn extract_base(root: &Path, base_ref: Option<&str>, crates: &[AppCrate]) -> Result<ExtractedBase, String> {
+    resolve_base_rev(root, base_ref)?.extract(root, crates)
 }
 
 /// Builds an in-memory map of `.rs` files under `crates`'s top-level dirs + `assets` whose content
@@ -540,6 +574,80 @@ impl Parsed {
             .flat_map(|&(root, missing_ok)| crates.iter().flat_map(move |c| root_files(root, c, missing_ok)))
             .map(|file| (file, true))
             .collect();
+        if trees.len() == 1 {
+            // Fast lossless discovery of the full module graph via the byte lexer (falling back to
+            // `syn` only on ambiguous attributes/unparseable files), followed by one single
+            // LPT-sorted parallel parse across all files so giant depth-1 files (`eval.rs`,
+            // `viewport.rs`) never stall discovery of depth-2/3 modules.
+            let mut to_parse: Vec<(PathBuf, bool, String, Option<Modules>)> = Vec::new();
+            while !next.is_empty() {
+                let mut batch_files: Modules = Vec::new();
+                for (file, owns) in next.drain(..) {
+                    if seen.insert((file.clone(), owns)) {
+                        batch_files.push((file, owns));
+                    }
+                }
+                if batch_files.is_empty() {
+                    break;
+                }
+                enum Discovered {
+                    Fast { key: ModuleFile, text: String, children: Modules },
+                    Parsed { key: ModuleFile, result: FileResult },
+                }
+                let discovered = crate::parallel::map(&batch_files, |(file, owns)| {
+                    let key = (file.clone(), *owns);
+                    let text = match std::fs::read_to_string(file) {
+                        Ok(t) => t,
+                        Err(e) => return Discovered::Parsed { key, result: Err(format!("{}: {e}", file.display())) },
+                    };
+                    if !may_have_out_of_line_mod(&text) {
+                        return Discovered::Fast { key, text, children: Vec::new() };
+                    }
+                    if let Some(children) = declared_modules_fast(&text, file, *owns) {
+                        return Discovered::Fast { key, text, children };
+                    }
+                    let result = match parse_non_test_file(&text) {
+                        Ok(ast) => Ok((modules_of(&ast, file, *owns), Arc::new(sites_in(&ast)))),
+                        Err(e) => Err(format!("{}: cannot parse Rust source: {e}", file.display())),
+                    };
+                    Discovered::Parsed { key, result }
+                })
+                .unwrap_or_default();
+                for item in discovered {
+                    match item {
+                        Discovered::Fast { key, text, children } => {
+                            next.extend(children.iter().cloned());
+                            to_parse.push((key.0, key.1, text, Some(children)));
+                        }
+                        Discovered::Parsed { key, result } => {
+                            if let Ok((modules, _)) = &result {
+                                next.extend(modules.iter().cloned());
+                            }
+                            out.files.insert(key, result);
+                        }
+                    }
+                }
+            }
+            to_parse.sort_unstable_by_key(|(_, _, text, _)| std::cmp::Reverse(text.len()));
+            let parsed_all = crate::parallel::map(&to_parse, |(file, owns, text, known_children)| {
+                let res = match parse_non_test_file(text) {
+                    Ok(ast) => {
+                        let mods = match known_children {
+                            Some(c) => c.clone(),
+                            None => modules_of(&ast, file, *owns),
+                        };
+                        Ok((mods, Arc::new(sites_in(&ast))))
+                    }
+                    Err(e) => Err(format!("{}: cannot parse Rust source: {e}", file.display())),
+                };
+                ((file.clone(), *owns), res)
+            })
+            .unwrap_or_default();
+            for (key, res) in parsed_all {
+                out.files.insert(key, res);
+            }
+            return out;
+        }
         // One round per depth of the module trees: a round's files name the next round's.
         while !next.is_empty() {
             let mut batch_files: Modules = Vec::new();
@@ -550,28 +658,6 @@ impl Parsed {
             }
             if batch_files.is_empty() {
                 break;
-            }
-            if trees.len() == 1 {
-                batch_files.sort_unstable_by_key(|(f, _)| std::cmp::Reverse(std::fs::metadata(f).map_or(0, |m| m.len())));
-                let results = crate::parallel::map(&batch_files, |(file, owns)| {
-                    let text = match std::fs::read_to_string(file) {
-                        Ok(t) => t,
-                        Err(e) => return ((file.clone(), *owns), Err(format!("{}: {e}", file.display()))),
-                    };
-                    let res = match parse_non_test_file(&text) {
-                        Ok(ast) => Ok((modules_of(&ast, file, *owns), Arc::new(sites_in(&ast)))),
-                        Err(e) => Err(format!("{}: cannot parse Rust source: {e}", file.display())),
-                    };
-                    ((file.clone(), *owns), res)
-                })
-                .unwrap_or_default();
-                for (key, result) in results {
-                    if let Ok((modules, _)) = &result {
-                        next.extend(modules.iter().cloned());
-                    }
-                    out.files.insert(key, result);
-                }
-                continue;
             }
             let read_results =
                 crate::parallel::map(&batch_files, |(file, _)| std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display())))
@@ -597,14 +683,12 @@ impl Parsed {
         out
     }
 
-    /// Reads the working tree and only the base-revision files that differ from it.
-    fn read_with_base(root: &Path, base: Option<&ExtractedBase>, crates: &[AppCrate]) -> Parsed {
-        let mut out = Self::read(&[(root, false)], crates);
-        let Some(base) = base else { return out };
+    /// Reads only the base-revision files that differ from the working tree into `self.base_files`.
+    fn extend_with_base(&mut self, root: &Path, base: &ExtractedBase, crates: &[AppCrate]) {
         if base.overlay.is_empty() {
-            return out;
+            return;
         }
-        // Walk the base module graph; unchanged files reuse `out.files`, changed files come from
+        // Walk the base module graph; unchanged files reuse `self.files`, changed files come from
         // `base.overlay` (and any deleted subtrees whose files only exist in `base.overlay`).
         let mut seen = HashSet::new();
         let mut next: Vec<(String, bool)> =
@@ -622,7 +706,7 @@ impl Parsed {
                     }
                 } else {
                     let full = root.join(&rel);
-                    if let Some(Ok((modules, _))) = out.files.get(&(full.clone(), owns)) {
+                    if let Some(Ok((modules, _))) = self.files.get(&(full.clone(), owns)) {
                         for (child, c_owns) in modules {
                             let c_rel = relative(root, child);
                             if base_exists(root, &base.overlay, &c_rel) {
@@ -635,7 +719,7 @@ impl Parsed {
                         match std::fs::read_to_string(&full) {
                             Ok(text) => by_text.entry(text).or_default().push((rel, owns)),
                             Err(e) => {
-                                out.base_files.insert((rel, owns), Err(format!("{}: {e}", full.display())));
+                                self.base_files.insert((rel, owns), Err(format!("{}: {e}", full.display())));
                             }
                         }
                     }
@@ -656,10 +740,9 @@ impl Parsed {
                         }
                     }
                 }
-                out.base_files.insert((rel, owns), result);
+                self.base_files.insert((rel, owns), result);
             }
         }
-        out
     }
 
     /// The files of `file`'s module tree, `file` first, or the first error on the way.

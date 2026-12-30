@@ -54,6 +54,43 @@ pub const IZ: Ivl = Ivl::new(0.0, 0.0);
 /// One piece's `Hm` table at a middle, as a [`MiddleMemo`] holds it.
 type MiddleTable = std::rc::Rc<Vec<[Ivl; 4]>>;
 
+/// Fast non-cryptographic hasher for `[u64; 4]` [`MiddleMemo`] keys.
+#[derive(Default)]
+struct MiddleKeyHasher(u64);
+
+impl core::hash::Hasher for MiddleKeyHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks_exact(8) {
+            let v = u64::from_ne_bytes([
+                chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
+            ]);
+            self.write_u64(v);
+        }
+    }
+
+    #[inline]
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+#[derive(Debug, Default)]
+struct MiddleKeyBuildHasher;
+
+impl core::hash::BuildHasher for MiddleKeyBuildHasher {
+    type Hasher = MiddleKeyHasher;
+    #[inline]
+    fn build_hasher(&self) -> Self::Hasher {
+        MiddleKeyHasher(0)
+    }
+}
+
 /// A memo of the homogeneous point derivatives at a piece's middle (`Hm` of
 /// [`partials_over_piece`], before any shift) for one net, keyed by the spans and the
 /// middle's bits. They read the net, the spans and the middle alone, so an enclosure that
@@ -62,7 +99,8 @@ type MiddleTable = std::rc::Rc<Vec<[Ivl; 4]>>;
 /// exclusion phase and drop, all at one middle (not upstream).
 #[derive(Debug, Default)]
 pub(crate) struct MiddleMemo {
-    held: core::cell::RefCell<std::collections::HashMap<[u64; 4], MiddleTable>>,
+    held:
+        core::cell::RefCell<std::collections::HashMap<[u64; 4], MiddleTable, MiddleKeyBuildHasher>>,
 }
 
 impl Clone for MiddleMemo {
@@ -265,47 +303,111 @@ fn middle_derivatives_exact_into(
     ders_basis_ivl_into_slice(&cn.u, ku, la, Ivl::from(um), la, nu);
     ders_basis_ivl_into_slice(&cn.v, kv, lb, Ivl::from(vm), lb, nv);
     let hm_cols = lb + 1;
-    for a in 0..=la {
-        let nu_row = a * nu_cols;
-        for b in 0..=lb {
-            let nv_row = b * nv_cols;
-            let mut h = [IZ; 4];
-            for i in 0..=la {
-                let nui = nu.get(nu_row + i).copied().unwrap_or(IZ);
-                if about.is_some() && is_iz(nui) {
-                    continue;
+    let total = nu_cols * nv_cols;
+    if let Some(o) = about {
+        // Precompute shifted control points once instead of `(p + 1) * (q + 1)` times per point,
+        // preserving exact bit-for-bit shifted intervals and summation order.
+        let mut shifted_stack = [[IZ; 4]; MAX_DIM * MAX_DIM];
+        let mut shifted_heap = Vec::new();
+        let shifted_pw: &mut [[Ivl; 4]] = if la <= STACK_DEG && lb <= STACK_DEG {
+            &mut shifted_stack[..total]
+        } else {
+            shifted_heap.resize(total, [IZ; 4]);
+            &mut shifted_heap
+        };
+        for i in 0..=la {
+            let row_base = (ku + i - la) * cn.nv;
+            let dst_row = i * nv_cols;
+            for j in 0..=lb {
+                let li = 4 * (row_base + (kv + j - lb));
+                let w = pw_at(&cn.pw, li + 3);
+                let w_ivl = Ivl::from(w);
+                let mut cell = [IZ; 4];
+                for (e, (ce, &oe)) in cell.iter_mut().zip(&o).enumerate() {
+                    let x = Ivl::from(pw_at(&cn.pw, li + e));
+                    *ce = if w == 1.0 {
+                        x - Ivl::from(oe)
+                    } else {
+                        x - Ivl::from(oe) * w_ivl
+                    };
                 }
-                let row_base = (ku + i - la) * cn.nv;
-                for j in 0..=lb {
-                    let nvj = nv.get(nv_row + j).copied().unwrap_or(IZ);
-                    if about.is_some() && is_iz(nvj) {
+                cell[3] = w_ivl;
+                shifted_pw[dst_row + j] = cell;
+            }
+        }
+        for a in 0..=la {
+            let nu_row = a * nu_cols;
+            for b in 0..=lb {
+                let nv_row = b * nv_cols;
+                let mut h = [IZ; 4];
+                for i in 0..=la {
+                    let nui = nu[nu_row + i];
+                    if is_iz(nui) {
                         continue;
                     }
-                    // ku >= p and kv >= q (sm_Span)
-                    let li = 4 * (row_base + (kv + j - lb));
-                    let c = nui * nvj;
-                    if let Some(o) = about {
-                        let w = pw_at(&cn.pw, li + 3);
-                        let w_ivl = Ivl::from(w);
-                        for (e, (he, &oe)) in h.iter_mut().zip(&o).enumerate() {
-                            let x = Ivl::from(pw_at(&cn.pw, li + e));
-                            let shifted = if w == 1.0 {
-                                x - Ivl::from(oe)
-                            } else {
-                                x - Ivl::from(oe) * w_ivl
-                            };
-                            *he = add_nz(*he, c * shifted);
+                    let pw_row = i * nv_cols;
+                    for j in 0..=lb {
+                        let nvj = nv[nv_row + j];
+                        if is_iz(nvj) {
+                            continue;
                         }
-                        h[3] = add_nz(h[3], c * w_ivl);
-                    } else {
-                        for (e, he) in h.iter_mut().enumerate() {
-                            *he = *he + c * Ivl::from(pw_at(&cn.pw, li + e));
-                        }
+                        let c = nui * nvj;
+                        let cell = shifted_pw[pw_row + j];
+                        h[0] = add_nz(h[0], c * cell[0]);
+                        h[1] = add_nz(h[1], c * cell[1]);
+                        h[2] = add_nz(h[2], c * cell[2]);
+                        h[3] = add_nz(h[3], c * cell[3]);
                     }
                 }
+                if let Some(hab) = hm.get_mut(a * hm_cols + b) {
+                    *hab = h;
+                }
             }
-            if let Some(hab) = hm.get_mut(a * hm_cols + b) {
-                *hab = h;
+        }
+    } else {
+        // Pre-load the span's `(p + 1) * (q + 1)` control points into a contiguous stack array
+        // once so the 4-deep loop accesses L1D linearly with zero bounds checks.
+        let mut pw_stack = [[0.0_f64; 4]; MAX_DIM * MAX_DIM];
+        let mut pw_heap = Vec::new();
+        let pw_local: &mut [[f64; 4]] = if la <= STACK_DEG && lb <= STACK_DEG {
+            &mut pw_stack[..total]
+        } else {
+            pw_heap.resize(total, [0.0; 4]);
+            &mut pw_heap
+        };
+        for i in 0..=la {
+            let row_base = (ku + i - la) * cn.nv;
+            let dst_row = i * nv_cols;
+            for j in 0..=lb {
+                let li = 4 * (row_base + (kv + j - lb));
+                pw_local[dst_row + j] = [
+                    pw_at(&cn.pw, li),
+                    pw_at(&cn.pw, li + 1),
+                    pw_at(&cn.pw, li + 2),
+                    pw_at(&cn.pw, li + 3),
+                ];
+            }
+        }
+        for a in 0..=la {
+            let nu_row = a * nu_cols;
+            for b in 0..=lb {
+                let nv_row = b * nv_cols;
+                let mut h = [IZ; 4];
+                for i in 0..=la {
+                    let nui = nu[nu_row + i];
+                    let pw_row = i * nv_cols;
+                    for j in 0..=lb {
+                        let c = nui * nv[nv_row + j];
+                        let p = pw_local[pw_row + j];
+                        h[0] = h[0] + c * Ivl::from(p[0]);
+                        h[1] = h[1] + c * Ivl::from(p[1]);
+                        h[2] = h[2] + c * Ivl::from(p[2]);
+                        h[3] = h[3] + c * Ivl::from(p[3]);
+                    }
+                }
+                if let Some(hab) = hm.get_mut(a * hm_cols + b) {
+                    *hab = h;
+                }
             }
         }
     }
@@ -619,18 +721,34 @@ pub(crate) fn partials_over_piece_memo(
         wv_heap.resize(k_len, IZ);
         (&mut av_heap, &mut wv_heap)
     };
+    // Precompute `pu[di] * pv[dj]` once instead of recomputing it for every `(a, b)` order.
+    let mut puv_stack = [IZ; STACK_DIM * STACK_DIM];
+    let mut puv_heap = Vec::new();
+    let puv: &mut [Ivl] = if la <= STACK_DEG && lb <= STACK_DEG {
+        &mut puv_stack[..hm_len]
+    } else {
+        puv_heap.resize(hm_len, IZ);
+        &mut puv_heap
+    };
+    for (di, &pui) in pu.iter().enumerate() {
+        let puv_row = di * hm_cols;
+        for (dj, &pvj) in pv.iter().enumerate() {
+            puv[puv_row + dj] = pui * pvj;
+        }
+    }
     for a in 0..=lk {
         for b in 0..=(lk - a) {
             let mut h = [IZ; 4];
             for i in a..=la {
-                let pui = at1(pu, i - a, IZ);
+                let puv_row = (i - a) * hm_cols;
                 let hm_row = i * hm_cols;
                 for j in b..=lb {
-                    let c = pui * at1(pv, j - b, IZ);
+                    let c = puv[puv_row + (j - b)];
                     let hij = hm_ref.get(hm_row + j).copied().unwrap_or([IZ; 4]);
-                    for (he, &x) in h.iter_mut().zip(&hij) {
-                        *he = *he + x * c;
-                    }
+                    h[0] = h[0] + hij[0] * c;
+                    h[1] = h[1] + hij[1] * c;
+                    h[2] = h[2] + hij[2] * c;
+                    h[3] = h[3] + hij[3] * c;
                 }
             }
             let idx = a * k_cols + b;

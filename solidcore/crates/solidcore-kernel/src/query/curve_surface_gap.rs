@@ -40,7 +40,7 @@ use crate::blend::fillet_section::certificate::{
 };
 use crate::blend::fillet_section::interval::Ivl;
 use crate::blend::fillet_section::offset_box::{
-    offset_and_base_partials_over_piece, offset_and_base_partials_over_piece_shifted,
+    offset_and_base_partials_over_piece, offset_and_base_partials_over_piece_shifted_memo,
     pw_is_far_from_origin,
 };
 use crate::blend::fillet_section::series::V3;
@@ -1006,8 +1006,19 @@ impl<'d> NetSurface<'d> {
             }
             return Ok(q);
         }
-        let (q, s) =
-            offset_and_base_partials_over_piece_shifted(n, d, ku, kv, a0, a1, b0, b1, lk, shift)?;
+        let (q, s) = offset_and_base_partials_over_piece_shifted_memo(
+            n,
+            d,
+            ku,
+            kv,
+            a0,
+            a1,
+            b0,
+            b1,
+            lk,
+            shift,
+            Some(&*self.memo),
+        )?;
         let p = match about {
             Some(o) => {
                 let rel = s.at(0, 0);

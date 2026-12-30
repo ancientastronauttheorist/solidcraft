@@ -109,7 +109,7 @@ fn every_dialog_opens_at_the_right_within_its_width_limits() {
     let seen = std::sync::atomic::AtomicUsize::new(0);
     let bad = std::sync::Mutex::new(Vec::<String>::new());
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(specs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(specs.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {

@@ -60,7 +60,7 @@ fn crop_from_card(card_image: &image::RgbaImage, card: Rect, rect: Rect, ppp: f3
 fn parameter_transfer_buttons_use_existing_distinct_tray_arrows_at_1x_and_2x() {
     let cases = [(false, 1.0_f32), (false, 2.0), (true, 1.0), (true, 2.0)];
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {
@@ -130,7 +130,7 @@ fn crash_card_has_no_horizontal_bar_but_long_reports_still_scroll_vertically() {
         }
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {

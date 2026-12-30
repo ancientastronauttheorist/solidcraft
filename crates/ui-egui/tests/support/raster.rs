@@ -246,7 +246,7 @@ fn raster_sub(
                         if let Some((xs, xe)) = scanline_span(len, row_w0, dw0_dx, row_w1, dw1_dx, row_w2, dw2_dx) {
                             let row_base = ((y - oy) as usize * out_w as usize + (left - ox + xs) as usize) * 4;
                             let span = &mut pixels[row_base..row_base + (xe - xs) as usize * 4];
-                            for px in span.chunks_exact_mut(4) {
+                            for px in span.as_chunks_mut::<4>().0 {
                                 px.copy_from_slice(&fill);
                             }
                         }
@@ -260,7 +260,7 @@ fn raster_sub(
                         if let Some((xs, xe)) = scanline_span(len, row_w0, dw0_dx, row_w1, dw1_dx, row_w2, dw2_dx) {
                             let row_base = ((y - oy) as usize * out_w as usize + (left - ox + xs) as usize) * 4;
                             let span = &mut pixels[row_base..row_base + (xe - xs) as usize * 4];
-                            for px in span.chunks_exact_mut(4) {
+                            for px in span.as_chunks_mut::<4>().0 {
                                 px[0] = (s0 + px[0] as f32 * inv_a).clamp(0.0, 255.0) as u8;
                                 px[1] = (s1 + px[1] as f32 * inv_a).clamp(0.0, 255.0) as u8;
                                 px[2] = (s2 + px[2] as f32 * inv_a).clamp(0.0, 255.0) as u8;
@@ -292,7 +292,7 @@ fn raster_sub(
                         let mut v = a.uv.y * w0 + b.uv.y * w1 + c.uv.y * w2;
                         let row_base = ((y - oy) as usize * out_w as usize + (left - ox + xs) as usize) * 4;
                         let span = &mut pixels[row_base..row_base + (xe - xs) as usize * 4];
-                        for px in span.chunks_exact_mut(4) {
+                        for px in span.as_chunks_mut::<4>().0 {
                             let tex = sample_bilinear(tex_pixels, tw, th, tw_f, th_f, u, v);
                             let sa = tex[3] * ca;
                             if sa > 0.0 || tex[0] > 0.0 || tex[1] > 0.0 || tex[2] > 0.0 {
@@ -321,7 +321,7 @@ fn raster_sub(
                         let mut w2 = row_w2 + dw2_dx * xsf;
                         let row_base = ((y - oy) as usize * out_w as usize + (left - ox + xs) as usize) * 4;
                         let span = &mut pixels[row_base..row_base + (xe - xs) as usize * 4];
-                        for px in span.chunks_exact_mut(4) {
+                        for px in span.as_chunks_mut::<4>().0 {
                             let u = a.uv.x * w0 + b.uv.x * w1 + c.uv.x * w2;
                             let v = a.uv.y * w0 + b.uv.y * w1 + c.uv.y * w2;
                             let tex = sample_bilinear(tex_pixels, tw, th, tw_f, th_f, u, v);

@@ -11,7 +11,7 @@ pub fn run_parallel<T: Sync, F: Fn(&T) + Sync>(items: &[T], f: F) {
         return;
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(items.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(items.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {

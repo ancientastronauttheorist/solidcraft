@@ -379,7 +379,7 @@ fn browser_nested_tree_renders_indent_guides_in_both_themes() {
         Task::Prefs(true, "small", 860, 580),
     ];
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(tasks.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(tasks.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {

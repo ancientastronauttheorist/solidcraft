@@ -4,13 +4,259 @@
 //! `{"pending": "why"}` step (its test is ignored with that reason). Adding a scenario is adding
 //! its file.
 
+use serde_json::Value;
 use solidcraft_engine::geom::prelude::*;
 use solidcraft_ui_egui::scenario::Harness;
+
+/// Estimate the work of a scenario segment for longest-processing-time (LPT) scheduling.
+fn segment_weight(steps: &[Value]) -> usize {
+    steps
+        .iter()
+        .map(|s| {
+            let frames = s.get("frames").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let shot = usize::from(s.get("shot").is_some()) * 8;
+            1 + frames + shot
+        })
+        .sum()
+}
+
+/// Run independent scenario segments across a bounded worker pool, each in its own fresh
+/// `Harness` (the widget registry is thread-local). Segments are scheduled heaviest-first (LPT)
+/// to minimize tail latency across cores.
+fn run_segments_parallel(name: &str, mut segments: Vec<Vec<Value>>) {
+    segments.sort_by_key(|seg| std::cmp::Reverse(segment_weight(seg)));
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(segments.len());
+    if workers <= 1 {
+        for seg in segments {
+            let mut h = Harness::new();
+            if let Err(e) = h.run(&Value::Array(seg)) {
+                panic!("{name}: {e}");
+            }
+        }
+        return;
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let segments = &segments;
+                let next = &next;
+                scope.spawn(move || {
+                    loop {
+                        let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(seg) = segments.get(idx) else { break };
+                        let mut h = Harness::new();
+                        if let Err(e) = h.run(&Value::Array(seg.clone())) {
+                            panic!("{name} (segment {idx}): {e}");
+                        }
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            if let Err(panic) = h.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    });
+}
+
+fn is_call(step: &Value, name: &str) -> bool {
+    step.get("call").and_then(Value::as_str) == Some(name)
+}
+
+fn is_file_new(step: &Value) -> bool {
+    is_call(step, "engine.execute") && step.pointer("/params/command").and_then(Value::as_str) == Some("file.new")
+}
+
+/// Partition `viewport_status_item.json` into its 24 independent `(theme, color_vision)` blocks
+/// (8 row/card specimens + 8 summary specimens + 8 details/real-analysis blocks with their shared
+/// `viewport_status_details` + `solid.box` setup prepended).
+fn split_viewport_status_item(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let is_theme_cv = |s: &Value| is_call(s, "ui.prefs") && s.pointer("/params/theme").is_some() && s.pointer("/params/color_vision").is_some();
+    let details_prefs =
+        arr.iter().position(|s| is_call(s, "ui.prefs") && s.pointer("/params/viewport_status_details") == Some(&Value::Bool(true)))?;
+    let details_box = details_prefs + 1;
+    if !(is_call(arr.get(details_box)?, "engine.execute") && arr[details_box].pointer("/params/command").and_then(Value::as_str) == Some("solid.box"))
+    {
+        return None;
+    }
+    let starts: Vec<usize> = arr.iter().enumerate().filter_map(|(i, s)| is_theme_cv(s).then_some(i)).collect();
+    if starts.len() < 2 {
+        return None;
+    }
+    let details_setup = [arr[details_prefs].clone(), arr[details_box].clone()];
+    let mut segments = Vec::with_capacity(starts.len());
+    for (k, &start) in starts.iter().enumerate() {
+        let mut end = starts.get(k + 1).copied().unwrap_or(arr.len());
+        // Stop the last summary segment before the details section setup.
+        if start < details_prefs && end > details_prefs {
+            end = details_prefs;
+        }
+        let mut seg = Vec::with_capacity((end - start) + 2);
+        if start > details_box {
+            seg.extend(details_setup.iter().cloned());
+        }
+        seg.extend_from_slice(&arr[start..end]);
+        segments.push(seg);
+    }
+    Some(segments)
+}
+
+/// Partition `brush_3d.json` across `file.new` boundaries that do not depend on carried brush
+/// swatch settings (sampled color/width across steps 133..274) or clipboard state (copied strokes
+/// pasted after `file.new` in steps 289..334), replaying cumulative `ui.prefs` state at the start
+/// of each segment (e.g. `escape_twice_finishes_sketch` and `prefer_option_drag_rotation`).
+fn split_brush_3d(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let file_news: Vec<usize> = arr.iter().enumerate().filter_map(|(i, s)| (i > 0 && is_file_new(s)).then_some(i)).collect();
+    if file_news.is_empty() {
+        return None;
+    }
+    let mut boundaries = vec![0usize];
+    boundaries.extend(file_news);
+    boundaries.push(arr.len());
+    let mut segments: Vec<Vec<Value>> = Vec::new();
+    let mut active_prefs = serde_json::Map::new();
+    for pair in boundaries.windows(2) {
+        let slice = &arr[pair[0]..pair[1]];
+        let inherits_state = segments.last().is_some_and(|prev| {
+            let pastes_clipboard = slice.iter().any(|s| s.get("key").and_then(Value::as_str) == Some("V"))
+                && !slice.iter().any(|s| {
+                    s.get("key").and_then(Value::as_str) == Some("C") || s.pointer("/click/handle").and_then(Value::as_str) == Some("menu:ui.copy")
+                });
+            let prev_sampled = prev.iter().any(|s| s.get("widget").and_then(Value::as_str) == Some("Sample color and width"));
+            let prev_closed_swatch = prev.iter().any(|s| {
+                s.pointer("/expect/hidden_handles").and_then(Value::as_array).is_some_and(|a| a.iter().any(|v| v.as_str() == Some("row:Brush1")))
+            });
+            pastes_clipboard || (prev_sampled && !prev_closed_swatch)
+        });
+        if inherits_state {
+            if let Some(prev) = segments.last_mut() {
+                prev.extend_from_slice(slice);
+            }
+        } else {
+            let mut seg = Vec::with_capacity(slice.len() + 1);
+            if pair[0] > 0 && !active_prefs.is_empty() {
+                seg.push(serde_json::json!({"call": "ui.prefs", "params": Value::Object(active_prefs.clone())}));
+            }
+            seg.extend_from_slice(slice);
+            segments.push(seg);
+        }
+        for step in slice {
+            if is_call(step, "ui.prefs")
+                && let Some(params) = step.get("params").and_then(Value::as_object)
+            {
+                for (k, v) in params {
+                    active_prefs.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    (segments.len() >= 2).then_some(segments)
+}
+
+/// Partition `prefs_theme_files.json` at its independent top-level `note` sections (`#2255`,
+/// `Gruvbox`, `Okibi`, `#9806`, and `#9808`+`#9810` together since `#9810` resets `scenario-tabs`).
+fn split_prefs_theme_files(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let prefixes = ["Gruvbox ", "Okibi ", "#9806:", "#9808:"];
+    let mut starts = vec![0usize];
+    for prefix in prefixes {
+        let pos = arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with(prefix)))?;
+        if pos <= *starts.last()? {
+            return None;
+        }
+        starts.push(pos);
+    }
+    starts.push(arr.len());
+    Some(starts.windows(2).map(|w| arr[w[0]..w[1]].to_vec()).collect())
+}
+
+/// Partition `preferences_graphics_cards.json` into its light and dark theme passes.
+fn split_preferences_graphics_cards(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let starts: Vec<usize> = arr
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| (is_call(s, "ui.prefs") && s.pointer("/params/open").and_then(Value::as_str) == Some("General")).then_some(i))
+        .collect();
+    if starts.len() != 2 {
+        return None;
+    }
+    Some(vec![arr[starts[0]..starts[1]].to_vec(), arr[starts[1]..].to_vec()])
+}
+
+/// Partition `shortcut_recorder_grace_period.json` into its two independent shortcut-recording
+/// workflows, each starting from a fresh sketch on XY.
+fn split_shortcut_recorder(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    if !(is_call(arr.first()?, "engine.execute") && arr[0].pointer("/params/command").and_then(Value::as_str) == Some("sketch.create")) {
+        return None;
+    }
+    let opens: Vec<usize> = arr
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| (is_call(s, "ui.prefs") && s.pointer("/params/open").and_then(Value::as_str) == Some("Keyboard Shortcuts")).then_some(i))
+        .collect();
+    if opens.len() != 2 {
+        return None;
+    }
+    let mut second = Vec::with_capacity(1 + arr.len() - opens[1]);
+    second.push(arr[0].clone());
+    second.extend_from_slice(&arr[opens[1]..]);
+    Some(vec![arr[..opens[1]].to_vec(), second])
+}
+
+/// Run `s46_preferences_fixed_size.json`'s dark and light 12-page sweeps in parallel on dedicated
+/// threads while also asserting cross-theme `prefs:window` width equality (±0.5 px), matching the
+/// sequential `same_width` check across both themes.
+fn run_s46_preferences_fixed_size(arr: &[Value]) -> bool {
+    let Some(split) =
+        arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with("Repeat the twelve-page structure")))
+    else {
+        return false;
+    };
+    let dark_steps = &arr[..split];
+    let light_steps = &arr[split..];
+    // Find the final `Cancel` step so we capture `prefs:window` width while the dialog is still open.
+    let Some(cancel_idx) = light_steps.iter().rposition(|s| s.get("widget").and_then(Value::as_str) == Some("Cancel")) else {
+        return false;
+    };
+    let (w_dark, w_light) = std::thread::scope(|scope| {
+        let light_h = scope.spawn(|| {
+            let mut h = Harness::new();
+            h.run(&Value::Array(light_steps[..cancel_idx].to_vec())).unwrap_or_else(|e| panic!("s46_preferences_fixed_size (light): {e}"));
+            let w = solidcraft_ui_egui::scenario::rect_of("prefs:window").expect("light prefs:window rect").width();
+            h.run(&Value::Array(light_steps[cancel_idx..].to_vec())).unwrap_or_else(|e| panic!("s46_preferences_fixed_size (light close): {e}"));
+            w
+        });
+        let mut h = Harness::new();
+        h.run(&Value::Array(dark_steps.to_vec())).unwrap_or_else(|e| panic!("s46_preferences_fixed_size (dark): {e}"));
+        let w_dark = solidcraft_ui_egui::scenario::rect_of("prefs:window").expect("dark prefs:window rect").width();
+        (w_dark, light_h.join().unwrap())
+    });
+    assert!((w_dark - w_light).abs() <= 0.5, "s46_preferences_fixed_size: dark width {w_dark} != light width {w_light}");
+    true
+}
 
 fn run(name: &str) {
     let path = format!("{}/tests/scenarios/{name}.json", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let steps: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let steps: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    if let Some(arr) = steps.as_array() {
+        if name == "s46_preferences_fixed_size" && run_s46_preferences_fixed_size(arr) {
+            return;
+        }
+        let segments = match name {
+            "viewport_status_item" => split_viewport_status_item(arr),
+            "brush_3d" => split_brush_3d(arr),
+            "prefs_theme_files" => split_prefs_theme_files(arr),
+            "preferences_graphics_cards" => split_preferences_graphics_cards(arr),
+            "shortcut_recorder_grace_period" => split_shortcut_recorder(arr),
+            _ => None,
+        };
+        if let Some(segments) = segments {
+            run_segments_parallel(name, segments);
+            return;
+        }
+    }
     let mut h = Harness::new();
     if let Err(e) = h.run(&steps) {
         panic!("{name}: {e}");
@@ -142,37 +388,49 @@ fn two_distance_fillet_applies_both_fields_and_flips_the_faces() {
 #[test]
 fn angle_dimension_both_interactive_workflows() {
     use serde_json::json;
-    for preselect in [false, true] {
-        let mut h = Harness::new();
-        h.run(&json!([
-            {"call":"engine.execute","params":{"command":"sketch.create","params":{"plane":"XY"}}},
-            {"call":"engine.execute","params":{"command":"sketch.line","params":{"points":[[0,0],[40,0]]}}},
-            {"call":"engine.execute","params":{"command":"sketch.line","params":{"points":[[0,0],[30,30]]}}},
-            {"call":"ui.view","params":{"view":"top"}}
-        ]))
-        .unwrap();
-        // Pick the lines away from MID snaps so this remains an angular workflow.
-        let picks = json!([
-            {"click":{"sketch":[10,0]}},
-            {"click":{"sketch":[10,10]},"shift":true}
-        ]);
-        if preselect {
-            h.run(&picks).unwrap();
-            h.run(&json!([{ "key":"D" }])).unwrap();
-        } else {
-            h.run(&json!([{ "key":"D" }])).unwrap();
-            h.run(&picks).unwrap();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [false, true]
+            .into_iter()
+            .map(|preselect| {
+                scope.spawn(move || {
+                    let mut h = Harness::new();
+                    h.run(&json!([
+                        {"call":"engine.execute","params":{"command":"sketch.create","params":{"plane":"XY"}}},
+                        {"call":"engine.execute","params":{"command":"sketch.line","params":{"points":[[0,0],[40,0]]}}},
+                        {"call":"engine.execute","params":{"command":"sketch.line","params":{"points":[[0,0],[30,30]]}}},
+                        {"call":"ui.view","params":{"view":"top"}}
+                    ]))
+                    .unwrap();
+                    // Pick the lines away from MID snaps so this remains an angular workflow.
+                    let picks = json!([
+                        {"click":{"sketch":[10,0]}},
+                        {"click":{"sketch":[10,10]},"shift":true}
+                    ]);
+                    if preselect {
+                        h.run(&picks).unwrap();
+                        h.run(&json!([{ "key":"D" }])).unwrap();
+                    } else {
+                        h.run(&json!([{ "key":"D" }])).unwrap();
+                        h.run(&picks).unwrap();
+                    }
+                    h.run(&json!([
+                        {"click":{"sketch":[20,8]}},
+                        {"text":"45"}, {"key":"Enter"},
+                        // Inspect reports an angle parameter in degrees: the 45 typed is π/4 rad.
+                        {"expect":{"errors":0,"param":{"d1":45.0}}}
+                    ]))
+                    .unwrap();
+                    let sk = &h.app.session.model.state().sketches[0].sketch;
+                    assert!(sk.constraints.iter().any(|c| matches!(c.kind, solidcraft_engine::sketch::ConstraintKind::Angle { .. })));
+                })
+            })
+            .collect();
+        for h in handles {
+            if let Err(panic) = h.join() {
+                std::panic::resume_unwind(panic);
+            }
         }
-        h.run(&json!([
-            {"click":{"sketch":[20,8]}},
-            {"text":"45"}, {"key":"Enter"},
-            // Inspect reports an angle parameter in degrees: the 45 typed is π/4 rad.
-            {"expect":{"errors":0,"param":{"d1":45.0}}}
-        ]))
-        .unwrap();
-        let sk = &h.app.session.model.state().sketches[0].sketch;
-        assert!(sk.constraints.iter().any(|c| matches!(c.kind, solidcraft_engine::sketch::ConstraintKind::Angle { .. })));
-    }
+    });
 }
 
 /// The conic tool still places a curve in three clicks (start, end, apex), the way it always
@@ -361,50 +619,64 @@ fn sketch_finish_plugin(h: &Harness, fail_after: bool) -> String {
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 fn approved_plugin_sketch_finish_restores_saved_camera_only_after_success() {
     use serde_json::json;
-    for fail_after in [false, true] {
-        let mut h = Harness::new();
-        h.app.home.open = false;
-        h.app.preferences.sketch_exit_view = solidcraft_ui_egui::prefs::SketchExitView::Previous;
-        h.call("ui.view", json!({"view":"iso"}));
-        h.settle();
-        let before_sketch = h.app.cam;
-        h.step(&json!({"start":"sketch.create"})).unwrap();
-        h.step(&json!({"click":{"plane":"XY"}})).unwrap();
-        h.settle();
-        h.app.run("sketch.line", json!({"points":[[0,0],[30,10]]})).unwrap();
-        h.app.start("sketch.line");
-        assert!(h.app.tool.is_some());
-        assert!(h.app.pre_sketch_cam.is_some());
-        let open = h.app.session.active_sketch;
-        let saved_view = h.app.pre_sketch_cam;
-        let saved_component = h.app.pre_sketch_component.clone();
-        let tool = h.app.tool.as_ref().unwrap().cmd;
-        let camera = h.app.cam;
-        let before = h.app.session.doc.to_json();
-        let history = (h.app.session.undo.len(), h.app.session.redo.len());
-        let path = sketch_finish_plugin(&h, fail_after);
-        let inspected = h.app.run("plugin.inspect", json!({"path":path})).unwrap();
-        // call_queued enters offload_control; call() executes the direct
-        // handler and does not exercise the accepted plugin worker result.
-        let (reply, _) =
-            h.call_queued("engine.execute", json!({"command":"plugin.run","params":{"path":path,"approval":inspected["approval"],"entry":"make"}}));
-        assert_eq!(reply["ok"], !fail_after, "trap {fail_after}: {reply}");
-        if fail_after {
-            assert_eq!(h.app.session.active_sketch, open);
-            assert_eq!(h.app.pre_sketch_cam, saved_view);
-            assert_eq!(h.app.pre_sketch_component, saved_component);
-            assert_eq!(h.app.tool.as_ref().map(|t| t.cmd), Some(tool));
-            assert_eq!(h.app.cam, camera);
-            assert_eq!(h.app.session.doc.to_json(), before);
-            assert_eq!((h.app.session.undo.len(), h.app.session.redo.len()), history);
-        } else {
-            assert_eq!(h.app.session.active_sketch, None);
-            assert!(h.app.tool.is_none());
-            assert!(h.app.pre_sketch_cam.is_none());
-            assert!(h.app.pre_sketch_component.is_none());
-            assert_eq!(h.app.cam, before_sketch, "restore the view saved on interactive entry");
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [false, true]
+            .into_iter()
+            .map(|fail_after| {
+                scope.spawn(move || {
+                    let mut h = Harness::new();
+                    h.app.home.open = false;
+                    h.app.preferences.sketch_exit_view = solidcraft_ui_egui::prefs::SketchExitView::Previous;
+                    h.call("ui.view", json!({"view":"iso"}));
+                    h.settle();
+                    let before_sketch = h.app.cam;
+                    h.step(&json!({"start":"sketch.create"})).unwrap();
+                    h.step(&json!({"click":{"plane":"XY"}})).unwrap();
+                    h.settle();
+                    h.app.run("sketch.line", json!({"points":[[0,0],[30,10]]})).unwrap();
+                    h.app.start("sketch.line");
+                    assert!(h.app.tool.is_some());
+                    assert!(h.app.pre_sketch_cam.is_some());
+                    let open = h.app.session.active_sketch;
+                    let saved_view = h.app.pre_sketch_cam;
+                    let saved_component = h.app.pre_sketch_component.clone();
+                    let tool = h.app.tool.as_ref().unwrap().cmd;
+                    let camera = h.app.cam;
+                    let before = h.app.session.doc.to_json();
+                    let history = (h.app.session.undo.len(), h.app.session.redo.len());
+                    let path = sketch_finish_plugin(&h, fail_after);
+                    let inspected = h.app.run("plugin.inspect", json!({"path":path})).unwrap();
+                    // call_queued enters offload_control; call() executes the direct
+                    // handler and does not exercise the accepted plugin worker result.
+                    let (reply, _) = h.call_queued(
+                        "engine.execute",
+                        json!({"command":"plugin.run","params":{"path":path,"approval":inspected["approval"],"entry":"make"}}),
+                    );
+                    assert_eq!(reply["ok"], !fail_after, "trap {fail_after}: {reply}");
+                    if fail_after {
+                        assert_eq!(h.app.session.active_sketch, open);
+                        assert_eq!(h.app.pre_sketch_cam, saved_view);
+                        assert_eq!(h.app.pre_sketch_component, saved_component);
+                        assert_eq!(h.app.tool.as_ref().map(|t| t.cmd), Some(tool));
+                        assert_eq!(h.app.cam, camera);
+                        assert_eq!(h.app.session.doc.to_json(), before);
+                        assert_eq!((h.app.session.undo.len(), h.app.session.redo.len()), history);
+                    } else {
+                        assert_eq!(h.app.session.active_sketch, None);
+                        assert!(h.app.tool.is_none());
+                        assert!(h.app.pre_sketch_cam.is_none());
+                        assert!(h.app.pre_sketch_component.is_none());
+                        assert_eq!(h.app.cam, before_sketch, "restore the view saved on interactive entry");
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            if let Err(panic) = h.join() {
+                std::panic::resume_unwind(panic);
+            }
         }
-    }
+    });
 }
 
 /// Every way to pick and move the T-spline Surface editor's cage, checked on the points of the

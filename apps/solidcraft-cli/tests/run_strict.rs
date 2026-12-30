@@ -377,9 +377,13 @@ fn missing_sketch_font_check_ignores_a_missing_glyph_in_an_available_font() {
 fn a_failing_feature_fails_the_run_and_writes_nothing() {
     let dir = Scratch::new();
     let script = dir.broken_script();
-    let (step, saved) = (dir.0.join("part.step"), dir.0.join("part.solidcraft"));
-    for extra in [&[][..], &["--results"][..], &["--quiet"][..]] {
-        let output = cli().arg("run").arg(&script).args(extra).arg("--out").arg(&step).arg("--save").arg(&saved).output().unwrap();
+    let extras: [&[&str]; 3] = [&[][..], &["--results"][..], &["--quiet"][..]];
+    let outputs = crate::cli_support::run_parallel(extras.len(), |i| {
+        let (step, saved) = (dir.0.join(format!("part-{i}.step")), dir.0.join(format!("part-{i}.solidcraft")));
+        let output = cli().arg("run").arg(&script).args(extras[i]).arg("--out").arg(&step).arg("--save").arg(&saved).output().unwrap();
+        (step, saved, output)
+    });
+    for (extra, (step, saved, output)) in extras.into_iter().zip(outputs) {
         assert_eq!(output.status.code(), Some(1), "{extra:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("Fillet1") && stderr.contains("nothing was written"), "{stderr}");
@@ -392,7 +396,17 @@ fn a_failing_feature_fails_the_run_and_writes_nothing() {
 fn allow_errors_writes_anyway_and_a_saved_design_keeps_failing() {
     let dir = Scratch::new();
     let (step, saved) = (dir.0.join("part.step"), dir.0.join("part.solidcraft"));
-    let output = cli().arg("run").arg(dir.broken_script()).arg("--allow-errors").arg("--out").arg(&step).arg("--save").arg(&saved).output().unwrap();
+    let output = cli()
+        .env("SOLIDCRAFT_GPU", "cpu")
+        .arg("run")
+        .arg(dir.broken_script())
+        .arg("--allow-errors")
+        .arg("--out")
+        .arg(&step)
+        .arg("--save")
+        .arg(&saved)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let stderr = String::from_utf8_lossy(&output.stderr);
     // The failing fillet is saved with its error in the model cache: the cache is whole.
@@ -405,12 +419,14 @@ fn allow_errors_writes_anyway_and_a_saved_design_keeps_failing() {
     assert!(std::fs::metadata(&step).unwrap().len() > 0);
     // The saved design still holds the failing feature: running it fails too, `eval` reports it.
     let again = dir.0.join("again.step");
-    let output = cli().arg("run").arg(&saved).arg("--out").arg(&again).output().unwrap();
-    assert_eq!(output.status.code(), Some(1));
+    let checks = crate::cli_support::run_parallel(2, |idx| match idx {
+        0 => cli().arg("run").arg(&saved).arg("--out").arg(&again).output().unwrap(),
+        _ => cli().arg("eval").arg(&saved).output().unwrap(),
+    });
+    assert_eq!(checks[0].status.code(), Some(1));
     assert!(!again.exists());
-    let output = cli().arg("eval").arg(&saved).output().unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(checks[1].status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&checks[1].stdout).unwrap();
     assert!(report["timeline"].as_array().unwrap().iter().any(|f| f["error"].is_string()), "{}", report["timeline"]);
 }
 
@@ -563,7 +579,7 @@ fn run_update_links_saves_design_when_chamfer_loses_reference_but_refuses_step_e
         .to_string(),
     )
     .unwrap();
-    let output = cli().arg("run").arg(&a_init).arg("--save").arg(&part_a).arg("--quiet").output().unwrap();
+    let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&a_init).arg("--save").arg(&part_a).arg("--quiet").output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     let b_init = dir.0.join("b_init.json");
@@ -578,7 +594,7 @@ fn run_update_links_saves_design_when_chamfer_loses_reference_but_refuses_step_e
         .to_string(),
     )
     .unwrap();
-    let output = cli().arg("run").arg(&b_init).arg("--save").arg(&design_b).arg("--quiet").output().unwrap();
+    let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&b_init).arg("--save").arg(&design_b).arg("--quiet").output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     let a_edit = dir.0.join("a_edit.json");
@@ -590,7 +606,17 @@ fn run_update_links_saves_design_when_chamfer_loses_reference_but_refuses_step_e
         .to_string(),
     )
     .unwrap();
-    let output = cli().arg("run").arg(&a_edit).arg("--in").arg(&part_a).arg("--save").arg(&part_a).arg("--quiet").output().unwrap();
+    let output = cli()
+        .env("SOLIDCRAFT_GPU", "cpu")
+        .arg("run")
+        .arg(&a_edit)
+        .arg("--in")
+        .arg(&part_a)
+        .arg("--save")
+        .arg(&part_a)
+        .arg("--quiet")
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     let update_script = dir.0.join("update.json");
@@ -606,7 +632,17 @@ fn run_update_links_saves_design_when_chamfer_loses_reference_but_refuses_step_e
     assert!(!step_out.exists());
 
     // Saving `--save B.sc` without `--out` and without `--allow-errors` must succeed.
-    let saved = cli().arg("run").arg(&update_script).arg("--in").arg(&design_b).arg("--save").arg(&design_b).arg("--results").output().unwrap();
+    let saved = cli()
+        .env("SOLIDCRAFT_GPU", "cpu")
+        .arg("run")
+        .arg(&update_script)
+        .arg("--in")
+        .arg(&design_b)
+        .arg("--save")
+        .arg(&design_b)
+        .arg("--results")
+        .output()
+        .unwrap();
     assert!(saved.status.success(), "stderr: {}", String::from_utf8_lossy(&saved.stderr));
     let results: Value = serde_json::from_slice(&saved.stdout).unwrap();
     assert_eq!(results[0]["updated"], json!(["Pin"]), "{results}");
@@ -696,7 +732,13 @@ fn the_run_fails_exactly_when_the_measurement_leaves_a_body_out() {
     let dir = Scratch::new();
     let script = dir.unmeasurable_script();
     let step = dir.0.join("part.step");
-    let output = cli().arg("run").arg(&script).arg("--out").arg(&step).output().unwrap();
+    let outputs = crate::cli_support::run_parallel(4, |idx| match idx {
+        0 => cli().arg("run").arg(&script).arg("--out").arg(&step).output().unwrap(),
+        1 => cli().arg("run").arg(&script).arg("--allow-errors").output().unwrap(),
+        2 => cli().arg("eval").arg(&script).output().unwrap(),
+        _ => cli().arg("eval").arg(&script).arg("--allow-errors").output().unwrap(),
+    });
+    let output = &outputs[0];
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     let left_out = report.get("unmeasured_bodies").and_then(Value::as_array).into_iter().flatten().any(|b| b["body"] == "Part");
@@ -711,8 +753,9 @@ fn the_run_fails_exactly_when_the_measurement_leaves_a_body_out() {
         assert_eq!(report["total"]["faces"], 0, "{report}");
         assert!(report["bodies"].as_array().unwrap().iter().any(|b| b["name"] == "Part" && b["error"].is_string()), "{report}");
         // `--quiet` silences the report, not the failure; `--results` prints the steps and fails too.
-        for extra in [&[][..], &["--quiet"][..], &["--results", "--quiet"][..]] {
-            let output = cli().arg("run").arg(&script).args(extra).output().unwrap();
+        let extras: [&[&str]; 3] = [&[][..], &["--quiet"][..], &["--results", "--quiet"][..]];
+        let extra_outs = crate::cli_support::run_parallel(extras.len(), |i| cli().arg("run").arg(&script).args(extras[i]).output().unwrap());
+        for (extra, output) in extras.into_iter().zip(extra_outs) {
             assert_eq!(output.status.code(), Some(1), "{extra:?}");
             assert!(String::from_utf8_lossy(&output.stderr).contains("could not be measured"), "{extra:?}");
         }
@@ -722,25 +765,22 @@ fn the_run_fails_exactly_when_the_measurement_leaves_a_body_out() {
         assert!(stderr.is_empty(), "{stderr}");
     }
     // Asked to check a design that isn't whole on purpose: the report and status 0, and no stderr.
-    let output = cli().arg("run").arg(&script).arg("--allow-errors").output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stderr.is_empty(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(outputs[1].status.success(), "{}", String::from_utf8_lossy(&outputs[1].stderr));
+    assert!(outputs[1].stderr.is_empty(), "{}", String::from_utf8_lossy(&outputs[1].stderr));
     // `eval` follows the same rule, after printing its whole report. It gives an unmeasurable body
     // on the body itself, as its report has no `unmeasured_bodies`.
-    let output = cli().arg("eval").arg(&script).output().unwrap();
-    let eval_report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    let eval_report: Value = serde_json::from_slice(&outputs[2].stdout).unwrap();
+    let stderr = String::from_utf8_lossy(&outputs[2].stderr).to_string();
     let eval_left_out = eval_report["bodies"].as_array().unwrap().iter().any(|b| b["name"] == "Part" && b["error"].is_string());
     if eval_left_out {
-        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert_eq!(outputs[2].status.code(), Some(1), "{stderr}");
         assert!(stderr.contains("could not be measured") && stderr.contains("Part"), "{stderr}");
     } else {
-        assert!(output.status.success(), "{stderr}");
+        assert!(outputs[2].status.success(), "{stderr}");
         assert!(stderr.is_empty(), "{stderr}");
     }
-    let output = cli().arg("eval").arg(&script).arg("--allow-errors").output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(output.stderr.is_empty(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(outputs[3].status.success(), "{}", String::from_utf8_lossy(&outputs[3].stderr));
+    assert!(outputs[3].stderr.is_empty(), "{}", String::from_utf8_lossy(&outputs[3].stderr));
 }
 
 /// A design with a failing timeline feature: `eval` names it on stderr and exits 1. A body the

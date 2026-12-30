@@ -54,8 +54,22 @@ fn parametric_design(scratch: &Scratch) -> PathBuf {
     )
     .unwrap();
     let design = scratch.0.join("parametric.sc");
-    let saved = cli().arg("run").arg(&script).arg("--save").arg(&design).arg("--quiet").output().unwrap();
+    let saved = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--save").arg(&design).arg("--quiet").output().unwrap();
     assert!(saved.status.success(), "{}", String::from_utf8_lossy(&saved.stderr));
+    design
+}
+
+/// Same parametric design saved in-process for non-thumbnail CLI tests (no GPU thumbnail render).
+fn parametric_design_no_thumb(scratch: &Scratch) -> PathBuf {
+    let mut s = crate::cli_support::session();
+    s.run_script(&json!({"commands": [
+        {"command": "parameters.add", "params": {"name": "width", "expression": "20 mm"}},
+        {"command": "parameters.add", "params": {"name": "depth", "expression": "10 mm"}},
+        {"command": "solid.box", "params": {"length": "width", "width": "depth", "height": 5}}
+    ]}))
+    .unwrap();
+    let design = scratch.0.join("parametric.sc");
+    s.execute("file.save_as", &json!({"path": design})).unwrap();
     design
 }
 
@@ -158,7 +172,7 @@ fn an_option_given_twice_is_refused_instead_of_using_the_first() {
 #[test]
 fn check_recipe_and_icon_refuse_what_they_would_leave_out() {
     let dir = Scratch::new("left-out");
-    let design = parametric_design(&dir);
+    let design = parametric_design_no_thumb(&dir);
     let design = design.to_str().unwrap();
     let recipe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/oracle/70-sm-flange-45/recipe.json");
     let recipe = recipe.to_str().unwrap();
@@ -175,14 +189,17 @@ fn check_recipe_and_icon_refuse_what_they_would_leave_out() {
         (&["icon", "--out", png, "--size", "16", "--size", "32"], "icon: --size may be given only once"),
         (&["icon", "--out"], "icon: --out needs a value"),
     ];
-    for (args, expected) in cases {
-        let output = cli().args(args).current_dir(&dir.0).output().unwrap();
+    let outputs = crate::cli_support::run_parallel(cases.len(), |i| {
+        let (args, _) = cases[i];
+        cli().args(args).current_dir(&dir.0).output().unwrap()
+    });
+    for ((args, expected), output) in cases.into_iter().zip(outputs) {
         assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert!(output.stdout.is_empty(), "{args:?}: {}", String::from_utf8_lossy(&output.stdout));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(expected), "{args:?}: {stderr}");
-        assert!(!Path::new(png).exists(), "{args:?}: wrote a file");
     }
+    assert!(!Path::new(png).exists(), "wrote a file");
 }
 
 #[test]
@@ -208,7 +225,7 @@ fn mcp_render_gpu_bridges_to_auto_discovered_running_app_with_note() {
 #[test]
 fn snapshot_accepts_param_and_params_file_overrides() {
     let dir = Scratch::new("snapshot-params");
-    let design = parametric_design(&dir);
+    let design = parametric_design_no_thumb(&dir);
     let before = std::fs::read(&design).unwrap();
     let cam = json!({"target": [20, 5, 2.5], "yaw": 0.6, "pitch": 0.25, "distance": 90}).to_string();
     let snap = |out: &str, extra: &[&str]| {
@@ -282,7 +299,7 @@ fn snapshot_accepts_param_and_params_file_overrides() {
 #[test]
 fn snapshot_refuses_an_out_name_that_is_not_a_png() {
     let dir = Scratch::new("snapshot-out-extension");
-    let design = parametric_design(&dir);
+    let design = parametric_design_no_thumb(&dir);
     let snapshot = |name: &str| {
         let out = dir.0.join(name);
         let output = cli()
@@ -296,17 +313,18 @@ fn snapshot_refuses_an_out_name_that_is_not_a_png() {
             .unwrap();
         (out, output)
     };
-    for name in ["shot.jpg", "shot.txt", "shot"] {
-        let (out, output) = snapshot(name);
+    let names = ["shot.jpg", "shot.txt", "shot", "SHOT.PNG"];
+    let results = crate::cli_support::run_parallel(names.len(), |i| snapshot(names[i]));
+    for (name, (out, output)) in names[..3].iter().zip(&results[..3]) {
         assert_eq!(output.status.code(), Some(1), "{name}: {}", String::from_utf8_lossy(&output.stdout));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("--out must be a .png file"), "{name}: {stderr}");
         assert!(!out.exists(), "{name} was written");
     }
-    let (out, output) = snapshot("SHOT.PNG");
+    let (out, output) = &results[3];
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let bytes = std::fs::read(&out).unwrap();
+    let bytes = std::fs::read(out).unwrap();
     assert!(bytes.starts_with(b"\x89PNG"), "not a PNG");
     assert_eq!(reply["bytes"], bytes.len());
 }
@@ -495,35 +513,46 @@ fn run_chord_controls_mesh_export_and_rejects_invalid_values() {
 fn run_reads_script_from_stdin_dash() {
     let dir = Scratch::new("run-stdin");
     let box_script = json!({"commands": [{"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4}}]}).to_string();
-
-    let measured = json_output(run_with_stdin(&["run", "-"], &box_script));
+    let stl = dir.0.join("stdin.stl");
+    let add_script =
+        json!({"commands": [{"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4, "corner": [100, 0, 0]}}]}).to_string();
+    let outputs = crate::cli_support::run_parallel(7, |idx| match idx {
+        0 => run_with_stdin(&["run", "-"], &box_script),
+        1 => run_with_stdin(&["run", "-", "--results"], &box_script),
+        2 => {
+            let design = parametric_design_no_thumb(&dir);
+            run_with_stdin(&["run", "-", "--in", design.to_str().unwrap(), "--param", "width=30mm"], &add_script)
+        }
+        3 => run_with_stdin(&["run", "-", "--quiet", "--out", stl.to_str().unwrap(), "--chord", "0.1"], &box_script),
+        4 => run_with_stdin(&["run", "-"], "{"),
+        5 => run_with_stdin(&["run", "-", "--script-relative"], &box_script),
+        _ => run_with_stdin(&["run", "-", "--param", "width=30mm"], &box_script),
+    });
+    let mut it = outputs.into_iter();
+    let measured = json_output(it.next().unwrap());
     assert_eq!(measured["body_count"], 1, "{measured}");
     assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6, "{measured}");
 
-    let results = json_output(run_with_stdin(&["run", "-", "--results"], &box_script));
+    let results = json_output(it.next().unwrap());
     assert_eq!(results.as_array().map(Vec::len), Some(1), "{results}");
 
-    let design = parametric_design(&dir);
-    let add_script =
-        json!({"commands": [{"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4, "corner": [100, 0, 0]}}]}).to_string();
-    let on_base = json_output(run_with_stdin(&["run", "-", "--in", design.to_str().unwrap(), "--param", "width=30mm"], &add_script));
+    let on_base = json_output(it.next().unwrap());
     assert_eq!(on_base["body_count"], 2, "{on_base}");
     assert!((on_base["total"]["volume_mm3"].as_f64().unwrap() - 1524.0).abs() < 1e-6, "{on_base}");
 
-    let stl = dir.0.join("stdin.stl");
-    let exported = run_with_stdin(&["run", "-", "--quiet", "--out", stl.to_str().unwrap(), "--chord", "0.1"], &box_script);
+    let exported = it.next().unwrap();
     assert!(exported.status.success(), "{}", String::from_utf8_lossy(&exported.stderr));
     assert!(std::fs::metadata(&stl).unwrap().len() > 0);
 
-    let bad_json = run_with_stdin(&["run", "-"], "{");
+    let bad_json = it.next().unwrap();
     assert_eq!(bad_json.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&bad_json.stderr).contains("stdin:"), "{}", String::from_utf8_lossy(&bad_json.stderr));
 
-    let rel = run_with_stdin(&["run", "-", "--script-relative"], &box_script);
+    let rel = it.next().unwrap();
     assert_eq!(rel.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&rel.stderr).contains("--script-relative"), "{}", String::from_utf8_lossy(&rel.stderr));
 
-    let no_design = run_with_stdin(&["run", "-", "--param", "width=30mm"], &box_script);
+    let no_design = it.next().unwrap();
     assert_eq!(no_design.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&no_design.stderr).contains("--param"), "{}", String::from_utf8_lossy(&no_design.stderr));
 }
@@ -533,18 +562,24 @@ fn exec_supports_optional_in_and_save() {
     let dir = Scratch::new("exec-in-save");
     let base = dir.0.join("base.sc");
     let two = dir.0.join("two.sc");
+    let never = dir.0.join("never.sc");
 
-    let created =
-        json_output(cli().args(["exec", "--save"]).arg(&base).args(["solid.box", r#"{"length":2,"width":3,"height":4}"#]).output().unwrap());
+    let created = json_output(
+        cli()
+            .env("SOLIDCRAFT_GPU", "cpu")
+            .args(["exec", "--save"])
+            .arg(&base)
+            .args(["solid.box", r#"{"length":2,"width":3,"height":4}"#])
+            .output()
+            .unwrap(),
+    );
     assert!(created.is_object(), "{created}");
     assert!(base.is_file());
 
-    let measured = json_output(cli().args(["exec", "--in"]).arg(&base).arg("inspect.measure").output().unwrap());
-    assert_eq!(measured["body_count"], 1, "{measured}");
-    assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6, "{measured}");
-
-    let added = json_output(
-        cli()
+    let wave1 = crate::cli_support::run_parallel(4, |idx| match idx {
+        0 => cli().args(["exec", "--in"]).arg(&base).arg("inspect.measure").output().unwrap(),
+        1 => cli()
+            .env("SOLIDCRAFT_GPU", "cpu")
             .args(["exec", "--in"])
             .arg(&base)
             .arg("--save")
@@ -552,25 +587,37 @@ fn exec_supports_optional_in_and_save() {
             .args(["solid.box", r#"{"length":5,"width":3,"height":4,"corner":[10,0,0]}"#])
             .output()
             .unwrap(),
-    );
+        2 => cli().args(["exec", "--in"]).arg(&base).arg("--save").arg(&never).args(["solid.box", "{bad"]).output().unwrap(),
+        _ => cli().args(["exec", "--unknown", "file.new"]).output().unwrap(),
+    });
+    let mut it = wave1.into_iter();
+    let measured = json_output(it.next().unwrap());
+    assert_eq!(measured["body_count"], 1, "{measured}");
+    assert!((measured["total"]["volume_mm3"].as_f64().unwrap() - 24.0).abs() < 1e-6, "{measured}");
+
+    let added = json_output(it.next().unwrap());
     assert!(added.is_object(), "{added}");
     assert!(two.is_file());
 
-    let measured_two = json_output(cli().args(["exec", "inspect.measure", "--in"]).arg(&two).output().unwrap());
-    assert_eq!(measured_two["body_count"], 2, "{measured_two}");
-    assert!((measured_two["total"]["volume_mm3"].as_f64().unwrap() - 84.0).abs() < 1e-6, "{measured_two}");
-
-    let measured_base = json_output(cli().args(["exec", "--in"]).arg(&base).arg("inspect.measure").output().unwrap());
-    assert_eq!(measured_base["body_count"], 1, "original design must remain untouched");
-
-    let never = dir.0.join("never.sc");
-    let bad = cli().args(["exec", "--in"]).arg(&base).arg("--save").arg(&never).args(["solid.box", "{bad"]).output().unwrap();
+    let bad = it.next().unwrap();
     assert_eq!(bad.status.code(), Some(1));
     assert!(!never.exists());
 
-    let unknown = cli().args(["exec", "--unknown", "file.new"]).output().unwrap();
+    let unknown = it.next().unwrap();
     assert_eq!(unknown.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("exec doesn't take --unknown"));
+
+    let wave2 = crate::cli_support::run_parallel(2, |idx| match idx {
+        0 => cli().args(["exec", "inspect.measure", "--in"]).arg(&two).output().unwrap(),
+        _ => cli().args(["exec", "--in"]).arg(&base).arg("inspect.measure").output().unwrap(),
+    });
+    let mut it2 = wave2.into_iter();
+    let measured_two = json_output(it2.next().unwrap());
+    assert_eq!(measured_two["body_count"], 2, "{measured_two}");
+    assert!((measured_two["total"]["volume_mm3"].as_f64().unwrap() - 84.0).abs() < 1e-6, "{measured_two}");
+
+    let measured_base = json_output(it2.next().unwrap());
+    assert_eq!(measured_base["body_count"], 1, "original design must remain untouched");
 }
 
 /// A run of a design that holds a STEP file keeps the import it converted before it ends, so the
@@ -719,41 +766,50 @@ fn thumbnail_refuses_a_saved_picture_that_does_not_decode() {
 #[test]
 fn thumbnail_refuses_a_link_as_out_and_a_pipe_as_the_design() {
     let dir = Scratch::new("thumbnail-special");
-    let design = parametric_design(&dir);
-    let before = std::fs::read(&design).unwrap();
-    let link = dir.0.join("picture.png");
-    std::os::unix::fs::symlink(&design, &link).unwrap();
-    let output = thumbnail(&design, &link);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("not a regular file"), "{stderr}");
-    assert_eq!(stderr.matches("picture.png").count(), 1, "the message names the file once: {stderr}");
-    assert_eq!(std::fs::read(&design).unwrap(), before, "the design behind the link changed");
-    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
-
-    let pipe = dir.0.join("pipe.sc");
-    assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
-    let out = dir.0.join("from-pipe.png");
-    let output = thumbnail(&pipe, &out);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("pipe.sc") && stderr.contains("not a regular file"), "{stderr}");
-    assert!(!out.exists());
+    crate::cli_support::run_parallel(2, |idx| {
+        if idx == 0 {
+            let design = parametric_design(&dir);
+            let before = std::fs::read(&design).unwrap();
+            let link = dir.0.join("picture.png");
+            std::os::unix::fs::symlink(&design, &link).unwrap();
+            let output = thumbnail(&design, &link);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(1), "{stderr}");
+            assert!(stderr.contains("not a regular file"), "{stderr}");
+            assert_eq!(stderr.matches("picture.png").count(), 1, "the message names the file once: {stderr}");
+            assert_eq!(std::fs::read(&design).unwrap(), before, "the design behind the link changed");
+            assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        } else {
+            let pipe = dir.0.join("pipe.sc");
+            assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+            let out = dir.0.join("from-pipe.png");
+            let output = thumbnail(&pipe, &out);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(1), "{stderr}");
+            assert!(stderr.contains("pipe.sc") && stderr.contains("not a regular file"), "{stderr}");
+            assert!(!out.exists());
+        }
+    });
 }
 
 #[test]
 fn icon_size_that_is_not_a_whole_number_in_range_is_refused_instead_of_replaced() {
     let scratch = Scratch::new("icon-size");
-    let png = scratch.0.join("icon.png");
-    for size in ["abc", "99999", "7", "-5", "1.5", ""] {
-        let output = cli().arg("icon").arg("--out").arg(&png).args(["--size", size]).output().unwrap();
-        assert!(!output.status.success(), "--size `{size}` was accepted");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("--size must be a whole number of pixels from 8 to 2048"), "--size `{size}`: {stderr}");
-        assert!(!png.exists(), "--size `{size}` still wrote a file");
-    }
-    let output = cli().arg("icon").arg("--out").arg(&png).args(["--size", "64"]).output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let bytes = std::fs::read(&png).unwrap();
-    assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 64);
+    let bad_sizes = ["abc", "99999", "7", "-5", "1.5", ""];
+    crate::cli_support::run_parallel(bad_sizes.len() + 1, |idx| {
+        let png = scratch.0.join(format!("icon-{idx}.png"));
+        if idx < bad_sizes.len() {
+            let size = bad_sizes[idx];
+            let output = cli().arg("icon").arg("--out").arg(&png).args(["--size", size]).output().unwrap();
+            assert!(!output.status.success(), "--size `{size}` was accepted");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains("--size must be a whole number of pixels from 8 to 2048"), "--size `{size}`: {stderr}");
+            assert!(!png.exists(), "--size `{size}` still wrote a file");
+        } else {
+            let output = cli().arg("icon").arg("--out").arg(&png).args(["--size", "64"]).output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            let bytes = std::fs::read(&png).unwrap();
+            assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 64);
+        }
+    });
 }

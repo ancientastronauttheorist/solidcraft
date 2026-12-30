@@ -603,9 +603,35 @@ fn a_strict_policy_never_falls_to_the_cpu() {
         let o = crate::cli_support::command().args(["gpu", "--policy", policy]).output().unwrap();
         (o.status.success(), serde_json::from_slice::<Value>(&o.stdout).unwrap_or(Value::Null))
     };
+    enum Job {
+        Survey(bool, Value),
+        Shot(std::process::Output),
+    }
+    let results = crate::cli_support::run_parallel(7, |idx| match idx {
+        0 => {
+            let (f, r) = survey("hardware");
+            Job::Survey(f, r)
+        }
+        1 => Job::Shot(snapshot_under(&dir, &script, "hardware.png", "hardware")),
+        2 => {
+            let (f, r) = survey("software");
+            Job::Survey(f, r)
+        }
+        3 => Job::Shot(snapshot_under(&dir, &script, "software.png", "software")),
+        4 => {
+            let (f, r) = survey("auto");
+            Job::Survey(f, r)
+        }
+        5 => Job::Shot(snapshot_under(&dir, &script, "auto.png", "auto")),
+        _ => {
+            let (f, r) = survey("cpu");
+            Job::Survey(f, r)
+        }
+    });
+    let mut it = results.into_iter();
     for policy in ["hardware", "software"] {
-        let (found, report) = survey(policy);
-        let output = snapshot_under(&dir, &script, &format!("{policy}.png"), policy);
+        let Job::Survey(found, report) = it.next().unwrap() else { unreachable!() };
+        let Job::Shot(output) = it.next().unwrap() else { unreachable!() };
         let stderr = String::from_utf8_lossy(&output.stderr);
         if found {
             assert!(output.status.success(), "{policy}: {stderr}");
@@ -619,13 +645,13 @@ fn a_strict_policy_never_falls_to_the_cpu() {
             assert!(!dir.0.join(format!("{policy}.png")).exists());
         }
     }
-    let (found, report) = survey("auto");
+    let Job::Survey(found, report) = it.next().unwrap() else { unreachable!() };
+    let Job::Shot(output) = it.next().unwrap() else { unreachable!() };
     assert!(found, "auto always lands somewhere: {report}");
-    let output = snapshot_under(&dir, &script, "auto.png", "auto");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(reply["renderer"], report["renderer"], "{reply} vs {report}");
-    let (_, cpu) = survey("cpu");
+    let Job::Survey(_, cpu) = it.next().unwrap() else { unreachable!() };
     assert_eq!((cpu["lands_on"].clone(), cpu["renderer"].clone()), (json!("cpu"), json!("cpu")), "{cpu}");
 }
 

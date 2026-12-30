@@ -570,7 +570,14 @@ fn the_cli_opens_a_newer_design_and_saving_keeps_what_it_cant_read() {
     let source = dir.0.join("newer.json");
     std::fs::write(&source, file.to_string()).unwrap();
 
-    let output = cli().args(["eval"]).arg(&source).output().unwrap();
+    let dest_json = dir.0.join("saved.json");
+    let dest_sc = dir.0.join("saved.sc");
+    let outputs = run_parallel(3, |idx| match idx {
+        0 => cli().args(["eval"]).arg(&source).output().unwrap(),
+        1 => cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(&source).arg("--save").arg(&dest_json).output().unwrap(),
+        _ => cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(&source).arg("--save").arg(&dest_sc).output().unwrap(),
+    });
+    let output = &outputs[0];
     let error = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{error}");
     assert!(error.contains("warning: Saved by a newer SolidCraft") && error.contains("Lattice1"), "{error}");
@@ -579,11 +586,9 @@ fn the_cli_opens_a_newer_design_and_saving_keeps_what_it_cant_read() {
     assert!(reply["newer_file"]["not_understood"][0].as_str().unwrap().contains("gyroid_lattice"), "{reply}");
     assert!(reply["warnings"][0].as_str().unwrap().starts_with("Saved by a newer SolidCraft"), "{reply}");
 
-    for extension in ["json", "sc"] {
-        let destination = dir.0.join(format!("saved.{extension}"));
-        let output = cli().args(["run", "--in"]).arg(&source).arg("--save").arg(&destination).output().unwrap();
+    for (destination, output) in [(&dest_json, &outputs[1]), (&dest_sc, &outputs[2])] {
         assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
-        let saved = io::read_design(&std::fs::read(&destination).unwrap()).unwrap();
+        let saved = io::read_design(&std::fs::read(destination).unwrap()).unwrap();
         assert_eq!(saved.format, newer, "never a lower number");
         let again: Value = serde_json::from_slice(&io::write_design(&saved).unwrap()).unwrap();
         assert_eq!(again["features"].as_array().unwrap().last().unwrap(), &future);
@@ -601,22 +606,29 @@ fn known_pending_concepts_and_released_files_round_trip_with_inert_metadata() {
     released.format_pending.clear();
     let mut experimental = released.clone();
     experimental.format_pending.push("reserved-body-names".into());
+    let mut jobs = Vec::new();
     for (index, mut document) in [current, released, experimental].into_iter().enumerate() {
         document.metadata.0.insert("com.example.tool".into(), json!({"format_pending": ["experimental-card"], "physical_card": {"density": 700}}));
         for (extension, bytes) in [("json", io::write_design(&document).unwrap()), ("solidcraft", io::write_design_container(&document).unwrap())] {
             let source = dir.0.join(format!("supported-{index}.{extension}"));
             let destination = dir.0.join(format!("resaved-{index}.{extension}"));
             std::fs::write(&source, &bytes).unwrap();
-            let output = cli().args(["run", "--in"]).arg(&source).arg("--save").arg(&destination).output().unwrap();
-            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-            let reopened = io::read_design(&std::fs::read(&destination).unwrap()).unwrap();
-            assert_eq!(reopened.metadata, document.metadata);
-            // #4907: `run --save` maps to Save As, and a borrowed design name
-            // follows the destination file's stem instead of keeping the old name.
-            assert_eq!(reopened.name, format!("resaved-{index}"));
-            assert_eq!(reopened.features, document.features);
-            assert_eq!(std::fs::read(&source).unwrap(), bytes);
+            jobs.push((index, document.clone(), source, destination, bytes));
         }
+    }
+    let outputs = run_parallel(jobs.len(), |i| {
+        let (_, _, ref source, ref destination, _) = jobs[i];
+        cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(source).arg("--save").arg(destination).output().unwrap()
+    });
+    for ((index, document, source, destination, bytes), output) in jobs.into_iter().zip(outputs) {
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let reopened = io::read_design(&std::fs::read(&destination).unwrap()).unwrap();
+        assert_eq!(reopened.metadata, document.metadata);
+        // #4907: `run --save` maps to Save As, and a borrowed design name
+        // follows the destination file's stem instead of keeping the old name.
+        assert_eq!(reopened.name, format!("resaved-{index}"));
+        assert_eq!(reopened.features, document.features);
+        assert_eq!(std::fs::read(&source).unwrap(), bytes);
     }
 }
 
@@ -712,8 +724,18 @@ fn results_with_base_design_and_quiet_still_report_and_save() {
     let script = dir.script();
     let base = dir.0.join("base.solidcraft");
     let saved = dir.0.join("combined.solidcraft");
-    json_output(cli().arg("run").arg(&script).arg("--save").arg(&base).output().unwrap());
-    let result = json_output(cli().args(["run", "--results", "--quiet", "--in"]).arg(&base).arg(&script).arg("--save").arg(&saved).output().unwrap());
+    json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--save").arg(&base).output().unwrap());
+    let result = json_output(
+        cli()
+            .env("SOLIDCRAFT_GPU", "cpu")
+            .args(["run", "--results", "--quiet", "--in"])
+            .arg(&base)
+            .arg(&script)
+            .arg("--save")
+            .arg(&saved)
+            .output()
+            .unwrap(),
+    );
     assert_eq!(result.as_array().unwrap().len(), 1);
     assert_eq!(body_count(&saved), 2);
     assert_eq!(body_count(&base), 1);
@@ -863,7 +885,7 @@ fn results_propagate_output_errors() {
     std::fs::write(&blocked, b"not a folder").unwrap();
     for flag in ["--save", "--out"] {
         let path = blocked.join(if flag == "--save" { "box.solidcraft" } else { "box.stl" });
-        let output = cli().arg("run").arg(dir.script()).arg("--results").arg(flag).arg(&path).output().unwrap();
+        let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(dir.script()).arg("--results").arg(flag).arg(&path).output().unwrap();
         assert_eq!(output.status.code(), Some(1));
         assert!(!output.stderr.is_empty());
         assert!(output.stdout.is_empty());
@@ -895,13 +917,17 @@ fn legacy_extension_and_format_tag_still_open() {
     std::fs::write(&legacy, text.replace("\"solidcraft/", "\"solvecraft/")).unwrap();
     assert_eq!(body_count(&legacy), 1);
     let resaved = dir.0.join("resaved.solidcraft");
-    json_output(cli().args(["run", "--in"]).arg(&legacy).arg(dir.script()).arg("--save").arg(&resaved).output().unwrap());
+    json_output(
+        cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(&legacy).arg(dir.script()).arg("--save").arg(&resaved).output().unwrap(),
+    );
     assert_eq!(body_count(&resaved), 2);
     let reopened = solidcraft_engine::io::read_design(&std::fs::read(&resaved).unwrap()).unwrap();
     assert!(reopened.to_json().contains("\"solidcraft/"));
     // `.solidcraft` (before `.sc`) opens as `--in` and as the design to evaluate; `.sc` too.
     let current = dir.0.join("current.sc");
-    json_output(cli().args(["run", "--in"]).arg(&resaved).arg(dir.script()).arg("--save").arg(&current).output().unwrap());
+    json_output(
+        cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(&resaved).arg(dir.script()).arg("--save").arg(&current).output().unwrap(),
+    );
     assert_eq!(body_count(&current), 3);
     assert!(solidcraft_engine::io::is_design_container(&std::fs::read(&current).unwrap()), "a .sc file is a design container");
     // The pre-rename extension is no longer ours, but a container saved under it opens by contents.
@@ -1456,48 +1482,48 @@ fn plugin_approvals_are_kept_between_runs_only_when_asked() {
 fn run_save_warns_when_another_solidcraft_has_the_design_open() {
     let scratch = Scratch::new();
     let script = scratch.script();
-    let design = scratch.0.join("b.sc");
-    let lock = scratch.0.join(".~b.sc.lock");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    let save = || cli().arg("run").arg(&script).arg("--save").arg(&design).arg("--quiet").output().unwrap();
-
-    let none = save();
+    let subdirs = ["none", "open", "stale"].map(|name| {
+        let d = scratch.0.join(name);
+        std::fs::create_dir(&d).unwrap();
+        d
+    });
+    let write_lock = |dir: &Path, refreshed: u64| {
+        let other = json!({"host": "WORKSHOP-PC", "user": "ada", "app": "0.41.0", "pid": 1, "opened": refreshed, "refreshed": refreshed});
+        std::fs::write(dir.join(".~b.sc.lock"), other.to_string()).unwrap();
+    };
+    write_lock(&subdirs[1], now);
+    write_lock(&subdirs[2], now - 3600);
+    let outputs = run_parallel(3, |idx| {
+        let design = subdirs[idx].join("b.sc");
+        let out = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--save").arg(&design).arg("--quiet").output().unwrap();
+        (design, out)
+    });
+    let (_, none) = &outputs[0];
     assert!(none.status.success(), "{}", String::from_utf8_lossy(&none.stderr));
     assert!(none.stderr.is_empty(), "no lock: {}", String::from_utf8_lossy(&none.stderr));
 
-    let held = |refreshed: u64| {
-        let other = json!({"host": "WORKSHOP-PC", "user": "ada", "app": "0.41.0", "pid": 1, "opened": refreshed, "refreshed": refreshed});
-        std::fs::write(&lock, other.to_string()).unwrap();
-    };
-    held(now);
-    std::fs::remove_file(&design).unwrap();
-    let open = save();
+    let (open_design, open) = &outputs[1];
     assert!(open.status.success(), "{}", String::from_utf8_lossy(&open.stderr));
-    assert!(design.exists(), "saved all the same");
+    assert!(open_design.exists(), "saved all the same");
     let warning = String::from_utf8_lossy(&open.stderr);
     assert!(warning.contains("warning") && warning.contains("ada") && warning.contains("WORKSHOP-PC") && warning.contains("0.41.0"), "{warning}");
 
-    held(now - 3600);
-    let stale = save();
+    let (_, stale) = &outputs[2];
     assert!(stale.status.success() && stale.stderr.is_empty(), "a stale lock: {}", String::from_utf8_lossy(&stale.stderr));
 }
 
 /// A saved design whose box is `width` by `depth` by 5 mm (20 by 10 mm to start with).
 fn parametric_design(scratch: &Scratch) -> PathBuf {
-    let script = scratch.0.join("parametric.json");
-    std::fs::write(
-        &script,
-        json!({"commands": [
-            {"command": "parameters.add", "params": {"name": "width", "expression": "20 mm"}},
-            {"command": "parameters.add", "params": {"name": "depth", "expression": "10 mm"}},
-            {"command": "solid.box", "params": {"length": "width", "width": "depth", "height": 5}}
-        ]})
-        .to_string(),
-    )
+    let mut s = crate::cli_support::session();
+    s.run_script(&json!({"commands": [
+        {"command": "parameters.add", "params": {"name": "width", "expression": "20 mm"}},
+        {"command": "parameters.add", "params": {"name": "depth", "expression": "10 mm"}},
+        {"command": "solid.box", "params": {"length": "width", "width": "depth", "height": 5}}
+    ]}))
     .unwrap();
     let design = scratch.0.join("parametric.sc");
-    let saved = cli().arg("run").arg(&script).arg("--save").arg(&design).arg("--quiet").output().unwrap();
-    assert!(saved.status.success(), "{}", String::from_utf8_lossy(&saved.stderr));
+    s.execute("file.save_as", &json!({"path": design})).unwrap();
     design
 }
 
@@ -1510,10 +1536,16 @@ fn run_param_overrides_a_parameter_without_changing_the_file() {
     let scratch = Scratch::new();
     let design = parametric_design(&scratch);
     let before = std::fs::read(&design).unwrap();
-    assert!((volume(&json_output(cli().arg("run").arg(&design).output().unwrap())) - 1000.0).abs() < 1e-6);
-    let changed = json_output(cli().arg("run").arg(&design).args(["--param", "width=30mm"]).output().unwrap());
+    let outputs = run_parallel(3, |idx| match idx {
+        0 => cli().arg("run").arg(&design).output().unwrap(),
+        1 => cli().arg("run").arg(&design).args(["--param", "width=30mm"]).output().unwrap(),
+        _ => cli().arg("eval").arg(&design).args(["--param", "width=30mm"]).output().unwrap(),
+    });
+    let mut it = outputs.into_iter();
+    assert!((volume(&json_output(it.next().unwrap())) - 1000.0).abs() < 1e-6);
+    let changed = json_output(it.next().unwrap());
     assert!((volume(&changed) - 1500.0).abs() < 1e-6, "{changed}");
-    let evaluated = json_output(cli().arg("eval").arg(&design).args(["--param", "width=30mm"]).output().unwrap());
+    let evaluated = json_output(it.next().unwrap());
     assert!((volume(&evaluated) - 1500.0).abs() < 1e-6, "{evaluated}");
     assert_eq!(std::fs::read(&design).unwrap(), before);
 }
@@ -1522,11 +1554,14 @@ fn run_param_overrides_a_parameter_without_changing_the_file() {
 fn run_param_applies_each_override_in_the_order_given() {
     let scratch = Scratch::new();
     let design = parametric_design(&scratch);
-    let both = json_output(cli().arg("run").arg(&design).args(["--param", "width=30mm", "--param", "depth=width / 3"]).output().unwrap());
+    let outputs = run_parallel(2, |idx| match idx {
+        0 => cli().arg("run").arg(&design).args(["--param", "width=30mm", "--param", "depth=width / 3"]).output().unwrap(),
+        _ => cli().arg("run").arg(&design).args(["--param", "width=30mm", "--param", "width=40mm", "--param", "depth=20mm"]).output().unwrap(),
+    });
+    let mut it = outputs.into_iter();
+    let both = json_output(it.next().unwrap());
     assert!((volume(&both) - 1500.0).abs() < 1e-6, "{both}");
-    let again = json_output(
-        cli().arg("run").arg(&design).args(["--param", "width=30mm", "--param", "width=40mm", "--param", "depth=20mm"]).output().unwrap(),
-    );
+    let again = json_output(it.next().unwrap());
     assert!((volume(&again) - 4000.0).abs() < 1e-6, "{again}");
 }
 
@@ -1536,9 +1571,14 @@ fn run_params_file_sets_parameters_and_a_param_after_it_wins() {
     let design = parametric_design(&scratch);
     let file = scratch.0.join("params.json");
     std::fs::write(&file, json!({"width": "30 mm", "depth": 20}).to_string()).unwrap();
-    let set = json_output(cli().arg("run").arg(&design).arg("--params-file").arg(&file).output().unwrap());
+    let outputs = run_parallel(2, |idx| match idx {
+        0 => cli().arg("run").arg(&design).arg("--params-file").arg(&file).output().unwrap(),
+        _ => cli().arg("run").arg(&design).arg("--params-file").arg(&file).args(["--param", "depth=10mm"]).output().unwrap(),
+    });
+    let mut it = outputs.into_iter();
+    let set = json_output(it.next().unwrap());
     assert!((volume(&set) - 3000.0).abs() < 1e-6, "{set}");
-    let over = json_output(cli().arg("run").arg(&design).arg("--params-file").arg(&file).args(["--param", "depth=10mm"]).output().unwrap());
+    let over = json_output(it.next().unwrap());
     assert!((volume(&over) - 1500.0).abs() < 1e-6, "{over}");
 }
 
@@ -1614,13 +1654,14 @@ fn run_param_leaves_a_later_change_in_the_script_alone() {
     ]})
     .to_string();
     std::fs::write(&template, &text).unwrap();
-    let values = |extra: &[&str]| {
+    let vals = run_parallel(2, |idx| {
+        let extra: &[&str] = if idx == 0 { &[] } else { &["--param", "width=100mm"] };
         let results = json_output(cli().arg("run").arg(&template).arg("--results").args(extra).output().unwrap());
         (results[0]["value"].as_f64().unwrap(), results[2]["value"].as_f64().unwrap())
-    };
-    let (first, last) = values(&[]);
+    });
+    let (first, last) = vals[0];
     assert!((first - 20.0).abs() < 1e-9 && (last - 30.0).abs() < 1e-9, "{first} {last}");
-    let (first, last) = values(&["--param", "width=100mm"]);
+    let (first, last) = vals[1];
     assert!((first - 100.0).abs() < 1e-9 && (last - 30.0).abs() < 1e-9, "{first} {last}");
 }
 
@@ -1640,10 +1681,14 @@ fn run_param_splits_overrides_between_the_design_and_the_script_on_top() {
         .to_string(),
     )
     .unwrap();
-    let run = |extra: &[&str]| cli().arg("run").arg(&script).arg("--in").arg(&design).args(extra).output().unwrap();
-    let out = json_output(run(&["--param", "width=30mm", "--param", "lid=3mm"]));
+    let outputs = run_parallel(2, |idx| {
+        let extra: &[&str] = if idx == 0 { &["--param", "width=30mm", "--param", "lid=3mm"] } else { &["--param", "lidd=3mm"] };
+        cli().arg("run").arg(&script).arg("--in").arg(&design).args(extra).output().unwrap()
+    });
+    let mut it = outputs.into_iter();
+    let out = json_output(it.next().unwrap());
     assert!((volume(&out) - 1503.0).abs() < 1e-6, "{out}");
-    let typo = run(&["--param", "lidd=3mm"]);
+    let typo = it.next().unwrap();
     assert!(!typo.status.success());
     let words = String::from_utf8_lossy(&typo.stderr);
     assert!(words.contains("lidd") && words.contains("the design has no parameter"), "{words}");
@@ -1652,18 +1697,27 @@ fn run_param_splits_overrides_between_the_design_and_the_script_on_top() {
 #[test]
 fn run_param_names_an_unknown_parameter_and_a_script_with_no_design() {
     let scratch = Scratch::new();
-    let design = parametric_design(&scratch);
-    let unknown = cli().arg("run").arg(&design).args(["--param", "height_typo=3mm"]).output().unwrap();
+    let script = scratch.script();
+    let bad_0 = scratch.0.join("never-0.sc");
+    let bad_1 = scratch.0.join("never-1.sc");
+    let outputs = run_parallel(3, |idx| match idx {
+        0 => {
+            let design = parametric_design(&scratch);
+            cli().arg("run").arg(&design).args(["--param", "height_typo=3mm"]).output().unwrap()
+        }
+        1 => cli().arg("run").arg(&script).args(["--param", "width=30mm"]).arg("--save").arg(&bad_0).output().unwrap(),
+        // A command script given as `--in` would run as it loads, before the override: refused, and
+        // nothing it would save is written.
+        _ => cli().arg("run").arg("--in").arg(&script).args(["--param", "width=30mm"]).arg("--save").arg(&bad_1).output().unwrap(),
+    });
+    let unknown = &outputs[0];
     assert!(!unknown.status.success());
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("height_typo"), "{}", String::from_utf8_lossy(&unknown.stderr));
-    let bad_name = scratch.0.join("never.sc");
-    let none = cli().arg("run").arg(scratch.script()).args(["--param", "width=30mm"]).arg("--save").arg(&bad_name).output().unwrap();
-    assert!(!none.status.success() && !bad_name.exists());
+    let none = &outputs[1];
+    assert!(!none.status.success() && !bad_0.exists());
     assert!(String::from_utf8_lossy(&none.stderr).contains("--param"), "{}", String::from_utf8_lossy(&none.stderr));
-    // A command script given as `--in` would run as it loads, before the override: refused, and
-    // nothing it would save is written.
-    let as_in = cli().arg("run").arg("--in").arg(scratch.script()).args(["--param", "width=30mm"]).arg("--save").arg(&bad_name).output().unwrap();
-    assert!(!as_in.status.success() && !bad_name.exists());
+    let as_in = &outputs[2];
+    assert!(!as_in.status.success() && !bad_1.exists());
     assert!(String::from_utf8_lossy(&as_in.stderr).contains("--param"), "{}", String::from_utf8_lossy(&as_in.stderr));
 }
 
@@ -1671,7 +1725,6 @@ fn run_param_names_an_unknown_parameter_and_a_script_with_no_design() {
 fn run_param_refuses_malformed_arguments_before_anything_is_written() {
     let scratch = Scratch::new();
     let design = parametric_design(&scratch);
-    let out = scratch.0.join("never.stl");
     let missing = scratch.0.join("missing.json");
     let list = scratch.0.join("list.json");
     std::fs::write(&list, "[1, 2]").unwrap();
@@ -1684,8 +1737,12 @@ fn run_param_refuses_malformed_arguments_before_anything_is_written() {
         vec!["--params-file".into(), missing.into_os_string()],
         vec!["--params-file".into(), list.into_os_string()],
     ];
-    for extra in cases {
-        let output = cli().arg("run").arg(&design).args(&extra).arg("--out").arg(&out).output().unwrap();
+    let outputs = run_parallel(cases.len(), |i| {
+        let out = scratch.0.join(format!("never-{i}.stl"));
+        let output = cli().arg("run").arg(&design).args(&cases[i]).arg("--out").arg(&out).output().unwrap();
+        (out, output)
+    });
+    for (extra, (out, output)) in cases.iter().zip(outputs) {
         assert!(!output.status.success(), "{extra:?} should fail");
         assert!(!String::from_utf8_lossy(&output.stderr).trim().is_empty(), "{extra:?}");
         assert!(!out.exists(), "{extra:?} wrote a file");

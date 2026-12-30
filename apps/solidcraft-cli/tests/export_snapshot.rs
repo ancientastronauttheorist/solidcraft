@@ -21,17 +21,16 @@ impl Scratch {
 
     /// A `w` × 20 × 10 mm block with a 2 mm fillet radius `r` on one edge, saved as a design.
     fn design(&self) -> PathBuf {
-        let script = self.0.join("block.json");
-        let commands = json!({"commands": [
+        let mut s = crate::cli_support::session();
+        s.run_script(&json!({"commands": [
             {"command": "parameters.add", "params": {"name": "w", "expression": "20 mm"}},
             {"command": "parameters.add", "params": {"name": "r", "expression": "2 mm"}},
             {"command": "solid.box", "params": {"length": "w", "width": 20, "height": 10}},
             {"command": "solid.fillet", "params": {"edges": [[10, 0, 10]], "radius": "r"}},
-        ]});
-        std::fs::write(&script, commands.to_string()).unwrap();
+        ]}))
+        .unwrap();
         let saved = self.0.join("block.sc");
-        let out = cli().arg("run").arg(&script).arg("--quiet").arg("--save").arg(&saved).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        s.execute("file.save_as", &json!({"path": saved})).unwrap();
         saved
     }
 }
@@ -142,22 +141,30 @@ fn export_snapshot_applies_suppressions_and_edits() {
     assert!(export(&design, &out, &[]).status.success());
     let plain: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
     let fillet = plain["features"].as_array().unwrap().iter().find(|f| f["kind_name"] == "fillet").unwrap()["id"].as_u64().unwrap();
-    let out = dir.0.join("sharp.json");
-    let r = export(&design, &out, &["--suppress", &format!("F{fillet}")]);
-    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    let sharp: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
-    assert_eq!(sharp["bodies"][0]["faces"].as_array().unwrap().len(), 6);
-    assert_eq!(sharp["edits"][0]["edit"]["suppress"], fillet);
+    let sharp_out = dir.0.join("sharp.json");
     let edits = dir.0.join("edits.json");
     std::fs::write(&edits, r#"[{"partition": {"name": "Mid", "plane": {"point": [5, 0, 0], "normal": [1, 0, 0]}}}]"#).unwrap();
-    let out = dir.0.join("cut.json");
-    let r = export(&design, &out, &["--edits", edits.to_str().unwrap()]);
-    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    let cut: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    let cut_out = dir.0.join("cut.json");
+    let bad_edits = dir.0.join("bad_edits.json");
+    std::fs::write(&bad_edits, r#"[{"explode": 1}]"#).unwrap();
+    let bad_out = dir.0.join("bad.json");
+    let bad_suppress_out = dir.0.join("bad_suppress.json");
+    let suppress_arg = format!("F{fillet}");
+    let outputs = crate::cli_support::run_parallel(4, |idx| match idx {
+        0 => export(&design, &sharp_out, &["--suppress", &suppress_arg]),
+        1 => export(&design, &cut_out, &["--edits", edits.to_str().unwrap()]),
+        2 => export(&design, &bad_out, &["--edits", bad_edits.to_str().unwrap()]),
+        _ => export(&design, &bad_suppress_out, &["--suppress", "Fx"]),
+    });
+    assert!(outputs[0].status.success(), "{}", String::from_utf8_lossy(&outputs[0].stderr));
+    let sharp: Value = serde_json::from_str(&std::fs::read_to_string(&sharp_out).unwrap()).unwrap();
+    assert_eq!(sharp["bodies"][0]["faces"].as_array().unwrap().len(), 6);
+    assert_eq!(sharp["edits"][0]["edit"]["suppress"], fillet);
+    assert!(outputs[1].status.success(), "{}", String::from_utf8_lossy(&outputs[1].stderr));
+    let cut: Value = serde_json::from_str(&std::fs::read_to_string(&cut_out).unwrap()).unwrap();
     assert_eq!(cut["bodies"].as_array().unwrap().len(), 2);
-    std::fs::write(&edits, r#"[{"explode": 1}]"#).unwrap();
-    let out = dir.0.join("bad.json");
-    assert!(!export(&design, &out, &["--edits", edits.to_str().unwrap()]).status.success());
-    assert!(!export(&design, &out, &["--suppress", "Fx"]).status.success());
-    assert!(!out.exists());
+    assert!(!outputs[2].status.success());
+    assert!(!bad_out.exists());
+    assert!(!outputs[3].status.success());
+    assert!(!bad_suppress_out.exists());
 }

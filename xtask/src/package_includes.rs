@@ -200,7 +200,11 @@ pub(super) fn scan(package: &Path, file: &Path, source: &str) -> Result<Vec<Stri
     if !may_have_include_or_path_attr(source) {
         return Ok(Vec::new());
     }
-    let syntax = syn::parse_file(source).map_err(|e| format!("{}: {e}", file.display()))?;
+    let stripped = crate::mesh_decisions::strip_cfg_test_mods(source);
+    if !may_have_include_or_path_attr(&stripped) {
+        return Ok(Vec::new());
+    }
+    let syntax = crate::mesh_decisions::parse_stripped_or_full(&stripped, source).map_err(|e| format!("{}: {e}", file.display()))?;
     let module_dir = file.parent().unwrap_or(package).to_owned();
     let inline_root = match file.file_stem().and_then(|s| s.to_str()) {
         Some("lib" | "main" | "mod") | None => module_dir.clone(),

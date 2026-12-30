@@ -17,7 +17,7 @@ use std::path::Path;
 use syn::visit::{self, Visit};
 
 use crate::app_geometry::{AppCrate, app_crates};
-use crate::mesh_decisions::{module_files_many, relative, test_only};
+use crate::mesh_decisions::{module_files_many, parse_non_test_file, relative, strip_cfg_test_mods, test_only};
 
 pub const NAMES: &str = "xtask/maths-names.txt";
 pub const ALLOW: &str = "xtask/maths-copies.txt";
@@ -87,7 +87,7 @@ fn defined(source: &str) -> Result<Vec<(String, usize)>, String> {
             }
         }
     }
-    let ast = syn::parse_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
+    let ast = parse_non_test_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
     let mut d = Defs(Vec::new());
     d.visit_file(&ast);
     Ok(d.0)
@@ -166,8 +166,12 @@ fn copies(root: &Path, crates: &[AppCrate], names: &BTreeSet<&str>) -> Result<BT
         if !may_define_any(&source, &name_bytes) {
             return Ok::<_, String>(Vec::new());
         }
+        let stripped = strip_cfg_test_mods(&source);
+        if !may_define_any(&stripped, &name_bytes) {
+            return Ok(Vec::new());
+        }
         let mut hits = Vec::new();
-        for (name, line) in defined(&source).map_err(|e| format!("{rel}: {e}"))? {
+        for (name, line) in defined(&stripped).map_err(|e| format!("{rel}: {e}"))? {
             if names.contains(name.as_str()) {
                 hits.push((format!("{rel}:{name}"), line));
             }

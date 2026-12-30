@@ -341,13 +341,14 @@ fn may_have_ui_violation(source: &str) -> bool {
 }
 
 fn violations(source: &str) -> Result<Vec<String>, String> {
-    let ast = syn::parse_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
-    if !may_have_ui_violation(source) {
+    let stripped = crate::mesh_decisions::strip_cfg_test_mods(source);
+    let ast = crate::mesh_decisions::parse_stripped_or_full(&stripped, source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
+    if !may_have_ui_violation(&stripped) {
         return Ok(Vec::new());
     }
     // Collect aliases before visiting calls, also when a use appears after its consumer.
     // `modules`, `aliases`, and `frames` can only be populated when `egui` is referenced.
-    let mut guard = if source.contains("egui") {
+    let mut guard = if stripped.contains("egui") {
         struct Imports(ContainerGuard);
         impl<'ast> Visit<'ast> for Imports {
             fn visit_item(&mut self, item: &'ast syn::Item) {

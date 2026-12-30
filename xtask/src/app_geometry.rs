@@ -65,7 +65,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use syn::visit::{self, Visit};
 
-use crate::mesh_decisions::{modules_of, relative, test_only, type_name};
+use crate::mesh_decisions::{modules_of, parse_non_test_file, relative, test_only, type_name};
 
 pub const LIST: &str = "xtask/app-geometry.txt";
 
@@ -542,15 +542,45 @@ impl Parsed {
             .collect();
         // One round per depth of the module trees: a round's files name the next round's.
         while !next.is_empty() {
-            let mut by_text: HashMap<String, Modules> = HashMap::new();
+            let mut batch_files: Modules = Vec::new();
             for (file, owns) in next.drain(..) {
-                if !seen.insert((file.clone(), owns)) {
-                    continue;
+                if seen.insert((file.clone(), owns)) {
+                    batch_files.push((file, owns));
                 }
-                match std::fs::read_to_string(&file) {
+            }
+            if batch_files.is_empty() {
+                break;
+            }
+            if trees.len() == 1 {
+                batch_files.sort_unstable_by_key(|(f, _)| std::cmp::Reverse(std::fs::metadata(f).map_or(0, |m| m.len())));
+                let results = crate::parallel::map(&batch_files, |(file, owns)| {
+                    let text = match std::fs::read_to_string(file) {
+                        Ok(t) => t,
+                        Err(e) => return ((file.clone(), *owns), Err(format!("{}: {e}", file.display()))),
+                    };
+                    let res = match parse_non_test_file(&text) {
+                        Ok(ast) => Ok((modules_of(&ast, file, *owns), Arc::new(sites_in(&ast)))),
+                        Err(e) => Err(format!("{}: cannot parse Rust source: {e}", file.display())),
+                    };
+                    ((file.clone(), *owns), res)
+                })
+                .unwrap_or_default();
+                for (key, result) in results {
+                    if let Ok((modules, _)) = &result {
+                        next.extend(modules.iter().cloned());
+                    }
+                    out.files.insert(key, result);
+                }
+                continue;
+            }
+            let read_results =
+                crate::parallel::map(&batch_files, |(file, _)| std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display())))
+                    .unwrap_or_default();
+            let mut by_text: HashMap<String, Modules> = HashMap::new();
+            for ((file, owns), res) in batch_files.into_iter().zip(read_results) {
+                match res {
                     Ok(text) => by_text.entry(text).or_default().push((file, owns)),
                     Err(e) => {
-                        let e = format!("{}: {e}", file.display());
                         out.files.insert((file, owns), Err(e));
                     }
                 }
@@ -704,7 +734,7 @@ fn parse_all(texts: &[(String, Modules)]) -> Vec<(ModuleFile, FileResult)> {
     let work = || {
         let mut out = Vec::new();
         while let Some((text, files)) = texts.get(next.fetch_add(1, Ordering::Relaxed)) {
-            match syn::parse_file(text) {
+            match parse_non_test_file(text) {
                 Ok(ast) => {
                     let sites = Arc::new(sites_in(&ast));
                     out.extend(files.iter().map(|(f, owns)| ((f.clone(), *owns), Ok((modules_of(&ast, f, *owns), sites.clone())))));

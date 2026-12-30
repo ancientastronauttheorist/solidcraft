@@ -34,13 +34,13 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
     // Each catalog is parsed and written out again on a core of its own.
     let read = crate::parallel::map(&files, |path| {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let canonical = canonical(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok::<_, String>((text, canonical))
+        let (canonical, messages) = canonical_with_messages(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok::<_, String>((text, canonical, messages))
     })?;
     let mut stale = Vec::new();
-    let mut texts: Vec<(&PathBuf, String)> = Vec::with_capacity(files.len());
+    let mut catalogs: Vec<(&PathBuf, Vec<(String, String)>)> = Vec::with_capacity(files.len());
     for (path, read) in files.iter().zip(read) {
-        let (text, canonical) = read?;
+        let (text, canonical, messages) = read?;
         if canonical != text.replace("\r\n", "\n") {
             if fix {
                 std::fs::write(path, &canonical).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -49,7 +49,7 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
                 stale.push(path.strip_prefix(root).unwrap_or(path).display().to_string());
             }
         }
-        texts.push((path, if fix { canonical } else { text }));
+        catalogs.push((path, messages));
     }
     if !stale.is_empty() {
         return Err(format!(
@@ -57,7 +57,7 @@ pub fn run(root: &Path, fix: bool) -> Result<(), String> {
             stale.join(", ")
         ));
     }
-    check_signs(root, &texts)?;
+    check_signs(root, &catalogs)?;
     check_arrays(root)?;
     let hostile_params = "crates/engine/src/tests.rs";
     let source = std::fs::read_to_string(root.join(hostile_params)).map_err(|e| format!("{hostile_params}: {e}"))?;
@@ -150,14 +150,23 @@ fn check_hostile_param_keys(source: &str) -> Result<(), String> {
 /// A catalog as it should be written: its messages sorted by id, one per line. A repeated id
 /// keeps its last message, the one the app reads.
 pub fn canonical(text: &str) -> Result<String, String> {
+    canonical_with_messages(text).map(|(c, _)| c)
+}
+
+fn canonical_with_messages(text: &str) -> Result<(String, Vec<(String, String)>), String> {
     let map: Map<String, Value> = match serde_json::from_str(text).map_err(|e| e.to_string())? {
         Value::Object(map) => map,
         _ => return Err("a catalog must be a JSON object".into()),
     };
-    if let Some((id, _)) = map.iter().find(|(_, v)| !v.is_string()) {
-        return Err(format!("message `{id}` is not a string"));
+    let mut messages = Vec::with_capacity(map.len());
+    for (id, v) in &map {
+        let Some(s) = v.as_str() else {
+            return Err(format!("message `{id}` is not a string"));
+        };
+        messages.push((id.clone(), s.to_owned()));
     }
-    Ok(serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| e.to_string())? + "\n")
+    let formatted = serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| e.to_string())? + "\n";
+    Ok((formatted, messages))
 }
 
 /// Messages that keep a stand-in, as (locale, id), each with its reason. The list only shrinks: an
@@ -223,45 +232,39 @@ fn stand_ins(text: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 /// Fails on a message with a typed stand-in, in the sorted catalogs `files` and the pending ones.
-fn check_signs(root: &Path, files: &[(&PathBuf, String)]) -> Result<(), String> {
+fn check_signs(root: &Path, files: &[(&PathBuf, Vec<(String, String)>)]) -> Result<(), String> {
     type Messages = BTreeMap<String, String>;
     let dir = root.join(crate::pending::LOCALES_PENDING);
     let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut pending: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
     pending.sort();
     enum Source<'a> {
-        Catalog(&'a PathBuf, &'a str),
+        Catalog(&'a PathBuf, &'a [(String, String)]),
         Pending(&'a PathBuf),
     }
-    let sources: Vec<Source<'_>> = files.iter().map(|(p, t)| Source::Catalog(p, t.as_str())).chain(pending.iter().map(Source::Pending)).collect();
+    let sources: Vec<Source<'_>> = files.iter().map(|(p, m)| Source::Catalog(p, m.as_slice())).chain(pending.iter().map(Source::Pending)).collect();
     let found = crate::parallel::map(&sources, |src| {
-        let (path, pending, owned_text);
-        let text: &str = match src {
-            Source::Catalog(p, t) => {
-                path = *p;
-                pending = false;
-                t
-            }
-            Source::Pending(p) => {
-                path = *p;
-                pending = true;
-                let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
-                owned_text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
-                &owned_text
-            }
-        };
-        let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
-        let catalogs: BTreeMap<String, Messages> = if pending {
-            serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?
-        } else {
-            let locale = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            BTreeMap::from([(locale, serde_json::from_str(text).map_err(|e| format!("{name}: {e}"))?)])
-        };
         let mut found = Vec::new();
-        for (locale, messages) in catalogs {
-            for (id, message) in messages {
-                for (typed, sign) in stand_ins(&message) {
-                    found.push((locale.clone(), id.clone(), format!("{name}: `{id}` ({locale}) has {typed}, write {sign}")));
+        match src {
+            Source::Catalog(path, messages) => {
+                let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
+                let locale = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                for (id, message) in *messages {
+                    for (typed, sign) in stand_ins(message) {
+                        found.push((locale.clone(), id.clone(), format!("{name}: `{id}` ({locale}) has {typed}, write {sign}")));
+                    }
+                }
+            }
+            Source::Pending(path) => {
+                let name = path.strip_prefix(root).unwrap_or(path).display().to_string();
+                let text = std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))?;
+                let catalogs: BTreeMap<String, Messages> = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+                for (locale, messages) in catalogs {
+                    for (id, message) in messages {
+                        for (typed, sign) in stand_ins(&message) {
+                            found.push((locale.clone(), id.clone(), format!("{name}: `{id}` ({locale}) has {typed}, write {sign}")));
+                        }
+                    }
                 }
             }
         }
@@ -429,8 +432,9 @@ impl<'ast> syn::visit::Visit<'ast> for ArrayGuard {
 }
 
 /// Conservative lossless pre-filter for [`ArrayGuard`]: true only if `source` contains a whole-word
-/// `const` or `static` declaration whose type annotation starts with `[` (e.g. `const X: [T; N]`).
-/// Skips files that only have `const fn`, `const` in comments, slice types `&[...]`, or indexing.
+/// `const` or `static` declaration whose type annotation starts with `[` (e.g. `const X: [T; N]`)
+/// and whose initializer spans at least 10 newlines before its terminating `;` (a violation requires
+/// `> 10` lines of entries, so an initializer with `< 10` newlines can never violate).
 fn may_have_array_const_or_static(source: &str) -> bool {
     let b = source.as_bytes();
     let is_id = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
@@ -473,7 +477,48 @@ fn may_have_array_const_or_static(source: &str) -> bool {
                 j += 1;
             }
             if b.get(j) == Some(&b'[') {
-                return true;
+                // Skip past the balanced `[T; N]` type annotation to `=`, then count newlines
+                // until the top-level `;` terminating the initializer (counting inside strings/
+                // comments too is strictly conservative — it can only overcount newlines).
+                let mut depth = 0usize;
+                let mut k = j;
+                while k < b.len() {
+                    match b[k] {
+                        b'[' | b'(' | b'{' => depth += 1,
+                        b']' | b')' | b'}' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                k += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    k += 1;
+                }
+                while k < b.len() && b[k] != b'=' && b[k] != b';' {
+                    k += 1;
+                }
+                if b.get(k) == Some(&b'=') {
+                    k += 1;
+                    let mut newlines = 0usize;
+                    let mut init_depth = 0usize;
+                    while k < b.len() {
+                        match b[k] {
+                            b'\n' => {
+                                newlines += 1;
+                                if newlines >= 10 {
+                                    return true;
+                                }
+                            }
+                            b'[' | b'(' | b'{' => init_depth += 1,
+                            b']' | b')' | b'}' => init_depth = init_depth.saturating_sub(1),
+                            b';' if init_depth == 0 => break,
+                            _ => {}
+                        }
+                        k += 1;
+                    }
+                }
             }
         }
         i += kw_len;
@@ -485,8 +530,12 @@ fn array_violations(source: &str) -> Result<Vec<String>, String> {
     if !may_have_array_const_or_static(source) {
         return Ok(Vec::new());
     }
+    let stripped = crate::mesh_decisions::strip_cfg_test_mods(source);
+    if !may_have_array_const_or_static(&stripped) {
+        return Ok(Vec::new());
+    }
     use syn::visit::Visit;
-    let ast = syn::parse_file(source).map_err(|e| e.to_string())?;
+    let ast = crate::mesh_decisions::parse_stripped_or_full(&stripped, source).map_err(|e| e.to_string())?;
     if test_only(&ast.attrs) {
         return Ok(Vec::new());
     }

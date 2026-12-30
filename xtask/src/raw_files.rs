@@ -14,7 +14,7 @@ use std::path::Path;
 use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 
-use crate::mesh_decisions::{module_files, relative, test_only};
+use crate::mesh_decisions::{module_files, relative, strip_cfg_test_mods, test_only};
 
 pub const LIST: &str = "xtask/raw-files.txt";
 const ENGINE: &str = "crates/engine/src/lib.rs";
@@ -179,7 +179,11 @@ fn raw_calls(source: &str) -> Result<Vec<(usize, String)>, String> {
     if !may_have_raw_call(source) {
         return Ok(Vec::new());
     }
-    let ast = syn::parse_file(source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
+    let stripped = strip_cfg_test_mods(source);
+    if !may_have_raw_call(&stripped) {
+        return Ok(Vec::new());
+    }
+    let ast = crate::mesh_decisions::parse_stripped_or_full(&stripped, source).map_err(|e| format!("cannot parse Rust source: {e}"))?;
     let mut calls = RawCalls::default();
     calls.visit_file(&ast);
     calls.0.sort();

@@ -19,7 +19,8 @@ fn a_tube_measures_the_same_after_a_step_round_trip() {
     let d: [f64; 3] = [9079.496433 - 4805.058271, 0.0, 6471.008415 - 3740.849768];
     let len = (d[0] * d[0] + d[2] * d[2]).sqrt();
     let axis = Vec3::new(d[0] / len, 0.0, d[2] / len);
-    for base in [Vec3::new(0.0, 447.0, 0.0), Vec3::new(4805.058271, 447.0, 3740.849768)] {
+    let bases = [Vec3::new(0.0, 447.0, 0.0), Vec3::new(4805.058271, 447.0, 3740.849768)];
+    crate::run_parallel_ref(&bases, |&base| {
         let outer = cylinder(base, axis, 21.2, len).unwrap();
         let inner = cylinder(Vec3::new(base.x - axis.x, base.y, base.z - axis.z), axis, 18.6, len + 2.0).unwrap();
         let tube = boolean(&outer, &inner, BoolOp::Cut).unwrap().unwrap();
@@ -34,7 +35,7 @@ fn a_tube_measures_the_same_after_a_step_round_trip() {
         let off = ((c.x - b.x).det_powi(2) + (c.y - b.y).det_powi(2) + (c.z - b.z).det_powi(2)).sqrt();
         // At the measure's accuracy (1e-6 of the tube's length); unfixed, thousands of mm off.
         assert!(off < 1e-6 * len, "read back at {base:?}: centre {:?} against {:?}", back.centroid, built.centroid);
-    }
+    });
 }
 
 #[test]

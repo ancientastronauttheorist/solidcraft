@@ -77,28 +77,32 @@ fn a_part_with_bowed_edges_combines_whether_or_not_it_was_measured_before() {
     let base = (20.0239821399 - 12.0432623537) * (27.0980971413 - 16.2619271332);
     let (low, high) = (29.7273617938, 48.0441132107);
     let side = base * (high - 40.0);
+    let mut work = Vec::with_capacity(30);
     for (op, expected) in [(BoolOp::Cut, side), (BoolOp::Intersect, base * (40.0 - low)), (BoolOp::Union, 64_000.0 + side)] {
         for rigor in [Rigor::Certified, Rigor::Fast] {
             for (released, part_measured, box_measured) in
                 [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (true, false, true)]
             {
-                let what = format!("{op:?} {rigor:?}, released {released}, part measured {part_measured}, box measured {box_measured}");
-                let part = step_import(BLOCK).unwrap().bodies.into_iter().next().unwrap().body;
-                if released {
-                    part.release_kernel_form();
-                }
-                let tool = box_solid(Vec3::ZERO, Vec3::new(40.0, 40.0, 40.0)).unwrap();
-                for (body, measured) in [(&part, part_measured), (&tool, box_measured)] {
-                    if measured {
-                        measure_mass(body).unwrap();
-                    }
-                }
-                let (made, _) = with_rigor(rigor, || validating(Validation::EachFeature, || boolean(&part, &tool, op)));
-                let made = made.unwrap_or_else(|e| panic!("{what}: {e}")).unwrap();
-                check_kept(&made).unwrap();
-                let volume = measure_mass(&made).unwrap().volume;
-                assert!((volume - expected).abs() < 1e-5 * expected, "{what}: {volume} for {expected}");
+                work.push((op, expected, rigor, released, part_measured, box_measured));
             }
         }
     }
+    crate::run_parallel(work, |(op, expected, rigor, released, part_measured, box_measured)| {
+        let what = format!("{op:?} {rigor:?}, released {released}, part measured {part_measured}, box measured {box_measured}");
+        let part = step_import(BLOCK).unwrap().bodies.into_iter().next().unwrap().body;
+        if released {
+            part.release_kernel_form();
+        }
+        let tool = box_solid(Vec3::ZERO, Vec3::new(40.0, 40.0, 40.0)).unwrap();
+        for (body, measured) in [(&part, part_measured), (&tool, box_measured)] {
+            if measured {
+                measure_mass(body).unwrap();
+            }
+        }
+        let (made, _) = with_rigor(rigor, || validating(Validation::EachFeature, || boolean(&part, &tool, op)));
+        let made = made.unwrap_or_else(|e| panic!("{what}: {e}")).unwrap();
+        check_kept(&made).unwrap();
+        let volume = measure_mass(&made).unwrap().volume;
+        assert!((volume - expected).abs() < 1e-5 * expected, "{what}: {volume} for {expected}");
+    });
 }

@@ -110,24 +110,27 @@ fn issue_32211_fillet_large_block_near_origin_passes_surface_test_10() {
         ("corner far r=2", [100_000.0, -200_000.0, 50_000.0], 2.0),
         ("corner 0 r=20", [0.0, 0.0, 0.0], 20.0),
     ];
-    let mut failures = Vec::new();
-    for (label, c, r) in cases {
+    let failures: Vec<String> = crate::run_parallel_ref(&cases, |&(label, c, r)| {
         let block = box_solid(Vec3::new(c[0], c[1], c[2]), Vec3::new(c[0] + 60_000.0, c[1] + 40_000.0, c[2] + 25_000.0)).unwrap();
         let rounded = fillet(&block, &edges(c), r).unwrap();
         let sb = smlib_body(&rounded).unwrap();
         let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
         if !report.is_valid() {
-            failures.push(format!("{label}: {}", report.text));
-            continue;
+            return Some(format!("{label}: {}", report.text));
         }
         let want_removed = expected_removed(60_000.0, 40_000.0, 25_000.0, r);
         assert!(!matches_removed(box_vol, want_removed), "{label}: unchanged box must fail");
         let got = sb.volume(1e-7).unwrap();
         if !matches_removed(got, want_removed) {
             let got_removed = box_vol - got;
-            failures.push(format!("{label}: removed={got_removed:.6} vs want={want_removed:.6}"));
+            Some(format!("{label}: removed={got_removed:.6} vs want={want_removed:.6}"))
+        } else {
+            None
         }
-    }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(failures.is_empty(), "#32211 failures:\n{}", failures.join("\n"));
 }
 
@@ -164,8 +167,7 @@ fn issue_32292_fillet_small_shelled_cylinder_far_from_origin() {
         ("far_tilted", far, tilted_axis, tilted_rad, 0.2, 0.3, 0.05, 0.02),
         ("far_smaller", far, Vec3::Z, z_rad, 0.05, 0.08, 0.01, 0.005),
     ];
-    let mut failures = Vec::new();
-    for (label, base, axis, rad_dir, r, h, w, rf) in cases {
+    let failures: Vec<String> = crate::run_parallel_ref(&cases, |&(label, base, axis, rad_dir, r, h, w, rf)| {
         let removed = fillet_removed(r, rf);
         let cup_vol = cup_expected(r, h, w);
         let want_vol = cup_vol - removed;
@@ -179,28 +181,30 @@ fn issue_32292_fillet_small_shelled_cylinder_far_from_origin() {
         let cup_sb = smlib_body(&cup).unwrap();
         let cup_report = cup_sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
         if !cup_report.is_valid() {
-            failures.push(format!("{label}: cup check failed: {}", cup_report.text));
-            continue;
+            return Some(format!("{label}: cup check failed: {}", cup_report.text));
         }
         let edge_pt = base + rad_dir * r;
         let rounded = match fillet(&cup, &[edge_pt], rf) {
             Ok(b) => b,
             Err(e) => {
-                failures.push(format!("{label}: fillet failed: {e}"));
-                continue;
+                return Some(format!("{label}: fillet failed: {e}"));
             }
         };
         let sb = smlib_body(&rounded).unwrap();
         let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
         if !report.is_valid() {
-            failures.push(format!("{label}: check failed: {}", report.text));
-            continue;
+            return Some(format!("{label}: check failed: {}", report.text));
         }
         let got = sb.volume(1e-9).unwrap();
         if !matches_removed(got) || (got - want_vol).abs() > 1e-6 * removed {
-            failures.push(format!("{label}: vol={got:.15} vs want={want_vol:.15} (removed={:.15} vs {removed:.15})", cup_vol - got));
+            Some(format!("{label}: vol={got:.15} vs want={want_vol:.15} (removed={:.15} vs {removed:.15})", cup_vol - got))
+        } else {
+            None
         }
-    }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(failures.is_empty(), "#32292 failures:\n{}", failures.join("\n"));
 }
 

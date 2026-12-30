@@ -208,11 +208,29 @@ fn issue_32354_shell_large_round_far_from_origin() {
     assert!((cone_cap_want - 20_574_874_478_302.67).abs() < 1.0, "{cone_cap_want}");
 
     let far = Vec3::new(100_000.0, -200_000.0, 50_000.0);
-    let mut failures = Vec::new();
+    #[derive(Clone, Copy)]
+    enum Case32354 {
+        Crown(&'static str, f64, f64, f64, f64, f64),
+        ConeCap,
+        Cup(&'static str, f64, f64, f64, f64),
+    }
+    let poses = [("origin", Vec3::ZERO), ("far", far)];
+    // Order heaviest cases (crowns, then cone_cap, then cups) first for balanced work stealing.
+    let mut work = Vec::with_capacity(10);
+    for (pose_name, base) in poses {
+        work.push((pose_name, base, Case32354::Crown("crown_60x40x25", 60_000.0, 40_000.0, 25_000.0, 8_000.0, 2_000.0)));
+        work.push((pose_name, base, Case32354::Crown("crown_30x30x30", 30_000.0, 30_000.0, 30_000.0, 10_000.0, 4_000.0)));
+    }
+    for (pose_name, base) in poses {
+        work.push((pose_name, base, Case32354::ConeCap));
+    }
+    for (pose_name, base) in poses {
+        work.push((pose_name, base, Case32354::Cup("cup_r12000", 20_000.0, 30_000.0, 12_000.0, 2_000.0)));
+        work.push((pose_name, base, Case32354::Cup("cup_r8000", 20_000.0, 30_000.0, 8_000.0, 3_000.0)));
+    }
 
-    for (pose_name, base) in [("origin", Vec3::ZERO), ("far", far)] {
-        // 1. chain.cone_cap.f87c570f6d
-        {
+    let failures: Vec<String> = crate::run_parallel(work, |(pose_name, base, case)| match case {
+        Case32354::ConeCap => {
             let region = Region2 { outer: Loop2::polygon(&[Vec2::ZERO, Vec2::new(r0, 0.0), Vec2::new(r1, h), Vec2::new(0.0, h)]), holes: vec![] };
             let plane = Plane::new(base, Vec3::X, Vec3::Z).unwrap();
             let body = revolve(&plane, &[region], Vec2::ZERO, Vec2::Y, 2.0 * PI).unwrap().pop().unwrap();
@@ -223,23 +241,20 @@ fn issue_32354_shell_large_round_far_from_origin() {
                     let sb = smlib_body(&shelled).unwrap();
                     let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
                     if !report.is_valid() {
-                        failures.push(format!("cone_cap {pose_name}: invalid: {}", report.text));
+                        Some(format!("cone_cap {pose_name}: invalid: {}", report.text))
                     } else {
                         let got = sb.volume(1e-6).unwrap();
                         if !got.is_finite() || (got - cone_cap_want).abs() > 1e-6 * cone_cap_want {
-                            failures.push(format!("cone_cap {pose_name}: vol={got:.6} vs want={cone_cap_want:.6}"));
+                            Some(format!("cone_cap {pose_name}: vol={got:.6} vs want={cone_cap_want:.6}"))
+                        } else {
+                            None
                         }
                     }
                 }
-                Err(e) => failures.push(format!("cone_cap {pose_name}: shell failed: {e}")),
+                Err(e) => Some(format!("cone_cap {pose_name}: shell failed: {e}")),
             }
         }
-
-        // 2 & 3. chain.cup.7783ac64c6 and chain.cup.aa9eef397b
-        for (tag, rc, hc, rhoc, tc) in [
-            ("cup_r12000", 20_000.0_f64, 30_000.0_f64, 12_000.0_f64, 2_000.0_f64),
-            ("cup_r8000", 20_000.0_f64, 30_000.0_f64, 8_000.0_f64, 3_000.0_f64),
-        ] {
+        Case32354::Cup(tag, rc, hc, rhoc, tc) => {
             let want = rounded_cup_vol(rc, hc, rhoc) - rounded_cup_vol(rc - tc, hc - tc, rhoc - tc);
             let body = cylinder(base, Vec3::Z, rc, hc).unwrap();
             let edge_pt = base + Vec3::new(0.6 * rc, 0.8 * rc, 0.0);
@@ -250,23 +265,20 @@ fn issue_32354_shell_large_round_far_from_origin() {
                     let sb = smlib_body(&shelled).unwrap();
                     let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
                     if !report.is_valid() {
-                        failures.push(format!("{tag} {pose_name}: invalid: {}", report.text));
+                        Some(format!("{tag} {pose_name}: invalid: {}", report.text))
                     } else {
                         let got = sb.volume(1e-6).unwrap();
                         if !got.is_finite() || (got - want).abs() > 1e-6 * want {
-                            failures.push(format!("{tag} {pose_name}: vol={got:.6} vs want={want:.6}"));
+                            Some(format!("{tag} {pose_name}: vol={got:.6} vs want={want:.6}"))
+                        } else {
+                            None
                         }
                     }
                 }
-                Err(e) => failures.push(format!("{tag} {pose_name}: shell failed: {e}")),
+                Err(e) => Some(format!("{tag} {pose_name}: shell failed: {e}")),
             }
         }
-
-        // 4 & 5. chain.crown.6ff0ccc699 and chain.crown.f6100599ff
-        for (tag, a, b, c, r, tc) in [
-            ("crown_60x40x25", 60_000.0_f64, 40_000.0_f64, 25_000.0_f64, 8_000.0_f64, 2_000.0_f64),
-            ("crown_30x30x30", 30_000.0_f64, 30_000.0_f64, 30_000.0_f64, 10_000.0_f64, 4_000.0_f64),
-        ] {
+        Case32354::Crown(tag, a, b, c, r, tc) => {
             let want = rounded_crown_vol(a, b, c, r) - rounded_crown_vol(a - 2.0 * tc, b - 2.0 * tc, c - tc, r - tc);
             let body = box_solid(base, base + Vec3::new(a, b, c)).unwrap();
             let uprights = [
@@ -294,18 +306,23 @@ fn issue_32354_shell_large_round_far_from_origin() {
                     let sb = smlib_body(&shelled).unwrap();
                     let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
                     if !report.is_valid() {
-                        failures.push(format!("{tag} {pose_name}: invalid: {}", report.text));
+                        Some(format!("{tag} {pose_name}: invalid: {}", report.text))
                     } else {
                         let got = sb.volume(1e-6).unwrap();
                         if !got.is_finite() || (got - want).abs() > 1e-6 * want {
-                            failures.push(format!("{tag} {pose_name}: vol={got:.6} vs want={want:.6}"));
+                            Some(format!("{tag} {pose_name}: vol={got:.6} vs want={want:.6}"))
+                        } else {
+                            None
                         }
                     }
                 }
-                Err(e) => failures.push(format!("{tag} {pose_name}: shell failed: {e}")),
+                Err(e) => Some(format!("{tag} {pose_name}: shell failed: {e}")),
             }
         }
-    }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
 
     assert!(failures.is_empty(), "#32354 failures:\n{}", failures.join("\n"));
 }
@@ -362,145 +379,80 @@ fn issue_32441_shell_after_step_rounded_hole_and_boss() {
         fillet(&holed, &[Vec3::new(5.0, 0.0, 20.0)], round).unwrap()
     };
 
-    let mut failures = Vec::new();
+    // Build the 6 independent STEP-roundtripped parts concurrently.
+    let parts = crate::run_parallel(vec![0u8, 1, 2, 3, 4, 5], |kind| match kind {
+        0 => step_roundtrip(&make_blind_hole_plate(1.0, 10.0)),
+        1 => step_roundtrip(&make_blind_hole_plate(2.0, 10.0)),
+        2 => step_roundtrip(&make_blind_hole_plate(3.0, 10.0)),
+        3 => step_roundtrip(&make_blind_hole_plate(3.0, 3.0)),
+        4 => {
+            let plate = box_solid(Vec3::new(-20.0, -20.0, 0.0), Vec3::new(20.0, 20.0, 20.0)).unwrap();
+            let cyl = cylinder(Vec3::new(0.0, 0.0, -1.0), Vec3::Z, 5.0, 22.0).unwrap();
+            let holed = boolean(&plate, &cyl, BoolOp::Cut).unwrap().unwrap();
+            let rounded = fillet(&holed, &[Vec3::new(5.0, 0.0, 20.0)], 1.0).unwrap();
+            step_roundtrip(&rounded)
+        }
+        _ => {
+            let plate = box_solid(Vec3::new(-20.0, -20.0, 0.0), Vec3::new(20.0, 20.0, 10.0)).unwrap();
+            let boss = cylinder(Vec3::new(0.0, 0.0, 10.0), Vec3::Z, 6.0, 8.0).unwrap();
+            let joined = boolean(&plate, &boss, BoolOp::Union).unwrap().unwrap();
+            let rounded = fillet(&joined, &[Vec3::new(6.0, 0.0, 18.0)], 1.0).unwrap();
+            step_roundtrip(&rounded)
+        }
+    });
 
-    // First table from #32441: blind hole (r=5, depth=10), rounds 1, 2, 3, closed shell after STEP.
-    let mut blind_r1_part = None;
-    for &(round, walls) in
-        &[(1.0_f64, &[0.5_f64, 0.7, 0.71, 0.8, 0.99, 1.0][..]), (2.0_f64, &[1.4_f64, 1.41, 1.9, 2.0][..]), (3.0_f64, &[2.1_f64, 2.11, 2.9, 3.0][..])]
-    {
-        let part = step_roundtrip(&make_blind_hole_plate(round, 10.0));
+    let mut work: Vec<(usize, Option<Vec3>, f64, f64, String)> = Vec::with_capacity(21);
+    for &(part_idx, round, walls) in &[
+        (0usize, 1.0_f64, &[0.5_f64, 0.7, 0.71, 0.8, 0.99, 1.0][..]),
+        (1usize, 2.0_f64, &[1.4_f64, 1.41, 1.9, 2.0][..]),
+        (2usize, 3.0_f64, &[2.1_f64, 2.11, 2.9, 3.0][..]),
+    ] {
         for &wall in walls {
-            let want = blind_hole_shell_vol(round, wall, 10.0, false, false);
-            match shell(&part, &[], wall) {
-                Ok(shelled) => {
-                    let sb = smlib_body(&shelled).unwrap();
-                    let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                    if report.is_valid() {
-                        let got = sb.volume(1e-7).unwrap();
-                        if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                            failures.push(format!("blind R={round} t={wall}: vol={got:.6} vs want={want:.6}"));
-                        }
-                    } else {
-                        failures.push(format!("blind R={round} t={wall}: invalid: {}", report.text));
-                    }
-                }
-                Err(e) => failures.push(format!("blind R={round} t={wall}: shell failed: {e}")),
-            }
-        }
-        if round == 1.0 {
-            blind_r1_part = Some(part);
+            work.push((part_idx, None, wall, blind_hole_shell_vol(round, wall, 10.0, false, false), format!("blind R={round} t={wall}")));
         }
     }
-
-    // Second table from #32441: shallow blind hole (r=5, depth=3, round=3), closed shell after STEP.
-    // The offset round must continue along its tangent (straight down to the offset floor),
-    // matching the modelled result and the smooth limit from round = 2.99.
-    {
-        let part = step_roundtrip(&make_blind_hole_plate(3.0, 3.0));
-        for &wall in &[0.5_f64, 1.0, 1.4] {
-            let want = blind_hole_shell_vol(3.0, wall, 3.0, false, false);
-            match shell(&part, &[], wall) {
-                Ok(shelled) => {
-                    let sb = smlib_body(&shelled).unwrap();
-                    let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                    if report.is_valid() {
-                        let got = sb.volume(1e-7).unwrap();
-                        if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                            failures.push(format!("shallow R=3 d=3 t={wall}: vol={got:.6} vs want={want:.6}"));
-                        }
-                    } else {
-                        failures.push(format!("shallow R=3 d=3 t={wall}: invalid: {}", report.text));
-                    }
-                }
-                Err(e) => failures.push(format!("shallow R=3 d=3 t={wall}: shell failed: {e}")),
-            }
-        }
+    for &wall in &[0.5_f64, 1.0, 1.4] {
+        work.push((3, None, wall, blind_hole_shell_vol(3.0, wall, 3.0, false, false), format!("shallow R=3 d=3 t={wall}")));
     }
-
-    // Open-bottom and open-top variants at R=1, t=0.8 after STEP.
+    work.push((0, Some(Vec3::new(0.0, 0.0, 0.0)), 0.8, blind_hole_shell_vol(1.0, 0.8, 10.0, false, true), "open-bottom R=1 t=0.8".into()));
+    work.push((0, Some(Vec3::new(15.0, 15.0, 20.0)), 0.8, blind_hole_shell_vol(1.0, 0.8, 10.0, true, false), "open-top R=1 t=0.8".into()));
     {
-        let part = blind_r1_part.unwrap();
-        for (label, open_pt, open_top, open_bottom) in
-            [("open-bottom R=1 t=0.8", Vec3::new(0.0, 0.0, 0.0), false, true), ("open-top R=1 t=0.8", Vec3::new(15.0, 15.0, 20.0), true, false)]
-        {
-            let want = blind_hole_shell_vol(1.0, 0.8, 10.0, open_top, open_bottom);
-            match shell(&part, &[open_pt], 0.8) {
-                Ok(shelled) => {
-                    let sb = smlib_body(&shelled).unwrap();
-                    let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                    if report.is_valid() {
-                        let got = sb.volume(1e-7).unwrap();
-                        if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                            failures.push(format!("{label}: vol={got:.6} vs want={want:.6}"));
-                        }
-                    } else {
-                        failures.push(format!("{label}: invalid: {}", report.text));
-                    }
-                }
-                Err(e) => failures.push(format!("{label}: shell failed: {e}")),
-            }
-        }
-    }
-
-    // Through-hole and round-boss top rim at R=1, t=0.8 after STEP.
-    {
-        let plate = box_solid(Vec3::new(-20.0, -20.0, 0.0), Vec3::new(20.0, 20.0, 20.0)).unwrap();
-        let cyl = cylinder(Vec3::new(0.0, 0.0, -1.0), Vec3::Z, 5.0, 22.0).unwrap();
-        let holed = boolean(&plate, &cyl, BoolOp::Cut).unwrap().unwrap();
-        let rounded = fillet(&holed, &[Vec3::new(5.0, 0.0, 20.0)], 1.0).unwrap();
         let t = 0.8_f64;
         let v_outer = 40.0 * 40.0 * 20.0 - PI * 25.0 * 20.0 - rim_vol(5.0, 1.0);
         let h_in = 20.0 - 2.0 * t;
         let s_in = 40.0 - 2.0 * t;
         let a_in = 5.0 + t;
         let v_in = s_in * s_in * h_in - PI * a_in * a_in * h_in - rim_vol(a_in, 1.0 - t);
-        let want = v_outer - v_in;
-        let part = step_roundtrip(&rounded);
-        match shell(&part, &[], t) {
-            Ok(shelled) => {
-                let sb = smlib_body(&shelled).unwrap();
-                let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                if report.is_valid() {
-                    let got = sb.volume(1e-7).unwrap();
-                    if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                        failures.push(format!("through-hole R=1 t=0.8: vol={got:.6} vs want={want:.6}"));
-                    }
-                } else {
-                    failures.push(format!("through-hole R=1 t=0.8: invalid: {}", report.text));
-                }
-            }
-            Err(e) => failures.push(format!("through-hole R=1 t=0.8: shell failed: {e}")),
-        }
+        work.push((4, None, t, v_outer - v_in, "through-hole R=1 t=0.8".into()));
     }
     {
-        let plate = box_solid(Vec3::new(-20.0, -20.0, 0.0), Vec3::new(20.0, 20.0, 10.0)).unwrap();
-        let boss = cylinder(Vec3::new(0.0, 0.0, 10.0), Vec3::Z, 6.0, 8.0).unwrap();
-        let joined = boolean(&plate, &boss, BoolOp::Union).unwrap().unwrap();
-        let rounded = fillet(&joined, &[Vec3::new(6.0, 0.0, 18.0)], 1.0).unwrap();
         let t = 0.8_f64;
         let v_outer = 40.0 * 40.0 * 10.0 + PI * 36.0 * 8.0 - boss_rim_removed(6.0, 1.0);
         let s_in = 40.0 - 2.0 * t;
         let b_in = 6.0 - t;
         let v_in = s_in * s_in * (10.0 - 2.0 * t) + PI * b_in * b_in * 8.0 - boss_rim_removed(b_in, 1.0 - t);
-        let want = v_outer - v_in;
-        let part = step_roundtrip(&rounded);
-        match shell(&part, &[], t) {
+        work.push((5, None, t, v_outer - v_in, "boss-top R=1 t=0.8".into()));
+    }
+
+    let failures: Vec<String> = crate::run_parallel(work, |(part_idx, open_pt, wall, want, label)| {
+        let open = open_pt.into_iter().collect::<Vec<_>>();
+        match shell(&parts[part_idx], &open, wall) {
             Ok(shelled) => {
                 let sb = smlib_body(&shelled).unwrap();
                 let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
                 if report.is_valid() {
                     let got = sb.volume(1e-7).unwrap();
-                    if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                        failures.push(format!("boss-top R=1 t=0.8: vol={got:.6} vs want={want:.6}"));
-                    }
+                    if !got.is_finite() || (got - want).abs() > 1e-5 * want { Some(format!("{label}: vol={got:.6} vs want={want:.6}")) } else { None }
                 } else {
-                    failures.push(format!("boss-top R=1 t=0.8: invalid: {}", report.text));
+                    Some(format!("{label}: invalid: {}", report.text))
                 }
             }
-            Err(e) => failures.push(format!("boss-top R=1 t=0.8: shell failed: {e}")),
+            Err(e) => Some(format!("{label}: shell failed: {e}")),
         }
-    }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
 
     assert!(failures.is_empty(), "#32441 failures ({}):\n{}", failures.len(), failures.join("\n"));
 }
@@ -559,10 +511,7 @@ fn issue_32555_shell_open_plate_slot_through_rounded_bottom_edge() {
         Vec3::new(-30.0 + k, 20.0 - k, 0.0),
         Vec3::new(30.0 - k, 20.0 - k, 0.0),
     ];
-    let mut step2_cache = std::collections::HashMap::<u64, Body>::new();
-    let mut failures = Vec::new();
-
-    for &(r, h, walls) in &[
+    let groups: &[(f64, f64, &[f64])] = &[
         (2.5_f64, 5.0_f64, &[1.5_f64, 2.2, 2.5, 2.8, 3.2][..]),
         (3.0_f64, 5.0_f64, &[1.5_f64, 2.0, 2.001, 2.2, 2.5, 2.8, 3.2][..]),
         (3.25_f64, 5.0_f64, &[1.5_f64, 2.2, 2.5, 2.8, 3.2][..]),
@@ -573,30 +522,49 @@ fn issue_32555_shell_open_plate_slot_through_rounded_bottom_edge() {
         (3.0_f64, 6.0_f64, &[1.5_f64, 2.5, 3.2][..]),
         (5.0_f64, 7.0_f64, &[1.5_f64, 2.5, 3.2][..]),
         (6.0_f64, 8.0_f64, &[1.5_f64, 2.5, 3.2][..]),
-    ] {
-        let step2 = step2_cache.entry(r.to_bits()).or_insert_with(|| fillet(&step1, &bottom_loop, r).unwrap());
-        let slot = box_solid(Vec3::new(-7.5, -24.0, h), Vec3::new(7.5, -12.0, h + 7.0)).unwrap();
-        let slotted = boolean(step2, &slot, BoolOp::Cut).unwrap().unwrap();
-
-        for &wall in walls {
-            let want = closed_form_vol(r, h, wall);
-            match shell(&slotted, &[Vec3::new(20.0, 10.0, 12.0)], wall) {
-                Ok(shelled) => {
-                    let sb = smlib_body(&shelled).unwrap();
-                    let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                    if !report.is_valid() {
-                        failures.push(format!("r={r} h={h} t={wall}: invalid: {}", report.text));
-                    } else {
-                        let got = sb.volume(1e-6).unwrap();
-                        if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                            failures.push(format!("r={r} h={h} t={wall}: vol={got:.6} vs want={want:.6}"));
-                        }
-                    }
-                }
-                Err(e) => failures.push(format!("r={r} h={h} t={wall}: shell failed: {e}")),
-            }
+    ];
+    let mut unique_rs: Vec<f64> = Vec::new();
+    for &(r, _, _) in groups {
+        if !unique_rs.iter().any(|u| u.to_bits() == r.to_bits()) {
+            unique_rs.push(r);
         }
     }
+    let step2_bodies = crate::run_parallel(unique_rs.clone(), |r| fillet(&step1, &bottom_loop, r).unwrap());
+    let step2_cache: std::collections::HashMap<u64, Body> = unique_rs.into_iter().zip(step2_bodies).map(|(r, b)| (r.to_bits(), b)).collect();
+    let slotted_bodies = crate::run_parallel_ref(groups, |&(r, h, _)| {
+        let step2 = &step2_cache[&r.to_bits()];
+        let slot = box_solid(Vec3::new(-7.5, -24.0, h), Vec3::new(7.5, -12.0, h + 7.0)).unwrap();
+        boolean(step2, &slot, BoolOp::Cut).unwrap().unwrap()
+    });
+    let mut work = Vec::with_capacity(46);
+    for (idx, &(r, h, walls)) in groups.iter().enumerate() {
+        for &wall in walls {
+            work.push((idx, r, h, wall));
+        }
+    }
+    let failures: Vec<String> = crate::run_parallel(work, |(idx, r, h, wall)| {
+        let want = closed_form_vol(r, h, wall);
+        match shell(&slotted_bodies[idx], &[Vec3::new(20.0, 10.0, 12.0)], wall) {
+            Ok(shelled) => {
+                let sb = smlib_body(&shelled).unwrap();
+                let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
+                if !report.is_valid() {
+                    Some(format!("r={r} h={h} t={wall}: invalid: {}", report.text))
+                } else {
+                    let got = sb.volume(1e-6).unwrap();
+                    if !got.is_finite() || (got - want).abs() > 1e-5 * want {
+                        Some(format!("r={r} h={h} t={wall}: vol={got:.6} vs want={want:.6}"))
+                    } else {
+                        None
+                    }
+                }
+            }
+            Err(e) => Some(format!("r={r} h={h} t={wall}: shell failed: {e}")),
+        }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
 
     assert!(failures.is_empty(), "#32555 failures ({}):\n{}", failures.len(), failures.join("\n"));
 }
@@ -654,37 +622,46 @@ fn issue_32553_shell_slot_floor_just_past_round_inset() {
         Vec3::new(-30.0 + k, 20.0 - k, 0.0),
         Vec3::new(30.0 - k, 20.0 - k, 0.0),
     ];
-    let mut failures = Vec::new();
-
-    for &(r, h, walls) in &[
+    let groups: &[(f64, f64, &[f64])] = &[
         (3.5_f64, 5.5_f64, &[2.0_f64, 2.008, 2.009, 2.012][..]),
         (4.0_f64, 6.0_f64, &[2.0_f64, 2.009, 2.0095, 2.01, 2.0105, 2.011][..]),
         (4.5_f64, 6.5_f64, &[2.0_f64, 2.0105, 2.011, 2.012, 2.014][..]),
         (5.0_f64, 7.0_f64, &[2.0_f64, 2.011, 2.012, 2.014][..]),
-    ] {
+    ];
+    let slotted_bodies = crate::run_parallel_ref(groups, |&(r, h, _)| {
         let step2 = fillet(&step1, &bottom_loop, r).unwrap();
         let slot = box_solid(Vec3::new(-7.5, -24.0, h), Vec3::new(7.5, -12.0, h + 7.0)).unwrap();
-        let slotted = boolean(&step2, &slot, BoolOp::Cut).unwrap().unwrap();
-
+        boolean(&step2, &slot, BoolOp::Cut).unwrap().unwrap()
+    });
+    let mut work = Vec::with_capacity(19);
+    for (idx, &(r, h, walls)) in groups.iter().enumerate() {
         for &wall in walls {
-            let want = closed_form_vol(r, h, wall);
-            match shell(&slotted, &[Vec3::new(20.0, 10.0, 12.0)], wall) {
-                Ok(shelled) => {
-                    let sb = smlib_body(&shelled).unwrap();
-                    let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
-                    if !report.is_valid() {
-                        failures.push(format!("r={r} h={h} t={wall}: invalid: {}", report.text));
-                    } else {
-                        let got = sb.volume(1e-6).unwrap();
-                        if !got.is_finite() || (got - want).abs() > 1e-5 * want {
-                            failures.push(format!("r={r} h={h} t={wall}: vol={got:.6} vs want={want:.6}"));
-                        }
-                    }
-                }
-                Err(e) => failures.push(format!("r={r} h={h} t={wall}: shell failed: {e}")),
-            }
+            work.push((idx, r, h, wall));
         }
     }
+    let failures: Vec<String> = crate::run_parallel(work, |(idx, r, h, wall)| {
+        let want = closed_form_vol(r, h, wall);
+        match shell(&slotted_bodies[idx], &[Vec3::new(20.0, 10.0, 12.0)], wall) {
+            Ok(shelled) => {
+                let sb = smlib_body(&shelled).unwrap();
+                let report = sb.check(solidcraft_smlib::CheckLevel::All).unwrap();
+                if !report.is_valid() {
+                    Some(format!("r={r} h={h} t={wall}: invalid: {}", report.text))
+                } else {
+                    let got = sb.volume(1e-6).unwrap();
+                    if !got.is_finite() || (got - want).abs() > 1e-5 * want {
+                        Some(format!("r={r} h={h} t={wall}: vol={got:.6} vs want={want:.6}"))
+                    } else {
+                        None
+                    }
+                }
+            }
+            Err(e) => Some(format!("r={r} h={h} t={wall}: shell failed: {e}")),
+        }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
 
     assert!(failures.is_empty(), "#32553 failures ({}):\n{}", failures.len(), failures.join("\n"));
 }
@@ -745,11 +722,15 @@ fn issue_30027_shell_one_round_a_hair_larger_than_the_wall() {
     assert!((want(3.00002) - 19492.113463101).abs() < 1e-8);
     assert!((want(3.0001) - 19492.107282556).abs() < 1e-8);
     let block = box_solid(Vec3::ZERO, Vec3::new(60.0, 40.0, 25.0)).unwrap();
-    let mut failures = Vec::new();
-    for d in INSIDE_ROUNDS_30027 {
+    let failures: Vec<String> = crate::run_parallel_ref(&INSIDE_ROUNDS_30027, |&d| {
+        let mut local_failures = Vec::new();
         let rounded = fillet(&block, &[Vec3::new(30.0, 0.0, 25.0)], 3.0 + d);
-        shell_30027(&format!("one edge d={d:e}"), rounded, Vec3::new(30.0, 20.0, 0.0), 3.0, want(3.0 + d), &mut failures);
-    }
+        shell_30027(&format!("one edge d={d:e}"), rounded, Vec3::new(30.0, 20.0, 0.0), 3.0, want(3.0 + d), &mut local_failures);
+        local_failures
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(failures.is_empty(), "#30027 one edge, {} of {} refused or wrong:\n{}", failures.len(), INSIDE_ROUNDS_30027.len(), failures.join("\n"));
 }
 
@@ -845,9 +826,6 @@ fn issue_30027_shell_parts_at_scale_1000_with_a_round_a_hair_larger_than_the_wal
     assert!((crown - 18_355_048_041_416.333).abs() < 1e-1, "{crown}");
     assert!((cup - 12_950_687_402_551.517).abs() < 1e-1, "{cup}");
     assert!((cone_cap - 14_855_092_364_045.781).abs() < 1e-1, "{cone_cap}");
-    let mut failures = Vec::new();
-    let cylinder_body = cylinder(Vec3::ZERO, Vec3::Z, 20_000.0, 30_000.0).unwrap();
-    let rounded = fillet(&cylinder_body, &[Vec3::new(12_000.0, 16_000.0, 0.0)], 3000.0001);
     let keeps = |tag: &str, shelled: Option<Body>, want: (usize, usize, usize, usize), rounds: (usize, usize), failures: &mut Vec<String>| {
         if let Some(b) = shelled {
             let got = (b.face_count(), b.edge_count(), b.vertex_count(), b.shell_count());
@@ -870,36 +848,55 @@ fn issue_30027_shell_parts_at_scale_1000_with_a_round_a_hair_larger_than_the_wal
             }
         }
     };
-    let shelled = shell_30027("cup at scale 1000, d=1e-4", rounded, Vec3::new(0.0, 0.0, 30_000.0), 3000.0, cup, &mut failures);
-    keeps("cup at scale 1000", shelled, (7, 10, 6, 1), (1, 0), &mut failures);
-    let region = Region2 {
-        outer: Loop2::polygon(&[Vec2::ZERO, Vec2::new(30_000.0, 0.0), Vec2::new(21_000.0, 40_000.0), Vec2::new(0.0, 40_000.0)]),
-        holes: vec![],
-    };
-    let frustum_body = revolve(&Plane::new(Vec3::ZERO, Vec3::X, Vec3::Z).unwrap(), &[region], Vec2::ZERO, Vec2::Y, 2.0 * PI).unwrap().pop().unwrap();
-    let rounded = fillet(&frustum_body, &[Vec3::new(12_600.0, 16_800.0, 40_000.0)], 2000.0001);
-    let shelled = shell_30027("cone_cap at scale 1000, d=1e-4", rounded, Vec3::ZERO, 2000.0, cone_cap, &mut failures);
-    keeps("cone_cap at scale 1000", shelled, (7, 10, 6, 1), (1, 0), &mut failures);
-    let block = box_solid(Vec3::ZERO, Vec3::new(60_000.0, 40_000.0, 25_000.0)).unwrap();
-    let uprights = [
-        Vec3::new(0.0, 0.0, 12_500.0),
-        Vec3::new(60_000.0, 0.0, 12_500.0),
-        Vec3::new(0.0, 40_000.0, 12_500.0),
-        Vec3::new(60_000.0, 40_000.0, 12_500.0),
-    ];
-    let tops = [
-        Vec3::new(30_000.0, 0.0, 25_000.0),
-        Vec3::new(30_000.0, 40_000.0, 25_000.0),
-        Vec3::new(0.0, 20_000.0, 25_000.0),
-        Vec3::new(60_000.0, 20_000.0, 25_000.0),
-        Vec3::new(3_200.0, 1_600.0, 25_000.0),
-        Vec3::new(3_200.0, 38_400.0, 25_000.0),
-        Vec3::new(56_800.0, 1_600.0, 25_000.0),
-        Vec3::new(56_800.0, 38_400.0, 25_000.0),
-    ];
-    let rounded = fillet(&fillet(&block, &uprights, 8_000.0).unwrap(), &tops, 3000.0001);
-    let shelled = shell_30027("crown at scale 1000, d=1e-4", rounded, Vec3::new(30_000.0, 20_000.0, 0.0), 3_000.0, crown, &mut failures);
-    keeps("crown at scale 1000", shelled, (35, 80, 48, 1), (4, 4), &mut failures);
+    let failures: Vec<String> = crate::run_parallel(vec![0u8, 1, 2], |part| {
+        let mut local_failures = Vec::new();
+        match part {
+            0 => {
+                let block = box_solid(Vec3::ZERO, Vec3::new(60_000.0, 40_000.0, 25_000.0)).unwrap();
+                let uprights = [
+                    Vec3::new(0.0, 0.0, 12_500.0),
+                    Vec3::new(60_000.0, 0.0, 12_500.0),
+                    Vec3::new(0.0, 40_000.0, 12_500.0),
+                    Vec3::new(60_000.0, 40_000.0, 12_500.0),
+                ];
+                let tops = [
+                    Vec3::new(30_000.0, 0.0, 25_000.0),
+                    Vec3::new(30_000.0, 40_000.0, 25_000.0),
+                    Vec3::new(0.0, 20_000.0, 25_000.0),
+                    Vec3::new(60_000.0, 20_000.0, 25_000.0),
+                    Vec3::new(3_200.0, 1_600.0, 25_000.0),
+                    Vec3::new(3_200.0, 38_400.0, 25_000.0),
+                    Vec3::new(56_800.0, 1_600.0, 25_000.0),
+                    Vec3::new(56_800.0, 38_400.0, 25_000.0),
+                ];
+                let rounded = fillet(&fillet(&block, &uprights, 8_000.0).unwrap(), &tops, 3000.0001);
+                let shelled =
+                    shell_30027("crown at scale 1000, d=1e-4", rounded, Vec3::new(30_000.0, 20_000.0, 0.0), 3_000.0, crown, &mut local_failures);
+                keeps("crown at scale 1000", shelled, (35, 80, 48, 1), (4, 4), &mut local_failures);
+            }
+            1 => {
+                let cylinder_body = cylinder(Vec3::ZERO, Vec3::Z, 20_000.0, 30_000.0).unwrap();
+                let rounded = fillet(&cylinder_body, &[Vec3::new(12_000.0, 16_000.0, 0.0)], 3000.0001);
+                let shelled = shell_30027("cup at scale 1000, d=1e-4", rounded, Vec3::new(0.0, 0.0, 30_000.0), 3000.0, cup, &mut local_failures);
+                keeps("cup at scale 1000", shelled, (7, 10, 6, 1), (1, 0), &mut local_failures);
+            }
+            _ => {
+                let region = Region2 {
+                    outer: Loop2::polygon(&[Vec2::ZERO, Vec2::new(30_000.0, 0.0), Vec2::new(21_000.0, 40_000.0), Vec2::new(0.0, 40_000.0)]),
+                    holes: vec![],
+                };
+                let frustum_body =
+                    revolve(&Plane::new(Vec3::ZERO, Vec3::X, Vec3::Z).unwrap(), &[region], Vec2::ZERO, Vec2::Y, 2.0 * PI).unwrap().pop().unwrap();
+                let rounded = fillet(&frustum_body, &[Vec3::new(12_600.0, 16_800.0, 40_000.0)], 2000.0001);
+                let shelled = shell_30027("cone_cap at scale 1000, d=1e-4", rounded, Vec3::ZERO, 2000.0, cone_cap, &mut local_failures);
+                keeps("cone_cap at scale 1000", shelled, (7, 10, 6, 1), (1, 0), &mut local_failures);
+            }
+        }
+        local_failures
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(failures.is_empty(), "#30027 at scale 1000, {} of 3 refused or wrong:\n{}", failures.len(), failures.join("\n"));
 }
 
@@ -938,17 +935,45 @@ fn issue_30027_shell_corpus_parts_with_a_round_a_hair_larger_than_the_wall() {
         Vec3::new(56.8, 1.6, 25.0),
         Vec3::new(56.8, 38.4, 25.0),
     ];
-    let mut failures = Vec::new();
-    for d in INSIDE_ROUNDS_30027 {
-        let rounded = fillet(&block, &uprights, 3.0 + d);
-        shell_30027(&format!("tray d={d:e}"), rounded, Vec3::new(52.5, 20.0, 25.0), 3.0, tray(3.0 + d, 3.0), &mut failures);
-        let rounded = fillet(&cylinder_body, &[Vec3::new(12.0, 16.0, 0.0)], 3.0 + d);
-        shell_30027(&format!("cup d={d:e}"), rounded, Vec3::new(0.0, 0.0, 30.0), 3.0, cup(20.0, 30.0, 3.0 + d) - cup(17.0, 27.0, d), &mut failures);
-        let rounded = fillet(&frustum_body, &[Vec3::new(12.6, 16.8, 40.0)], tc + d);
-        shell_30027(&format!("cone_cap d={d:e}"), rounded, Vec3::ZERO, tc, cone_cap(d), &mut failures);
-        let rounded = fillet(&crown_uprights, &crown_tops, 3.0 + d);
-        shell_30027(&format!("crown d={d:e}"), rounded, Vec3::new(30.0, 20.0, 0.0), 3.0, crown(3.0 + d, 3.0), &mut failures);
+    let mut work = Vec::with_capacity(4 * INSIDE_ROUNDS_30027.len());
+    // Order heaviest parts (crown, cone_cap, cup, tray) first for balanced work stealing.
+    for part in [3u8, 2, 1, 0] {
+        for d in INSIDE_ROUNDS_30027 {
+            work.push((part, d));
+        }
     }
+    let failures: Vec<String> = crate::run_parallel(work, |(part, d)| {
+        let mut local_failures = Vec::new();
+        match part {
+            0 => {
+                let rounded = fillet(&block, &uprights, 3.0 + d);
+                shell_30027(&format!("tray d={d:e}"), rounded, Vec3::new(52.5, 20.0, 25.0), 3.0, tray(3.0 + d, 3.0), &mut local_failures);
+            }
+            1 => {
+                let rounded = fillet(&cylinder_body, &[Vec3::new(12.0, 16.0, 0.0)], 3.0 + d);
+                shell_30027(
+                    &format!("cup d={d:e}"),
+                    rounded,
+                    Vec3::new(0.0, 0.0, 30.0),
+                    3.0,
+                    cup(20.0, 30.0, 3.0 + d) - cup(17.0, 27.0, d),
+                    &mut local_failures,
+                );
+            }
+            2 => {
+                let rounded = fillet(&frustum_body, &[Vec3::new(12.6, 16.8, 40.0)], tc + d);
+                shell_30027(&format!("cone_cap d={d:e}"), rounded, Vec3::ZERO, tc, cone_cap(d), &mut local_failures);
+            }
+            _ => {
+                let rounded = fillet(&crown_uprights, &crown_tops, 3.0 + d);
+                shell_30027(&format!("crown d={d:e}"), rounded, Vec3::new(30.0, 20.0, 0.0), 3.0, crown(3.0 + d, 3.0), &mut local_failures);
+            }
+        }
+        local_failures
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(
         failures.is_empty(),
         "#30027 corpus parts, {} of {} refused or wrong:\n{}",

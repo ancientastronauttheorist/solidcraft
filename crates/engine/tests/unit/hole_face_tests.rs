@@ -2105,15 +2105,18 @@ fn holes_drilled_out_from_a_tubes_axis_start_on_its_bore() {
         run(s, "sketch.point", json!({"point": [0, 0]}));
         run(s, "sketch.finish", json!({}));
     };
-    for mirrored in [true, false] {
-        let mut s = crate::session();
-        run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Rings"}));
-        run(&mut s, "sketch.circle.center", json!({"center": [0, 0], "radius": ri}));
-        run(&mut s, "sketch.circle.center", json!({"center": [0, 0], "radius": ro}));
-        run(&mut s, "sketch.finish", json!({}));
-        run(&mut s, "solid.extrude", json!({"sketch": "Rings", "distance": 450, "distance2": 450, "body_name": "Tube"}));
-        sketch(&mut s, s2, "Out");
-        run(&mut s, "solid.hole", json!({"sketch": "Out", "diameter": "4 mm", "type": "drilled", "tip_angle": "118 deg", "name": "H1"}));
+    let mut base = crate::session();
+    run(&mut base, "sketch.create", json!({"plane": "XY", "name": "Rings"}));
+    run(&mut base, "sketch.circle.center", json!({"center": [0, 0], "radius": ri}));
+    run(&mut base, "sketch.circle.center", json!({"center": [0, 0], "radius": ro}));
+    run(&mut base, "sketch.finish", json!({}));
+    run(&mut base, "solid.extrude", json!({"sketch": "Rings", "distance": 450, "distance2": 450, "body_name": "Tube"}));
+    sketch(&mut base, s2, "Out");
+    run(&mut base, "solid.hole", json!({"sketch": "Out", "diameter": "4 mm", "type": "drilled", "tip_angle": "118 deg", "name": "H1"}));
+    let modes = [true, false];
+    crate::run_parallel(modes.len(), |i| {
+        let mirrored = modes[i];
+        let mut s = base.scratch();
         if mirrored {
             run(&mut s, "solid.mirror", json!({"features": ["H1"], "plane": {"origin": [0, 0, 0], "normal": [-s2, s2, 0]}}));
         } else {
@@ -2124,7 +2127,7 @@ fn holes_drilled_out_from_a_tubes_axis_start_on_its_bore() {
         assert!((vol - expected).abs() < 1e-3, "mirrored {mirrored}: volume {vol}, expected {expected}");
         let faces = run(&mut s, "model.faces", json!({"body": "Tube"}))["faces"].as_array().map_or(0, Vec::len);
         assert_eq!(faces, 6, "mirrored {mirrored}: the tube's 4 faces and one bore per hole");
-    }
+    });
 }
 
 /// Mirrored parts at `x = +407` and `x = -407` (and `x = 0..100` vs `x = -100..0`) drilled from
@@ -3071,8 +3074,9 @@ fn an_outward_hole_direction_on_a_revolved_tube_is_mirrored_into_the_face() {
     let removed = std::f64::consts::PI * r * r * drilled_depth;
     let tube = std::f64::consts::PI * (ro * ro - ri * ri) * 10.0;
     let remaining = tube - removed;
-    let mut bad = String::new();
-    for seam in [0.0_f64, 1.0, 30.0, 120.0, 200.0] {
+    let seams = [0.0_f64, 1.0, 30.0, 120.0, 200.0];
+    let bads = crate::run_parallel(seams.len(), |i| {
+        let seam = seams[i];
         let mut s = crate::session();
         let rad = seam.to_radians();
         let (c, sn) = (rad.det_cos(), rad.det_sin());
@@ -3112,9 +3116,12 @@ fn an_outward_hole_direction_on_a_revolved_tube_is_mirrored_into_the_face() {
         let vol = volume(&mut s);
         let msg = said(&s, "Hole");
         if (vol - remaining).abs() >= 1e-3 || msg.contains("the hole removes no material") {
-            bad.push_str(&format!("S = {seam}: volume {vol}, expected {remaining}; {msg}\n"));
+            Some(format!("S = {seam}: volume {vol}, expected {remaining}; {msg}\n"))
+        } else {
+            None
         }
-    }
+    });
+    let bad: String = bads.into_iter().flatten().collect();
     assert!(bad.is_empty(), "{bad}");
 }
 
@@ -3135,15 +3142,18 @@ fn an_outward_hole_direction_on_a_revolved_tube_is_mirrored_into_the_face() {
 /// 0.39 = 301.41. The 300.53 that main gives came from a tilted mesh-facet normal off the cone.
 #[test]
 fn a_hole_at_a_cone_apex_beside_another_bodys_face_is_accepted() {
-    for dir in [Some([1.0, 0.0, 0.0]), Some([-1.0, 0.0, 0.0]), None, Some([0.0, 0.0, 1.0])] {
-        let mut s = crate::session();
-        run(&mut s, "solid.cone", json!({"radius": 5, "top_radius": 0, "height": 10, "body_name": "Cone"}));
-        run(&mut s, "solid.box", json!({"length": 10, "width": 2, "height": 2, "corner": [-10, -1, 9], "body_name": "Under"}));
+    let mut base = crate::session();
+    run(&mut base, "solid.cone", json!({"radius": 5, "top_radius": 0, "height": 10, "body_name": "Cone"}));
+    run(&mut base, "solid.box", json!({"length": 10, "width": 2, "height": 2, "corner": [-10, -1, 9], "body_name": "Under"}));
+    let before = [body_volume(&mut base, "Cone"), body_volume(&mut base, "Under")];
+    let dirs = [Some([1.0, 0.0, 0.0]), Some([-1.0, 0.0, 0.0]), None, Some([0.0, 0.0, 1.0])];
+    crate::run_parallel(dirs.len(), |i| {
+        let dir = dirs[i];
+        let mut s = base.scratch();
         let mut hole = json!({"position": [0, 0, 10], "diameter": 1, "depth": 2, "name": "H"});
         if let Some(d) = dir {
             hole["direction"] = json!(d);
         }
-        let before = [body_volume(&mut s, "Cone"), body_volume(&mut s, "Under")];
         run(&mut s, "solid.hole", hole);
         // An outward direction is mirrored only in a design saved before this change.
         let mut s = saved_before_this_change(&s);
@@ -3156,7 +3166,7 @@ fn a_hole_at_a_cone_apex_beside_another_bodys_face_is_accepted() {
             assert!(cut[0] > 0.0 && cut[0] < 0.033, "the cone loses a sliver of its tip, direction {dir:?}: {cut:?}");
             assert!((volume(&mut s) - 300.2).abs() < 0.01, "301.80 - 1.60, direction {dir:?}");
         }
-    }
+    });
 }
 
 // An explicit direction that points away from the face is kept in a design made now: the hole
@@ -3550,58 +3560,65 @@ fn radial_hole_and_counterbore_from_concave_tube_bore_open_mouth_lips() {
         run(s, "solid.extrude", json!({"sketch": "Rings", "distance": height, "body_name": "Tube"}));
     };
 
-    // 1. Exact #10696 tube bore repro: R15 / Ø10 tube, Ø8 radial hole from bore wall.
-    let mut s = crate::session();
-    make_tube(&mut s, 30.0);
-    let base = body_volume(&mut s, "Tube");
-    run(&mut s, "solid.hole", json!({"position": [5, 0, 15], "direction": [1, 0, 0], "diameter": 8, "name": "H"}));
-    assert_eq!(said(&s, "H"), "");
-    assert!(s.model.state().body("Tube").unwrap().body.validity().is_empty());
-    let n = 20_000;
-    let dy_step = 8.0 / n as f64;
-    let expected: f64 = (0..n)
-        .map(|i| {
-            let y = -4.0 + (i as f64 + 0.5) * dy_step;
-            let chord_z = 2.0 * (16.0 - y * y).sqrt();
-            let len_x = (r_out * r_out - y * y).sqrt() - (r_in * r_in - y * y).sqrt();
-            chord_z * len_x * dy_step
-        })
-        .sum();
-    let cut = base - body_volume(&mut s, "Tube");
-    assert!((cut - expected).abs() < 0.05, "removed {cut} mm³, expected {expected} mm³");
-    for (x, y, z) in [(4.5, 3.8, 15.0), (4.5, -3.8, 15.0), (4.5, 0.0, 18.8), (4.5, 0.0, 11.2)] {
-        assert!(!solid_at(&s, x, y, z), "mouth lip remained at ({x}, {y}, {z})");
-    }
-    assert!(solid_at(&s, -10.0, 0.0, 15.0), "opposite wall of tube stays solid");
+    let mut base_30 = crate::session();
+    make_tube(&mut base_30, 30.0);
+    let base = body_volume(&mut base_30, "Tube");
 
-    // 2. Concave counterbore from inside the bore: rim lips open cleanly.
-    let mut s = crate::session();
-    make_tube(&mut s, 30.0);
-    run(
-        &mut s,
-        "solid.hole",
-        json!({
-            "position": [5, 0, 15],
-            "direction": [1, 0, 0],
-            "type": "counterbore",
-            "diameter": 4,
-            "cb_diameter": 8,
-            "cb_depth": 4,
-            "depth": 10,
-            "name": "CB",
-        }),
-    );
-    assert_eq!(said(&s, "CB"), "");
-    assert!(!solid_at(&s, 4.5, 3.8, 15.0) && !solid_at(&s, 4.5, -3.8, 15.0) && !solid_at(&s, 11.0, 0.0, 15.0));
-    assert!(solid_at(&s, -10.0, 0.0, 15.0));
-
-    // 3. Long tube (size * 0.01 + rise > 2 * R_in): run-on still protects the opposite bore wall.
-    let mut s = crate::session();
-    make_tube(&mut s, 900.0);
-    run(&mut s, "solid.hole", json!({"position": [5, 0, 450], "direction": [1, 0, 0], "diameter": 8, "name": "Long"}));
-    assert_eq!(said(&s, "Long"), "");
-    assert!(!solid_at(&s, 4.5, 3.8, 450.0) && !solid_at(&s, 4.5, -3.8, 450.0));
-    assert!(solid_at(&s, -5.5, 0.0, 450.0), "opposite wall of long tube must remain uncut");
+    crate::run_parallel(3, |case| match case {
+        0 => {
+            // 1. Exact #10696 tube bore repro: R15 / Ø10 tube, Ø8 radial hole from bore wall.
+            let mut s = base_30.scratch();
+            run(&mut s, "solid.hole", json!({"position": [5, 0, 15], "direction": [1, 0, 0], "diameter": 8, "name": "H"}));
+            assert_eq!(said(&s, "H"), "");
+            assert!(s.model.state().body("Tube").unwrap().body.validity().is_empty());
+            let n = 20_000;
+            let dy_step = 8.0 / n as f64;
+            let expected: f64 = (0..n)
+                .map(|i| {
+                    let y = -4.0 + (i as f64 + 0.5) * dy_step;
+                    let chord_z = 2.0 * (16.0 - y * y).sqrt();
+                    let len_x = (r_out * r_out - y * y).sqrt() - (r_in * r_in - y * y).sqrt();
+                    chord_z * len_x * dy_step
+                })
+                .sum();
+            let cut = base - body_volume(&mut s, "Tube");
+            assert!((cut - expected).abs() < 0.05, "removed {cut} mm³, expected {expected} mm³");
+            for (x, y, z) in [(4.5, 3.8, 15.0), (4.5, -3.8, 15.0), (4.5, 0.0, 18.8), (4.5, 0.0, 11.2)] {
+                assert!(!solid_at(&s, x, y, z), "mouth lip remained at ({x}, {y}, {z})");
+            }
+            assert!(solid_at(&s, -10.0, 0.0, 15.0), "opposite wall of tube stays solid");
+        }
+        1 => {
+            // 2. Concave counterbore from inside the bore: rim lips open cleanly.
+            let mut s = base_30.scratch();
+            run(
+                &mut s,
+                "solid.hole",
+                json!({
+                    "position": [5, 0, 15],
+                    "direction": [1, 0, 0],
+                    "type": "counterbore",
+                    "diameter": 4,
+                    "cb_diameter": 8,
+                    "cb_depth": 4,
+                    "depth": 10,
+                    "name": "CB",
+                }),
+            );
+            assert_eq!(said(&s, "CB"), "");
+            assert!(!solid_at(&s, 4.5, 3.8, 15.0) && !solid_at(&s, 4.5, -3.8, 15.0) && !solid_at(&s, 11.0, 0.0, 15.0));
+            assert!(solid_at(&s, -10.0, 0.0, 15.0));
+        }
+        _ => {
+            // 3. Long tube (size * 0.01 + rise > 2 * R_in): run-on still protects the opposite bore wall.
+            let mut s = crate::session();
+            make_tube(&mut s, 900.0);
+            run(&mut s, "solid.hole", json!({"position": [5, 0, 450], "direction": [1, 0, 0], "diameter": 8, "name": "Long"}));
+            assert_eq!(said(&s, "Long"), "");
+            assert!(!solid_at(&s, 4.5, 3.8, 450.0) && !solid_at(&s, 4.5, -3.8, 450.0));
+            assert!(solid_at(&s, -5.5, 0.0, 450.0), "opposite wall of long tube must remain uncut");
+        }
+    });
 }
 
 /// #10696 (concave inside fillet): holes drilled into a stepped block's R5 inside fillet—both

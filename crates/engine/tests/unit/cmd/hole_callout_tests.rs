@@ -1484,12 +1484,14 @@ fn blind_copies_on_a_cone_side_all_count_at_any_pattern_angle() {
     // The cone is R20 at z = 0 and R5 at z = 30, so its side is at radius 20 - z / 2 = 12 at z = 16.
     // A Ø4 hole 6 deep from there has its floor at z = 10. A pattern about the cone's own axis turns
     // the hole about the cone's axis of symmetry: every copy is the same cut on the same surface.
-    for (count, angle, expected) in
-        [(2, Some("120 deg"), "2× ⌀4.00 ↧ 6.00"), (2, Some("90 deg"), "2× ⌀4.00 ↧ 6.00"), (3, None, "3× ⌀4.00 ↧ 6.00"), (6, None, "6× ⌀4.00 ↧ 6.00")]
-    {
-        let mut s = crate::session();
-        run(&mut s, "solid.cone", json!({"radius": 20, "top_radius": 5, "height": 30, "body_name": "Cone"}));
-        run(&mut s, "solid.hole", json!({"position": [12, 0, 16], "diameter": 4, "depth": 6, "direction": [0, 0, -1], "name": "Cn"}));
+    let mut base = crate::session();
+    run(&mut base, "solid.cone", json!({"radius": 20, "top_radius": 5, "height": 30, "body_name": "Cone"}));
+    run(&mut base, "solid.hole", json!({"position": [12, 0, 16], "diameter": 4, "depth": 6, "direction": [0, 0, -1], "name": "Cn"}));
+    let cases =
+        [(2, Some("120 deg"), "2× ⌀4.00 ↧ 6.00"), (2, Some("90 deg"), "2× ⌀4.00 ↧ 6.00"), (3, None, "3× ⌀4.00 ↧ 6.00"), (6, None, "6× ⌀4.00 ↧ 6.00")];
+    crate::run_parallel(cases.len(), |i| {
+        let (count, angle, expected) = cases[i];
+        let mut s = base.scratch();
         let mut p = json!({"features": ["Cn"], "axis": "Z", "count": count});
         if let Some(a) = angle {
             p["angle"] = json!(a);
@@ -1498,7 +1500,7 @@ fn blind_copies_on_a_cone_side_all_count_at_any_pattern_angle() {
         let c = callout(&mut s, "Cn");
         assert_eq!(c["status"], "resolved", "{count} {angle:?}: {c}");
         assert_eq!(lines(&c), [expected], "{count} {angle:?}: {c}");
-    }
+    });
 }
 
 #[test]
@@ -1726,10 +1728,13 @@ fn blind_copies_in_a_torus_read_their_depth_from_the_tube() {
     // the tube at z = sqrt(6^2 - 1.1896^2) = 5.8809: the copy is drilled 4 below that, to 1.8809 (the
     // floor of the copy is there in the model). Both are 4 deep below their own start faces.
     // Moved 5 or 9 along Y in place of 7, the same working gives the floor 4 below the tube there.
-    for k in [5.0_f64, 7.0, 9.0] {
-        let mut s = crate::session();
-        run(&mut s, "solid.torus", json!({"major": 20, "minor": 6, "center": [0, 0, 0], "body_name": "Ring"}));
-        run(&mut s, "solid.hole", json!({"position": [20, 0, 6], "diameter": 3, "depth": 4, "direction": [0, 0, -1], "name": "Tor"}));
+    let mut base = crate::session();
+    run(&mut base, "solid.torus", json!({"major": 20, "minor": 6, "center": [0, 0, 0], "body_name": "Ring"}));
+    run(&mut base, "solid.hole", json!({"position": [20, 0, 6], "diameter": 3, "depth": 4, "direction": [0, 0, -1], "name": "Tor"}));
+    let ks = [5.0_f64, 7.0, 9.0];
+    crate::run_parallel(ks.len(), |i| {
+        let k = ks[i];
+        let mut s = base.scratch();
         run(&mut s, "solid.pattern.rectangular", json!({"features": ["Tor"], "dir1": [0, 1, 0], "count1": 2, "spacing1": k}));
         let off = (400.0 + k * k).sqrt() - 20.0;
         let floor = (36.0 - off * off).sqrt() - 4.0;
@@ -1738,7 +1743,7 @@ fn blind_copies_in_a_torus_read_their_depth_from_the_tube() {
         let c = callout(&mut s, "Tor");
         assert_eq!(c["status"], "resolved", "moved {k}: {c}");
         assert_eq!(lines(&c), ["2× ⌀3.00 ↧ 4.00"], "moved {k}: {c}");
-    }
+    });
 }
 
 #[test]

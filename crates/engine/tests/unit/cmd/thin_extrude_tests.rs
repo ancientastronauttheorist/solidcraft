@@ -699,20 +699,38 @@ fn a_taper_leans_both_sides_of_a_closed_wall_the_same_way() {
     // (18 + x to 20 + x) it is pi (3040 + 3200 tan), outside (20 + x to 22 + x) pi (3360 + 3200 tan).
     // 30 degrees was refused before ("the taper closes the profile": the inner side leaning in
     // reached the axis); a negative taper leans both sides in.
-    for (side, inner, taper) in [
-        ("center", 19.0, 5.0_f64),
-        ("center", 19.0, 10.0),
-        ("center", 19.0, 30.0),
-        ("center", 19.0, -5.0),
-        ("inside", 18.0, 5.0),
-        ("outside", 20.0, 5.0),
-    ] {
+    let mut base_outline = Session::default();
+    run(&mut base_outline, "sketch.create", json!({"plane": "XY", "name": "Outline"}));
+    run(&mut base_outline, "sketch.circle.center", json!({"center": [0, 0], "radius": 20}));
+    run(&mut base_outline, "sketch.finish", json!({}));
+
+    let sides = ["center", "inside", "outside"];
+    let straight_names: Vec<Vec<String>> = crate::run_parallel(sides.len(), |si| {
+        let mut straight = base_outline.scratch();
+        run(
+            &mut straight,
+            "solid.extrude",
+            json!({"sketch": "Outline", "thin": true, "thickness": 2, "side": sides[si], "distance": 40, "name": "Funnel"}),
+        );
+        let world = straight.world_state().unwrap();
+        let mut want: Vec<String> = solidcraft_doc::naming::face_names(world.bodies.first().unwrap()).to_vec();
+        want.sort();
+        want
+    });
+
+    let cases = [
+        (0usize, "center", 19.0, 5.0_f64),
+        (0, "center", 19.0, 10.0),
+        (0, "center", 19.0, 30.0),
+        (0, "center", 19.0, -5.0),
+        (1, "inside", 18.0, 5.0),
+        (2, "outside", 20.0, 5.0),
+    ];
+    crate::run_parallel(cases.len(), |ci| {
+        let (side_idx, side, inner, taper) = cases[ci];
         let at = format!("{side} at {taper} deg");
         let t = taper.to_radians().det_tan();
-        let mut s = Session::default();
-        run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Outline"}));
-        run(&mut s, "sketch.circle.center", json!({"center": [0, 0], "radius": 20}));
-        run(&mut s, "sketch.finish", json!({}));
+        let mut s = base_outline.scratch();
         run(
             &mut s,
             "solid.extrude",
@@ -765,21 +783,9 @@ fn a_taper_leans_both_sides_of_a_closed_wall_the_same_way() {
         // it runs beside (its left is its inside) or lies on.
         let mut names: Vec<String> = solidcraft_doc::naming::face_names(body).to_vec();
         names.sort();
-        let mut straight = Session::default();
-        run(&mut straight, "sketch.create", json!({"plane": "XY", "name": "Outline"}));
-        run(&mut straight, "sketch.circle.center", json!({"center": [0, 0], "radius": 20}));
-        run(&mut straight, "sketch.finish", json!({}));
-        run(
-            &mut straight,
-            "solid.extrude",
-            json!({"sketch": "Outline", "thin": true, "thickness": 2, "side": side, "distance": 40, "name": "Funnel"}),
-        );
-        let world = straight.world_state().unwrap();
-        let mut want: Vec<String> = solidcraft_doc::naming::face_names(world.bodies.first().unwrap()).to_vec();
-        want.sort();
-        assert_eq!(names, want, "{at}");
+        assert_eq!(names, straight_names[side_idx], "{at}");
         assert_eq!(names.iter().filter(|name| name.contains(":wall:c1:") || name.contains(":side:c1")).count(), 2, "{at}: {names:?}");
-    }
+    });
 
     // A wall along a closed chain of lines: the 40 x 20 rectangle from (5, 5), 2 thick about it
     // and 10 tall at 5 degrees. The section lies between the rectangles 38 + 2 x by 18 + 2 x and

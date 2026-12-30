@@ -415,11 +415,14 @@ fn a_thin_post_beside_a_pad_stays_solid_in_a_closed_shell() {
         let s = replay(&json!({ "commands": commands }).to_string());
         volume(&s, "Part")
     };
-    for (kind, corner, issue) in
-        [("cylinder", Some([8.0, -2.4, 60.0]), Some(22020.3248)), ("triangle", Some([2.0, -8.0, 60.0]), None), ("cylinder", None, Some(21909.7328))]
-    {
-        let got = shelled(kind, corner, true);
-        let want = shelled(kind, corner, false);
+    let cases =
+        [("cylinder", Some([8.0, -2.4, 60.0]), Some(22020.3248)), ("triangle", Some([2.0, -8.0, 60.0]), None), ("cylinder", None, Some(21909.7328))];
+    let vols = crate::run_parallel(cases.len() * 2, |idx| {
+        let (kind, corner, _) = cases[idx / 2];
+        shelled(kind, corner, idx % 2 == 0)
+    });
+    for (ci, &[got, want]) in vols.as_chunks::<2>().0.iter().enumerate() {
+        let (kind, corner, issue) = cases[ci];
         assert!((got - want).abs() <= 1e-9 * want, "{kind} pad {corner:?}: volume {got}, shell first {want}");
         if let Some(issue) = issue {
             assert!((got - issue).abs() < 1e-4, "{kind} pad {corner:?}: volume {got}, issue {issue}");
@@ -1044,23 +1047,26 @@ fn revolve_cut_round_a_box_corner_does_not_panic() {
 /// are cut once: no retry, and the plate is the one the 121 circles drawn once make.
 #[test]
 fn circles_drawn_twice_are_cut_once() {
-    let cut = |repeats: usize| {
-        let mut s = crate::session();
-        s.execute("sketch.create", &json!({"plane": "XY"})).unwrap();
-        s.execute("sketch.rectangle.two_point", &json!({"p0": [-35, -35], "p1": [35, 35]})).unwrap();
-        s.execute("sketch.finish", &json!({})).unwrap();
-        s.execute("solid.extrude", &json!({"distance": 2, "operation": "new"})).unwrap();
-        s.execute("sketch.create", &json!({"plane": "XY", "offset": 2})).unwrap();
-        let mut centres = Vec::new();
-        for i in -7i32..8 {
-            for j in -8i32..9 {
-                let (x, y) = (f64::from(j) * 3.45 + if i % 2 != 0 { 1.725 } else { 0.0 }, f64::from(i) * 3.0);
-                if x.det_hypot(y) <= 20.7 {
-                    centres.push([x, y]);
-                }
+    let mut base = crate::session();
+    base.execute("sketch.create", &json!({"plane": "XY"})).unwrap();
+    base.execute("sketch.rectangle.two_point", &json!({"p0": [-35, -35], "p1": [35, 35]})).unwrap();
+    base.execute("sketch.finish", &json!({})).unwrap();
+    base.execute("solid.extrude", &json!({"distance": 2, "operation": "new"})).unwrap();
+    let mut centres = Vec::new();
+    for i in -7i32..8 {
+        for j in -8i32..9 {
+            let (x, y) = (f64::from(j) * 3.45 + if i % 2 != 0 { 1.725 } else { 0.0 }, f64::from(i) * 3.0);
+            if x.det_hypot(y) <= 20.7 {
+                centres.push([x, y]);
             }
         }
-        assert_eq!(centres.len(), 121);
+    }
+    assert_eq!(centres.len(), 121);
+    let repeats_list = [0usize, 4];
+    let results = crate::run_parallel(repeats_list.len(), |ri| {
+        let repeats = repeats_list[ri];
+        let mut s = base.scratch();
+        s.execute("sketch.create", &json!({"plane": "XY", "offset": 2})).unwrap();
         for c in centres.iter().chain(centres.iter().take(repeats)) {
             s.execute("sketch.circle.center", &json!({"center": c, "radius": 1.15})).unwrap();
         }
@@ -1070,9 +1076,9 @@ fn circles_drawn_twice_are_cut_once() {
         let state = s.model.state();
         let body = &state.body("Body1").unwrap().body;
         (body.volume_at(1e-4).unwrap(), body.face_count())
-    };
-    let (once, faces_once) = cut(0);
-    let (twice, faces_twice) = cut(4);
+    });
+    let (once, faces_once) = results[0];
+    let (twice, faces_twice) = results[1];
     let analytic = 70.0 * 70.0 * 2.0 - 121.0 * std::f64::consts::PI * 1.15 * 1.15 * 2.0;
     assert!((once - analytic).abs() < 0.2, "{once} vs {analytic}");
     assert!((twice - once).abs() < 1e-9 * once, "{twice} vs {once}");
@@ -3592,13 +3598,15 @@ fn spherical_shell_cuts_and_joins_a_block_crossing_its_hollow() {
     // From x = 8 to the inner sphere, and from the outer sphere to x = 50.
     let (hollow, beyond) = (under(r) - 8.0 * 64.0, 50.0 * 64.0 - under(40.0));
     let shell = 4.0 / 3.0 * std::f64::consts::PI * (40.0f64.det_powi(3) - r.det_powi(3));
-    for (x0, length, operation, want) in [
+    let cases = [
         (-4.0, 8.0, "cut", 512.0),
         (8.0, 12.0, "cut", hollow),
         (8.0, 42.0, "cut", hollow + beyond),
         (8.0, 12.0, "join", shell + hollow),
         (8.0, 42.0, "join", shell + hollow + beyond),
-    ] {
+    ];
+    crate::run_parallel(cases.len(), |i| {
+        let (x0, length, operation, want) = cases[i];
         let mut s = crate::session();
         let mut run = |c: &str, p: Value| s.execute(c, &p).unwrap();
         run("solid.box", json!({"corner": [x0, -4, -4], "length": length, "width": 8, "height": 8, "body_name": "Block"}));
@@ -3614,7 +3622,7 @@ fn spherical_shell_cuts_and_joins_a_block_crossing_its_hollow() {
         println!("#451 {operation} of the block from x = {x0} to {}: {got:.6} mm³ in {} bodies, expected {want:.6}", x0 + length, state.bodies.len());
         assert!((got - want).abs() < 1e-4 * want, "{operation} from x = {x0} to {}: {got} vs {want}", x0 + length);
         assert!(state.bodies.iter().all(|b| b.body.validity().is_empty()));
-    }
+    });
 }
 
 /// #4434: a Join whose profile stands apart from the body still joins it, as a second piece of
@@ -9235,7 +9243,9 @@ fn a_join_the_other_way_round_does_not_leave_out_the_crests_of_a_wave() {
         0.6030849771986889,
     ];
     let short = [0.0, 0.0, 0.0, 0.00022494608905180172, 0.0005870418324132369, 0.0, -0.06939300344554211, 0.0];
-    for (ys, crests) in [(&long[..], 1.130_453_1), (&short[..], 0.001_211_6)] {
+    let cases: [(&[f64], f64); 2] = [(&long[..], 1.130_453_1), (&short[..], 0.001_211_6)];
+    crate::run_parallel(cases.len(), |i| {
+        let (ys, crests) = cases[i];
         let (spans, end) = (ys.len() - 3, (ys.len() - 1) as f64);
         let above = 2.0 * area_of_the_crests(ys);
         assert!((above - crests).abs() < 1e-6, "{above}");
@@ -9257,7 +9267,7 @@ fn a_join_the_other_way_round_does_not_leave_out_the_crests_of_a_wave() {
             let (got, want) = (volume(&s, "Plate"), 20.0 * (end + 2.0) + above);
             assert!((got - want).abs() < 1e-5, "{got} expected {want}");
         }
-    }
+    });
 }
 
 /// #36480: contacts one reading cannot settle. Closed forms: over `[-10, 10]` with knots at -0.05

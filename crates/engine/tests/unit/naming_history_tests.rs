@@ -3852,29 +3852,40 @@ fn dogbones_stay_on_their_named_edges_when_two_edits_leave_the_bodys_box_as_it_w
         solidcraft_kernel::measure(&state.body("Mount").unwrap().body).unwrap().volume
     };
     let near = |got: f64, want: f64| (got - want).abs() < 1e-6 * want;
-    let want = volume(&build(10.0, 13.0, 8.0));
     // four reliefs down the pocket's 4 mm depth take less than the plain pocket's part
     let plain = 120.0 * 80.0 * 10.0 + std::f64::consts::PI * 225.0 * 13.0 - 2400.0;
+    let built: Vec<(Option<f64>, Option<Session>, Option<f64>)> = crate::run_parallel(3, |i| match i {
+        0 => (Some(volume(&build(10.0, 13.0, 8.0))), None, None),
+        1 => (None, Some(build(8.0, 15.0, 6.0)), None),
+        _ => {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/fixtures/pocket-corner-dogbones-0.64.0.sc");
+            let mut opened = crate::session();
+            opened.open_stale = Some(Box::new(|_| panic!("nothing view-only is shown")));
+            run(&mut opened, "doc.open", json!({"path": path}));
+            let saved = volume(&opened);
+            assert!(near(saved, 102_572.466_223_204), "shown as 0.64.0 saved it at first: {saved}");
+            let said = opened.settle_recheck(true).join(" ");
+            assert!(said.contains("Mount came out differently"), "{said}");
+            assert!(near(volume(&opened), saved), "kept as saved: {}", volume(&opened));
+            run(&mut opened, "edit.undo", json!({}));
+            (None, None, Some(volume(&opened)))
+        }
+    });
+    let want = built[0].0.unwrap();
+    let base_8 = built[1].1.as_ref().unwrap();
+    let reopened = built[2].2.unwrap();
     assert!(want < plain && want > plain - 4.0 * 4.0 * std::f64::consts::PI * 9.0, "{want}");
-    for order in [["T", "H"], ["H", "T"]] {
-        let mut s = build(8.0, 15.0, 6.0);
+    assert!(near(reopened, want), "rebuilt: {reopened} against {want}");
+    let orders = [["T", "H"], ["H", "T"]];
+    crate::run_parallel(orders.len(), |i| {
+        let order = orders[i];
+        let mut s = base_8.scratch();
         for name in order {
             change(&mut s, name, if name == "T" { "10 mm" } else { "13 mm" });
         }
         assert_eq!(error(&s, "Reliefs"), None, "{order:?}");
         assert!(near(volume(&s), want), "{order:?}: {} against {want}", volume(&s));
-    }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/fixtures/pocket-corner-dogbones-0.64.0.sc");
-    let mut opened = crate::session();
-    opened.open_stale = Some(Box::new(|_| panic!("nothing view-only is shown")));
-    run(&mut opened, "doc.open", json!({"path": path}));
-    let saved = volume(&opened);
-    assert!(near(saved, 102_572.466_223_204), "shown as 0.64.0 saved it at first: {saved}");
-    let said = opened.settle_recheck(true).join(" ");
-    assert!(said.contains("Mount came out differently"), "{said}");
-    assert!(near(volume(&opened), saved), "kept as saved: {}", volume(&opened));
-    run(&mut opened, "edit.undo", json!({}));
-    assert!(near(volume(&opened), want), "rebuilt: {} against {want}", volume(&opened));
+    });
 }
 
 /// One piece of a split face pushed: the name its sketch found it by finds the other piece too,

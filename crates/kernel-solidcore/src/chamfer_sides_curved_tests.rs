@@ -178,7 +178,7 @@ fn a_chamfer_of_a_ball_pocket_open_at_a_plate_s_side_builds_at_every_size() {
     }
     let pocket_specs: Vec<(usize, f64, f64)> = (0..configs.len()).flat_map(|ci| sides.into_iter().map(move |(x, y)| (ci, x, y))).collect();
     let pocket_slots: Vec<std::sync::Mutex<Option<PocketBase>>> = (0..pocket_specs.len()).map(|_| std::sync::Mutex::new(None)).collect();
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);

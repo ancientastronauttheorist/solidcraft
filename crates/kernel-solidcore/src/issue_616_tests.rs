@@ -164,7 +164,7 @@ fn boxes_joined_flush_to_a_shelled_box_stay_local() {
     let joined = std::sync::atomic::AtomicUsize::new(0);
     let refused = std::sync::atomic::AtomicUsize::new(0);
     let next_idx = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).clamp(1, 8);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {

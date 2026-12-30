@@ -190,7 +190,7 @@ fn a_box_scaled_or_sheared_keeps_its_planes() {
         ([[1., 0., 0., 0.], [0.5, 1., 0., 0.], [0., 0., 2., 0.], [0., 0., 0., 1.]], 2000.),
     ];
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(5).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).clamp(1, 5);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
@@ -247,7 +247,7 @@ fn blend_kinds(body: &Body) -> Vec<&'static str> {
 fn rounded_bodies() -> Vec<(&'static str, Body)> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let slots: Vec<std::sync::Mutex<Option<Option<(&'static str, Body)>>>> = (0..5).map(|_| std::sync::Mutex::new(None)).collect();
-    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(5).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).clamp(1, 5);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
@@ -334,7 +334,7 @@ fn a_rounded_body_moves_exactly_as_the_kernel_moves_it() {
     let moved_vals: Vec<[std::sync::Mutex<Option<(f64, f64)>>; 2]> =
         (0..bodies.len()).map(|_| [std::sync::Mutex::new(None), std::sync::Mutex::new(None)]).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(tasks.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(tasks.len()).clamp(1, 8);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
@@ -406,8 +406,8 @@ fn a_rounded_body_moves_exactly_as_the_kernel_moves_it() {
     for idx in 0..bodies.len() {
         let what = bodies[idx].0;
         let (before, base_cut) = base_vals[idx].lock().unwrap().unwrap();
-        for mi in 0..2 {
-            let (after, moved_cut) = moved_vals[idx][mi].lock().unwrap().unwrap();
+        for slot in &moved_vals[idx] {
+            let (after, moved_cut) = slot.lock().unwrap().unwrap();
             assert!((after - before).abs() < 1e-6 * before, "{what}: {after} vs {before}");
             assert!((moved_cut - base_cut).abs() < 1e-5 * before, "{what}: cut {moved_cut}");
         }

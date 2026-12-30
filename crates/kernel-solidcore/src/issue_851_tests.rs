@@ -186,7 +186,7 @@ fn fillet_and_chamfer_the_arc_top_edge() {
             }
         }
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -327,22 +327,70 @@ fn blend_one_edge(body: &Body, p: Vec3, r: f64, round: bool) -> Result<Body> {
 fn blend_the_arc_top_edge_and_the_top_front_edge() {
     let body = part();
     let before = planned_volume(&body);
-    for (name, round, overlap) in [("fillet", true, 0.759), ("chamfer", false, 2.69)] {
-        let alone = |p: Vec3| before - planned_volume(&blend_one_edge(&body, p, 2.0, round).unwrap());
-        let want = alone(tf()) + alone(arc_top()) - overlap;
-        let check = |how: &str, made: Result<Body>| {
-            let made = made.unwrap_or_else(|e| panic!("{name} {how}: {e}"));
-            assert!(made.validity().is_empty(), "{name} {how}: {:?}", made.validity());
-            let removed = before - planned_volume(&made);
-            assert!((removed - want).abs() < 0.06, "{name} {how}: removed {removed}, expected {want}");
-        };
-        let (a, t) = (blend_one_edge(&body, arc_top(), 2.0, round).unwrap(), blend_one_edge(&body, tf(), 2.0, round).unwrap());
-        check("arc, then the front", blend_one_edge(&a, tf(), 2.0, round));
-        check("front, then the arc", blend_one_edge(&t, arc_top(), 2.0, round));
-        let both = |picks: &[Vec3]| if round { fillet(&body, picks, 2.0) } else { chamfer(&body, picks, 2.0) };
-        check("together", both(&[tf(), arc_top()]));
-        check("together, the other way", both(&[arc_top(), tf()]));
-    }
+    let specs = [("fillet", true, 0.759), ("chamfer", false, 2.69)];
+    let singles: Vec<(Body, Body, Result<Body>, Result<Body>)> = std::thread::scope(|scope| {
+        let body = &body;
+        let handles: Vec<_> = specs
+            .into_iter()
+            .map(|(_, round, _)| {
+                let ha = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || blend_one_edge(body, arc_top(), 2.0, round).unwrap())
+                    .unwrap();
+                let ht = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || blend_one_edge(body, tf(), 2.0, round).unwrap())
+                    .unwrap();
+                let hb1 = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || if round { fillet(body, &[tf(), arc_top()], 2.0) } else { chamfer(body, &[tf(), arc_top()], 2.0) })
+                    .unwrap();
+                let hb2 = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || if round { fillet(body, &[arc_top(), tf()], 2.0) } else { chamfer(body, &[arc_top(), tf()], 2.0) })
+                    .unwrap();
+                (ha, ht, hb1, hb2)
+            })
+            .collect();
+        handles.into_iter().map(|(ha, ht, hb1, hb2)| (ha.join().unwrap(), ht.join().unwrap(), hb1.join().unwrap(), hb2.join().unwrap())).collect()
+    });
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for ((name, round, overlap), (a, t, both1, both2)) in specs.into_iter().zip(&singles) {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let want = (before - planned_volume(t)) + (before - planned_volume(a)) - overlap;
+                        let (a_then_t, t_then_a) = std::thread::scope(|s2| {
+                            let h1 = std::thread::Builder::new()
+                                .stack_size(16 * 1024 * 1024)
+                                .spawn_scoped(s2, move || blend_one_edge(a, tf(), 2.0, round))
+                                .unwrap();
+                            let h2 = std::thread::Builder::new()
+                                .stack_size(16 * 1024 * 1024)
+                                .spawn_scoped(s2, move || blend_one_edge(t, arc_top(), 2.0, round))
+                                .unwrap();
+                            (h1.join().unwrap(), h2.join().unwrap())
+                        });
+                        let check_body = |how: &str, made: &Result<Body>| {
+                            let made = made.as_ref().unwrap_or_else(|e| panic!("{name} {how}: {e}"));
+                            assert!(made.validity().is_empty(), "{name} {how}: {:?}", made.validity());
+                            let removed = before - planned_volume(made);
+                            assert!((removed - want).abs() < 0.06, "{name} {how}: removed {removed}, expected {want}");
+                        };
+                        check_body("arc, then the front", &a_then_t);
+                        check_body("front, then the arc", &t_then_a);
+                        check_body("together", both1);
+                        check_body("together, the other way", both2);
+                    })
+                    .unwrap(),
+            );
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The arc's top edge and the front upright at the arc meet at the same corner, with the front's
@@ -377,14 +425,29 @@ fn fillet_the_three_edges_at_the_arcs_front_corner() {
     let body = part();
     let before = planned_volume(&body);
     let want = 67.05;
-    for (name, picks) in [("as picked", [tf(), arc_top(), fu()]), ("another order", [fu(), tf(), arc_top()]), ("a third", [arc_top(), fu(), tf()])] {
-        let made = fillet(&body, &picks, 2.0).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(made.validity().is_empty(), "{name}: {:?}", made.validity());
-        // The body's six faces, the three rounds and the sphere's patch.
-        assert_eq!(made.face_count(), 10, "{name}");
-        let removed = before - planned_volume(&made);
-        assert!((removed - want).abs() < 0.12, "{name}: removed {removed}, expected {want}");
-    }
+    std::thread::scope(|scope| {
+        let body = &body;
+        let handles: Vec<_> =
+            [("as picked", [tf(), arc_top(), fu()]), ("another order", [fu(), tf(), arc_top()]), ("a third", [arc_top(), fu(), tf()])]
+                .into_iter()
+                .map(|(name, picks)| {
+                    std::thread::Builder::new()
+                        .stack_size(16 * 1024 * 1024)
+                        .spawn_scoped(scope, move || {
+                            let made = fillet(body, &picks, 2.0).unwrap_or_else(|e| panic!("{name}: {e}"));
+                            assert!(made.validity().is_empty(), "{name}: {:?}", made.validity());
+                            // The body's six faces, the three rounds and the sphere's patch.
+                            assert_eq!(made.face_count(), 10, "{name}");
+                            let removed = before - planned_volume(&made);
+                            assert!((removed - want).abs() < 0.12, "{name}: removed {removed}, expected {want}");
+                        })
+                        .unwrap()
+                })
+                .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #1263: check the unfilleted input separately from the three-edge result.
@@ -404,11 +467,36 @@ fn unfilleted_knife_edge_input_has_a_closed_display_plan() {
 #[test]
 fn rounds_ending_in_a_sphere_of_any_size_never_panic() {
     let body = part();
-    for r in [1e-5, 1e-3, 5.0, 9.0, 10.0, 21.0, 1e3] {
-        if let Ok(b) = fillet(&body, &[tf(), arc_top(), fu()], r) {
-            assert!(b.validity().is_empty(), "r={r}: {:?}", b.validity());
+    let radii = [1e-5, 1e-3, 5.0, 9.0, 10.0, 21.0, 1e3];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(radii.len());
+    std::thread::scope(|scope| {
+        let body = &body;
+        let radii = &radii;
+        let next = &next;
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= radii.len() {
+                                break;
+                            }
+                            let r = radii[i];
+                            if let Ok(b) = fillet(body, &[tf(), arc_top(), fu()], r) {
+                                assert!(b.validity().is_empty(), "r={r}: {:?}", b.validity());
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// The front's top edge rounded r 2, then the edge between that round and the arc wall (the

@@ -193,7 +193,7 @@ fn a_top_round_ending_just_outside_a_bore_builds_at_every_gap() {
     let whole = boolean(&plate, &boss, BoolOp::Union).unwrap().unwrap();
     let gaps = [1e-6_f64, 5e-6, 1e-5, 2e-5, 3e-5, 4e-5, 5e-5, 1e-4];
     // Compute the reference rounded boss and all 8 bored+filleted gaps in parallel.
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(gaps.len() + 1).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(gaps.len() + 1).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let rounded_vol = std::sync::Mutex::new(None::<f64>);
     let results: Vec<std::sync::Mutex<Option<(usize, f64)>>> = (0..gaps.len()).map(|_| std::sync::Mutex::new(None)).collect();
@@ -271,7 +271,7 @@ fn a_posts_rims_round_beside_the_round_of_a_boss_foot() {
         }
     }
     let results: Vec<std::sync::Mutex<Option<f64>>> = (0..9).map(|_| std::sync::Mutex::new(None)).collect();
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);

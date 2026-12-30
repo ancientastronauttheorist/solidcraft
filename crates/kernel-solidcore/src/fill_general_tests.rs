@@ -291,24 +291,45 @@ fn pentagon_window() -> (Body, Vec<Vec3>) {
 #[test]
 fn a_five_sided_window_fills_g1_and_through_a_point() {
     let (open, rim) = pentagon_window();
-    let (fill, r) = patch_edges_report(&open, &rim, &spec(Continuity::G1)).unwrap();
-    report("pentagon g1", &r);
-    check_face("pentagon g1", &open, &fill);
-    let (gap, angle, _) = along_the_loop(&fill, &radial, &|_| 0.0);
-    eprintln!("pentagon g1: along the rim: within {gap:e}, normal within {angle:.5}° of the wall's");
-    assert!(angle < 0.1, "{angle}°");
-    // Through a point half a millimetre out from the wall in the middle (G0 and G1).
     let point = Vec3::new(10.5, 0.0, 20.0);
-    for g in [Continuity::G0, Continuity::G1] {
-        let name = format!("pentagon {} through a point", g.as_str());
-        let spec = PatchSpec { continuity: g, points: vec![point], ..PatchSpec::default() };
-        let (fill, r) = patch_edges_report(&open, &rim, &spec).unwrap();
-        report(&name, &r);
-        check_face(&name, &open, &fill);
-        let off = Faces::of(&fill).nearest(point).2.dist(point);
-        eprintln!("{name}: the point is {off:e} off the surface");
-        assert!(off <= face_tolerance(&open), "{name}: {off}");
-    }
+    std::thread::scope(|scope| {
+        let open = &open;
+        let rim = &rim;
+        let h_g1 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let (fill, r) = patch_edges_report(open, rim, &spec(Continuity::G1)).unwrap();
+                report("pentagon g1", &r);
+                check_face("pentagon g1", open, &fill);
+                let (gap, angle, _) = along_the_loop(&fill, &radial, &|_| 0.0);
+                eprintln!("pentagon g1: along the rim: within {gap:e}, normal within {angle:.5}° of the wall's");
+                assert!(angle < 0.1, "{angle}°");
+            })
+            .unwrap();
+        let h_pts: Vec<_> = [Continuity::G0, Continuity::G1]
+            .into_iter()
+            .map(|g| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        // Through a point half a millimetre out from the wall in the middle (G0 and G1).
+                        let name = format!("pentagon {} through a point", g.as_str());
+                        let spec = PatchSpec { continuity: g, points: vec![point], ..PatchSpec::default() };
+                        let (fill, r) = patch_edges_report(open, rim, &spec).unwrap();
+                        report(&name, &r);
+                        check_face(&name, open, &fill);
+                        let off = Faces::of(&fill).nearest(point).2.dist(point);
+                        eprintln!("{name}: the point is {off:e} off the surface");
+                        assert!(off <= face_tolerance(open), "{name}: {off}");
+                    })
+                    .unwrap()
+            })
+            .collect();
+        h_g1.join().unwrap();
+        for h in h_pts {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -328,24 +349,43 @@ fn a_hexagonal_rim_fills_through_a_point_and_g1_to_walls_meeting_at_angles_holds
     let open = copy_faces(&solid, &keep).unwrap();
     let plain = patch_edges(&open, &rim).unwrap();
     let sealed = |f: &Body| measure(&stitch(&[&open, f], 0.0).unwrap()).unwrap().volume;
+    let plain_vol = sealed(&plain);
     // Six sides, G0, through a point 3 mm above the middle of the plain fill: it passes through
     // the point and seals the cup into a closed solid holding more than the plain fill's.
     let point = Faces::of(&plain).nearest(Vec3::new(0.0, 0.0, 12.0)).2 + Vec3::Z * 3.0;
-    let (lifted, r) = patch_edges_report(&open, &rim, &PatchSpec { points: vec![point], ..PatchSpec::default() }).unwrap();
-    report("hexagon through a point", &r);
-    check_face("hexagon through a point", &open, &lifted);
-    let off = Faces::of(&lifted).nearest(point).2.dist(point);
-    eprintln!("hexagon through a point: the point is {off:e} off the surface; sealed {:.2} against {:.2} plain", sealed(&lifted), sealed(&plain));
-    assert!(off <= face_tolerance(&open) && sealed(&lifted) > sealed(&plain));
-    // G1 to the walls: at a corner no surface is tangent to both walls (its tangent plane there
-    // holds both rim edges), so G1 is asked only away from the corners, and at its full weight
-    // wherever it is held. Faded with the orders above it just past each corner, the fill missed
-    // the walls there and was refused (#27981).
-    let (fill, r) = patch_edges_report(&open, &rim, &spec(Continuity::G1)).unwrap();
-    report("hexagon g1", &r);
-    check_face("hexagon g1", &open, &fill);
-    assert!(r.normal_deviation_deg <= PATCH_ANGLE_TOL_DEG);
-    assert!(sealed(&fill) > sealed(&plain));
+    std::thread::scope(|scope| {
+        let open = &open;
+        let rim = &rim;
+        let h_pt = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let (lifted, r) = patch_edges_report(open, rim, &PatchSpec { points: vec![point], ..PatchSpec::default() }).unwrap();
+                report("hexagon through a point", &r);
+                check_face("hexagon through a point", open, &lifted);
+                let off = Faces::of(&lifted).nearest(point).2.dist(point);
+                let lifted_vol = measure(&stitch(&[open, &lifted], 0.0).unwrap()).unwrap().volume;
+                eprintln!("hexagon through a point: the point is {off:e} off the surface; sealed {lifted_vol:.2} against {plain_vol:.2} plain");
+                assert!(off <= face_tolerance(open) && lifted_vol > plain_vol);
+            })
+            .unwrap();
+        let h_g1 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                // G1 to the walls: at a corner no surface is tangent to both walls (its tangent plane there
+                // holds both rim edges), so G1 is asked only away from the corners, and at its full weight
+                // wherever it is held. Faded with the orders above it just past each corner, the fill missed
+                // the walls there and was refused (#27981).
+                let (fill, r) = patch_edges_report(open, rim, &spec(Continuity::G1)).unwrap();
+                report("hexagon g1", &r);
+                check_face("hexagon g1", open, &fill);
+                assert!(r.normal_deviation_deg <= PATCH_ANGLE_TOL_DEG);
+                let fill_vol = measure(&stitch(&[open, &fill], 0.0).unwrap()).unwrap().volume;
+                assert!(fill_vol > plain_vol);
+            })
+            .unwrap();
+        h_pt.join().unwrap();
+        h_g1.join().unwrap();
+    });
 }
 
 #[test]

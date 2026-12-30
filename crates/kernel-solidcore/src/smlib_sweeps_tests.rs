@@ -1949,7 +1949,7 @@ fn a_drafted_rounded_rectangle_a_hair_off_xy_has_cone_corners_and_shells() {
     }
     let slots: Vec<std::sync::Mutex<Option<Out>>> = (0..9).map(|_| std::sync::Mutex::new(None)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |w| w.get()).clamp(1, 8);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
@@ -2005,17 +2005,17 @@ fn a_drafted_rounded_rectangle_a_hair_off_xy_has_cone_corners_and_shells() {
         }
     });
     let mut outs: Vec<Out> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
-    let Out::Base(kinds, sq_vol, shelled) = &outs[0] else { unreachable!() };
+    let Out::Base(kinds, sq_vol, shelled) = &outs[0] else { panic!("expected Out::Base") };
     for out in &outs[1..=4] {
-        let Out::Eps(eps, k, v, sh) = out else { unreachable!() };
+        let Out::Eps(eps, k, v, sh) = out else { panic!("expected Out::Eps") };
         assert_eq!(k, kinds, "eps {eps}");
         close(*v, *sq_vol, 1e-9, "drafted housing");
         close(*sh, *shelled, 1e-6, "shelled housing");
     }
-    let (Out::Pair(fk, fv), Out::Pair(fxyk, fxyv)) = (&outs[5], &outs[6]) else { unreachable!() };
+    let (Out::Pair(fk, fv), Out::Pair(fxyk, fxyv)) = (&outs[5], &outs[6]) else { panic!("expected Out::Pair") };
     assert_eq!(fk, fxyk);
     close(*fv, *fxyv, 1e-9, "footed housing");
-    let (Out::Pair(hk, hv), Out::Pair(hxyk, hxyv)) = (&outs[7], &outs[8]) else { unreachable!() };
+    let (Out::Pair(hk, hv), Out::Pair(hxyk, hxyv)) = (&outs[7], &outs[8]) else { panic!("expected Out::Pair") };
     assert_eq!(hk, hxyk);
     close(*hv, *hxyv, 1e-9, "holed housing");
     let _ = &mut outs;

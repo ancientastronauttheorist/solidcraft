@@ -54,7 +54,7 @@ fn disc_tangent_to_a_side_and_overhanging_joins() {
                         let (cy, r) = cases[idx / 2];
                         let top = prism(disc(18.5, cy, r), 10., 20.);
                         let want = 8990.0 + std::f64::consts::PI * r * r * 10.0;
-                        let (a, b) = if idx % 2 == 0 { (&block, &top) } else { (&top, &block) };
+                        let (a, b) = if idx.is_multiple_of(2) { (&block, &top) } else { (&top, &block) };
                         let res = boolean(a, b, BoolOp::Union).unwrap().unwrap();
                         assert_solid(&res, want, 1e-5, 1, &format!("disc at {cy}, r {r}"));
                     }

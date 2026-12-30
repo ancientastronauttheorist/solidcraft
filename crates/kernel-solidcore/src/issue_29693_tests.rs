@@ -130,7 +130,7 @@ fn a_cone_top_raised_past_its_rim_notch_is_refused_with_the_limit() {
         (&c47, 8.0, "floor 47, 8"),
         (&half, 18.0, "cut off at y = -5, 18"),
     ];
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(6).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 6);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -197,7 +197,7 @@ fn a_cone_cut_off_on_any_side_rises_past_its_rim_notch() {
             jobs.push((side_idx, op));
         }
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

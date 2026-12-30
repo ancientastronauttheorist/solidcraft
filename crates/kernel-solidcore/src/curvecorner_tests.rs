@@ -394,9 +394,23 @@ fn one_then_the_other(first: Vec3, then: Vec3) {
 #[test]
 fn rounds_together_in_any_order() {
     let body = arc_part();
-    for (a, b) in [(UPRIGHT, LONG), (TIP, arc_top()), (TIP, BACK)] {
-        let v = |x: &[Vec3]| volume(&crate::fillet(&body, x, 2.0).unwrap());
-        let (ab, ba) = (v(&[a, b]), v(&[b, a]));
+    let pairs = [(UPRIGHT, LONG), (TIP, arc_top()), (TIP, BACK)];
+    let jobs: Vec<(usize, [Vec3; 2])> = pairs.iter().enumerate().flat_map(|(i, &(a, b))| [(i * 2, [a, b]), (i * 2 + 1, [b, a])]).collect();
+    let vols: Vec<f64> = std::thread::scope(|scope| {
+        let body = &body;
+        let handles: Vec<_> = jobs
+            .iter()
+            .map(|&(_, pts)| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || volume(&crate::fillet(body, &pts, 2.0).unwrap()))
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for (i, &(a, b)) in pairs.iter().enumerate() {
+        let (ab, ba) = (vols[i * 2], vols[i * 2 + 1]);
         assert!((ab - ba).abs() < 1e-3, "{a:?} + {b:?}: {ab} vs {ba}");
     }
 }

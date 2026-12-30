@@ -151,7 +151,7 @@ fn a_rim_cut_by_a_ball_blends_past_the_points_the_balls_rim_is_split_at() {
         };
         case_form_idx.push(idx);
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let formed_slots: Vec<std::sync::Mutex<Option<Body>>> = (0..unique_forms.len()).map(|_| std::sync::Mutex::new(None)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {

@@ -355,21 +355,35 @@ fn offset_outer_wall_of_square_section_spring() {
     // Halfway round the turn, the section centre is at z = pitch / 2.
     let pick = Vec3::new(-11.0, 0.0, 4.0);
     assert!(spring.face_within(pick, 1e-3).unwrap().is_some(), "outer wall selection");
-    for distance in [1.0, 2.0, 3.0, 6.6] {
-        let moved = crate::offset_faces(&spring, &[pick], distance).unwrap();
-        crate::validation::check_kept(&moved).unwrap();
-        // Integrating the 2 mm high radial section over one turn gives
-        // V = 2 * pi * (R^2 - r^2), independently of pitch; R = 11 + distance.
-        let radius = 11.0 + distance;
-        let want = 2.0 * std::f64::consts::PI * (radius * radius - 9.0 * 9.0);
-        // Keep the original 2 mm regression's bound unchanged. For the added
-        // sizes, boundary area is at most 2*pi*(R²-r²) + 16*(R-r)
-        // + 4*pi*(R+r) + 4*(R-r) < 2000 mm², using
-        // sqrt(r² + (pitch/TAU)²) <= r + pitch/TAU on each helicoid.
-        // The construction's 8e-4 mm surface certificate then permits 1.6 mm³.
-        let bound = if distance == 2.0 { 0.8 } else { 1.6 };
-        assert!((volume(&moved) - want).abs() < bound, "volume {}, expected {want}", volume(&moved));
-    }
+    std::thread::scope(|scope| {
+        let spring = &spring;
+        let handles: Vec<_> = [1.0, 2.0, 3.0, 6.6]
+            .into_iter()
+            .map(|distance| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let moved = crate::offset_faces(spring, &[pick], distance).unwrap();
+                        crate::validation::check_kept(&moved).unwrap();
+                        // Integrating the 2 mm high radial section over one turn gives
+                        // V = 2 * pi * (R^2 - r^2), independently of pitch; R = 11 + distance.
+                        let radius = 11.0 + distance;
+                        let want = 2.0 * std::f64::consts::PI * (radius * radius - 9.0 * 9.0);
+                        // Keep the original 2 mm regression's bound unchanged. For the added
+                        // sizes, boundary area is at most 2*pi*(R²-r²) + 16*(R-r)
+                        // + 4*pi*(R+r) + 4*(R-r) < 2000 mm², using
+                        // sqrt(r² + (pitch/TAU)²) <= r + pitch/TAU on each helicoid.
+                        // The construction's 8e-4 mm surface certificate then permits 1.6 mm³.
+                        let bound = if distance == 2.0 { 0.8 } else { 1.6 };
+                        assert!((volume(&moved) - want).abs() < bound, "volume {}, expected {want}", volume(&moved));
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The spring's inner cylindrical wall moves in towards the axis (#11377).
@@ -977,29 +991,72 @@ fn two_floors_offset_together_past_a_bore_count_it_once() {
 fn a_face_moved_beside_a_piece_that_shares_an_edge_keeps_the_piece() {
     let cube = |at: Vec3| box_solid(at, at + Vec3::new(10.0, 10.0, 10.0)).unwrap();
     let top = Vec3::new(5.0, 5.0, 10.0);
-    for beside in [Vec3::new(10.0, 0.0, -10.0), Vec3::new(-10.0, 0.0, -10.0), Vec3::new(0.0, 10.0, -10.0)] {
-        let b = boolean(&cube(Vec3::ZERO), &cube(beside), BoolOp::Union).unwrap().unwrap();
-        assert_eq!((b.material_region_count(), b.shell_count()), (2, 2));
+    let besides = [Vec3::new(10.0, 0.0, -10.0), Vec3::new(-10.0, 0.0, -10.0), Vec3::new(0.0, 10.0, -10.0)];
+    let bodies: Vec<(Vec3, Body)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = besides
+            .into_iter()
+            .map(|beside| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let b = boolean(&cube(Vec3::ZERO), &cube(beside), BoolOp::Union).unwrap().unwrap();
+                        assert_eq!((b.material_region_count(), b.shell_count()), (2, 2));
+                        (beside, b)
+                    })
+                    .unwrap()
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut jobs = Vec::with_capacity(bodies.len() * 2 * 7 * 2);
+    for (bi, &(beside, _)) in bodies.iter().enumerate() {
         let end = beside + Vec3::new(if beside.x < 0.0 { 0.0 } else { 10.0 }, 5.0, 5.0);
         for (at, out) in [(top, Vec3::Z), (end, Vec3::X * if beside.x < 0.0 { -1.0 } else { 1.0 })] {
             for d in [0.2, 1.0, 1.5, 3.0, -0.2, -1.0, -3.0] {
-                let offset = crate::offset_faces(&b, &[at], d);
-                let moved = crate::transform_face(&b, at, out * d, at, Vec3::Z, 0.0);
-                for r in [offset, moved] {
-                    // the kernel refuses some of the moves that leave the lower cube the larger one
-                    let larger = if at == top { d > 0.0 } else { d < 0.0 };
-                    let r = match r {
-                        Err(_) if !larger => continue,
-                        r => r.unwrap(),
-                    };
-                    let got = volume(&r);
-                    assert!((got - 2000.0 - 100.0 * d).abs() < 1e-6, "{beside:?} {at:?} {d}: {got}");
-                    assert_eq!((r.material_region_count(), r.shell_count()), (2, 2), "{beside:?} {at:?} {d}");
-                    r.history().unwrap().check(&r, &[&b]).unwrap();
-                }
+                jobs.push((bi, at, out, d, true));
+                jobs.push((bi, at, out, d, false));
             }
         }
     }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len());
+    std::thread::scope(|scope| {
+        let bodies = &bodies;
+        let jobs = &jobs;
+        let next = &next;
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= jobs.len() {
+                                break;
+                            }
+                            let (bi, at, out, d, is_offset) = jobs[idx];
+                            let (beside, ref b) = bodies[bi];
+                            let r =
+                                if is_offset { crate::offset_faces(b, &[at], d) } else { crate::transform_face(b, at, out * d, at, Vec3::Z, 0.0) };
+                            // the kernel refuses some of the moves that leave the lower cube the larger one
+                            let larger = if at == top { d > 0.0 } else { d < 0.0 };
+                            let r = match r {
+                                Err(_) if !larger => continue,
+                                r => r.unwrap(),
+                            };
+                            let got = volume(&r);
+                            assert!((got - 2000.0 - 100.0 * d).abs() < 1e-6, "{beside:?} {at:?} {d}: {got}");
+                            assert_eq!((r.material_region_count(), r.shell_count()), (2, 2), "{beside:?} {at:?} {d}");
+                            r.history().unwrap().check(&r, &[b]).unwrap();
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #39274: a lid of three pieces of which the kernel gave back only the plate whose top moved (made
@@ -1149,7 +1206,7 @@ fn offset_an_annular_end_near_either_circular_rim() {
     let far = [Vec3::new(0.0, 0.0, 200.0), Vec3::new(0.5, 0.0, 200.0), centre + Vec3::Z * 5.0, Vec3::new(9.0, 0.0, 200.0)];
     // Check all rim points, within/off points, and far refusals in parallel (all read `&b` and `&expected`).
     let total_jobs = rim_points.len() + 2 + far.len();
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

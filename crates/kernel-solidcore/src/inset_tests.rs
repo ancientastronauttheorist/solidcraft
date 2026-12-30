@@ -162,13 +162,27 @@ fn a_full_tube_insets_to_the_shorter_tube_and_a_point_on_its_seam_is_kept() {
     });
     let seam_x = seam.map(|e| Vec3::from(r.vertices[e.vertices[0] as usize].point)).expect("the tube has a seam");
     let on_seam = Vec3::new(seam_x.x, seam_x.y, 10.0);
-    for keep in [on_seam, Vec3::new(-10.0, 0.0, 10.0)] {
-        let cut = inset_face(&body, 0, 2.0, &[keep], TOL).unwrap_or_else(|e| panic!("{keep:?}: {e}"));
-        let want = 320.0 * PI;
-        assert!((area(&cut) - want).abs() < 1e-3, "{keep:?}: {} vs {want}", area(&cut));
-        let b = cut.exact_bounds().unwrap();
-        assert!((b.min.z - 2.0).abs() < 1e-5 && (b.max.z - 18.0).abs() < 1e-5, "{b:?}");
-    }
+    std::thread::scope(|scope| {
+        let body = &body;
+        let handles: Vec<_> = [on_seam, Vec3::new(-10.0, 0.0, 10.0)]
+            .into_iter()
+            .map(|keep| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let cut = inset_face(body, 0, 2.0, &[keep], TOL).unwrap_or_else(|e| panic!("{keep:?}: {e}"));
+                        let want = 320.0 * PI;
+                        assert!((area(&cut) - want).abs() < 1e-3, "{keep:?}: {} vs {want}", area(&cut));
+                        let b = cut.exact_bounds().unwrap();
+                        assert!((b.min.z - 2.0).abs() < 1e-5 && (b.max.z - 18.0).abs() < 1e-5, "{b:?}");
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A sheet of two faces side by side in one plane (two 20 × 20 walls in a row, 40 × 20), inset
@@ -221,7 +235,7 @@ fn tubes_inset_a_little_way_from_their_edges() {
             jobs.push((ri, share));
         }
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -276,7 +290,7 @@ fn part_cylinder_walls_inset_a_little_way_from_their_edges() {
         }
     }
     let wrong = std::sync::Mutex::new(Vec::<(usize, String)>::new());
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -364,7 +378,7 @@ fn walls_cut_by_a_slanting_plane_inset_to_what_lies_the_distance_inside() {
         }
     }
     let wrong = std::sync::Mutex::new(Vec::<(usize, String)>::new());
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -646,21 +660,49 @@ fn a_point_near_the_limit_is_measured_along_a_curved_face() {
     // The offsets of a 628 mm rim are fitted a little past TOL; two of them within `fit` move the
     // band's area by 0.13 at most.
     let fit = 1e-4;
-    let e = inset_face(&tube, 0, 10.005, &keep, fit).unwrap_err();
-    assert!(e.to_string().contains("reach the face's edges"), "{e}");
-    let cut = inset_face(&tube, 0, 9.99, &keep, fit).unwrap();
-    let want = 200.0 * PI * 0.02;
-    assert!((area(&cut) - want).abs() < 2.0 * 200.0 * PI * fit, "{} vs {want}", area(&cut));
-
     let arc = Seg2::Arc { center: Vec2::ZERO, radius: 20.0, start: 0.0, sweep: PI / 2.0 };
     let wall = extrude_sheet(&Plane::XY, &[vec![arc]], 0.0, 20.0).unwrap();
     let at = |along: f64| Vec3::new(20.0 * (along / 20.0).det_cos(), 20.0 * (along / 20.0).det_sin(), 10.0);
     assert!(at(2.0005).dist(at(0.0)) < 2.0);
-    let cut = inset_face(&wall, 0, 2.0, &[at(2.0005)], TOL).unwrap();
-    let want = (10.0 * PI - 4.0) * 16.0;
-    assert!((area(&cut) - want).abs() < 1e-3, "{} vs {want}", area(&cut));
-    let e = inset_face(&wall, 0, 2.0, &[at(1.9995)], TOL).unwrap_err();
-    assert!(e.to_string().contains("reach the face's edges"), "{e}");
+    let p_in = at(2.0005);
+    let p_out = at(1.9995);
+    std::thread::scope(|scope| {
+        let tube = &tube;
+        let wall = &wall;
+        let h1 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let e = inset_face(tube, 0, 10.005, &keep, fit).unwrap_err();
+                assert!(e.to_string().contains("reach the face's edges"), "{e}");
+            })
+            .unwrap();
+        let h2 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let cut = inset_face(tube, 0, 9.99, &keep, fit).unwrap();
+                let want = 200.0 * PI * 0.02;
+                assert!((area(&cut) - want).abs() < 2.0 * 200.0 * PI * fit, "{} vs {want}", area(&cut));
+            })
+            .unwrap();
+        let h3 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let cut = inset_face(wall, 0, 2.0, &[p_in], TOL).unwrap();
+                let want = (10.0 * PI - 4.0) * 16.0;
+                assert!((area(&cut) - want).abs() < 1e-3, "{} vs {want}", area(&cut));
+            })
+            .unwrap();
+        let h4 = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let e = inset_face(wall, 0, 2.0, &[p_out], TOL).unwrap_err();
+                assert!(e.to_string().contains("reach the face's edges"), "{e}");
+            })
+            .unwrap();
+        for h in [h1, h2, h3, h4] {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The two checks that accept an inset, on the record of a 40 × 20 rectangle and its inset by 5.
@@ -714,17 +756,44 @@ fn a_cancel_during_the_checks_is_passed_on() {
 #[test]
 fn an_inset_cancelled_part_way_is_a_cancel() {
     let (body, on) = cylinder_l();
+    let batch_size = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
     let mut polls = 1u64;
     let mut cancelled = 0;
     loop {
-        let (made, stopped) = solidcraft_smlib::stop::within_polls(polls, || inset_face(&body, 0, 2.0, &[on], TOL));
-        if !stopped {
-            assert!(made.is_ok(), "{:?}", made.err());
+        let mut batch = Vec::with_capacity(batch_size);
+        for _ in 0..batch_size {
+            batch.push(polls);
+            polls += (polls / 4).max(1);
+        }
+        let results: Vec<(u64, Result<Body>, bool)> = std::thread::scope(|scope| {
+            let body = &body;
+            let handles: Vec<_> = batch
+                .into_iter()
+                .map(|p| {
+                    std::thread::Builder::new()
+                        .stack_size(16 * 1024 * 1024)
+                        .spawn_scoped(scope, move || {
+                            let (made, stopped) = solidcraft_smlib::stop::within_polls(p, || inset_face(body, 0, 2.0, &[on], TOL));
+                            (p, made, stopped)
+                        })
+                        .unwrap()
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let mut done = false;
+        for (p, made, stopped) in results {
+            if !stopped {
+                assert!(made.is_ok(), "{:?}", made.err());
+                done = true;
+                break;
+            }
+            assert!(matches!(made, Err(KernelError::Stopped(_))), "at check {p}: {:?}", made.map(|b| b.face_count()));
+            cancelled += 1;
+        }
+        if done {
             break;
         }
-        assert!(matches!(made, Err(KernelError::Stopped(_))), "at check {polls}: {:?}", made.map(|b| b.face_count()));
-        cancelled += 1;
-        polls += (polls / 4).max(1);
     }
     assert!(cancelled > 5, "{cancelled}");
 }

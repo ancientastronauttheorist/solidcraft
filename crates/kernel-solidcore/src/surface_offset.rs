@@ -938,7 +938,7 @@ mod tests {
                 .unwrap();
             let solid = crate::thicken(&sheet, -1.0, false).unwrap();
             let face_count = solid.face_count();
-            let workers = std::thread::available_parallelism().map_or(2, usize::from).min(face_count).min(8).max(1);
+            let workers = std::thread::available_parallelism().map_or(2, usize::from).min(face_count).clamp(1, 8);
             let next = std::sync::atomic::AtomicUsize::new(0);
             let results: Vec<std::sync::Mutex<Option<(f64, f64)>>> = (0..face_count).map(|_| std::sync::Mutex::new(None)).collect();
             std::thread::scope(|inner_scope| {

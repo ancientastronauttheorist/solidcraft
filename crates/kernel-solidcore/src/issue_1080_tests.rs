@@ -120,7 +120,7 @@ fn chamfers_of_open_pockets(configs: &[(f64, f64, &[f64])]) {
             part_specs.push((r, gap, x, y, sizes));
         }
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let base_slots: Vec<std::sync::Mutex<Option<(Body, Vec<Vec3>, usize, f64)>>> =
         (0..part_specs.len()).map(|_| std::sync::Mutex::new(None)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);

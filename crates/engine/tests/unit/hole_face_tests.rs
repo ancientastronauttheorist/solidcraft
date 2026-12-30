@@ -161,32 +161,31 @@ fn bore_bottom(s: &Session, start: Vec3, dir: Vec3) -> Vec3 {
 #[test]
 fn a_hole_on_a_curved_face_starts_on_the_exact_surface() {
     let deg = |a: f64| a.to_radians();
-    type Make = fn(&mut Session);
-    let cylinder: Make = |s| {
-        run(s, "solid.cylinder", json!({"radius": 20, "height": 40, "body_name": "Part"}));
-    };
-    // Radius 15 at z = 0 to 5 at z = 20: radius 10 at z = 10.
-    let cone: Make = |s| {
-        run(s, "solid.cone", json!({"radius": 15, "top_radius": 5, "height": 20, "body_name": "Part"}));
-    };
-    let sphere: Make = |s| {
-        run(s, "solid.sphere", json!({"radius": 20, "center": [0, 0, 0], "body_name": "Part"}));
-    };
-    let mut cases: Vec<(&str, Make, Vec3, Vec3)> = Vec::new();
+    let bases = crate::run_parallel(3, |i| {
+        let mut s = crate::session();
+        match i {
+            0 => run(&mut s, "solid.cylinder", json!({"radius": 20, "height": 40, "body_name": "Part"})),
+            // Radius 15 at z = 0 to 5 at z = 20: radius 10 at z = 10.
+            1 => run(&mut s, "solid.cone", json!({"radius": 15, "top_radius": 5, "height": 20, "body_name": "Part"})),
+            _ => run(&mut s, "solid.sphere", json!({"radius": 20, "center": [0, 0, 0], "body_name": "Part"})),
+        };
+        s
+    });
+    let mut cases: Vec<(&str, usize, Vec3, Vec3)> = Vec::new();
     for a in [1.3, 4.0, 7.7, 33.0] {
         let (c, s) = (deg(a).det_cos(), deg(a).det_sin());
         // Radial into the Ø40 cylinder at mid-height.
-        cases.push(("cylinder", cylinder, Vec3::new(20.0 * c, 20.0 * s, 20.0), Vec3::new(-c, -s, 0.0)));
+        cases.push(("cylinder", 0, Vec3::new(20.0 * c, 20.0 * s, 20.0), Vec3::new(-c, -s, 0.0)));
         // Radial (square to the cone's axis) into the cone at z = 10, where its radius is 10.
-        cases.push(("cone", cone, Vec3::new(10.0 * c, 10.0 * s, 10.0), Vec3::new(-c, -s, 0.0)));
+        cases.push(("cone", 1, Vec3::new(10.0 * c, 10.0 * s, 10.0), Vec3::new(-c, -s, 0.0)));
         // Towards the centre of the R20 sphere, 25° above its equator.
         let (ce, se) = (deg(25.0).det_cos(), deg(25.0).det_sin());
         let u = Vec3::new(ce * c, ce * s, se);
-        cases.push(("sphere", sphere, u * 20.0, -u));
+        cases.push(("sphere", 2, u * 20.0, -u));
     }
-    for (what, make, start, dir) in cases {
-        let mut s = crate::session();
-        make(&mut s);
+    crate::run_parallel(cases.len(), |i| {
+        let (what, base_idx, start, dir) = cases[i];
+        let mut s = bases[base_idx].scratch();
         run(
             &mut s,
             "solid.hole",
@@ -199,7 +198,7 @@ fn a_hole_on_a_curved_face_starts_on_the_exact_surface() {
             bottom.dist(expected) < 1e-6,
             "{what} at {start:?}: the bore's bottom is at {bottom:?}, not {expected:?}, 8 along the axis from the exact surface"
         );
-    }
+    });
 }
 
 /// #20741 for holes at sketch points: from a sketch on the plane y = -30 in front of the Ø40

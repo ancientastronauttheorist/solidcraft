@@ -255,18 +255,20 @@ fn a_post_turned_a_quarter_turn_sweeps_an_annular_sector() {
 /// its centroid at z = 0.5 - 4, and is the same volume, its mirror image.
 #[test]
 fn a_bar_screwed_two_turns_rises_two_pitches() {
-    let mut volumes = Vec::new();
-    for (angle, name, mid) in [("720 deg", "Up", 4.5), ("-720 deg", "Down", -3.5)] {
-        let mut s = crate::session();
-        run(&mut s, "solid.box", json!({"corner": [4, -0.5, 0], "length": 2, "width": 1, "height": 1, "body_name": "Bar"}));
+    let mut base = crate::session();
+    run(&mut base, "solid.box", json!({"corner": [4, -0.5, 0], "length": 2, "width": 1, "height": 1, "body_name": "Bar"}));
+    let cases = [("720 deg", "Up", 4.5), ("-720 deg", "Down", -3.5)];
+    let volumes = crate::run_parallel(cases.len(), |i| {
+        let (angle, name, mid) = cases[i];
+        let mut s = base.scratch();
         run(&mut s, "solid.solid_sweep", json!({"tool": "Bar", "motion": "screw", "axis": [0, 0, 1], "angle": angle, "pitch": 4, "body_name": name}));
         let m = measured(&s, name);
         let [_, y, z] = m.centroid;
         assert!(y.abs() < 1e-6 && (z - mid).abs() < 1e-6, "{angle}: {:?}", m.centroid);
         assert!(m.volume > 2.0 * 8.0, "{angle}: {} is less than the bar's two turns", m.volume);
         assert!((volume_of(&s, "Bar") - 2.0).abs() < 1e-9, "the bar must stay as it was");
-        volumes.push(m.volume);
-    }
+        m.volume
+    });
     assert!((volumes[0] - volumes[1]).abs() < 1e-6 * volumes[0], "{volumes:?}");
 }
 

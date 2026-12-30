@@ -267,25 +267,29 @@ fn edit_gear_names_a_hole_it_cannot_keep_and_changes_nothing() {
 /// 30th of 32 teeth. The edit is refused with the feature named, in place of moving it there.
 #[test]
 fn edit_gear_refuses_to_keep_a_hole_under_a_reference_to_the_tooth_outline() {
-    for what in ["projected curve", "projected edge", "point held to a face", "axis on a curve", "axis on an edge", "point on a point"] {
-        let mut s = crate::session();
-        let gear = run(&mut s, "gear.insert", json!({"module": 2, "teeth": 30, "face_width": 20}));
-        let comp = gear["component"].as_u64().unwrap();
-        let profile = s.doc.features.iter().find(|f| f.component == comp).unwrap().id;
-        let outline = s.doc.sketch(profile).unwrap();
-        let root = outline.curves.len() - 1;
-        let ends = outline.polyline(root);
-        let (a, b) = (ends[0], ends[1]);
-        // The same root, as the profile's curve or as the edge the extrusion made of it at z = 0.
-        let curve = json!({"sketch": profile, "curve": outline.curves[root].id});
-        let edge = json!({"edge": [(a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 0]});
-        // The flat face that root makes, at half the gear's width.
-        let on_face = json!([(a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 10]);
-        let point = json!({"sketch": profile, "point": outline.points.last().unwrap().id});
+    let mut base = crate::session();
+    let gear = run(&mut base, "gear.insert", json!({"module": 2, "teeth": 30, "face_width": 20}));
+    let comp = gear["component"].as_u64().unwrap();
+    let profile = base.doc.features.iter().find(|f| f.component == comp).unwrap().id;
+    let outline = base.doc.sketch(profile).unwrap();
+    let root = outline.curves.len() - 1;
+    let ends = outline.polyline(root);
+    let (a, b) = (ends[0], ends[1]);
+    // The same root, as the profile's curve or as the edge the extrusion made of it at z = 0.
+    let curve = json!({"sketch": profile, "curve": outline.curves[root].id});
+    let edge = json!({"edge": [(a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 0]});
+    // The flat face that root makes, at half the gear's width.
+    let on_face = json!([(a.x + b.x) / 2.0, (a.y + b.y) / 2.0, 10]);
+    let point = json!({"sketch": profile, "point": outline.points.last().unwrap().id});
+
+    let cases = ["projected curve", "projected edge", "point held to a face", "axis on a curve", "axis on an edge", "point on a point"];
+    crate::run_parallel(cases.len(), |i| {
+        let what = cases[i];
+        let mut s = base.scratch();
         match what {
             "projected curve" | "projected edge" => {
                 run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Trace"}));
-                let source = if what == "projected curve" { curve } else { edge };
+                let source = if what == "projected curve" { curve.clone() } else { edge.clone() };
                 run(&mut s, "sketch.project", json!({"refs": [source], "projection_link": true}));
                 run(&mut s, "sketch.finish", json!({}));
             }
@@ -310,7 +314,7 @@ fn edit_gear_refuses_to_keep_a_hole_under_a_reference_to_the_tooth_outline() {
         assert!(why.contains("Trace"), "{what}: {why}");
         assert_eq!(s.doc, doc, "{what}");
         assert_eq!((s.undo.len(), s.revision), (undo, revision), "{what}");
-    }
+    });
 }
 
 /// A pick of the gear's flat end names no tooth, so it does not stand in the way: a plane 5 mm

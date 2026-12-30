@@ -223,28 +223,54 @@ fn a_hole_a_hair_inside_a_rounds_edge_far_from_the_origin_builds() {
 #[test]
 fn ordinary_round_features_far_from_the_origin_still_build() {
     use std::f64::consts::PI;
-    for [x, y, z] in [[0.0; 3], [100400.0, -200000.0, 50000.0], [100000.0, -200000.0, 50000.0], [-73210.5, 41234.7, 88000.3]] {
-        let hole = |diameter: f64| json!({"command": "solid.hole", "params": {"position": [x + 10.0, y + 10.0, z + 10.0], "direction": [0, 0, -1], "diameter": diameter, "targets": ["A"], "type": "simple"}});
-        let taper = json!({"command": "solid.cone", "params": {"radius": 4.0, "top_radius": 6.0, "height": 10.0, "base": [x + 15.0, y + 45.0, z], "axis": [0, 0, 1], "operation": "cut", "targets": ["A"]}});
-        let boss = json!({"command": "solid.cylinder", "params": {"radius": 7.0, "height": 12.0, "base": [x + 45.0, y + 45.0, z + 10.0], "axis": [0, 0, 1], "operation": "join", "targets": ["A"]}});
-        for (what, feature, by_hand) in [
-            ("hole of 3", hole(3.0), 36000.0 - PI * 22.5),
-            ("hole of 10", hole(10.0), 36000.0 - PI * 250.0),
-            ("tapered hole", taper, 36000.0 - PI * 760.0 / 3.0),
-            ("boss", boss, 36000.0 + PI * 588.0),
-        ] {
-            let script = json!({"commands": [
-                {"command": "solid.box", "params": {"length": 60, "width": 60, "height": 10, "corner": [x, y, z], "operation": "new", "name": "A", "body_name": "A"}},
-                feature
-            ]});
-            let mut s = crate::session();
-            if let Err(e) = s.run_script(&script) {
-                panic!("{what} at {:?}: {e}", [x, y, z]);
-            }
-            let got = volume(&s, "A");
-            assert!((got - by_hand).abs() <= 1e-9 * by_hand, "{what} at {:?}: volume {got}, by hand {by_hand}", [x, y, z]);
+    let origins = [[0.0; 3], [100400.0, -200000.0, 50000.0], [100000.0, -200000.0, 50000.0], [-73210.5, 41234.7, 88000.3]];
+    let bases = crate::run_parallel(origins.len(), |oi| {
+        let [x, y, z] = origins[oi];
+        let mut s = crate::session();
+        s.execute(
+            "solid.box",
+            &json!({"length": 60, "width": 60, "height": 10, "corner": [x, y, z], "operation": "new", "name": "A", "body_name": "A"}),
+        )
+        .unwrap();
+        s
+    });
+    crate::run_parallel(origins.len() * 4, |idx| {
+        let oi = idx / 4;
+        let fi = idx % 4;
+        let [x, y, z] = origins[oi];
+        let (what, cmd, params, by_hand) = match fi {
+            0 => (
+                "hole of 3",
+                "solid.hole",
+                json!({"position": [x + 10.0, y + 10.0, z + 10.0], "direction": [0, 0, -1], "diameter": 3.0, "targets": ["A"], "type": "simple"}),
+                36000.0 - PI * 22.5,
+            ),
+            1 => (
+                "hole of 10",
+                "solid.hole",
+                json!({"position": [x + 10.0, y + 10.0, z + 10.0], "direction": [0, 0, -1], "diameter": 10.0, "targets": ["A"], "type": "simple"}),
+                36000.0 - PI * 250.0,
+            ),
+            2 => (
+                "tapered hole",
+                "solid.cone",
+                json!({"radius": 4.0, "top_radius": 6.0, "height": 10.0, "base": [x + 15.0, y + 45.0, z], "axis": [0, 0, 1], "operation": "cut", "targets": ["A"]}),
+                36000.0 - PI * 760.0 / 3.0,
+            ),
+            _ => (
+                "boss",
+                "solid.cylinder",
+                json!({"radius": 7.0, "height": 12.0, "base": [x + 45.0, y + 45.0, z + 10.0], "axis": [0, 0, 1], "operation": "join", "targets": ["A"]}),
+                36000.0 + PI * 588.0,
+            ),
+        };
+        let mut s = bases[oi].scratch();
+        if let Err(e) = s.execute(cmd, &params) {
+            panic!("{what} at {:?}: {e}", [x, y, z]);
         }
-    }
+        let got = volume(&s, "A");
+        assert!((got - by_hand).abs() <= 1e-9 * by_hand, "{what} at {:?}: volume {got}, by hand {by_hand}", [x, y, z]);
+    });
 }
 
 /// #32254: half a disc of radius r = 15, its straight side `gap` from an axis, turned a full turn
@@ -257,25 +283,27 @@ fn ordinary_round_features_far_from_the_origin_still_build() {
 #[test]
 fn a_half_disc_revolved_close_to_a_far_axis_is_a_checked_solid() {
     let r = 15.0;
-    for at in [[0.0; 3], [1000.0; 3], [25000.0, 0.0, 0.0], [100000.0, -200000.0, 50000.0]] {
-        for gap in [0.00002, 0.00003, 0.0001] {
-            let script = json!({"commands": [
-                {"command": "sketch.create", "params": {"plane": {"origin": at, "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, -0.0, -1.0]}, "name": "sk0"}},
-                {"command": "sketch.arc.center_point", "params": {"center": [gap, -r], "start": [gap, -2.0 * r], "end": [gap, 0.0]}},
-                {"command": "sketch.line", "params": {"points": [[gap, 0.0], [gap, -2.0 * r]]}},
-                {"command": "sketch.finish", "params": {}},
-                {"command": "solid.revolve", "params": {"sketch": "sk0", "axis": {"origin": at, "dir": [0.0, 0.0, 1.0]}, "angle": "360.0 deg", "operation": "new", "name": "A", "body_name": "A"}}
-            ]});
-            let s = replay(&script.to_string());
-            let state = s.model.state();
-            let body = &state.body("A").unwrap().body;
-            assert!(body.validity().is_empty(), "gap {gap} at {at:?}: {:?}", body.validity());
-            let pi = std::f64::consts::PI;
-            let want = 4.0 * pi * r * r * r / 3.0 + pi * pi * r * r * gap;
-            let got = solidcraft_kernel::measure(body).unwrap().volume;
-            assert!((got - want).abs() <= 1e-10 * want, "gap {gap} at {at:?}: volume {got}, want {want}");
-        }
-    }
+    let ats = [[0.0; 3], [1000.0; 3], [25000.0, 0.0, 0.0], [100000.0, -200000.0, 50000.0]];
+    let gaps = [0.00002, 0.00003, 0.0001];
+    let jobs: Vec<([f64; 3], f64)> = ats.into_iter().flat_map(|at| gaps.into_iter().map(move |gap| (at, gap))).collect();
+    crate::run_parallel(jobs.len(), |i| {
+        let (at, gap) = jobs[i];
+        let script = json!({"commands": [
+            {"command": "sketch.create", "params": {"plane": {"origin": at, "x_dir": [1.0, 0.0, 0.0], "y_dir": [0.0, -0.0, -1.0]}, "name": "sk0"}},
+            {"command": "sketch.arc.center_point", "params": {"center": [gap, -r], "start": [gap, -2.0 * r], "end": [gap, 0.0]}},
+            {"command": "sketch.line", "params": {"points": [[gap, 0.0], [gap, -2.0 * r]]}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.revolve", "params": {"sketch": "sk0", "axis": {"origin": at, "dir": [0.0, 0.0, 1.0]}, "angle": "360.0 deg", "operation": "new", "name": "A", "body_name": "A"}}
+        ]});
+        let s = replay(&script.to_string());
+        let state = s.model.state();
+        let body = &state.body("A").unwrap().body;
+        assert!(body.validity().is_empty(), "gap {gap} at {at:?}: {:?}", body.validity());
+        let pi = std::f64::consts::PI;
+        let want = 4.0 * pi * r * r * r / 3.0 + pi * pi * r * r * gap;
+        let got = solidcraft_kernel::measure(body).unwrap().volume;
+        assert!((got - want).abs() <= 1e-10 * want, "gap {gap} at {at:?}: volume {got}, want {want}");
+    });
 }
 
 /// #32254: a hole of radius r = 0.0001 through a 6 x 6 x 6.8 box at (4997, 29997, 0), far from
@@ -2343,31 +2371,48 @@ fn raked_wedge(lean: f64) -> Session {
 /// the issue had it and moved by 0.02 mm, as it also tried.
 #[test]
 fn box_intersect_splits_the_end_off_a_raked_wedge_after_its_end_rounds() {
-    for lean in [10f64.to_radians().det_tan(), 0.0] {
-        let mut s = raked_wedge(lean);
+    let leans = [10f64.to_radians().det_tan(), 0.0];
+    let bases: Vec<(Session, f64)> = crate::run_parallel(leans.len(), |li| {
+        let s = raked_wedge(leans[li]);
         let whole = volume(&s, "Wedge");
-        for (i, x0) in [55.0, 55.02].into_iter().enumerate() {
-            let mut piece = |op: &str| -> (f64, solidcraft_geom::Aabb3) {
-                let copy = s.execute("solid.move", &json!({"bodies": ["Wedge"], "translate": [0, 0, 0], "copy": true})).unwrap();
-                let copy = copy["created_bodies"][0].as_str().unwrap().to_string();
-                let cap = format!("Cap{i}{op}");
-                let length = 80.0 - x0;
-                let cap_box = json!({"center": [x0 + length / 2.0, 0, 40], "length": length, "width": 160, "height": 120, "operation": "new", "body_name": cap});
-                s.execute("solid.box", &cap_box).unwrap();
-                let (target, tool) = if op == "intersect" { (cap, copy) } else { (copy, cap) };
-                s.execute("solid.combine", &json!({"target": target, "tools": [tool], "operation": op}))
-                    .unwrap_or_else(|e| panic!("lean {lean}, x >= {x0}, {op}: {e}"));
-                let state = s.model.state();
-                let body = &state.body(&target).unwrap().body;
-                assert!(body.validity().is_empty(), "lean {lean}, x >= {x0}, {op}: {:?}", body.validity());
-                (solidcraft_kernel::measure(body).unwrap().volume, body.mesh(&solidcraft_kernel::MeshTolerance::chord(1e-3)).unwrap().bounds())
-            };
-            let (slice, at) = piece("intersect");
-            let (rest, _) = piece("cut");
-            println!("#1617 lean {lean:.4}, x >= {x0}: slice {slice:.6} + rest {rest:.6} = {:.6}, wedge {whole:.6} mm³", slice + rest);
-            assert!((slice + rest - whole).abs() < 1e-6 * whole, "{slice} + {rest} vs {whole}");
-            assert!((at.min.x - x0).abs() < 1e-6 && (at.max.x - 69.0).abs() < 1e-3, "slice spans x {} to {}", at.min.x, at.max.x);
-        }
+        (s, whole)
+    });
+    let x0s = [55.0, 55.02];
+    let ops = ["intersect", "cut"];
+    let results: Vec<(f64, solidcraft_geom::Aabb3)> = crate::run_parallel(8, |idx| {
+        let li = idx / 4;
+        let xi = (idx / 2) % 2;
+        let oi = idx % 2;
+        let lean = leans[li];
+        let x0 = x0s[xi];
+        let op = ops[oi];
+        let mut s = bases[li].0.scratch();
+        let copy = s.execute("solid.move", &json!({"bodies": ["Wedge"], "translate": [0, 0, 0], "copy": true})).unwrap();
+        let copy = copy["created_bodies"][0].as_str().unwrap().to_string();
+        let cap = format!("Cap{xi}{op}");
+        let length = 80.0 - x0;
+        let cap_box =
+            json!({"center": [x0 + length / 2.0, 0, 40], "length": length, "width": 160, "height": 120, "operation": "new", "body_name": cap});
+        s.execute("solid.box", &cap_box).unwrap();
+        let (target, tool) = if op == "intersect" { (cap, copy) } else { (copy, cap) };
+        s.execute("solid.combine", &json!({"target": target, "tools": [tool], "operation": op}))
+            .unwrap_or_else(|e| panic!("lean {lean}, x >= {x0}, {op}: {e}"));
+        let state = s.model.state();
+        let body = &state.body(&target).unwrap().body;
+        assert!(body.validity().is_empty(), "lean {lean}, x >= {x0}, {op}: {:?}", body.validity());
+        (solidcraft_kernel::measure(body).unwrap().volume, body.mesh(&solidcraft_kernel::MeshTolerance::chord(1e-3)).unwrap().bounds())
+    });
+    for (pair_idx, [slice_res, rest_res]) in results.as_chunks::<2>().0.iter().enumerate() {
+        let li = pair_idx / 2;
+        let xi = pair_idx % 2;
+        let lean = leans[li];
+        let whole = bases[li].1;
+        let x0 = x0s[xi];
+        let (slice, at) = *slice_res;
+        let (rest, _) = *rest_res;
+        println!("#1617 lean {lean:.4}, x >= {x0}: slice {slice:.6} + rest {rest:.6} = {:.6}, wedge {whole:.6} mm³", slice + rest);
+        assert!((slice + rest - whole).abs() < 1e-6 * whole, "{slice} + {rest} vs {whole}");
+        assert!((at.min.x - x0).abs() < 1e-6 && (at.max.x - 69.0).abs() < 1e-3, "slice spans x {} to {}", at.min.x, at.max.x);
     }
 }
 
@@ -2424,17 +2469,20 @@ fn closed_sweep_redefines_to_a_half_turn_torus_cut() {
 
 #[test]
 fn many_extrusion_profiles_preserve_material_and_body_identity() {
-    for operation in ["join", "cut", "new"] {
-        let mut s = crate::session();
-        s.execute("solid.box", &json!({"length": 40, "width": 30, "height": 20, "body_name": "Stock"})).unwrap();
-        s.execute("sketch.create", &json!({"plane": {"origin": [0, 0, 20], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}})).unwrap();
-        for i in 0..6 {
-            for j in 0..4 {
-                let (x, y) = (2 + i * 6, 2 + j * 7);
-                s.execute("sketch.rectangle.two_point", &json!({"p0": [x, y], "p1": [x + 4, y + 4]})).unwrap();
-            }
+    let mut base = crate::session();
+    base.execute("solid.box", &json!({"length": 40, "width": 30, "height": 20, "body_name": "Stock"})).unwrap();
+    base.execute("sketch.create", &json!({"plane": {"origin": [0, 0, 20], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}})).unwrap();
+    for i in 0..6 {
+        for j in 0..4 {
+            let (x, y) = (2 + i * 6, 2 + j * 7);
+            base.execute("sketch.rectangle.two_point", &json!({"p0": [x, y], "p1": [x + 4, y + 4]})).unwrap();
         }
-        s.execute("sketch.finish", &json!({})).unwrap();
+    }
+    base.execute("sketch.finish", &json!({})).unwrap();
+    let ops = ["join", "cut", "new"];
+    crate::run_parallel(ops.len(), |oi| {
+        let operation = ops[oi];
+        let mut s = base.scratch();
         let distance = if operation == "cut" { -5 } else { 5 };
         let before = s.revision;
         s.execute("solid.extrude", &json!({"distance": distance, "operation": operation})).unwrap();
@@ -2457,7 +2505,7 @@ fn many_extrusion_profiles_preserve_material_and_body_identity() {
         assert!((volume(&s, "Stock") - 24_000.0).abs() < 1e-6);
         s.execute("edit.redo", &json!({})).unwrap();
         assert!((volume(&s, "Stock") - expected).abs() < 1e-6);
-    }
+    });
 }
 
 #[test]
@@ -8585,34 +8633,46 @@ fn half_disc_cut_beside_split_5e6() {
 #[test]
 fn two_pipes_parting_from_one_circle_far_from_the_origin_are_combined() {
     let pi = std::f64::consts::PI;
-    for (c, r, height, shift, shared) in [
+    let configs = [
         (4.166, 2.701, 8.56, [-1884.8511, -1347.7167, -62.4102], 103.653602146),
         (4.645, 2.612, 9.162, [3174.7588, 1254.9954, -3542.6472], 99.461555850),
         (7.921, 4.488, 17.023, [-893.3901, -985.9278, 608.6991], 502.935570952),
-    ] {
+    ];
+    let bases = crate::run_parallel(configs.len(), |ci| {
+        let (c, r, height, shift, _) = configs[ci];
+        let mut s = crate::session();
+        let mut run = |command: &str, params: Value| s.execute(command, &params).unwrap();
+        run("sketch.create", json!({"plane": "XZ", "name": "sT"}));
+        run("sketch.circle.center", json!({"center": [c, 0], "radius": r}));
+        run("sketch.finish", json!({}));
+        run("solid.revolve", json!({"sketch": "sT", "axis": "Z", "angle": "90 deg", "operation": "new", "body_name": "T"}));
+        run(
+            "solid.cylinder",
+            json!({
+                "base": [c, 0, 0], "radius": r, "height": height, "axis": [0, 1, 0],
+                "operation": "new", "body_name": "A"
+            }),
+        );
+        run("solid.move", json!({"bodies": ["T", "A"], "translate": shift}));
+        s
+    });
+    crate::run_parallel(configs.len() * 3, |idx| {
+        let ci = idx / 3;
+        let oi = idx % 3;
+        let (c, r, height, _, shared) = configs[ci];
         let (bend, pipe) = (pi * pi * r * r * c / 2.0, pi * r * r * height);
-        for (operation, volume) in [("join", bend + pipe - shared), ("cut", bend - shared), ("intersect", shared)] {
-            let mut s = crate::session();
-            let mut run = |command: &str, params: Value| s.execute(command, &params).unwrap();
-            run("sketch.create", json!({"plane": "XZ", "name": "sT"}));
-            run("sketch.circle.center", json!({"center": [c, 0], "radius": r}));
-            run("sketch.finish", json!({}));
-            run("solid.revolve", json!({"sketch": "sT", "axis": "Z", "angle": "90 deg", "operation": "new", "body_name": "T"}));
-            run(
-                "solid.cylinder",
-                json!({
-                    "base": [c, 0, 0], "radius": r, "height": height, "axis": [0, 1, 0],
-                    "operation": "new", "body_name": "A"
-                }),
-            );
-            run("solid.move", json!({"bodies": ["T", "A"], "translate": shift}));
-            run("solid.combine", json!({"operation": operation, "target": "T", "tools": ["A"]}));
-            let state = s.model.state();
-            assert_eq!(state.bodies.len(), 1);
-            let measured = solidcraft_kernel::measure(&state.bodies[0].body).unwrap().volume;
-            assert!((measured - volume).abs() < 2e-5 * volume, "{operation} {c}: {measured} is not {volume}");
-        }
-    }
+        let (operation, volume) = match oi {
+            0 => ("join", bend + pipe - shared),
+            1 => ("cut", bend - shared),
+            _ => ("intersect", shared),
+        };
+        let mut s = bases[ci].scratch();
+        s.execute("solid.combine", &json!({"operation": operation, "target": "T", "tools": ["A"]})).unwrap();
+        let state = s.model.state();
+        assert_eq!(state.bodies.len(), 1);
+        let measured = solidcraft_kernel::measure(&state.bodies[0].body).unwrap().volume;
+        assert!((measured - volume).abs() < 2e-5 * volume, "{operation} {c}: {measured} is not {volume}");
+    });
 }
 
 /// `solid.living_hinge` `target_features` dynamically tracks upstream body count changes, refuses
@@ -9087,32 +9147,38 @@ fn a_spline_side_partly_flush_with_the_tool_cuts_exactly() {
     let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 1e-6 * want, "{what}: {got} expected {want}");
 
     let one_end: Vec<[f64; 2]> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0].iter().zip(0..).map(|(&y, x)| [f64::from(x), y]).collect();
-    let below = 181.0 / 120.0;
-    for (h, turned) in [(2.0, false), (2.0, true), (0.02, false)] {
-        let what = format!("one end, height {h}, turned {turned}");
-        near(spline_plate_and_flush_box(&one_end, h, false, turned, "cut"), 21.0 * h, &what);
-        near(spline_plate_and_flush_box(&one_end, h, false, turned, "intersect"), below * h, &what);
-        near(spline_plate_and_flush_box(&one_end, h, false, turned, "join"), 21.0 * h + 27.0 * (h + 2.0), &what);
-        near(spline_plate_and_flush_box(&one_end, h, false, turned, "box minus plate"), 27.0 * (h + 2.0) - below * h, &what);
-    }
-
     let heights = [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -0.5, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
     let both_ends: Vec<[f64; 2]> = heights.iter().zip(0..).map(|(&y, x)| [f64::from(x), y]).collect();
+    let whole: Vec<[f64; 2]> = (0..8).map(|x| [f64::from(x), 0.0]).collect();
+
+    let below_one = 181.0 / 120.0;
     // 3·13 less the integral of the spline's height
     let (all, below) = (40.0 + 29.0 / 240.0, 1.839_188_547_389_463_6);
+
+    let mut jobs: Vec<(&[[f64; 2]], f64, bool, bool, &str, f64, String)> = Vec::new();
+    for (h, turned) in [(2.0, false), (2.0, true), (0.02, false)] {
+        let what = format!("one end, height {h}, turned {turned}");
+        jobs.push((&one_end, h, false, turned, "cut", 21.0 * h, what.clone()));
+        jobs.push((&one_end, h, false, turned, "intersect", below_one * h, what.clone()));
+        jobs.push((&one_end, h, false, turned, "join", 21.0 * h + 27.0 * (h + 2.0), what.clone()));
+        jobs.push((&one_end, h, false, turned, "box minus plate", 27.0 * (h + 2.0) - below_one * h, what));
+    }
     for (h, turned) in [(2.0, false), (2.0, true), (0.02, false)] {
         let what = format!("the issue's plate, height {h}, turned {turned}");
-        near(spline_plate_and_flush_box(&both_ends, h, false, turned, "cut"), (all - below) * h, &what);
-        near(spline_plate_and_flush_box(&both_ends, h, false, turned, "intersect"), below * h, &what);
-        near(spline_plate_and_flush_box(&both_ends, h, false, turned, "box minus plate"), 45.0 * (h + 2.0) - below * h, &what);
+        jobs.push((&both_ends, h, false, turned, "cut", (all - below) * h, what.clone()));
+        jobs.push((&both_ends, h, false, turned, "intersect", below * h, what.clone()));
+        jobs.push((&both_ends, h, false, turned, "box minus plate", 45.0 * (h + 2.0) - below * h, what));
     }
-    near(spline_plate_and_flush_box(&both_ends, 2.0, true, false, "cut"), below * 2.0, "box on the other side");
-    near(spline_plate_and_flush_box(&both_ends, 2.0, true, false, "intersect"), (all - below) * 2.0, "box on the other side");
-
+    jobs.push((&both_ends, 2.0, true, false, "cut", below * 2.0, "box on the other side".into()));
+    jobs.push((&both_ends, 2.0, true, false, "intersect", (all - below) * 2.0, "box on the other side".into()));
     // flush along the whole side: the plate is the 7 x 3 rectangle, and the box only touches it
-    let whole: Vec<[f64; 2]> = (0..8).map(|x| [f64::from(x), 0.0]).collect();
-    near(spline_plate_and_flush_box(&whole, 2.0, false, false, "cut"), 42.0, "whole side");
-    near(spline_plate_and_flush_box(&whole, 2.0, false, false, "join"), 42.0 + 27.0 * 4.0, "whole side");
+    jobs.push((&whole, 2.0, false, false, "cut", 42.0, "whole side".into()));
+    jobs.push((&whole, 2.0, false, false, "join", 42.0 + 27.0 * 4.0, "whole side".into()));
+
+    crate::run_parallel(jobs.len(), |i| {
+        let (pts, h, flip, turned, op, want, ref what) = jobs[i];
+        near(spline_plate_and_flush_box(pts, h, flip, turned, op), want, what);
+    });
 }
 
 /// The area between y = 0 and what of a clamped cubic B-spline with the control points `(i, ys[i])`,
@@ -9206,31 +9272,34 @@ fn a_join_the_other_way_round_does_not_leave_out_the_crests_of_a_wave() {
 fn a_spline_side_combines_whichever_way_its_contact_reads() {
     let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 1e-6 * want, "{what}: {got} expected {want}");
 
-    let knots = [-10.0, -10.0, -10.0, -10.0, -0.05, 0.05, 10.0, 10.0, 10.0, 10.0];
+    let knots3 = [-10.0, -10.0, -10.0, -10.0, -0.05, 0.05, 10.0, 10.0, 10.0, 10.0];
+    let knots4 = [-20.0, -20.0, -20.0, -20.0, -20.0, 20.0, 20.0, 20.0, 20.0, 20.0];
     let quarter = 9.95 / 4.0;
+    let mut jobs: Vec<(Vec<[f64; 2]>, usize, &[f64], f64, f64, bool, &str, f64, String)> = Vec::new();
     for (ends, above, below) in [([1.0, -1.0], quarter, quarter), ([-1.0, 1.0], quarter, quarter), ([-1.0, -1.0], 0.0, 2.0 * quarter)] {
         // the control points stand over the means of three knots in a row
         let points: Vec<[f64; 2]> =
-            [ends[0], 0.0, 0.0, 0.0, 0.0, ends[1]].iter().enumerate().map(|(i, &y)| [knots[i + 1..i + 4].iter().sum::<f64>() / 3.0, y]).collect();
+            [ends[0], 0.0, 0.0, 0.0, 0.0, ends[1]].iter().enumerate().map(|(i, &y)| [knots3[i + 1..i + 4].iter().sum::<f64>() / 3.0, y]).collect();
         // (turned, a crossing is refused by every version so far)
         for turned in [false, true].into_iter().take(if ends[0] == ends[1] { 2 } else { 1 }) {
             let what = format!("ends {ends:?}, turned {turned}");
-            let run = |op| spline_plate_and_box(&points, 3, &knots, 15.0, 10.0, false, turned, op);
-            near(run("cut"), (300.0 - above) * 10.0, &what);
-            near(run("intersect"), below * 10.0, &what);
-            near(run("box minus plate"), 22.0 * 15.0 * 12.0 - below * 10.0, &what);
+            jobs.push((points.clone(), 3, &knots3, 15.0, 10.0, turned, "cut", (300.0 - above) * 10.0, what.clone()));
+            jobs.push((points.clone(), 3, &knots3, 15.0, 10.0, turned, "intersect", below * 10.0, what.clone()));
+            jobs.push((points.clone(), 3, &knots3, 15.0, 10.0, turned, "box minus plate", 22.0 * 15.0 * 12.0 - below * 10.0, what));
         }
     }
-
-    let knots = [-20.0, -20.0, -20.0, -20.0, -20.0, 20.0, 20.0, 20.0, 20.0, 20.0];
     for (a, height, turned, op, want) in [
         (-1.85, 20.0, true, "intersect", 8.0 * 1.85 * 20.0),
         (-10.4, 20.0, false, "intersect", 8.0 * 10.4 * 20.0),
         (0.774, 1.0, false, "cut", 1200.0 - 8.0 * 0.774),
     ] {
         let points: Vec<[f64; 2]> = [a, -a, a, -a, a].iter().zip(-2..).map(|(&y, i)| [10.0 * f64::from(i), y]).collect();
-        near(spline_plate_and_box(&points, 4, &knots, 30.0, height, false, turned, op), want, &format!("{op} {a}"));
+        jobs.push((points, 4, &knots4, 30.0, height, turned, op, want, format!("{op} {a}")));
     }
+    crate::run_parallel(jobs.len(), |i| {
+        let (ref points, deg, knots, depth, height, turned, op, want, ref what) = jobs[i];
+        near(spline_plate_and_box(points, deg, knots, depth, height, false, turned, op), want, what);
+    });
 }
 
 /// The volume left of a cylinder of radius 304.8 along X from x = 0 to 260 after cutting a prism

@@ -1258,17 +1258,42 @@ fn thin_ring(h: f64) -> Body {
 #[test]
 fn offsetting_the_outer_wall_of_a_thin_ring_moves_the_wall_and_not_the_bottom() {
     let (pi, d) = (std::f64::consts::PI, 0.45);
-    for h in [0.1, 0.2, 1.0] {
-        let ring = thin_ring(h);
-        let (outer, bore) = (Vec3::new(50.0, 0.0, h / 2.0), Vec3::new(-25.0, 0.0, h / 2.0));
-        let r = crate::offset_faces(&ring, &[outer], d).unwrap();
-        let want = pi * ((50.0 + d).det_powi(2) - 25.0f64.det_powi(2)) * h;
-        assert!((volume(&r) - want).abs() < want * 1e-6, "h {h}: {} vs {want}", volume(&r));
-        assert!(r.face_at_point(Vec3::new(50.0 + d, 0.0, h / 2.0)).unwrap().is_some(), "h {h}: the outer wall did not move");
-        let r = crate::offset_faces(&ring, &[outer, bore], d).unwrap();
-        let want = pi * ((50.0 + d).det_powi(2) - (25.0 - d).det_powi(2)) * h;
-        assert!((volume(&r) - want).abs() < want * 1e-6, "h {h}, both walls: {} vs {want}", volume(&r));
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [0.1_f64, 0.2_f64, 1.0_f64]
+            .into_iter()
+            .map(|h| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let ring = thin_ring(h);
+                        let (outer, bore) = (Vec3::new(50.0, 0.0, h / 2.0), Vec3::new(-25.0, 0.0, h / 2.0));
+                        std::thread::scope(|inner| {
+                            let ring = &ring;
+                            let h_outer = std::thread::Builder::new()
+                                .stack_size(16 << 20)
+                                .spawn_scoped(inner, move || {
+                                    let r = crate::offset_faces(ring, &[outer], d).unwrap();
+                                    let want = pi * ((50.0 + d).det_powi(2) - 25.0f64.det_powi(2)) * h;
+                                    assert!((volume(&r) - want).abs() < want * 1e-6, "h {h}: {} vs {want}", volume(&r));
+                                    assert!(
+                                        r.face_at_point(Vec3::new(50.0 + d, 0.0, h / 2.0)).unwrap().is_some(),
+                                        "h {h}: the outer wall did not move"
+                                    );
+                                })
+                                .unwrap();
+                            let r = crate::offset_faces(ring, &[outer, bore], d).unwrap();
+                            let want = pi * ((50.0 + d).det_powi(2) - (25.0 - d).det_powi(2)) * h;
+                            assert!((volume(&r) - want).abs() < want * 1e-6, "h {h}, both walls: {} vs {want}", volume(&r));
+                            h_outer.join().unwrap();
+                        });
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]

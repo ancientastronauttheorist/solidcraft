@@ -292,8 +292,38 @@ fn a_chamfer_past_a_ring_s_top_names_the_one_that_fits() {
     let ring = crate::build::torus(Vec3::ZERO, 17.0, 3.0).unwrap();
     let body = boolean(&plate, &ring, BoolOp::Union).unwrap().unwrap();
     let edge = [Vec3::new(20.0, 0.0, 0.0)];
-    for d in [4.0, 4.3, 5.0, 6.0, 7.0] {
-        assert!(crate::chamfer(&body, &edge, d).is_err(), "{d}");
-        assert_eq!(crate::chamfer_max(&body, &edge, d).unwrap().map(|x| x.0), Some(3.0), "{d}");
-    }
+    let ds = [4.0_f64, 4.3, 5.0, 6.0, 7.0];
+    let jobs: Vec<(f64, bool)> = ds.into_iter().flat_map(|d| [(d, false), (d, true)]).collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let body = &body;
+                let edge = &edge;
+                let jobs = &jobs;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= jobs.len() {
+                                break;
+                            }
+                            let (d, is_max) = jobs[idx];
+                            if is_max {
+                                assert_eq!(crate::chamfer_max(body, edge, d).unwrap().map(|x| x.0), Some(3.0), "{d}");
+                            } else {
+                                assert!(crate::chamfer(body, edge, d).is_err(), "{d}");
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }

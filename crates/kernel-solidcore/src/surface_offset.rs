@@ -881,25 +881,24 @@ mod tests {
     fn an_imported_degree_12_loft_joined_c1_offsets_by_its_certified_net() {
         let base = crate::step_import(&elliptic_loft_step()).unwrap().bodies.remove(0).body;
         let d = -1.2;
-        for tol in [0.023] {
-            let off = offset_surface(&base, &[0], d, tol).unwrap();
-            assert_eq!(off.face_count(), 1);
-            let face = off.record().faces.first().unwrap().clone();
-            let [[u0, u1], [v0, v1]] = face.domain;
-            let uvs: Vec<[f64; 2]> =
-                (0..=20).flat_map(|i| (0..=20).map(move |j| [u0 + (u1 - u0) * f64::from(i) / 20.0, v0 + (v1 - v0) * f64::from(j) / 20.0])).collect();
-            let points = solidcore_ops::pcurve::surface_points(face.parameters(), &uvs).unwrap();
-            let (mut least, mut largest) = (f64::INFINITY, 0.0_f64);
-            for p in points {
-                let gap = base.closest_to_point(&[0], &[], p).unwrap().unwrap().distance;
-                least = least.min(gap);
-                largest = largest.max(gap);
-            }
-            assert!(
-                (least - d.abs()).abs() <= 1e-6 && (largest - d.abs()).abs() <= 1e-6,
-                "tolerance {tol}: the offset lies {least} to {largest} from the loft, not 1.2 ± 1e-6"
-            );
+        let tol = 0.023;
+        let off = offset_surface(&base, &[0], d, tol).unwrap();
+        assert_eq!(off.face_count(), 1);
+        let face = off.record().faces.first().unwrap().clone();
+        let [[u0, u1], [v0, v1]] = face.domain;
+        let uvs: Vec<[f64; 2]> =
+            (0..=20).flat_map(|i| (0..=20).map(move |j| [u0 + (u1 - u0) * f64::from(i) / 20.0, v0 + (v1 - v0) * f64::from(j) / 20.0])).collect();
+        let points = solidcore_ops::pcurve::surface_points(face.parameters(), &uvs).unwrap();
+        let (mut least, mut largest) = (f64::INFINITY, 0.0_f64);
+        for p in points {
+            let gap = base.closest_to_point(&[0], &[], p).unwrap().unwrap().distance;
+            least = least.min(gap);
+            largest = largest.max(gap);
         }
+        assert!(
+            (least - d.abs()).abs() <= 1e-6 && (largest - d.abs()).abs() <= 1e-6,
+            "tolerance {tol}: the offset lies {least} to {largest} from the loft, not 1.2 ± 1e-6"
+        );
     }
 
     /// The offset sheet of the imported elliptical loft (degree 12, two spans joined `C1`), its

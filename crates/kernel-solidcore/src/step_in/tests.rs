@@ -2394,6 +2394,7 @@ fn a_ball_whose_rims_are_joined_by_seams_of_several_edges_imports_whole() {
     let inner: f64 = 12.5 * 12.5 - 8.863207988483653 * 8.863207988483653;
     let hole = 4.0 / 3.0 * PI * inner * inner.sqrt() - cap(12.5, 3.8318898139938735);
     let flats = 4.0 / 3.0 * PI - cap(1.0, 0.5540088262701404) - cap(1.0, 0.8279239644406157);
+    let mut jobs: Vec<(&str, String, f64, usize)> = Vec::new();
     for (what, text, whole) in [
         (
             "seams in two and three edges",
@@ -2406,14 +2407,40 @@ fn a_ball_whose_rims_are_joined_by_seams_of_several_edges_imports_whole() {
         let list = text.split("EDGE_LOOP('',(").skip(1).filter_map(|l| l.split(')').next()).max_by_key(|l| l.len()).unwrap();
         let mut edges: Vec<&str> = list.split(',').collect();
         for start in 0..edges.len() {
-            let imp = step_import(&text.replace(list, &edges.join(","))).unwrap();
-            assert_eq!(imp.bodies.len(), 1, "{what} from {start}: {:?}", imp.warnings);
-            assert!(!imp.warnings.iter().any(|w| w.contains("turned")), "{what} from {start}: {:?}", imp.warnings);
-            let m = measure(&imp.bodies[0].body).unwrap();
-            assert!(imp.bodies[0].closed && rel(m.volume, whole) < 1e-6, "{what} from {start}: {} vs {whole}", m.volume);
+            jobs.push((what, text.replace(list, &edges.join(",")), whole, start));
             edges.rotate_left(1);
         }
     }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let jobs = &jobs;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= jobs.len() {
+                                break;
+                            }
+                            let (what, ref rotated, whole, start) = jobs[idx];
+                            let imp = step_import(rotated).unwrap();
+                            assert_eq!(imp.bodies.len(), 1, "{what} from {start}: {:?}", imp.warnings);
+                            assert!(!imp.warnings.iter().any(|w| w.contains("turned")), "{what} from {start}: {:?}", imp.warnings);
+                            let m = measure(&imp.bodies[0].body).unwrap();
+                            assert!(imp.bodies[0].closed && rel(m.volume, whole) < 1e-6, "{what} from {start}: {} vs {whole}", m.volume);
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A ball of radius 5 squashed to 3/5 along its axis, a revolved ellipse, cut flat by planes
@@ -4923,36 +4950,47 @@ fn first_fill_weighs_parts_on_threads_and_seeds_the_same_parts() {
             box_solid(at, at + Vec3::new(10.0, 10.0, 10.0)).unwrap()
         })
         .collect();
-    let (four, two, one) = (rounded_box(4), rounded_box(2), rounded_box(1));
+    let (four, two, one) = std::thread::scope(|scope| {
+        let h4 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || rounded_box(4)).unwrap();
+        let h2 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || rounded_box(2)).unwrap();
+        let one = rounded_box(1);
+        (h4.join().unwrap(), h2.join().unwrap(), one)
+    });
     for (at, body) in [(140, &two), (150, &four), (155, &one), (160, &two), (170, &four), (175, &one), (180, &two), (190, &four)] {
         bodies[at] = body.clone();
     }
     let text = step_export(&bodies.iter().collect::<Vec<_>>(), "weighed seeds").unwrap();
-    let reading = StepReading::with_workers(&text, 1).unwrap();
-    let ex = reading.rd.ex.clone();
-    let plan = distinct_plan(&reading);
-    assert_eq!(plan.len(), bodies.len());
-    let weight = |at: usize| parallel::item_weight(&ex, plan[at]);
-    assert!(weight(150) > weight(140) && weight(140) > weight(155) && weight(155) > weight(0), "rounding edges adds weight");
-    assert_eq!((weight(150), weight(140)), (weight(190), weight(180)), "equal parts weigh the same");
+    let (imp1, imp4) = std::thread::scope(|scope| {
+        let text = &text;
+        let h1 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, move || step_import_with_workers(text, 1).unwrap()).unwrap();
+        let h4 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, move || step_import_with_workers(text, 4).unwrap()).unwrap();
+        let reading = StepReading::with_workers(text, 1).unwrap();
+        let ex = reading.rd.ex.clone();
+        let plan = distinct_plan(&reading);
+        assert_eq!(plan.len(), bodies.len());
+        let weight = |at: usize| parallel::item_weight(&ex, plan[at]);
+        assert!(weight(150) > weight(140) && weight(140) > weight(155) && weight(155) > weight(0), "rounding edges adds weight");
+        assert_eq!((weight(150), weight(140)), (weight(190), weight(180)), "equal parts weigh the same");
 
-    for workers in [1, 2, 4, 5] {
-        let mut queue = parallel::Queue::test_queue(workers, 0);
-        queue.fill(&reading.rd);
-        let expected = expected_first_fill(&ex, &plan, workers);
-        let seeded: Vec<usize> = (0..plan.len()).filter(|&at| queue.pending_contains(plan[at])).collect();
-        let wanted: Vec<usize> = (0..plan.len()).filter(|&at| expected.contains(&plan[at])).collect();
-        assert_eq!(seeded, wanted, "{workers} workers");
-        assert_eq!(queue.pending_len(), 2 * MAX_WINDOW - 1);
-    }
-    // Four workers: the three heaviest, then the earliest of the next weight.
-    let mut queue = parallel::Queue::test_queue(4, 0);
-    queue.fill(&reading.rd);
-    let seeded_late: Vec<usize> = (2 * MAX_WINDOW..plan.len()).filter(|&at| queue.pending_contains(plan[at])).collect();
-    assert_eq!(seeded_late, [140, 150, 170, 190]);
+        for workers in [1, 2, 4, 5] {
+            let mut queue = parallel::Queue::test_queue(workers, 0);
+            queue.fill(&reading.rd);
+            let expected = expected_first_fill(&ex, &plan, workers);
+            let seeded: Vec<usize> = (0..plan.len()).filter(|&at| queue.pending_contains(plan[at])).collect();
+            let wanted: Vec<usize> = (0..plan.len()).filter(|&at| expected.contains(&plan[at])).collect();
+            assert_eq!(seeded, wanted, "{workers} workers");
+            assert_eq!(queue.pending_len(), 2 * MAX_WINDOW - 1);
+            if workers == 4 {
+                // Four workers: the three heaviest, then the earliest of the next weight.
+                let seeded_late: Vec<usize> = (2 * MAX_WINDOW..plan.len()).filter(|&at| queue.pending_contains(plan[at])).collect();
+                assert_eq!(seeded_late, [140, 150, 170, 190]);
+            }
+        }
+        (h1.join().unwrap(), h4.join().unwrap())
+    });
 
     // The assembled import is the same with one worker as with several.
-    assert_same_import(&step_import_with_workers(&text, 1).unwrap(), &step_import_with_workers(&text, 4).unwrap());
+    assert_same_import(&imp1, &imp4);
 }
 
 /// Time of the first fill of an assembly's queue, which weighs every distinct part before any
@@ -6407,17 +6445,30 @@ fn a_block_with_a_4400_point_spline_lid_imports_whole_facing_out() {
 /// 1,368-point edge (a trim of exactly 4,096 points) imported closed before, and still does.
 #[test]
 fn a_spline_top_split_by_an_edge_with_a_trim_past_4096_points_imports_closed() {
-    for poles in [1_368, 5_000] {
-        let mut w = Synthetic::default();
-        let block = w.split_top_block(poles);
-        let imp = step_import(&w.file(&[block])).unwrap();
-        assert_eq!(imp.bodies.len(), 1, "{poles}: {:?}", imp.warnings);
-        assert!(!imp.warnings.iter().any(|m| m.contains("left out") || m.contains("as surfaces")), "{poles}: {:?}", imp.warnings);
-        let body = &imp.bodies[0];
-        assert!(body.closed && !body.body.is_surface(), "{poles}: {:?}", imp.warnings);
-        let m = measure(&body.body).unwrap();
-        assert!(rel(m.volume, 100_000.0) < 1e-9, "{poles}: volume {} vs 100000", m.volume);
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [1_368_usize, 5_000_usize]
+            .into_iter()
+            .map(|poles| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mut w = Synthetic::default();
+                        let block = w.split_top_block(poles);
+                        let imp = step_import(&w.file(&[block])).unwrap();
+                        assert_eq!(imp.bodies.len(), 1, "{poles}: {:?}", imp.warnings);
+                        assert!(!imp.warnings.iter().any(|m| m.contains("left out") || m.contains("as surfaces")), "{poles}: {:?}", imp.warnings);
+                        let body = &imp.bodies[0];
+                        assert!(body.closed && !body.body.is_surface(), "{poles}: {:?}", imp.warnings);
+                        let m = measure(&body.body).unwrap();
+                        assert!(rel(m.volume, 100_000.0) < 1e-9, "{poles}: volume {} vs 100000", m.volume);
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The same block, its splitting edge of 5,000 control points rippled by 1 µm so that no 4,096 of

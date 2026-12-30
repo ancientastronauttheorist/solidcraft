@@ -668,13 +668,28 @@ fn a_hull_side_follows_a_stem_that_turns_tightly() {
     let keel_plane = Plane { origin: Vec3::ZERO, x: Vec3::X, y: Vec3::new(0.0, 0.0, 1.0) };
     let sections = [(keel_plane, cubics(&KEEL)), (at(1200.0), cubics(&SHEER))];
     let rails = [cubic_rail(&STEM), cubic_rail(&TRANSOM)];
-    for fit in [RailFit::Scale, RailFit::Stretch] {
-        let b = loft_sheet_with_rails(&sections, &rails, fit).unwrap();
-        for (name, r) in ["stem", "transom"].iter().zip(&rails) {
-            let (worst, p) = r.iter().map(|p| (off(&b, *p), *p)).fold((0.0, Vec3::ZERO), |a, b| if b.0 > a.0 { b } else { a });
-            assert!(worst < 0.5, "{fit:?}: the {name} is {worst:.3} mm off the loft at {p:?}");
+    std::thread::scope(|scope| {
+        let sections = &sections;
+        let rails = &rails;
+        let handles: Vec<_> = [RailFit::Scale, RailFit::Stretch]
+            .into_iter()
+            .map(|fit| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let b = loft_sheet_with_rails(sections, rails, fit).unwrap();
+                        for (name, r) in ["stem", "transom"].iter().zip(rails) {
+                            let (worst, p) = r.iter().map(|p| (off(&b, *p), *p)).fold((0.0, Vec3::ZERO), |a, b| if b.0 > a.0 { b } else { a });
+                            assert!(worst < 0.5, "{fit:?}: the {name} is {worst:.3} mm off the loft at {p:?}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// The box around the control points of every face's surface and every edge's curve of `b`'s

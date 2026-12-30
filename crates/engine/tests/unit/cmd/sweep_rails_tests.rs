@@ -296,15 +296,14 @@ fn two_moved_copies_of_a_leaning_spline_give_one_body_in_either_order() {
         .collect();
     let results = crate::run_parallel(setups.len() * 2, |idx| {
         let (a, ref s_base, ref path, ref left, ref right) = setups[idx / 2];
-        let (body, first, second) = if idx % 2 == 0 { ("LeftFirst", left, right) } else { ("RightFirst", right, left) };
+        let (body, first, second) = if idx.is_multiple_of(2) { ("LeftFirst", left, right) } else { ("RightFirst", right, left) };
         let mut s = s_base.scratch();
         let rails = json!([{"sketch": "Bend", "curves": [first]}, {"sketch": "Bend", "curves": [second]}]);
         sweep(&mut s, body, json!({"path_sketch": "Bend", "path": [path], "rails": rails})).unwrap_or_else(|e| panic!("{a} {body}: {e}"));
         measure(&s, body)
     });
-    for (idx, pair) in results.chunks_exact(2).enumerate() {
+    for (idx, [l, r]) in results.as_chunks::<2>().0.iter().enumerate() {
         let a = setups[idx].0;
-        let (l, r) = (&pair[0], &pair[1]);
         assert!((l.volume - r.volume).abs() < 1e-4 * r.volume, "{a}: {} vs {}", l.volume, r.volume);
         assert!((l.bbox.max.z - r.bbox.max.z).abs() < 2e-3, "{a}: {:?} vs {:?}", l.bbox, r.bbox);
     }

@@ -38,20 +38,31 @@ pub(crate) fn run_parallel<T: Send>(count: usize, f: impl Fn(usize) -> T + Sync)
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(count).max(1);
+    if count == 0 {
+        return Vec::new();
+    }
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8).min(count);
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<T>>> = (0..count).map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= count {
-                        break;
-                    }
-                    *slots[i].lock().unwrap() = Some(f(i));
-                }
-            });
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, || {
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            if i >= count {
+                                break;
+                            }
+                            *slots[i].lock().unwrap() = Some(f(i));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
     });
     slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()

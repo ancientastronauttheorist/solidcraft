@@ -161,41 +161,59 @@ fn a_loft_saved_by_0_69_0_keeps_its_shape_inserted_and_copied() {
 /// as it was.
 #[test]
 fn a_loft_saved_by_0_69_0_keeps_its_spacing_through_every_edit() {
-    let (mut s, _) = opened();
+    let (base, _) = opened();
     let (circles, tangent) = (SAVED[0].1, SAVED[1].1);
-    let edits: [(&str, &str, &[&str], Value, f64); 9] = [
+    type EditSpec = (&'static str, &'static str, &'static [&'static str], Value, f64);
+    let circles_edits: Vec<EditSpec> = vec![
         ("Circles", "solid.loft", &["Round0", "Round1", "Round2"], json!({}), circles),
         ("Circles", "solid.loft", &["Round0", "Round1", "Round2"], json!({"continuity": ["g1", "g2"]}), tangent),
         ("Circles", "solid.loft", &["Round0", "Round1", "Round2", "High0"], json!({"continuity": ["g0", "g0"]}), 503504935.3945171),
         ("Circles", "solid.loft", &["Round0", "Round2"], json!({}), f64::NAN),
         ("Circles", "solid.loft", &["Round0", "Round1", "Round2"], json!({}), circles),
+    ];
+    let other_edits: Vec<EditSpec> = vec![
         ("Conics", "solid.loft", &["Conic0", "Conic1", "Arc2"], json!({}), 66326.65657961267),
         ("Circles sheet", "surface.loft", &["Round0", "Round1", "Round2", "High0"], json!({}), 3520154.4999438142),
         ("One rail", "solid.loft", &["Plain0", "Plain1", "Plain2"], json!({}), 206413.06375828607),
         ("Two rails", "solid.loft", &["Plain0", "Plain1", "Plain2"], json!({"rails": [{"sketch": "Left", "curves": ["s1"]}]}), 196757.06547354313),
     ];
-    for (body, command, sections, extra, want) in edits {
+    let apply_edit = |s: &mut Session, (body, command, sections, extra, want): &EditSpec| {
         let loft = format!("{body} loft");
         let sections: Vec<Value> = sections.iter().map(|name| json!({"sketch": name})).collect();
         let mut params = json!({"sections": sections, "body_name": body, "name": loft});
         params.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        let reply = run(&mut s, "timeline.redefine", json!({"feature": loft, "command": command, "params": params}));
-        assert!(!measured(&s, &loft) && !round_ends(&s, &loft) && reply.get("note").is_none(), "{reply}");
+        let reply = run(s, "timeline.redefine", json!({"feature": loft, "command": command, "params": params}));
+        assert!(!measured(s, &loft) && !round_ends(s, &loft) && reply.get("note").is_none(), "{reply}");
         // Two sections alone have no spacing: that step is only passed through.
         if want.is_finite() {
-            close(size(&mut s, body), want, &format!("{body} through {} sections", sections.len()));
+            close(size(s, body), *want, &format!("{body} through {} sections", sections.len()));
         }
-    }
-
-    // timeline.edit keeps it too, and a loft made again from the same sections is a new one.
-    run(&mut s, "timeline.edit", json!({"feature": "Circles loft", "set": {"continuity": ["g1", "g2"]}}));
-    assert!(!measured(&s, "Circles loft"));
-    close(size(&mut s, "Circles"), tangent, "edited");
-    let sections: Vec<Value> = (0..3).map(|i| json!({"sketch": format!("Round{i}")})).collect();
-    run(&mut s, "solid.loft", json!({"sections": sections, "body_name": "Fresh", "name": "Fresh loft"}));
-    assert!(measured(&s, "Fresh loft"));
-    let fresh = size(&mut s, "Fresh");
-    assert!((fresh - circles).abs() > 1e-4 * circles, "not 0.69.0's: {fresh}, {circles}");
+    };
+    crate::run_parallel(other_edits.len() + 2, |idx| match idx {
+        0 => {
+            let mut s = base.scratch();
+            for edit in &circles_edits {
+                apply_edit(&mut s, edit);
+            }
+            // timeline.edit keeps it too.
+            run(&mut s, "timeline.edit", json!({"feature": "Circles loft", "set": {"continuity": ["g1", "g2"]}}));
+            assert!(!measured(&s, "Circles loft"));
+            close(size(&mut s, "Circles"), tangent, "edited");
+        }
+        1 => {
+            // A loft made again from the same sections is a new one.
+            let mut s = base.scratch();
+            let sections: Vec<Value> = (0..3).map(|i| json!({"sketch": format!("Round{i}")})).collect();
+            run(&mut s, "solid.loft", json!({"sections": sections, "body_name": "Fresh", "name": "Fresh loft"}));
+            assert!(measured(&s, "Fresh loft"));
+            let fresh = size(&mut s, "Fresh");
+            assert!((fresh - circles).abs() > 1e-4 * circles, "not 0.69.0's: {fresh}, {circles}");
+        }
+        k => {
+            let mut s = base.scratch();
+            apply_edit(&mut s, &other_edits[k - 2]);
+        }
+    });
 }
 
 /// The edit dialog's arrows at an old loft's ends, asked for with the parameters of its redefine,

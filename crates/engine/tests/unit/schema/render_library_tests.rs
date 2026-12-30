@@ -541,7 +541,7 @@ fn the_types_read_each_key_as_the_handlers_do() {
     assert!(calls.len() > 150, "{}", calls.len());
     let base = with_a_target(ParamCheck::Off);
     let tally = std::sync::Mutex::new(std::collections::BTreeMap::<&str, (usize, usize)>::new());
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -771,7 +771,7 @@ fn apply_and_prepare_commands_reply_with_their_schemas() {
         jobs.push((5, "render.library.environment.apply", json!({"id": "HDR-001", "name": "Cpu", "replace_environment": true})));
     }
     let made = std::sync::Mutex::new([0usize; 6]);
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

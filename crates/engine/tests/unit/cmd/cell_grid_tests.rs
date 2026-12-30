@@ -368,7 +368,7 @@ fn raised_and_cut_cells_have_the_same_shape_and_count_in_every_clip() {
     let deltas = crate::run_parallel(pairs.len() * 2, |idx| {
         let (shape, clip) = pairs[idx / 2];
         let mut s = base.scratch();
-        if idx % 2 == 0 {
+        if idx.is_multiple_of(2) {
             cut(&mut s, json!({"shape": shape, "clip": clip, "depth": 1.5})).unwrap();
             62.0 * 62.0 * 3.0 - volume(&s)
         } else {
@@ -376,9 +376,8 @@ fn raised_and_cut_cells_have_the_same_shape_and_count_in_every_clip() {
             volume(&s) - 62.0 * 62.0 * 3.0
         }
     });
-    for (idx, chunk) in deltas.chunks_exact(2).enumerate() {
+    for (idx, &[removed, added]) in deltas.as_chunks::<2>().0.iter().enumerate() {
         let (shape, clip) = pairs[idx];
-        let (removed, added) = (chunk[0], chunk[1]);
         assert!(removed > 1.0, "{shape} {clip}");
         assert!((removed - added).abs() < 1e-6 * removed, "{shape} {clip}: cut {removed} raised {added}");
     }

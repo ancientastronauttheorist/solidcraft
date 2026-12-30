@@ -2746,7 +2746,7 @@ fn a_start_is_on_a_face_by_the_same_fixed_lengths_at_every_size() {
     let torus = json!({"cmd": "solid.torus", "major": 20, "minor": 5});
     cases.push(("torus inner side".into(), vec![torus.clone()], Vec3::new(15.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), false));
     cases.push(("torus outer side".into(), vec![torus], Vec3::new(25.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0), true));
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);

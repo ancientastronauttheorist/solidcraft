@@ -142,7 +142,7 @@ fn the_types_read_each_key_as_the_handlers_do() {
         (DXF, json!({"camera": camera(), "path": file})),
     ];
     let base = with_box(ParamCheck::Off);
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -305,7 +305,7 @@ fn replies_match_the_output_schema() {
     ];
     let typo_cases: [(&str, Value, bool); 2] = [(SIL, json!({"rowz": 40}), true), (DXF, json!({"camera": top, "tolerence": 0.5}), false)];
     let total_jobs = sil_cases.len() + dxf_cases.len() + typo_cases.len();
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

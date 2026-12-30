@@ -195,11 +195,11 @@ fn a_wavy_trim_of_a_curved_sheet_thickens() {
         run(&mut s, "surface.thicken", json!({"bodies": ["B"], "thickness": thickness, "symmetric": symmetric, "body_name": "P"}));
         (faces_volume(&mut s, "P").1, area * thickness.abs())
     });
-    for chunk in results.chunks_exact(3) {
-        let (both, slab) = chunk[0];
+    for &[both_pair, one_pair, other_pair] in results.as_chunks::<3>().0 {
+        let (both, slab) = both_pair;
         assert!((both - slab).abs() < 2e-4 * slab, "{both} {slab}");
-        let (one, slab) = chunk[1];
-        let (other, _) = chunk[2];
+        let (one, slab) = one_pair;
+        let (other, _) = other_pair;
         assert!((one + other - 2.0 * slab).abs() < 4e-4 * slab, "{one} {other} {slab}");
     }
 }

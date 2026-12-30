@@ -256,18 +256,21 @@ fn bad_thin_walls_are_refused_and_change_nothing() {
 #[test]
 fn hostile_thin_params_never_panic() {
     let keys = ["curves", "thickness", "thickness2", "side", "distance", "taper", "direction", "to", "operation"];
-    for v in crate::tests::hostile_values().into_iter().chain([json!(1e9), json!(1e-9), json!("1e6 m"), json!(["l1", "l1", "l1"])]) {
-        for k in keys {
-            let mut s = Session::default();
-            run(&mut s, "solid.box", json!({"length": 10, "width": 10, "height": 10}));
-            rectangle(&mut s);
-            let mut p = json!({"sketch": "Outline", "thin": true, "thickness": 2, "side": "two_sides", "thickness2": 1, "distance": 5});
-            p[k] = v.clone();
-            if let Err(crate::EngineError::Internal(id, msg)) = s.execute("solid.extrude", &p) {
-                panic!("{id} {p}: {msg}");
-            }
+    let values: Vec<Value> =
+        crate::tests::hostile_values().into_iter().chain([json!(1e9), json!(1e-9), json!("1e6 m"), json!(["l1", "l1", "l1"])]).collect();
+    let mut base = Session::default();
+    run(&mut base, "solid.box", json!({"length": 10, "width": 10, "height": 10}));
+    rectangle(&mut base);
+    let jobs: Vec<(usize, &str)> = (0..values.len()).flat_map(|vi| keys.into_iter().map(move |k| (vi, k))).collect();
+    crate::run_parallel(jobs.len(), |ji| {
+        let (vi, k) = jobs[ji];
+        let mut s = base.scratch();
+        let mut p = json!({"sketch": "Outline", "thin": true, "thickness": 2, "side": "two_sides", "thickness2": 1, "distance": 5});
+        p[k] = values[vi].clone();
+        if let Err(crate::EngineError::Internal(id, msg)) = s.execute("solid.extrude", &p) {
+            panic!("{id} {p}: {msg}");
         }
-    }
+    });
 }
 
 // #1519: sketches on a thin extrude's caps. A thin wall's caps are bounded by offset curves the

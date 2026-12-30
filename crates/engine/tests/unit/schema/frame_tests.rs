@@ -311,7 +311,7 @@ fn the_types_read_each_key_as_the_handlers_do() {
         (member(json!({"profiles": "none", "exact_regions": "yes"})), true),
         (member(json!({"profiles": null})), true),
     ];
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers.min(cases.len()))
@@ -580,7 +580,7 @@ fn the_multi_trim_types_read_each_key_as_the_handler_does() {
         (trim(json!({"members": [a]})), false),
         (trim(json!({"members": "l1"})), false),
     ];
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

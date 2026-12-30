@@ -49,7 +49,7 @@ fn rounded_at(radii: &[f64], follow_designs: bool) {
     all_radii.push(0.1_f64);
     all_radii.extend_from_slice(radii);
     let results: Vec<std::sync::Mutex<Option<f64>>> = (0..all_radii.len()).map(|_| std::sync::Mutex::new(None)).collect();
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(all_radii.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(all_radii.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);

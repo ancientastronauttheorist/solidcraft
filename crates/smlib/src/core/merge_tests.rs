@@ -366,7 +366,7 @@ fn merge_faces_keeping_edges_keeps_named_edges_and_exceeds_max_points() {
     let build_chunk = |range: std::ops::Range<usize>| -> Brep {
         run("box chunk", |k| {
             let mut layer: Vec<Brep> =
-                range.map(|i| create_box(k, Vec3::new((i as f64) * 2.0, 0.0, 0.0), 1.0, 1.0, 1.0)).collect::<solidcore::Result<_>>()?;
+                range.map(|i| create_box(k, Vec3::new((i as f64) * 2.0, 0.0, 0.0), 1.0, 1.0, 1.0)).collect::<Result<Vec<_>, _>>()?;
             while layer.len() > 1 {
                 let mut next_layer = Vec::with_capacity(layer.len().div_ceil(2));
                 let mut it = layer.into_iter();

@@ -881,6 +881,55 @@ fn a_visible_edge_beside_a_face_seen_edge_on_has_no_hidden_copy() {
     }
 }
 
+/// Precomputed inward half-plane constraints `(ax, ay, nx, ny)` and screen-space AABB for a
+/// convex 4-corner quad `q`, so testing cap pixels avoids recomputing `turn`/`hypot` per pixel
+/// and skips rows/columns outside the quad.
+struct QuadMask {
+    edges: [(f64, f64, f64, f64); 4],
+    x_min: usize,
+    x_max: usize,
+    y_min: usize,
+    y_max: usize,
+}
+
+impl QuadMask {
+    fn from_corners(q: &[(f64, f64)], w: usize, h: usize) -> Option<Self> {
+        if q.len() != 4 || w == 0 || h == 0 {
+            return None;
+        }
+        let turn = (0..4).map(|i| q[i].0 * q[(i + 1) % 4].1 - q[(i + 1) % 4].0 * q[i].1).sum::<f64>().signum();
+        let mut edges = [(0.0, 0.0, 0.0, 0.0); 4];
+        for (k, slot) in edges.iter_mut().enumerate() {
+            let ((ax, ay), (bx, by)) = (q[k], q[(k + 1) % 4]);
+            let s = turn / (bx - ax).hypot(by - ay);
+            *slot = (ax, ay, -(by - ay) * s, (bx - ax) * s);
+        }
+        let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &(x, y) in q {
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        if max_x < 0.0 || max_y < 0.0 || min_x >= w as f64 || min_y >= h as f64 {
+            return None;
+        }
+        Some(Self {
+            edges,
+            x_min: (min_x.floor().max(0.0) as usize).min(w - 1),
+            x_max: (max_x.ceil().max(0.0) as usize).min(w - 1),
+            y_min: (min_y.floor().max(0.0) as usize).min(h - 1),
+            y_max: (max_y.ceil().max(0.0) as usize).min(h - 1),
+        })
+    }
+
+    #[inline]
+    fn contains(&self, x: f64, y: f64, margin: f64) -> bool {
+        self.edges.iter().all(|&(ax, ay, nx, ny)| (x - ax) * nx + (y - ay) * ny >= margin)
+    }
+}
+
 /// #9407: a shaft in a bore it fits exactly, cut along its axis. Seen through the hub's cut, the
 /// bore's wall (a back face: the hub's cap) and the shaft's side (a front face) are the same
 /// cylinder, each faceted its own way, so neither is always in front: the shaft's side showed
@@ -894,53 +943,78 @@ fn a_shaft_in_its_bore_leaves_the_hubs_cap_whole() {
     ];
     let shaft = ("solid.cylinder", json!({"radius": 8, "height": 60, "base": [0, 0, -10], "body_name": "Shaft", "operation": "new"}));
     let cut = ("inspect.section", json!({"plane": {"origin": [0, 0, 0], "normal": [0, -1, 0]}}));
-    let alone = session(&[&hub[..], std::slice::from_ref(&cut)].concat());
-    let fitted = session(&[&hub[..], &[shaft, cut]].concat());
+    let (alone, fitted) = std::thread::scope(|scope| {
+        let alone_script = [&hub[..], std::slice::from_ref(&cut)].concat();
+        let fitted_script = [&hub[..], &[shaft, cut]].concat();
+        let h = scope.spawn(move || session(&fitted_script));
+        let alone = session(&alone_script);
+        (alone, h.join().unwrap())
+    });
     let (w, h) = (480, 400);
     let home = view::home_camera(&fitted).unwrap();
-    let fov_views: Vec<_> = [0.0, 0.6]
-        .into_iter()
-        .map(|fov| {
-            let views: Vec<_> = (0..6)
-                .map(|i| {
+    let specs: Vec<(usize, f64, i32)> = [0.0, 0.6].into_iter().enumerate().flat_map(|(fi, fov)| (0..6).map(move |i| (fi, fov, i))).collect();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(specs.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut built: Vec<Option<(usize, i32, Camera, Scene, Scene, Vec<usize>)>> = (0..specs.len()).map(|_| None).collect();
+    let slots = std::sync::Mutex::new(&mut built);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            let specs = &specs;
+            let alone = &alone;
+            let fitted = &fitted;
+            let next = &next;
+            let slots = &slots;
+            scope.spawn(move || {
+                loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(&(fi, fov, i)) = specs.get(idx) else { break };
                     let mut cam = home;
                     (cam.fov, cam.yaw, cam.pitch) = (fov, -1.1 + 0.3 * f64::from(i), 0.3);
-                    let with = Scene { grid: Vec::new(), ..view::scene(&fitted, &cam).unwrap() };
+                    let with = Scene { grid: Vec::new(), ..view::scene(fitted, &cam).unwrap() };
                     let radius = with.radius;
-                    let without = Scene { grid: Vec::new(), radius, ..view::scene(&alone, &cam).unwrap() };
-                    let rects: Vec<Vec<(f64, f64)>> = [(8.0, 20.0), (-20.0, -8.0)]
+                    let without = Scene { grid: Vec::new(), radius, ..view::scene(alone, &cam).unwrap() };
+                    let masks: Vec<QuadMask> = [(8.0, 20.0), (-20.0, -8.0)]
                         .iter()
-                        .map(|(x0, x1)| {
-                            [(*x0, 0.0), (*x1, 0.0), (*x1, 40.0), (*x0, 40.0)]
+                        .filter_map(|(x0, x1)| {
+                            let q: Vec<(f64, f64)> = [(*x0, 0.0), (*x1, 0.0), (*x1, 40.0), (*x0, 40.0)]
                                 .iter()
                                 .filter_map(|(x, z)| {
                                     cam.to_screen(Vec3::new(*x, 0.0, *z), f64::from(w), f64::from(h), radius).map(|(x, y, _)| (x, y))
                                 })
-                                .collect()
+                                .collect();
+                            QuadMask::from_corners(&q, w as usize, h as usize)
                         })
                         .collect();
-                    let inside_idx: Vec<usize> = (0..(w as usize * h as usize))
-                        .filter(|&px| {
-                            let (x, y) = ((px % w as usize) as f64 + 0.5, (px / w as usize) as f64 + 0.5);
-                            rects.iter().any(|q| {
-                                q.len() == 4 && {
-                                    let turn = (0..4).map(|k| q[k].0 * q[(k + 1) % 4].1 - q[(k + 1) % 4].0 * q[k].1).sum::<f64>().signum();
-                                    (0..4).all(|k| {
-                                        let ((ax, ay), (bx, by)) = (q[k], q[(k + 1) % 4]);
-                                        ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / (bx - ax).hypot(by - ay) * turn >= 2.0
-                                    })
+                    let mut inside_idx = Vec::new();
+                    if let (Some(y0), Some(y1), Some(x0), Some(x1)) = (
+                        masks.iter().map(|m| m.y_min).min(),
+                        masks.iter().map(|m| m.y_max).max(),
+                        masks.iter().map(|m| m.x_min).min(),
+                        masks.iter().map(|m| m.x_max).max(),
+                    ) {
+                        for py in y0..=y1 {
+                            let y = py as f64 + 0.5;
+                            let row = py * w as usize;
+                            for px in x0..=x1 {
+                                let x = px as f64 + 0.5;
+                                if masks.iter().any(|m| m.contains(x, y, 2.0)) {
+                                    inside_idx.push(row + px);
                                 }
-                            })
-                        })
-                        .collect();
-                    (i, cam, without, with, inside_idx)
-                })
-                .collect();
-            (fov, views)
-        })
-        .collect();
+                            }
+                        }
+                    }
+                    slots.lock().unwrap()[idx] = Some((fi, i, cam, without, with, inside_idx));
+                }
+            });
+        }
+    });
+    let mut grouped: [Vec<(i32, Camera, Scene, Scene, Vec<usize>)>; 2] = [Vec::with_capacity(6), Vec::with_capacity(6)];
+    for (fi, i, cam, without, with, inside_idx) in built.into_iter().map(Option::unwrap) {
+        grouped[fi].push((i, cam, without, with, inside_idx));
+    }
+    let fov_views = [(0.0_f64, grouped[0].as_slice()), (0.6_f64, grouped[1].as_slice())];
     for_each_capturer(|mode, c| {
-        for (fov, views) in &fov_views {
+        for &(fov, views) in &fov_views {
             let mut shown = Vec::with_capacity(views.len());
             for (i, cam, without, with, inside_idx) in views {
                 let a = c.rgba(without, cam, w, h).unwrap();

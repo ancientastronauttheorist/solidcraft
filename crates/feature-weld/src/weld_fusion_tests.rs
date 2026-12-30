@@ -111,7 +111,7 @@ fn a_fusion_seam_is_the_spot_drawn_along_its_path() {
     let cases = [
         (vec![to(20.0, 0.0)], 20.0, FusionShape::Straight, DEPTH),
         (vec![to(20.0, 0.0)], 20.0, FusionShape::Tapered, 1.0),
-        (vec![to(10.0, 0.0), arc.clone()], 10.0 + 10.0 * FRAC_PI_2, FusionShape::Straight, DEPTH),
+        (vec![to(10.0, 0.0), arc], 10.0 + 10.0 * FRAC_PI_2, FusionShape::Straight, DEPTH),
         (vec![to(10.0, 0.0), arc], 10.0 + 10.0 * FRAC_PI_2, FusionShape::Tapered, 1.0),
     ];
     std::thread::scope(|sc| {

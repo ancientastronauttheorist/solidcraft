@@ -381,9 +381,8 @@ fn on_flat_sheets_the_weld_from_the_picks_is_the_site_s_weld() {
             h.join().unwrap();
         }
     });
-    let mut results: Vec<Vec<Vec<SpotPiece>>> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
-    for pair in results.chunks_exact_mut(2) {
-        let (want, got) = (&pair[0], &pair[1]);
+    let results: Vec<Vec<Vec<SpotPiece>>> = slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect();
+    for [want, got] in results.as_chunks::<2>().0 {
         assert_eq!(got.len(), want.len());
         for (g, w) in got.iter().zip(want) {
             assert_eq!(g.len(), w.len());
@@ -420,44 +419,85 @@ fn a_round_projection_on_sheets_apart_builds_as_found_with_the_gap_named() {
     let face = face_at(&lower, [0.0; 3]);
     let round = [Projection { at: [5.0, 0.0, 0.0], shape: ProjectionShape::Round { d1: 4.0 } }];
     let apart = sheet(2.0, 1.0);
-    for dimple in [None, Some(SpotSide::Upper)] {
-        let got = projection_weld_as_found(&[&lower, &apart], 0, face, &round, dimple).unwrap();
-        let [ProjectionNotice { projection: 0, notice: SpotNotice::Gap { sheet: 1, gap } }] = got.notices[..] else {
-            panic!("{:?}", got.notices);
-        };
-        assert!((gap - 0.5).abs() < 1e-9, "gap {gap}");
-        let [pieces] = &got.pieces[..] else {
-            panic!("one projection");
-        };
-        assert_eq!(pieces.len(), 6);
-        for piece in pieces {
-            check(&piece.body, "a round projection across a gap");
-            let bb = piece.body.exact_bounds().unwrap();
-            match piece.side {
-                SpotSide::Lower => assert!(bb.max.z <= 1e-9, "{bb:?}"),
-                SpotSide::Upper => assert!(bb.min.z >= 3.0 - 1e-9, "{bb:?}"),
-                SpotSide::Through => panic!("no ball or pin"),
-            }
-        }
-    }
     let upper = sheet(1.5, 1.0);
     let strip = solidcraft_kernel::box_solid(Vec3::new(-20.0, -3.0, 0.0), Vec3::new(20.0, 3.0, 1.5)).unwrap();
     let oval = |at| Projection { at, shape: ProjectionShape::Elongated { b1: 3.2, l1: 8.0, along: [1.0, 0.0, 0.0] } };
     let mixed = [round[0], oval([-10.0, 0.0, 0.0]), Projection { at: [0.0, 10.0, 0.0], shape: ProjectionShape::Ring { d1: 4.5, di: 2.0 } }];
-    for (below, picked) in [(&lower, &round[..]), (&lower, &mixed[..]), (&strip, &[oval([0.0; 3])][..])] {
-        let face = face_at(below, [0.0; 3]);
-        let flush = projection_weld_as_found(&[below, &upper], 0, face, picked, None).unwrap();
-        assert!(flush.notices.is_empty(), "{:?}", flush.notices);
-        let want = projection_weld_on(&[below, &upper], 0, face, picked, None).unwrap();
-        assert_eq!(flush.pieces.len(), want.len());
-        for (g, w) in flush.pieces.iter().zip(&want) {
-            assert_eq!(g.len(), w.len());
-            for (a, b) in g.iter().zip(w) {
-                assert_eq!((a.zone, a.side), (b.zone, b.side));
-                close(volume(&a.body), volume(&b.body), "flush as found against the weld from the picks");
-            }
+    let strip_oval = [oval([0.0; 3])];
+    let flush_cases: [(&Body, &[Projection]); 3] = [(&lower, &round[..]), (&lower, &mixed[..]), (&strip, &strip_oval[..])];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let total = 2 + flush_cases.len();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(total);
+    std::thread::scope(|scope| {
+        let lower = &lower;
+        let apart = &apart;
+        let upper = &upper;
+        let round = &round;
+        let flush_cases = &flush_cases;
+        let next = &next;
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= total {
+                                break;
+                            }
+                            if idx < 2 {
+                                let dimple = if idx == 0 { None } else { Some(SpotSide::Upper) };
+                                let got = projection_weld_as_found(&[lower, apart], 0, face, round, dimple).unwrap();
+                                let [ProjectionNotice { projection: 0, notice: SpotNotice::Gap { sheet: 1, gap } }] = got.notices[..] else {
+                                    panic!("{:?}", got.notices);
+                                };
+                                assert!((gap - 0.5).abs() < 1e-9, "gap {gap}");
+                                let [pieces] = &got.pieces[..] else {
+                                    panic!("one projection");
+                                };
+                                assert_eq!(pieces.len(), 6);
+                                for piece in pieces {
+                                    check(&piece.body, "a round projection across a gap");
+                                    let bb = piece.body.exact_bounds().unwrap();
+                                    match piece.side {
+                                        SpotSide::Lower => assert!(bb.max.z <= 1e-9, "{bb:?}"),
+                                        SpotSide::Upper => assert!(bb.min.z >= 3.0 - 1e-9, "{bb:?}"),
+                                        SpotSide::Through => panic!("no ball or pin"),
+                                    }
+                                }
+                            } else {
+                                let (below, picked) = flush_cases[idx - 2];
+                                let f = face_at(below, [0.0; 3]);
+                                let (flush, want) = std::thread::scope(|s2| {
+                                    let h1 = std::thread::Builder::new()
+                                        .stack_size(16 * 1024 * 1024)
+                                        .spawn_scoped(s2, move || projection_weld_as_found(&[below, upper], 0, f, picked, None).unwrap())
+                                        .unwrap();
+                                    let h2 = std::thread::Builder::new()
+                                        .stack_size(16 * 1024 * 1024)
+                                        .spawn_scoped(s2, move || projection_weld_on(&[below, upper], 0, f, picked, None).unwrap())
+                                        .unwrap();
+                                    (h1.join().unwrap(), h2.join().unwrap())
+                                });
+                                assert!(flush.notices.is_empty(), "{:?}", flush.notices);
+                                assert_eq!(flush.pieces.len(), want.len());
+                                for (g, w) in flush.pieces.iter().zip(&want) {
+                                    assert_eq!(g.len(), w.len());
+                                    for (a, b) in g.iter().zip(w) {
+                                        assert_eq!((a.zone, a.side), (b.zone, b.side));
+                                        close(volume(&a.body), volume(&b.body), "flush as found against the weld from the picks");
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// As found, a ring and an oval under a sheet 100 above the picked one build with the gap named:

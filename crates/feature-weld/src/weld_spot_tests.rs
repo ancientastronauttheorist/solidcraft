@@ -934,7 +934,7 @@ fn a_footprint_s_short_column_cuts_what_a_long_one_does() {
             }
         }
     }
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);

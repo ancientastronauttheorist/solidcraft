@@ -2005,7 +2005,7 @@ fn a_pick_named_by_position_past_the_depth_limit_survives_deleting_unrelated_fea
     // Deleting the first boxes brings the depth back under the limit: the box is named from its
     // history again, and the stored name must still find the edge picked.
     let pick = Vec3::new(25., 100., 20.);
-    let design = |first: usize, chamfer: Option<&str>| {
+    let build_doc = |first: usize, chamfer: Option<&str>| {
         let mut features: Vec<serde_json::Value> = (first..400)
             .map(|i| {
                 serde_json::json!({
@@ -2024,12 +2024,29 @@ fn a_pick_named_by_position_past_the_depth_limit_survives_deleting_unrelated_fea
                 "edge_names": [name], "edge_refs": [{"dir": [1., 0., 0.], "min": [0., 100., 0.], "max": [50., 120., 20.]}]
             }));
         }
-        let doc = Document { features: serde_json::from_value(serde_json::Value::Array(features)).unwrap(), ..Document::default() };
-        let mut model = crate::Model::new();
-        model.evaluate(&doc);
-        model
+        Document { features: serde_json::from_value(serde_json::Value::Array(features)).unwrap(), ..Document::default() }
     };
-    let past = design(0, None);
+    let (past, mut under) = std::thread::scope(|scope| {
+        let h_past = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let doc = build_doc(0, None);
+                let mut model = crate::Model::new();
+                model.evaluate(&doc);
+                model
+            })
+            .unwrap();
+        let h_under = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let doc = build_doc(10, None);
+                let mut model = crate::Model::new();
+                model.evaluate(&doc);
+                model
+            })
+            .unwrap();
+        (h_past.join().unwrap(), h_under.join().unwrap())
+    });
     let state = past.state();
     let cleat = state.body("Cleat").unwrap();
     let edge = crate::naming::edge_names(cleat)
@@ -2048,13 +2065,14 @@ fn a_pick_named_by_position_past_the_depth_limit_survives_deleting_unrelated_fea
         .unwrap();
     assert!(face.starts_with("Cleat:face:"), "{face}");
 
-    let under = design(10, None);
     let state = under.state();
     let cleat = state.body("Cleat").unwrap();
     assert!(crate::naming::face_names(cleat).iter().all(|n| n.starts_with("F401:")), "{:?}", crate::naming::face_names(cleat));
 
     // The chamfer saved past the limit builds under it, on the edge picked.
-    let model = design(10, Some(&edge));
+    let doc_bevel = build_doc(10, Some(&edge));
+    under.evaluate(&doc_bevel);
+    let model = under;
     let result = model.result(402).unwrap();
     assert!(result.error.is_none(), "{:?}", result.error);
     assert_eq!(model.state().body("Cleat").unwrap().body.face_count(), 7, "one chamfer face added");

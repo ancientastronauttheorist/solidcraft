@@ -1861,10 +1861,21 @@ fn assert_pattern_posts_and_bores(body: &crate::kernel::Body) {
 fn a_pattern_that_holds_several_features_builds_with_all_of_them() {
     let mut doc = Document::new("cap with a pattern of several features");
     cap_with_a_pattern(&mut doc, 0);
-    let mut m = Model::new();
-    m.evaluate(&doc);
+    let (m, scratch) = std::thread::scope(|scope| {
+        let doc = &doc;
+        let h_eval = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut m = Model::new();
+                m.evaluate(doc);
+                m
+            })
+            .unwrap();
+        let h_scratch = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn_scoped(scope, move || from_scratch(doc)).unwrap();
+        (h_eval.join().unwrap(), h_scratch.join().unwrap())
+    });
     no_errors(&m);
-    assert_eq!(summary(&m.state()), from_scratch(&doc));
+    assert_eq!(summary(&m.state()), scratch);
     // One body: the disc with the hollow in it, the four bores the pattern cut and the four
     // posts it added.
     let st = m.state();
@@ -1896,11 +1907,22 @@ fn a_pattern_in_a_component_of_many_builds_with_all_of_its_features() {
         "Block",
         serde_json::json!({"type": "box", "corner": ["100", "0", "0"], "length": "10", "width": "10", "height": "10", "operation": "new_body"}),
     );
-    let mut m = Model::new();
-    m.evaluate(&doc);
+    let (m, scratch) = std::thread::scope(|scope| {
+        let doc = &doc;
+        let h_eval = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut m = Model::new();
+                m.evaluate(doc);
+                m
+            })
+            .unwrap();
+        let h_scratch = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn_scoped(scope, move || from_scratch(doc)).unwrap();
+        (h_eval.join().unwrap(), h_scratch.join().unwrap())
+    });
     no_errors(&m);
     // The same model as an evaluation without the prefetch gives.
-    assert_eq!(summary(&m.state()), from_scratch(&doc));
+    assert_eq!(summary(&m.state()), scratch);
     let st = m.state();
     assert_eq!(st.bodies.len(), 2);
     // The same posts and bores as in a document with one component: the pattern copies them all.
@@ -4192,26 +4214,47 @@ fn a_cut_to_a_face_beside_its_profile_says_why_with_any_taper_and_sides() {
             Some("Above"),
         )
         .unwrap();
-    for (case, extra) in [
+    let mut base_model = Model::new();
+    base_model.evaluate(&doc);
+    let cases = [
         ("straight", serde_json::json!({})),
         ("tapered", serde_json::json!({"taper": "1 deg"})),
         ("straight, two sides", serde_json::json!({"distance2": "5"})),
         ("tapered, two sides", serde_json::json!({"taper": "1 deg", "distance2": "5"})),
-    ] {
-        let mut doc = doc.clone();
-        let mut extent = serde_json::json!({"direction": "negative", "distance": "40", "to": [0.0, 0.0, 18.0]});
-        for (k, v) in extra.as_object().into_iter().flatten() {
-            extent[k] = v.clone();
+    ];
+    std::thread::scope(|scope| {
+        let doc = &doc;
+        let base_model = &base_model;
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(case, extra)| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        let mut doc = doc.clone();
+                        let mut extent = serde_json::json!({"direction": "negative", "distance": "40", "to": [0.0, 0.0, 18.0]});
+                        for (k, v) in extra.as_object().into_iter().flatten() {
+                            extent[k] = v.clone();
+                        }
+                        let cut = serde_json::json!({"type": "extrude", "sketch": above, "profiles": {"type": "all"}, "extent": extent, "operation": "cut"});
+                        let id = doc.add_feature(serde_json::from_value(cut).unwrap(), Some("Bore")).unwrap();
+                        let mut m = base_model.clone();
+                        m.evaluate(&doc);
+                        let r = m.result(id).unwrap();
+                        assert!(r.error.is_none(), "{case}: {:?}", r.error);
+                        let said = r.warning.as_deref().unwrap_or_default();
+                        assert!(
+                            said.contains("the To face does not lie over the whole profile, so the cut ends where it first meets `Plate`"),
+                            "{case}: {said:?}"
+                        );
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        let cut = serde_json::json!({"type": "extrude", "sketch": above, "profiles": {"type": "all"}, "extent": extent, "operation": "cut"});
-        let id = doc.add_feature(serde_json::from_value(cut).unwrap(), Some("Bore")).unwrap();
-        let mut m = Model::new();
-        m.evaluate(&doc);
-        let r = m.result(id).unwrap();
-        assert!(r.error.is_none(), "{case}: {:?}", r.error);
-        let said = r.warning.as_deref().unwrap_or_default();
-        assert!(said.contains("the To face does not lie over the whole profile, so the cut ends where it first meets `Plate`"), "{case}: {said:?}");
-    }
+    });
 }
 
 /// A Join that leaves its body in separate pieces says so, and so does a Mirror or a Pattern of
@@ -10426,48 +10469,12 @@ fn normal_rib_to_next_face_stops_at_shelled_rounded_cavity() {
         (doc, sk_id)
     };
 
-    let (tub_doc, _) = make_tub();
+    let (tub_doc, sk_id) = make_tub();
     let mut m_before = Model::new();
     m_before.evaluate(&tub_doc);
     assert!(m_before.results.iter().all(|r| r.error.is_none()), "{:?}", m_before.results);
     let vol_before = solidcraft_kernel::measure(&m_before.state().bodies[0].body).unwrap().volume;
 
-    // Default depth (`None`, to the next face): fills the inner cavity and never pokes outside.
-    let (mut doc, sk_id) = make_tub();
-    doc.add_feature(
-        FeatureKind::Rib {
-            new_body: false,
-            sketch: crate::SketchId(sk_id),
-            curves: vec!["l1".into()],
-            thickness: "2 mm".into(),
-            depth: None,
-            draft: None,
-            pull: None,
-            flip: false,
-            web: false,
-            normal: true,
-            extend: false,
-            whole_curves: true,
-            symmetric: false,
-            copies_keep_side: true,
-        },
-        Some("Rib"),
-    )
-    .unwrap();
-    let mut m = Model::new();
-    m.evaluate(&doc);
-    assert!(m.results.iter().all(|r| r.error.is_none()), "{:?}", m.results);
-    let body = &m.state().bodies[0].body;
-    assert_eq!(body.lumps().unwrap().len(), 1);
-    assert!(solidcraft_kernel::validity(body).ok(), "{:?}", solidcraft_kernel::validity(body));
-
-    // Exact volume added across y ∈ [-1, 1] (cavity cross-section is uniform over |y| ≤ 1):
-    // 56 × 5 (upper walls) + 30 × 13 (center) + (π/2) × 13² (two inner R13 fillets), times 2 mm.
-    let want_delta = 2.0 * (56.0 * 5.0 + 30.0 * 13.0 + std::f64::consts::FRAC_PI_2 * 13.0 * 13.0);
-    let vol_after = solidcraft_kernel::measure(body).unwrap().volume;
-    assert!(((vol_after - vol_before) - want_delta).abs() < 0.05, "added volume {} != analytical cavity rib {want_delta}", vol_after - vol_before);
-
-    // Points under the outer R15 rounded walls (where the untrimmed plate poked out) stay outside.
     let outside_pts = [
         Vec3::new(-28.0, 0.0, -5.0),
         Vec3::new(28.0, 0.0, -5.0),
@@ -10476,120 +10483,194 @@ fn normal_rib_to_next_face_stops_at_shelled_rounded_cavity() {
         Vec3::new(-29.5, 0.0, -2.0),
         Vec3::new(29.5, 0.0, -2.0),
     ];
-    let out_classes = body.classify_points(&outside_pts).unwrap();
-    assert!(out_classes.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside), "rib poked through outer surface: {out_classes:?}");
-    // Points inside the cavity rib stay inside.
-    let inside_pts = [
-        Vec3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 5.0),
-        Vec3::new(-20.0, 0.0, 5.0),
-        Vec3::new(20.0, 0.0, 5.0),
-        Vec3::new(-27.0, 0.0, 8.0),
-        Vec3::new(27.0, 0.0, 8.0),
-    ];
-    let in_classes = body.classify_points(&inside_pts).unwrap();
-    assert!(in_classes.iter().all(|&c| c == solidcraft_kernel::PointClass::Inside), "rib missing cavity material: {in_classes:?}");
 
-    // Legacy sampled-band path (`whole_curves: false`) trims outer overhangs the same way.
-    let (mut doc_legacy, sk_legacy) = make_tub();
-    doc_legacy
-        .add_feature(
-            FeatureKind::Rib {
-                new_body: false,
-                sketch: crate::SketchId(sk_legacy),
-                curves: vec!["l1".into()],
-                thickness: "2 mm".into(),
-                depth: None,
-                draft: None,
-                pull: None,
-                flip: false,
-                web: false,
-                normal: true,
-                extend: false,
-                whole_curves: false,
-                symmetric: false,
-                copies_keep_side: true,
-            },
-            Some("RibLegacy"),
-        )
-        .unwrap();
-    let mut m_legacy = Model::new();
-    m_legacy.evaluate(&doc_legacy);
-    assert!(m_legacy.results.iter().all(|r| r.error.is_none()), "{:?}", m_legacy.results);
-    let body_legacy = &m_legacy.state().bodies[0].body;
-    assert_eq!(body_legacy.lumps().unwrap().len(), 1);
-    let legacy_out = body_legacy.classify_points(&outside_pts).unwrap();
-    assert!(legacy_out.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside), "legacy rib poked through outer surface: {legacy_out:?}");
+    std::thread::scope(|scope| {
+        let tub_doc = &tub_doc;
+        let m_before = &m_before;
+        let outside_pts = &outside_pts;
 
-    // Crossing web (`web: true`, X and Y lines) fills both directions without outer protrusions.
-    let (mut doc_web, sk_web) = make_tub();
-    if let FeatureKind::Sketch { sketch, .. } = &mut doc_web.feature_mut(sk_web).unwrap().kind {
-        let c = sketch.add_point(Vec2::new(0.0, -20.0), None).unwrap();
-        let d = sketch.add_point(Vec2::new(0.0, 20.0), None).unwrap();
-        sketch.add_line_pts(c, d, Some("l2")).unwrap();
-    }
-    doc_web
-        .add_feature(
-            FeatureKind::Rib {
-                new_body: false,
-                sketch: crate::SketchId(sk_web),
-                curves: vec!["l1".into(), "l2".into()],
-                thickness: "2 mm".into(),
-                depth: None,
-                draft: None,
-                pull: None,
-                flip: false,
-                web: true,
-                normal: true,
-                extend: false,
-                whole_curves: true,
-                symmetric: false,
-                copies_keep_side: true,
-            },
-            Some("Web"),
-        )
-        .unwrap();
-    let mut m_web = Model::new();
-    m_web.evaluate(&doc_web);
-    assert!(m_web.results.iter().all(|r| r.error.is_none()), "{:?}", m_web.results);
-    let body_web = &m_web.state().bodies[0].body;
-    assert_eq!(body_web.lumps().unwrap().len(), 1);
-    assert!(solidcraft_kernel::validity(body_web).ok(), "{:?}", solidcraft_kernel::validity(body_web));
-    let web_outside = [Vec3::new(-28.0, 0.0, -5.0), Vec3::new(28.0, 0.0, -5.0), Vec3::new(0.0, -18.0, -5.0), Vec3::new(0.0, 18.0, -5.0)];
-    let web_out = body_web.classify_points(&web_outside).unwrap();
-    assert!(web_out.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside), "web poked through outer surface: {web_out:?}");
+        // Default depth (`None`, to the next face): fills the inner cavity and never pokes outside.
+        let h_default = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut doc = tub_doc.clone();
+                doc.add_feature(
+                    FeatureKind::Rib {
+                        new_body: false,
+                        sketch: crate::SketchId(sk_id),
+                        curves: vec!["l1".into()],
+                        thickness: "2 mm".into(),
+                        depth: None,
+                        draft: None,
+                        pull: None,
+                        flip: false,
+                        web: false,
+                        normal: true,
+                        extend: false,
+                        whole_curves: true,
+                        symmetric: false,
+                        copies_keep_side: true,
+                    },
+                    Some("Rib"),
+                )
+                .unwrap();
+                let mut m = m_before.clone();
+                m.evaluate(&doc);
+                assert!(m.results.iter().all(|r| r.error.is_none()), "{:?}", m.results);
+                let body = &m.state().bodies[0].body;
+                assert_eq!(body.lumps().unwrap().len(), 1);
+                assert!(solidcraft_kernel::validity(body).ok(), "{:?}", solidcraft_kernel::validity(body));
 
-    // Explicit depth keeps its requested depth (`5 mm` down from z = 10 -> stops at z = 5).
-    let (mut doc_depth, sk_depth) = make_tub();
-    doc_depth
-        .add_feature(
-            FeatureKind::Rib {
-                new_body: false,
-                sketch: crate::SketchId(sk_depth),
-                curves: vec!["l1".into()],
-                thickness: "2 mm".into(),
-                depth: Some("5 mm".into()),
-                draft: None,
-                pull: None,
-                flip: false,
-                web: false,
-                normal: true,
-                extend: false,
-                whole_curves: true,
-                symmetric: false,
-                copies_keep_side: true,
-            },
-            Some("ShallowRib"),
-        )
-        .unwrap();
-    let mut m_depth = Model::new();
-    m_depth.evaluate(&doc_depth);
-    assert!(m_depth.results.iter().all(|r| r.error.is_none()), "{:?}", m_depth.results);
-    let body_depth = &m_depth.state().bodies[0].body;
-    assert_eq!(
-        body_depth.classify_points(&[Vec3::new(0.0, 0.0, 7.5), Vec3::new(0.0, 0.0, 0.0)]).unwrap(),
-        vec![solidcraft_kernel::PointClass::Inside, solidcraft_kernel::PointClass::Outside]
-    );
+                // Exact volume added across y ∈ [-1, 1] (cavity cross-section is uniform over |y| ≤ 1):
+                // 56 × 5 (upper walls) + 30 × 13 (center) + (π/2) × 13² (two inner R13 fillets), times 2 mm.
+                let want_delta = 2.0 * (56.0 * 5.0 + 30.0 * 13.0 + std::f64::consts::FRAC_PI_2 * 13.0 * 13.0);
+                let vol_after = solidcraft_kernel::measure(body).unwrap().volume;
+                assert!(
+                    ((vol_after - vol_before) - want_delta).abs() < 0.05,
+                    "added volume {} != analytical cavity rib {want_delta}",
+                    vol_after - vol_before
+                );
+
+                // Points under the outer R15 rounded walls (where the untrimmed plate poked out) stay outside.
+                let out_classes = body.classify_points(outside_pts).unwrap();
+                assert!(out_classes.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside), "rib poked through outer surface: {out_classes:?}");
+                // Points inside the cavity rib stay inside.
+                let inside_pts = [
+                    Vec3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 5.0),
+                    Vec3::new(-20.0, 0.0, 5.0),
+                    Vec3::new(20.0, 0.0, 5.0),
+                    Vec3::new(-27.0, 0.0, 8.0),
+                    Vec3::new(27.0, 0.0, 8.0),
+                ];
+                let in_classes = body.classify_points(&inside_pts).unwrap();
+                assert!(in_classes.iter().all(|&c| c == solidcraft_kernel::PointClass::Inside), "rib missing cavity material: {in_classes:?}");
+            })
+            .unwrap();
+
+        // Legacy sampled-band path (`whole_curves: false`) trims outer overhangs the same way.
+        let h_legacy = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut doc_legacy = tub_doc.clone();
+                doc_legacy
+                    .add_feature(
+                        FeatureKind::Rib {
+                            new_body: false,
+                            sketch: crate::SketchId(sk_id),
+                            curves: vec!["l1".into()],
+                            thickness: "2 mm".into(),
+                            depth: None,
+                            draft: None,
+                            pull: None,
+                            flip: false,
+                            web: false,
+                            normal: true,
+                            extend: false,
+                            whole_curves: false,
+                            symmetric: false,
+                            copies_keep_side: true,
+                        },
+                        Some("RibLegacy"),
+                    )
+                    .unwrap();
+                let mut m_legacy = m_before.clone();
+                m_legacy.evaluate(&doc_legacy);
+                assert!(m_legacy.results.iter().all(|r| r.error.is_none()), "{:?}", m_legacy.results);
+                let body_legacy = &m_legacy.state().bodies[0].body;
+                assert_eq!(body_legacy.lumps().unwrap().len(), 1);
+                let legacy_out = body_legacy.classify_points(outside_pts).unwrap();
+                assert!(
+                    legacy_out.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside),
+                    "legacy rib poked through outer surface: {legacy_out:?}"
+                );
+            })
+            .unwrap();
+
+        // Crossing web (`web: true`, X and Y lines) fills both directions without outer protrusions.
+        let h_web = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut doc_web = tub_doc.clone();
+                if let FeatureKind::Sketch { sketch, .. } = &mut doc_web.feature_mut(sk_id).unwrap().kind {
+                    let c = sketch.add_point(Vec2::new(0.0, -20.0), None).unwrap();
+                    let d = sketch.add_point(Vec2::new(0.0, 20.0), None).unwrap();
+                    sketch.add_line_pts(c, d, Some("l2")).unwrap();
+                }
+                doc_web
+                    .add_feature(
+                        FeatureKind::Rib {
+                            new_body: false,
+                            sketch: crate::SketchId(sk_id),
+                            curves: vec!["l1".into(), "l2".into()],
+                            thickness: "2 mm".into(),
+                            depth: None,
+                            draft: None,
+                            pull: None,
+                            flip: false,
+                            web: true,
+                            normal: true,
+                            extend: false,
+                            whole_curves: true,
+                            symmetric: false,
+                            copies_keep_side: true,
+                        },
+                        Some("Web"),
+                    )
+                    .unwrap();
+                let mut m_web = m_before.clone();
+                m_web.evaluate(&doc_web);
+                assert!(m_web.results.iter().all(|r| r.error.is_none()), "{:?}", m_web.results);
+                let body_web = &m_web.state().bodies[0].body;
+                assert_eq!(body_web.lumps().unwrap().len(), 1);
+                assert!(solidcraft_kernel::validity(body_web).ok(), "{:?}", solidcraft_kernel::validity(body_web));
+                let web_outside = [Vec3::new(-28.0, 0.0, -5.0), Vec3::new(28.0, 0.0, -5.0), Vec3::new(0.0, -18.0, -5.0), Vec3::new(0.0, 18.0, -5.0)];
+                let web_out = body_web.classify_points(&web_outside).unwrap();
+                assert!(web_out.iter().all(|&c| c == solidcraft_kernel::PointClass::Outside), "web poked through outer surface: {web_out:?}");
+            })
+            .unwrap();
+
+        // Explicit depth keeps its requested depth (`5 mm` down from z = 10 -> stops at z = 5).
+        let h_depth = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, move || {
+                let mut doc_depth = tub_doc.clone();
+                doc_depth
+                    .add_feature(
+                        FeatureKind::Rib {
+                            new_body: false,
+                            sketch: crate::SketchId(sk_id),
+                            curves: vec!["l1".into()],
+                            thickness: "2 mm".into(),
+                            depth: Some("5 mm".into()),
+                            draft: None,
+                            pull: None,
+                            flip: false,
+                            web: false,
+                            normal: true,
+                            extend: false,
+                            whole_curves: true,
+                            symmetric: false,
+                            copies_keep_side: true,
+                        },
+                        Some("ShallowRib"),
+                    )
+                    .unwrap();
+                let mut m_depth = m_before.clone();
+                m_depth.evaluate(&doc_depth);
+                assert!(m_depth.results.iter().all(|r| r.error.is_none()), "{:?}", m_depth.results);
+                let body_depth = &m_depth.state().bodies[0].body;
+                assert_eq!(
+                    body_depth.classify_points(&[Vec3::new(0.0, 0.0, 7.5), Vec3::new(0.0, 0.0, 0.0)]).unwrap(),
+                    vec![solidcraft_kernel::PointClass::Inside, solidcraft_kernel::PointClass::Outside]
+                );
+            })
+            .unwrap();
+
+        for h in [h_default, h_legacy, h_web, h_depth] {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A moved point keeps a coordinate typed as `=4` or `2,5` in millimetres. Written into a larger
@@ -10963,36 +11044,65 @@ fn a_knife_chamfer_saved_before_rebuilds_by_the_ball() {
         let phi = 2.0 * (d / (2.0 * R)).det_asin();
         before - (d * d * d / (4.0 * R) - 0.5 * R * R * (phi - phi.det_sin())) * 10.0
     };
-    for d in [2.0, 5.0, 100.0] {
-        // saved before: the same design's JSON without `measure`
-        let mut json: serde_json::Value = serde_json::from_str(&knife_chamfer_doc(d, crate::ChamferMeasure::AsBefore).to_json()).unwrap();
-        let chamfer = json["features"].as_array_mut().unwrap().iter_mut().find(|f| f.to_string().contains("\"chamfer\"")).unwrap();
-        let removed = chamfer
-            .as_object_mut()
-            .and_then(|f| f.values_mut().find_map(|v| v.as_object_mut().and_then(|k| k.remove("measure"))).or_else(|| f.remove("measure")));
-        assert!(removed.is_some(), "d {d}: no measure field saved: {chamfer}");
-        let saved = Document::from_json(&json.to_string()).unwrap();
-        assert!(
-            saved.features.iter().any(|f| matches!(f.kind, FeatureKind::Chamfer { measure: crate::ChamferMeasure::AsBefore, .. })),
-            "d {d}: a chamfer without `measure` reads as before"
-        );
-        let mut m = Model::new();
-        m.evaluate(&saved);
-        no_errors(&m);
-        let v = measure(&m.state().bodies[0].body).unwrap().volume;
-        let want = by_ball(d);
-        assert!(rel(v, want) < 1e-8, "d {d}: by the ball {v}, not {want}");
-        // a new chamfer measures along the faces
-        let mut m = Model::new();
-        m.evaluate(&knife_chamfer_doc(d, crate::ChamferMeasure::NEW));
-        if d < R * std::f64::consts::SQRT_2 {
-            no_errors(&m);
-            let v = measure(&m.state().bodies[0].body).unwrap().volume;
-            assert!(rel(v, along(d)) < 1e-8, "d {d}: along the faces {v}, not {}", along(d));
-        } else {
-            assert!(m.results[2].error.is_some(), "d {d}: along the faces built past the wall's end");
+    let jobs: Vec<(f64, bool)> = [2.0, 5.0, 100.0].into_iter().flat_map(|d| [(d, true), (d, false)]).collect();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let jobs = &jobs;
+        let next = &next;
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(d, as_before)) = jobs.get(i) else { break };
+                            if as_before {
+                                // saved before: the same design's JSON without `measure`
+                                let mut json: serde_json::Value =
+                                    serde_json::from_str(&knife_chamfer_doc(d, crate::ChamferMeasure::AsBefore).to_json()).unwrap();
+                                let chamfer =
+                                    json["features"].as_array_mut().unwrap().iter_mut().find(|f| f.to_string().contains("\"chamfer\"")).unwrap();
+                                let removed = chamfer.as_object_mut().and_then(|f| {
+                                    f.values_mut().find_map(|v| v.as_object_mut().and_then(|k| k.remove("measure"))).or_else(|| f.remove("measure"))
+                                });
+                                assert!(removed.is_some(), "d {d}: no measure field saved: {chamfer}");
+                                let saved = Document::from_json(&json.to_string()).unwrap();
+                                assert!(
+                                    saved
+                                        .features
+                                        .iter()
+                                        .any(|f| matches!(f.kind, FeatureKind::Chamfer { measure: crate::ChamferMeasure::AsBefore, .. })),
+                                    "d {d}: a chamfer without `measure` reads as before"
+                                );
+                                let mut m = Model::new();
+                                m.evaluate(&saved);
+                                no_errors(&m);
+                                let v = measure(&m.state().bodies[0].body).unwrap().volume;
+                                let want = by_ball(d);
+                                assert!(rel(v, want) < 1e-8, "d {d}: by the ball {v}, not {want}");
+                            } else {
+                                // a new chamfer measures along the faces
+                                let mut m = Model::new();
+                                m.evaluate(&knife_chamfer_doc(d, crate::ChamferMeasure::NEW));
+                                if d < R * std::f64::consts::SQRT_2 {
+                                    no_errors(&m);
+                                    let v = measure(&m.state().bodies[0].body).unwrap().volume;
+                                    assert!(rel(v, along(d)) < 1e-8, "d {d}: along the faces {v}, not {}", along(d));
+                                } else {
+                                    assert!(m.results[2].error.is_some(), "d {d}: along the faces built past the wall's end");
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// Point At Center on a flat face (#36683): a face whose whole outer edge is one circle gives the

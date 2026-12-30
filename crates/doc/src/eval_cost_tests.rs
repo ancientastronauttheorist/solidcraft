@@ -5149,16 +5149,24 @@ fn a_pattern_of_modelled_tapped_holes_cuts_each_body_once() {
 /// The patterned plate matches four separate modelled holes at the same spots.
 #[test]
 fn a_pattern_of_modelled_tapped_holes_matches_separate_holes() {
-    let mut patterned = tapped_plate();
-    let hole = patterned.add_feature(m8_hole(Vec3::new(10.0, 10.0, 10.0), true), None).unwrap();
-    patterned.add_feature(pattern_along_x(hole), None).unwrap();
-    let patterned = built(&patterned);
-    let mut separate = tapped_plate();
-    for at in tapped_spots() {
-        separate.add_feature(m8_hole(at, true), None).unwrap();
-    }
-    let separate = built(&separate);
-    let (patterned_volume, separate_volume) = (volume(&patterned, "Plate"), volume(&separate, "Plate"));
+    let base_doc = tapped_plate();
+    let base_model = built(&base_doc);
+    let vols = run_fresh_parallel(&[true, false], |&is_patterned| {
+        let mut doc = base_doc.clone();
+        let mut model = base_model.clone();
+        if is_patterned {
+            let hole = doc.add_feature(m8_hole(Vec3::new(10.0, 10.0, 10.0), true), None).unwrap();
+            doc.add_feature(pattern_along_x(hole), None).unwrap();
+        } else {
+            for at in tapped_spots() {
+                doc.add_feature(m8_hole(at, true), None).unwrap();
+            }
+        }
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+        volume(&model, "Plate")
+    });
+    let (patterned_volume, separate_volume) = (vols[0], vols[1]);
     let scale = patterned_volume.abs().max(separate_volume.abs());
     assert!((patterned_volume - separate_volume).abs() < 1e-6 * scale, "{patterned_volume} vs {separate_volume}");
 }
@@ -6251,26 +6259,31 @@ fn skipped_pattern_copies_do_not_count_as_cuts_that_remove_no_material() {
 
 #[test]
 fn copies_of_a_hole_that_come_close_are_cut_one_by_one() {
-    // At 8.5 mm radius, 16 copies of a 3.5 mm hole overlap their neighbours: they are not apart,
-    // and each is cut on its own, as before.
-    let mut doc = Document::new("crowded");
-    disc_with_hole_pattern(&mut doc, 8.5, 16);
-    let mut model = Model::new();
-    let work = counted(|| model.evaluate(&doc));
-    assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
-    assert_eq!((work.cut_tools, work.miss_intersects), (15, 0), "{work:?}");
-    // At 9 mm they come within 0.012 mm of each other without touching: their exact shapes are
-    // apart, so they are cut in one go, and all 16 holes are cut.
-    let mut doc = Document::new("close");
-    disc_with_hole_pattern(&mut doc, 9.0, 16);
-    let mut model = Model::new();
-    let work = counted(|| model.evaluate(&doc));
-    assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
-    assert_eq!((work.cut_tools, work.miss_intersects), (1, 0), "{work:?}");
-    let hole = std::f64::consts::PI * 1.75 * 1.75 * 1.5;
-    let disc = std::f64::consts::PI * 2500.0 * 1.5;
-    let v = disc_volume(&model);
-    assert!((v - (disc - 16.0 * hole)).abs() < 1e-3 * hole, "{v}");
+    let _ = run_fresh_parallel(&[0usize, 1], |&case| {
+        if case == 0 {
+            // At 8.5 mm radius, 16 copies of a 3.5 mm hole overlap their neighbours: they are not apart,
+            // and each is cut on its own, as before.
+            let mut doc = Document::new("crowded");
+            disc_with_hole_pattern(&mut doc, 8.5, 16);
+            let mut model = Model::new();
+            let work = counted(|| model.evaluate(&doc));
+            assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
+            assert_eq!((work.cut_tools, work.miss_intersects), (15, 0), "{work:?}");
+        } else {
+            // At 9 mm they come within 0.012 mm of each other without touching: their exact shapes are
+            // apart, so they are cut in one go, and all 16 holes are cut.
+            let mut doc = Document::new("close");
+            disc_with_hole_pattern(&mut doc, 9.0, 16);
+            let mut model = Model::new();
+            let work = counted(|| model.evaluate(&doc));
+            assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
+            assert_eq!((work.cut_tools, work.miss_intersects), (1, 0), "{work:?}");
+            let hole = std::f64::consts::PI * 1.75 * 1.75 * 1.5;
+            let disc = std::f64::consts::PI * 2500.0 * 1.5;
+            let v = disc_volume(&model);
+            assert!((v - (disc - 16.0 * hole)).abs() < 1e-3 * hole, "{v}");
+        }
+    });
 }
 
 #[test]
@@ -6279,12 +6292,11 @@ fn many_copies_cut_in_groups_leave_what_one_cut_leaves() {
     // group cap, but their separation now allows one cut. Compare both the default and
     // unlimited cap with forced individual cuts: volume, faces and names must agree.
     let disc = |limit: usize| {
-        super::JOINED_TOOLS_LIMIT.with(|l| l.set(limit));
+        let _limit = JoinedToolsLimitGuard::set(limit);
         let mut doc = Document::new("perforated");
         disc_with_hole_pattern(&mut doc, 40.0, 48);
         let mut model = Model::new();
         let work = counted(|| model.evaluate(&doc));
-        super::JOINED_TOOLS_LIMIT.with(|l| l.set(super::MAX_JOINED_TOOLS));
         assert!(model.results.iter().all(|r| r.error.is_none() && r.warning.is_none()), "{:?}", model.results);
         let st = model.state();
         assert_eq!(st.bodies.len(), 1);
@@ -6292,9 +6304,10 @@ fn many_copies_cut_in_groups_leave_what_one_cut_leaves() {
         names.sort();
         (disc_volume(&model), st.bodies[0].body.face_count(), names, work.cut_tools)
     };
-    let (volume, faces, names, tools) = disc(super::MAX_JOINED_TOOLS);
-    let (one_volume, one_faces, one_names, one_tools) = disc(usize::MAX);
-    let (separate_volume, separate_faces, separate_names, _) = disc(1);
+    let mut results = run_fresh_parallel(&[super::MAX_JOINED_TOOLS, usize::MAX, 1], |&limit| disc(limit));
+    let (separate_volume, separate_faces, separate_names, _) = results.pop().unwrap();
+    let (one_volume, one_faces, one_names, one_tools) = results.pop().unwrap();
+    let (volume, faces, names, tools) = results.pop().unwrap();
     assert_eq!((tools, one_tools), (1, 1));
     assert_eq!(faces, separate_faces);
     assert_eq!(names, separate_names);
@@ -6452,19 +6465,21 @@ fn a_cut_by_138_tools_with_two_overlapping_pairs_is_a_handful_of_cuts() {
 #[test]
 fn tools_that_overlap_or_touch_are_cut_one_by_one() {
     let chain: Vec<(f64, f64)> = (0..10).map(|i| (20.0 + 3.0 * i as f64, 20.0)).collect();
-    let (volume, _, _, tools) = plate_cut_by_cylinders(&chain, None);
-    assert_eq!(tools, 10);
+    let mut centres = diagonal_tools();
+    centres.extend([(100.0, 150.0), (104.0, 150.0)]);
+    let jobs: [(&[(f64, f64)], Option<usize>); 3] = [(&chain, None), (&centres, None), (&centres, Some(1))];
+    let mut results = run_fresh_parallel(&jobs, |&(pts, limit)| plate_cut_by_cylinders(pts, limit));
+    let (one_volume, one_faces, one_names, _) = results.pop().unwrap();
+    let (volume, faces, names, tools) = results.pop().unwrap();
+    let (chain_volume, _, _, chain_tools) = results.pop().unwrap();
+
+    assert_eq!(chain_tools, 10);
     let disc = std::f64::consts::PI * 4.0;
     // Neighbours share a lens; tools two apart (6 mm) do not meet.
     let removed = (10.0 * disc - 9.0 * LENS_R2_D3) * 4.0;
     let expected = 200.0 * 200.0 * 4.0 - removed;
-    assert!((volume - expected).abs() <= 1e-9 * expected, "{volume} vs {expected}");
+    assert!((chain_volume - expected).abs() <= 1e-9 * expected, "{chain_volume} vs {expected}");
 
-    let mut centres = diagonal_tools();
-    centres.extend([(100.0, 150.0), (104.0, 150.0)]);
-    let (volume, faces, names, tools) = plate_cut_by_cylinders(&centres, None);
-    // With at most one tool joined, each is cut on its own (and none is counted as joined).
-    let (one_volume, one_faces, one_names, _) = plate_cut_by_cylinders(&centres, Some(1));
     assert_eq!(tools, 3);
     let expected = 200.0 * 200.0 * 4.0 - 14.0 * disc * 4.0;
     assert!((volume - expected).abs() <= 1e-9 * expected, "{volume} vs {expected}");
@@ -6505,7 +6520,7 @@ fn tools_in_any_kind_of_contact_leave_what_cuts_one_by_one_leave() {
         let (volume, faces, names, _) = plate_cut_by(kinds.clone(), *limit);
         (volume, faces, names)
     });
-    for (idx, pair) in results.chunks_exact(2).enumerate() {
+    for (idx, pair) in results.as_chunks::<2>().0.iter().enumerate() {
         let (volume, faces, names) = &pair[0];
         let (one_volume, one_faces, one_names) = &pair[1];
         let name = jobs[idx * 2].0;
@@ -6680,18 +6695,14 @@ fn a_cut_by_many_tools_saved_before_pieces_were_counted_rebuilds() {
 /// one tool at a time cut it: the plate keeps every face.
 #[test]
 fn a_tool_touching_the_plate_along_a_line_leaves_what_cuts_one_by_one_leave() {
-    let mut kinds: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
+    let mut kinds1: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
     // A cylinder beside the plate, tangent to its x = 200 side along the line x = 200, y = 100.
-    kinds.push(cylinder_tool(202.0, 100.0));
-    let (volume, faces, names, _) = plate_cut_by(kinds.clone(), None);
-    let (one_volume, one_faces, one_names, _) = plate_cut_by(kinds, Some(1));
-    assert!((volume - one_volume).abs() <= 1e-9 * volume, "{volume} vs {one_volume}");
-    assert_eq!((faces, &names), (one_faces, &one_names));
+    kinds1.push(cylinder_tool(202.0, 100.0));
 
     // A cylinder lying along x on the plate's top face, touching it along the line y = 100, z = 4,
     // with a through cylinder cutting across it, so the two tools meet.
-    let mut kinds: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
-    kinds.push(FeatureKind::Cylinder {
+    let mut kinds2: Vec<FeatureKind> = diagonal_tools().into_iter().map(|(x, y)| cylinder_tool(x, y)).collect();
+    kinds2.push(FeatureKind::Cylinder {
         base: point_expr(Vec3::new(120.0, 100.0, 6.0)),
         axis: crate::dir_expr(Vec3::X),
         radius: "2".into(),
@@ -6699,11 +6710,19 @@ fn a_tool_touching_the_plate_along_a_line_leaves_what_cuts_one_by_one_leave() {
         operation: Operation::NewBody,
         references: Vec::new(),
     });
-    kinds.push(cylinder_tool(140.0, 100.0));
-    let (volume, faces, names, _) = plate_cut_by(kinds.clone(), None);
-    let (one_volume, one_faces, one_names, _) = plate_cut_by(kinds, Some(1));
-    assert!((volume - one_volume).abs() <= 1e-9 * volume, "{volume} vs {one_volume}");
-    assert_eq!((faces, &names), (one_faces, &one_names));
+    kinds2.push(cylinder_tool(140.0, 100.0));
+
+    let jobs: [(&[FeatureKind], Option<usize>); 4] = [(&kinds1, None), (&kinds1, Some(1)), (&kinds2, None), (&kinds2, Some(1))];
+    let results = run_fresh_parallel(&jobs, |&(kinds, limit)| {
+        let (volume, faces, names, _) = plate_cut_by(kinds.to_vec(), limit);
+        (volume, faces, names)
+    });
+    for [joined, single] in results.as_chunks::<2>().0 {
+        let (volume, faces, names) = joined;
+        let (one_volume, one_faces, one_names) = single;
+        assert!((volume - one_volume).abs() <= 1e-9 * volume, "{volume} vs {one_volume}");
+        assert_eq!((faces, names), (one_faces, one_names));
+    }
 }
 
 /// A 60 x 60 x 3 plate cut through by one sketch of `n` x `n` separate 2 mm squares, 4 mm apart,
@@ -7296,16 +7315,25 @@ fn a_pattern_of_a_pattern_is_refused_past_the_copies_one_pattern_makes() {
 #[test]
 fn tools_are_apart_only_when_they_neither_meet_nor_nest() {
     let rod = |x: f64, y: f64, r: f64| kernel::cylinder(Vec3::new(x, y, -100.0), Vec3::Z, r, 200.0).unwrap();
-    // Long rods whose boxes, grown as the kernel grows them, meet: 0.5 mm apart.
-    assert!(super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(2.5, 0.0, 1.0)]));
-    // Touching, crossing and nested rods are not apart.
-    assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(2.0, 0.0, 1.0)]));
-    assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(1.5, 0.0, 1.0)]));
-    assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 3.0), rod(0.5, 0.0, 1.0)]));
-    let tube = kernel::boolean(&rod(0.0, 0.0, 5.0), &rod(0.0, 0.0, 4.0), kernel::BoolOp::Cut).unwrap().unwrap();
-    assert!(!super::tools_clearly_apart(&[tube.clone(), rod(0.0, 0.0, 4.5)]));
-    // A rod in the tube's bore, clear of its wall, is apart from it.
-    assert!(super::tools_clearly_apart(&[tube, rod(0.0, 0.0, 3.0)]));
+    let _ = run_fresh_parallel(&[0usize, 1, 2, 3, 4], |&case| match case {
+        // Long rods whose boxes, grown as the kernel grows them, meet: 0.5 mm apart.
+        0 => assert!(super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(2.5, 0.0, 1.0)])),
+        // Touching, crossing and nested rods are not apart.
+        1 => assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(2.0, 0.0, 1.0)])),
+        2 => assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 1.0), rod(1.5, 0.0, 1.0)])),
+        3 => assert!(!super::tools_clearly_apart(&[rod(0.0, 0.0, 3.0), rod(0.5, 0.0, 1.0)])),
+        _ => {
+            let tube = kernel::boolean(&rod(0.0, 0.0, 5.0), &rod(0.0, 0.0, 4.0), kernel::BoolOp::Cut).unwrap().unwrap();
+            let _ = run_fresh_parallel(&[false, true], |&apart| {
+                if !apart {
+                    assert!(!super::tools_clearly_apart(&[tube.clone(), rod(0.0, 0.0, 4.5)]));
+                } else {
+                    // A rod in the tube's bore, clear of its wall, is apart from it.
+                    assert!(super::tools_clearly_apart(&[tube.clone(), rod(0.0, 0.0, 3.0)]));
+                }
+            });
+        }
+    });
 }
 
 fn imported_meshes() -> Document {
@@ -12748,6 +12776,13 @@ fn assert_world_bit_exact(doc: &Document, reused: &Model, label: &str) {
     assert_world_bit_exact_state(doc, &reused.state(), &cold, label);
 }
 
+fn assert_world_bit_exact_batch(checks: &[(Arc<Document>, Arc<ModelState>, String)]) {
+    let _ = run_fresh_parallel(checks, |(doc, reused_state, label)| {
+        let cold = cold_model(doc);
+        assert_world_bit_exact_state(doc, reused_state, &cold, label);
+    });
+}
+
 fn assert_world_bit_exact_state(doc: &Document, reused_state: &ModelState, cold: &Model, label: &str) {
     assert!(cold.results.iter().all(|r| r.error.is_none()), "{label}: cold errors: {:?}", cold.results.iter().find(|r| r.error.is_some()));
 
@@ -13130,6 +13165,12 @@ fn shared_evaluation_reuses_component_local_parametric_features_across_joint_dri
     assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
     let proven_state = model.state();
 
+    let mut checks: Vec<(Arc<Document>, Arc<ModelState>, String)> = Vec::new();
+    let mut record = |doc: &Arc<Document>, model: &Model, label: String| {
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{label}: reused errors: {:?}", model.results.iter().find(|r| r.error.is_some()));
+        checks.push((Arc::clone(doc), model.state(), label));
+    };
+
     for deg in [15.0_f64, 45.0, 90.0, 135.0, -30.0] {
         let d = Arc::make_mut(&mut doc);
         d.assembly.joints[0].values[0] = deg.to_radians();
@@ -13141,14 +13182,14 @@ fn shared_evaluation_reuses_component_local_parametric_features_across_joint_dri
         assert_eq!(model.last_recomputed, 0);
         assert!(Arc::ptr_eq(&proven_state, &model.state()), "reused ModelState Arc must stay identical");
         assert!(model.is_current(&doc), "reused model must stay current at {deg} deg");
-        assert_world_bit_exact(&doc, &model, &format!("joint drive {deg} deg"));
+        record(&doc, &model, format!("joint drive {deg} deg"));
     }
 
     // Direct occurrence transform on Base also hits placement-only reuse.
     place(Arc::make_mut(&mut doc), base, rigid(Vec3::new(25.0, -10.0, 5.0), Vec3::ZERO, Vec3::Z, 0.4));
     assert!(!model.evaluate_shared(&doc), "direct occurrence move must hit placement-only reuse");
     assert!(Arc::ptr_eq(&proven_state, &model.state()));
-    assert_world_bit_exact(&doc, &model, "direct Base move");
+    record(&doc, &model, "direct Base move".into());
 
     // Editing a parametric dimension invalidates the retained proof and re-evaluates, then re-proves.
     let FeatureKind::Fillet { radius, .. } = &mut Arc::make_mut(&mut doc).feature_mut(base_fillet).unwrap().kind else {
@@ -13157,13 +13198,15 @@ fn shared_evaluation_reuses_component_local_parametric_features_across_joint_dri
     *radius = "2.25".into();
     assert!(model.evaluate_shared(&doc), "fillet radius edit must invalidate placement-only reuse");
     assert!(!Arc::ptr_eq(&proven_state, &model.state()));
-    assert_world_bit_exact(&doc, &model, "after fillet edit");
+    record(&doc, &model, "after fillet edit".into());
 
     let next_proven = model.state();
     place(Arc::make_mut(&mut doc), base, rigid(Vec3::new(-5.0, 15.0, 2.0), Vec3::ZERO, Vec3::Z, -0.25));
     assert!(!model.evaluate_shared(&doc), "placement move after geometry edit must reuse the new proof");
     assert!(Arc::ptr_eq(&next_proven, &model.state()));
-    assert_world_bit_exact(&doc, &model, "move after fillet edit");
+    record(&doc, &model, "move after fillet edit".into());
+
+    assert_world_bit_exact_batch(&checks);
 }
 
 /// Every cross-component dependency (foreign cut target, foreign sketch, From Object on a foreign
@@ -14627,53 +14670,65 @@ fn a_mirror_of_a_combine_with_a_torus_tool_is_salted() {
 #[test]
 fn a_thread_with_cone_tips_is_salted_and_one_without_is_not() {
     use crate::thread_forms::ThreadTip;
-    let fingerprints = |cone_tip: bool, tip: ThreadTip| {
-        let mut doc = holed_plate();
+    let base_doc = holed_plate();
+    let base_model = built(&base_doc);
+    let build_with = |cone_tip: bool, tip: ThreadTip| {
+        let mut doc = base_doc.clone();
         let at = tapped_spots()[0];
         let mut kind = marking(Vec3::new(at.x + 2.0, at.y, 5.0));
         if let FeatureKind::Thread { cone_tip: c, tip: t, .. } = &mut kind {
             (*c, *t) = (cone_tip, tip);
         }
         let id = doc.add_feature(kind, None).unwrap();
-        let model = built(&doc);
-        (model.result(id).unwrap().fingerprint, fingerprint_before_salts(&doc, id, &model))
+        let mut model = base_model.clone();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+        (doc, id, model)
     };
-    let (now, old) = fingerprints(true, ThreadTip::Both);
-    assert_eq!(now, old ^ super::thread_cone_tip_salt());
-    assert_ne!(now, old);
-    // A saved thread keeps its result with the salted key and is evaluated again under the old one.
-    let saved_with = |cone_tip: bool, key: Option<u64>| {
-        let mut doc = holed_plate();
-        let at = tapped_spots()[0];
-        let mut kind = marking(Vec3::new(at.x + 2.0, at.y, 5.0));
-        if let FeatureKind::Thread { cone_tip: c, tip: t, .. } = &mut kind {
-            (*c, *t) = (cone_tip, ThreadTip::Both);
-        }
-        let id = doc.add_feature(kind, None).unwrap();
-        let model = built(&doc);
-        let mut saved = model.saved(&doc).unwrap();
+    let cases = [(true, ThreadTip::Both), (true, ThreadTip::Start), (true, ThreadTip::None), (false, ThreadTip::Both), (false, ThreadTip::None)];
+    let mut built_cases = run_fresh_parallel(&cases, |&(cone_tip, tip)| {
+        let (doc, id, model) = build_with(cone_tip, tip);
+        let now = model.result(id).unwrap().fingerprint;
         let old = fingerprint_before_salts(&doc, id, &model);
-        if let Some(key) = key {
-            saved.records["features"].as_array_mut().unwrap().last_mut().unwrap()["fingerprint"] = serde_json::json!(format!("{key:016x}"));
-        }
-        let kept = Model::adopt(&doc, &saved).is_ok();
-        (kept, old, built(&doc).result(id).unwrap().fingerprint)
-    };
-    let (kept, old, rebuilt) = saved_with(true, None);
-    assert!(kept, "a result saved with the salt is kept");
-    assert_eq!(rebuilt, old ^ super::thread_cone_tip_salt(), "a rebuild stores the salted key");
-    let (kept, ..) = saved_with(true, Some(old));
-    assert!(!kept, "a cone-tip thread saved under the old fingerprint is evaluated again");
-    let (kept, old, _) = saved_with(false, None);
-    assert!(kept, "a thread without cone_tip is kept");
-    let (kept, ..) = saved_with(false, Some(old));
-    assert!(kept, "and its old fingerprint is still its own");
-    let (now, old) = fingerprints(true, ThreadTip::Start);
-    assert_eq!(now, old ^ super::thread_cone_tip_salt());
-    for (cone_tip, tip) in [(true, ThreadTip::None), (false, ThreadTip::Both), (false, ThreadTip::None)] {
-        let (now, old) = fingerprints(cone_tip, tip);
-        assert_eq!(now, old, "cone_tip {cone_tip}, tip {tip:?} keeps its fingerprint");
+        let saved = if tip == ThreadTip::Both { Some(model.saved(&doc).unwrap()) } else { None };
+        (doc, id, now, old, saved)
+    });
+    let salt = super::thread_cone_tip_salt();
+    assert_eq!(built_cases[0].2, built_cases[0].3 ^ salt);
+    assert_ne!(built_cases[0].2, built_cases[0].3);
+    assert_eq!(built_cases[1].2, built_cases[1].3 ^ salt);
+    for (idx, (cone_tip, tip)) in [(2usize, (true, ThreadTip::None)), (3, (false, ThreadTip::Both)), (4, (false, ThreadTip::None))] {
+        assert_eq!(built_cases[idx].2, built_cases[idx].3, "cone_tip {cone_tip}, tip {tip:?} keeps its fingerprint");
     }
+
+    // A saved thread keeps its result with the salted key and is evaluated again under the old one.
+    let mut saved_fb = built_cases[3].4.take().unwrap();
+    let mut saved_tb = built_cases[0].4.take().unwrap();
+    let (doc_tb, id_tb, _, old_tb, _) = &built_cases[0];
+    let (doc_fb, _, _, old_fb, _) = &built_cases[3];
+
+    let (rebuilt_fp, adopt_results) = std::thread::scope(|scope| {
+        let h_rebuilt = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut m = base_model.clone();
+                m.evaluate(doc_tb);
+                m.result(*id_tb).unwrap().fingerprint
+            })
+            .unwrap();
+        let kept_tb = Model::adopt(doc_tb, &saved_tb).is_ok();
+        saved_tb.records["features"].as_array_mut().unwrap().last_mut().unwrap()["fingerprint"] = serde_json::json!(format!("{old_tb:016x}"));
+        let kept_tb_old = Model::adopt(doc_tb, &saved_tb).is_ok();
+        let kept_fb = Model::adopt(doc_fb, &saved_fb).is_ok();
+        saved_fb.records["features"].as_array_mut().unwrap().last_mut().unwrap()["fingerprint"] = serde_json::json!(format!("{old_fb:016x}"));
+        let kept_fb_old = Model::adopt(doc_fb, &saved_fb).is_ok();
+        (h_rebuilt.join().unwrap(), [kept_tb, kept_tb_old, kept_fb, kept_fb_old])
+    });
+    assert!(adopt_results[0], "a result saved with the salt is kept");
+    assert_eq!(rebuilt_fp, *old_tb ^ salt, "a rebuild stores the salted key");
+    assert!(!adopt_results[1], "a cone-tip thread saved under the old fingerprint is evaluated again");
+    assert!(adopt_results[2], "a thread without cone_tip is kept");
+    assert!(adopt_results[3], "and its old fingerprint is still its own");
 }
 
 /// #6307: a Pattern or Mirror that replays a Hole starts a copy in the hole's own bore on the
@@ -16059,63 +16114,71 @@ fn pipe_along(sketch: u64) -> FeatureKind {
 /// still evaluates again.
 #[test]
 fn shared_evaluation_reuses_local_pipes_coils_and_construction_planes() {
-    // 1. All local: a pipe along its own sketch, a coil of its own section, a construction plane
-    //    offset from XY, all in the grounded part; turning the other part evaluates nothing.
-    {
-        let (mut doc, fixed, turned) = grounded_and_turned_parts("local pipe, coil and plane");
-        let path = path_sketch_in(&mut doc, fixed, Vec2::new(40.0, 0.0));
-        let pipe = add_named(&mut doc, pipe_along(path));
-        doc.feature_mut(pipe).unwrap().component = fixed;
-        // A pipe in the turned part along that part's own sketch: its path is read in the part's
-        // own frame exactly, so it is the same at every placement, bit for bit.
-        let turned_path = path_sketch_in(&mut doc, turned, Vec2::new(0.0, -60.0));
-        let turned_pipe = add_named(&mut doc, pipe_along(turned_path));
-        doc.feature_mut(turned_pipe).unwrap().component = turned;
-        let coil = add_named(
-            &mut doc,
-            serde_json::from_value(serde_json::json!({
-                "type": "coil", "base": ["0", "30", "0"], "diameter": "20", "pitch": "8", "turns": "2", "section_size": "1"
-            }))
-            .unwrap(),
-        );
-        doc.feature_mut(coil).unwrap().component = fixed;
-        let plane = doc
-            .add_feature(
-                FeatureKind::ConstructionPlane {
-                    plane: PlaneRef::Offset { base: Box::new(PlaneRef::Origin { name: "XY".into() }), distance: "5".into() },
-                },
-                None,
-            )
-            .unwrap();
-        doc.feature_mut(plane).unwrap().component = fixed;
+    let checks: Vec<(Arc<Document>, Arc<ModelState>, String)> = run_fresh_parallel(&[0usize, 1], |&branch| {
+        if branch == 0 {
+            // 1. All local: a pipe along its own sketch, a coil of its own section, a construction plane
+            //    offset from XY, all in the grounded part; turning the other part evaluates nothing.
+            let (mut doc, fixed, turned) = grounded_and_turned_parts("local pipe, coil and plane");
+            let path = path_sketch_in(&mut doc, fixed, Vec2::new(40.0, 0.0));
+            let pipe = add_named(&mut doc, pipe_along(path));
+            doc.feature_mut(pipe).unwrap().component = fixed;
+            // A pipe in the turned part along that part's own sketch: its path is read in the part's
+            // own frame exactly, so it is the same at every placement, bit for bit.
+            let turned_path = path_sketch_in(&mut doc, turned, Vec2::new(0.0, -60.0));
+            let turned_pipe = add_named(&mut doc, pipe_along(turned_path));
+            doc.feature_mut(turned_pipe).unwrap().component = turned;
+            let coil = add_named(
+                &mut doc,
+                serde_json::from_value(serde_json::json!({
+                    "type": "coil", "base": ["0", "30", "0"], "diameter": "20", "pitch": "8", "turns": "2", "section_size": "1"
+                }))
+                .unwrap(),
+            );
+            doc.feature_mut(coil).unwrap().component = fixed;
+            let plane = doc
+                .add_feature(
+                    FeatureKind::ConstructionPlane {
+                        plane: PlaneRef::Offset { base: Box::new(PlaneRef::Origin { name: "XY".into() }), distance: "5".into() },
+                    },
+                    None,
+                )
+                .unwrap();
+            doc.feature_mut(plane).unwrap().component = fixed;
 
-        let mut doc = Arc::new(doc);
-        let mut model = Model::new();
-        assert!(model.evaluate_shared(&doc), "initial evaluation must run");
-        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
-        let proven = model.state();
-        for deg in [30.0_f64, 90.0, 180.0, -45.0] {
-            assert!(!turn_joint(&mut doc, &mut model, deg), "turning to {deg} deg must hit placement-only reuse");
-            assert_eq!(model.last_recomputed, 0);
-            assert!(Arc::ptr_eq(&proven, &model.state()));
-            assert_world_bit_exact(&doc, &model, &format!("local pipe, coil and plane at {deg} deg"));
+            let mut doc = Arc::new(doc);
+            let mut model = Model::new();
+            assert!(model.evaluate_shared(&doc), "initial evaluation must run");
+            assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+            let proven = model.state();
+            let mut out = Vec::new();
+            for deg in [30.0_f64, 90.0, 180.0, -45.0] {
+                assert!(!turn_joint(&mut doc, &mut model, deg), "turning to {deg} deg must hit placement-only reuse");
+                assert_eq!(model.last_recomputed, 0);
+                assert!(Arc::ptr_eq(&proven, &model.state()));
+                assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+                out.push((Arc::clone(&doc), model.state(), format!("local pipe, coil and plane at {deg} deg")));
+            }
+            out
+        } else {
+            // 2. A pipe in the turned part along a sketch of the grounded part reads the sketch through
+            //    the parts' placements: turning evaluates again.
+            let (mut doc, fixed, turned) = grounded_and_turned_parts("pipe along another part's sketch");
+            let path = path_sketch_in(&mut doc, fixed, Vec2::new(40.0, 0.0));
+            let pipe = add_named(&mut doc, pipe_along(path));
+            doc.feature_mut(pipe).unwrap().component = turned;
+            let mut doc = Arc::new(doc);
+            let mut model = Model::new();
+            assert!(model.evaluate_shared(&doc));
+            assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+            assert!(turn_joint(&mut doc, &mut model, 60.0), "a pipe along another part's sketch must evaluate again");
+            assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+            vec![(Arc::clone(&doc), model.state(), "pipe along another part's sketch".into())]
         }
-    }
-
-    // 2. A pipe in the turned part along a sketch of the grounded part reads the sketch through
-    //    the parts' placements: turning evaluates again.
-    {
-        let (mut doc, fixed, turned) = grounded_and_turned_parts("pipe along another part's sketch");
-        let path = path_sketch_in(&mut doc, fixed, Vec2::new(40.0, 0.0));
-        let pipe = add_named(&mut doc, pipe_along(path));
-        doc.feature_mut(pipe).unwrap().component = turned;
-        let mut doc = Arc::new(doc);
-        let mut model = Model::new();
-        assert!(model.evaluate_shared(&doc));
-        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
-        assert!(turn_joint(&mut doc, &mut model, 60.0), "a pipe along another part's sketch must evaluate again");
-        assert_world_bit_exact(&doc, &model, "pipe along another part's sketch");
-    }
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    assert_world_bit_exact_batch(&checks);
 
     // 3. A coil about a construction axis (which may be on any part) or a world axis (taken into the
     //    coil's frame through its part's placement) is not local.
@@ -16499,7 +16562,17 @@ fn a_cut_split_measures_its_pieces_only_when_its_note_is_read() {
 /// definition changed builds it again. (A join shows how far it ran; a cut does not.)
 #[test]
 fn a_through_all_extrude_with_no_targets_comes_back_with_an_undo() {
-    for operation in [Operation::Cut, Operation::Join] {
+    let _ = run_fresh_parallel(&[Some(Operation::Cut), Some(Operation::Join), None], |&job| {
+        let Some(operation) = job else {
+            // A cut that splits the plate says so again when it comes back.
+            let doc = plate_run_through(Operation::Cut, [-5.0, 35.0]);
+            let mut model = Model::new();
+            model.evaluate(&doc);
+            assert!(model.results[3].cut_split_note().is_some(), "{:?}", model.results[3]);
+            edit_and_undo(&mut model, &doc, "a split plate grows", 2, |d| reshape(d, doc.features[0].id, Vec3::ZERO, [50.0, 30.0, 10.0]));
+            assert!(model.results[3].cut_split_note().is_some(), "{:?}", model.results[3]);
+            return;
+        };
         let mut doc = plate_run_through(operation, [10.0, 20.0]);
         let part = doc.add_component(Some("Part"), 0).unwrap();
         let [plate, far, sketch, run] = [0, 1, 2, 3].map(|i: usize| doc.features[i].id);
@@ -16564,15 +16637,7 @@ fn a_through_all_extrude_with_no_targets_comes_back_with_an_undo() {
         }
         assert_eq!(volume(&model, "Plate") > before + 1.0, operation == Operation::Join, "the tallest block's reach");
         undo_and_redo(&mut model, steps.iter().rev().chain(&steps), "the block's height");
-    }
-
-    // A cut that splits the plate says so again when it comes back.
-    let doc = plate_run_through(Operation::Cut, [-5.0, 35.0]);
-    let mut model = Model::new();
-    model.evaluate(&doc);
-    assert!(model.results[3].cut_split_note().is_some(), "{:?}", model.results[3]);
-    edit_and_undo(&mut model, &doc, "a split plate grows", 2, |d| reshape(d, doc.features[0].id, Vec3::ZERO, [50.0, 30.0, 10.0]));
-    assert!(model.results[3].cut_split_note().is_some(), "{:?}", model.results[3]);
+    });
 }
 
 #[test]
@@ -22313,7 +22378,7 @@ fn a_default_modelled_thread_builds_as_its_half_turn_flanks_do() {
         doc.add_feature(kind, None).unwrap();
         volume(&built(&doc), "Part")
     });
-    for (idx, pair) in volumes.chunks_exact(2).enumerate() {
+    for (idx, pair) in volumes.as_chunks::<2>().0.iter().enumerate() {
         let (designation, internal, _) = jobs[idx * 2];
         let (joined, pieces) = (pair[0], pair[1]);
         assert!((joined - pieces).abs() <= 1e-9 * pieces.abs(), "{designation} internal {internal}: continuous {joined}, half turns {pieces}");
@@ -23071,7 +23136,7 @@ fn run_fresh_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync)
                 let next = &next;
                 let f = &f;
                 std::thread::Builder::new()
-                    .stack_size(8 * 1024 * 1024)
+                    .stack_size(16 * 1024 * 1024)
                     .spawn_scoped(scope, move || {
                         let mut local = Vec::new();
                         loop {

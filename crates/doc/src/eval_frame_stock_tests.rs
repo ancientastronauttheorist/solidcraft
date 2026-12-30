@@ -592,7 +592,11 @@ mod fit_members_side_by_side {
             fit_members_reference(&l.segs, &regions, &placed, &l.ends, &l.fits, members, (false, 0.0), swapped).unwrap();
             out
         };
-        let (plain, swapped) = (fitted(false), fitted(true));
+        let (plain, swapped) = std::thread::scope(|scope| {
+            let h1 = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn_scoped(scope, || fitted(false)).unwrap();
+            let h2 = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn_scoped(scope, || fitted(true)).unwrap();
+            (h1.join().unwrap(), h2.join().unwrap())
+        });
         let shapes = |out: &[Option<Traced>]| out.iter().map(|t| t.as_ref().map(|t| shape_bits(&t.body))).collect::<Vec<_>>();
         assert_eq!(shapes(&plain), shapes(&swapped));
         for f in &l.fits {
@@ -754,7 +758,7 @@ mod fit_members_side_by_side {
             assert_eq!((result, out), (Ok(()), l.cut.iter().map(body_bits).collect()));
             h_dropped.join().unwrap();
             let odd_out: Vec<_> = odd_handles.into_iter().map(|h| h.join().unwrap()).collect();
-            for (odd, pair) in [f64::NAN, -0.0].into_iter().zip(odd_out.chunks_exact(2)) {
+            for (odd, pair) in [f64::NAN, -0.0].into_iter().zip(odd_out.as_chunks::<2>().0) {
                 assert_eq!(pair[0], pair[1]);
                 assert!(odd.is_nan() || pair[0].0.is_ok(), "{:?}", pair[0].0);
             }

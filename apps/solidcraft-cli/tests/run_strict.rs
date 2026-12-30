@@ -446,10 +446,12 @@ fn snapshot_and_render_warn_about_failed_features_and_keep_the_picture() {
         {"command": "solid.fillet", "params": {"edges": [[50, 0, 10]], "radius": "r"}},
         {"command": "parameters.change", "params": {"name": "r", "expression": "50 mm"}},
     ]}).to_string()).unwrap();
-    let saved = cli().arg("run").arg(&script).args(["--allow-errors", "--save"]).arg(&broken).output().unwrap();
+    let saved = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).args(["--allow-errors", "--save"]).arg(&broken).output().unwrap();
     assert!(saved.status.success(), "{}", String::from_utf8_lossy(&saved.stderr));
     let prep = crate::cli_support::run_parallel(2, |i| match i {
-        0 => cli().args(["run", "--in"]).arg(&broken).args(["--param", "r=2mm", "--save"]).arg(&healthy).output().unwrap(),
+        0 => {
+            cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(&broken).args(["--param", "r=2mm", "--save"]).arg(&healthy).output().unwrap()
+        }
         _ => cli().arg("eval").arg(&broken).output().unwrap(),
     });
     let repaired = &prep[0];
@@ -680,7 +682,7 @@ fn a_link_update_links_could_not_update_is_named_on_stderr() {
     let make_part = script("part.json", json!([{"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4}}]));
     let parts = [&part, &other];
     crate::cli_support::run_parallel(2, |i| {
-        let output = cli().arg("run").arg(&make_part).arg("--save").arg(parts[i]).arg("--quiet").output().unwrap();
+        let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&make_part).arg("--save").arg(parts[i]).arg("--quiet").output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     });
     let insert = script(
@@ -690,7 +692,7 @@ fn a_link_update_links_could_not_update_is_named_on_stderr() {
             {"command": "component.insert_design", "params": {"path": &other, "name": "Cap"}},
         ]),
     );
-    let output = cli().arg("run").arg(&insert).arg("--save").arg(&design).arg("--quiet").output().unwrap();
+    let output = cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&insert).arg("--save").arg(&design).arg("--quiet").output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     let update = script("update.json", json!([{"command": "component.update_links", "params": {}}]));

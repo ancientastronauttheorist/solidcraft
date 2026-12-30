@@ -125,7 +125,7 @@ fn a_design_whose_rebuild_differs_from_its_saved_model_says_so() {
         } else if idx == 9 {
             cli().arg("run").arg(&script).arg("--in").arg(&differs).arg("--results").output().unwrap()
         } else {
-            cli().args(["run", "--quiet", "--in"]).arg(&differs).arg("--save").arg(&again).output().unwrap()
+            cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--quiet", "--in"]).arg(&differs).arg("--save").arg(&again).output().unwrap()
         }
     });
     for idx in 0..8 {
@@ -206,6 +206,7 @@ fn script_relative_keeps_script_files_beside_the_script_and_cli_files_in_the_cal
         .unwrap();
         let input = if relative_input { Path::new("scripts/part.json") } else { script.as_path() };
         let output = cli()
+            .env("SOLIDCRAFT_GPU", "cpu")
             .current_dir(&dir.0)
             .args(["run", "--script-relative"])
             .arg(input)
@@ -495,7 +496,7 @@ fn cli_loads_both_design_encodings_by_contents() {
     run_parallel(extensions.len(), |i| {
         let extension = extensions[i];
         let saved = dir.0.join(format!("box.{extension}"));
-        json_output(cli().arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap());
+        json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap());
         let bytes = std::fs::read(&saved).unwrap();
         assert_eq!(solidcraft_engine::io::is_design_container(&bytes), extension != "json");
         let renamed = dir.0.join(format!("{extension}.unusual"));
@@ -513,6 +514,7 @@ fn unknown_pending_concepts_preserve_the_open_design_and_output_files() {
     use solidcraft_engine::{doc, io};
 
     let dir = Scratch::new();
+    let mut jobs = Vec::new();
     for version in [33, doc::format::FORMAT] {
         let mut experimental = doc::Document::new("Experimental");
         experimental.format = doc::format::format_string(version);
@@ -536,20 +538,26 @@ fn unknown_pending_concepts_preserve_the_open_design_and_output_files() {
                 if existing {
                     std::fs::write(&destination, b"existing design").unwrap();
                 }
-                let output = cli().args(["run", "--in"]).arg(&source).arg("--save").arg(&destination).output().unwrap();
-                let error = String::from_utf8_lossy(&output.stderr);
-                assert_eq!(output.status.code(), Some(0), "{error}");
-                assert!(error.contains("warning: Saved by a newer SolidCraft") && error.contains("experimental-card"), "{error}");
-                // Saved, it still says it has the change, and opens the same way.
-                let saved = io::read_design(&std::fs::read(&destination).unwrap()).unwrap();
-                assert!(saved.format_pending.iter().any(|name| name == "experimental-card"));
-                assert!(saved.newer_file.is_some());
-                if existing {
-                    assert_eq!(std::fs::read(&backup).unwrap(), b"existing design");
-                }
-                assert_eq!(std::fs::read(&source).unwrap(), bytes);
+                jobs.push((source.clone(), destination, backup, existing, bytes.clone()));
             }
         }
+    }
+    let outputs = run_parallel(jobs.len(), |i| {
+        let (ref source, ref destination, _, _, _) = jobs[i];
+        cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", "--in"]).arg(source).arg("--save").arg(destination).output().unwrap()
+    });
+    for ((source, destination, backup, existing, bytes), output) in jobs.into_iter().zip(outputs) {
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "{error}");
+        assert!(error.contains("warning: Saved by a newer SolidCraft") && error.contains("experimental-card"), "{error}");
+        // Saved, it still says it has the change, and opens the same way.
+        let saved = io::read_design(&std::fs::read(&destination).unwrap()).unwrap();
+        assert!(saved.format_pending.iter().any(|name| name == "experimental-card"));
+        assert!(saved.newer_file.is_some());
+        if existing {
+            assert_eq!(std::fs::read(&backup).unwrap(), b"existing design");
+        }
+        assert_eq!(std::fs::read(&source).unwrap(), bytes);
     }
 }
 
@@ -748,7 +756,7 @@ fn eval_runs_its_script_on_the_in_design() {
     let dir = Scratch::new();
     let base = dir.0.join("base.solidcraft");
     let script = dir.0.join("add.json");
-    json_output(cli().arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
+    json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
     let original = std::fs::read(&base).unwrap();
     std::fs::write(
         &script,
@@ -897,7 +905,7 @@ fn results_propagate_output_errors() {
 fn results_without_script_still_fail() {
     let dir = Scratch::new();
     let base = dir.0.join("base.solidcraft");
-    json_output(cli().arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
+    json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
     let output = cli().args(["run", "--results", "--in"]).arg(&base).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--results needs a script"));
@@ -1029,8 +1037,9 @@ fn unknown_command_suggests_the_closest_id() {
 #[test]
 fn timings_and_profile_report_each_command() {
     let dir = Scratch::new();
+    let script = dir.script();
     let saved = dir.0.join("timed.solidcraft");
-    let t = json_output(cli().arg("run").arg(dir.script()).arg("--timings").arg("--save").arg(&saved).output().unwrap());
+    let t = json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--timings").arg("--save").arg(&saved).output().unwrap());
     let rows = t["timings"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0]["index"].as_u64(), rows[0]["command"].as_str()), (Some(0), Some("solid.box")));
@@ -1038,8 +1047,14 @@ fn timings_and_profile_report_each_command() {
     assert!(rows[0].get("profile").is_none() && t.get("results").is_none(), "{t}");
     assert_eq!(body_count(&saved), 1);
 
+    let rest = run_parallel(3, |idx| match idx {
+        0 => cli().arg("run").arg("--profile").arg(&script).arg("--results").output().unwrap(),
+        1 => cli().arg("run").arg(&script).arg("--results").output().unwrap(),
+        _ => cli().arg("run").arg("--in").arg(&saved).arg("--timings").output().unwrap(),
+    });
+    let mut it = rest.into_iter();
     // --profile alone implies --timings; a flag before the script doesn't eat it.
-    let t = json_output(cli().arg("run").arg("--profile").arg(dir.script()).arg("--results").output().unwrap());
+    let t = json_output(it.next().unwrap());
     let p = &t["timings"][0]["profile"];
     for k in ["boolean_ms", "tessellate_ms", "other_ms"] {
         assert!(p[k].as_f64().is_some_and(|ms| ms >= 0.0), "{k}: {t}");
@@ -1047,9 +1062,9 @@ fn timings_and_profile_report_each_command() {
     assert_eq!(t["results"].as_array().map(Vec::len), Some(1), "{t}");
 
     // --results alone stays a plain array.
-    assert!(json_output(cli().arg("run").arg(dir.script()).arg("--results").output().unwrap()).is_array());
+    assert!(json_output(it.next().unwrap()).is_array());
 
-    let output = cli().arg("run").arg("--in").arg(&saved).arg("--timings").output().unwrap();
+    let output = it.next().unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--timings needs a script"));
 }
@@ -1064,7 +1079,7 @@ fn param_check_reaches_every_script_run_takes() {
     let step = json!({"command": "solid.box", "params": {"length": 2, "width": 3, "height": 4, "operaton": "new"}});
     std::fs::write(&typo, json!({"commands": [step.clone()]}).to_string()).unwrap();
     let base = dir.0.join("base.solidcraft");
-    json_output(cli().arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
+    json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(dir.script()).arg("--save").arg(&base).output().unwrap());
     let failing = dir.0.join("failing.json");
     let fail = json!({"command": "solid.extrude", "params": {"sketch": "Nope"}});
     std::fs::write(&failing, json!({"commands": [step, fail]}).to_string()).unwrap();
@@ -1081,17 +1096,31 @@ fn param_check_reaches_every_script_run_takes() {
     let outputs: Vec<(Output, Option<PathBuf>)> = run_parallel(total, |idx| {
         if idx == 0 {
             let saved = dir.0.join("saved-off.solidcraft");
-            let out = cli().args(["run", typo, "--save"]).arg(&saved).output().unwrap();
+            let out = cli().env("SOLIDCRAFT_GPU", "cpu").args(["run", typo, "--save"]).arg(&saved).output().unwrap();
             (out, Some(saved))
         } else if idx <= paths.len() {
             let extra = paths[idx - 1];
             let saved = dir.0.join(format!("saved-warn-{idx}.solidcraft"));
-            let out = cli().args(["run", typo, "--save"]).arg(&saved).args(["--param-check", "warn"]).args(extra).output().unwrap();
+            let out = cli()
+                .env("SOLIDCRAFT_GPU", "cpu")
+                .args(["run", typo, "--save"])
+                .arg(&saved)
+                .args(["--param-check", "warn"])
+                .args(extra)
+                .output()
+                .unwrap();
             (out, Some(saved))
         } else if idx <= 2 * paths.len() {
             let extra = paths[idx - 1 - paths.len()];
             let saved = dir.0.join(format!("saved-strict-{idx}.solidcraft"));
-            let out = cli().args(["run", typo, "--save"]).arg(&saved).args(["--param-check", "strict"]).args(extra).output().unwrap();
+            let out = cli()
+                .env("SOLIDCRAFT_GPU", "cpu")
+                .args(["run", typo, "--save"])
+                .arg(&saved)
+                .args(["--param-check", "strict"])
+                .args(extra)
+                .output()
+                .unwrap();
             (out, Some(saved))
         } else if idx <= 2 * paths.len() + fail_extras.len() {
             let extra = fail_extras[idx - 1 - 2 * paths.len()];
@@ -1186,7 +1215,8 @@ fn render_uses_typed_cpu_setups_from_scripts_and_saved_designs() {
                         .unwrap(),
                 )
             });
-            let save_job = s.spawn(|| json_output(cli().arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap()));
+            let save_job =
+                s.spawn(|| json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(&script).arg("--save").arg(&saved).output().unwrap()));
             (render_job.join().unwrap(), save_job.join().unwrap())
         });
         assert_eq!(result["preflight"]["resolved"]["executor"], "cpu-raytrace");
@@ -1620,7 +1650,14 @@ fn run_param_sets_a_parameter_the_script_adds_itself() {
         3 => cli().arg("eval").arg(&template).args(["--param", "width=30mm"]).output().unwrap(),
         4 => cli().arg("run").arg(&template).args(["--results", "--param", "width=30mm"]).output().unwrap(),
         5 => cli().arg("run").arg(&template).arg("--params-file").arg(&file).output().unwrap(),
-        _ => cli().arg("run").arg(&template).args(["--param", "width=30mm", "--quiet", "--save"]).arg(&saved).output().unwrap(),
+        _ => cli()
+            .env("SOLIDCRAFT_GPU", "cpu")
+            .arg("run")
+            .arg(&template)
+            .args(["--param", "width=30mm", "--quiet", "--save"])
+            .arg(&saved)
+            .output()
+            .unwrap(),
     });
     assert!((volume(&json_output(outputs[0].clone())) - 1000.0).abs() < 1e-6);
     let wider = json_output(outputs[1].clone());
@@ -1754,7 +1791,7 @@ fn pulled_form_acceptance_reopens_as_the_same_editable_solid() {
     let dir = Scratch::new();
     let recipe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/acceptance/forms_pulled_box.json");
     let saved = dir.0.join("pulled-box.solidcraft");
-    let made = json_output(cli().arg("run").arg(recipe).arg("--save").arg(&saved).arg("--results").output().unwrap());
+    let made = json_output(cli().env("SOLIDCRAFT_GPU", "cpu").arg("run").arg(recipe).arg("--save").arg(&saved).arg("--results").output().unwrap());
     assert!(solidcraft_engine::io::is_design_container(&std::fs::read(&saved).unwrap()));
 
     // The box starts on its top face, with point 0 at the negative X/Y corner.

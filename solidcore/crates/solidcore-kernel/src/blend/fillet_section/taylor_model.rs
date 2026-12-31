@@ -122,7 +122,7 @@ fn times_power_range(x: Ivl, j: usize) -> Ivl {
     if j % 2 == 1 {
         let (a, b) = (x.lo.abs(), x.hi.abs());
         let m = if a < b { b } else { a };
-        Ivl::checked(-m, m)
+        Ivl::checked_symmetric(m)
     } else {
         let lo = if x.lo < 0.0 { x.lo } else { 0.0 };
         let lo = if x.hi < lo { x.hi } else { lo };
@@ -147,6 +147,7 @@ pub type Tm = TmN<{ TM_DEG + 1 }>;
 
 impl<const N: usize> TmN<N> {
     /// The constant `x`.
+    #[inline]
     #[must_use]
     pub fn constant(x: Ivl) -> Self {
         let mut c = [ZERO; N];
@@ -154,6 +155,13 @@ impl<const N: usize> TmN<N> {
             *c0 = x;
         }
         Self { c, rem: ZERO }
+    }
+
+    /// True when every coefficient and the remainder are exact `[0.0, 0.0]`.
+    #[inline]
+    #[must_use]
+    pub fn is_exact_zero(&self) -> bool {
+        is_zero(self.rem) && self.c.iter().all(|&x| is_zero(x))
     }
 
     /// Any function at all (the remainder is the whole line).
@@ -413,16 +421,23 @@ impl<const N: usize> Mul for TmN<N> {
             if is_zero(ai) {
                 continue;
             }
-            for (j, &bj) in b.c.iter().enumerate() {
-                if is_zero(bj) {
-                    continue;
+            let split = N - i;
+            if i == 0 {
+                for (dst, &bj) in c.iter_mut().zip(&b.c) {
+                    if !is_zero(bj) {
+                        *dst = ai * bj;
+                    }
                 }
-                let prod = ai * bj;
-                let idx = i + j;
-                if let Some(dst) = c.get_mut(idx) {
-                    *dst = add0(*dst, prod);
-                } else if let Some(dst) = hi.get_mut(idx - N) {
-                    *dst = add0(*dst, prod);
+            } else {
+                for (dst, &bj) in c[i..].iter_mut().zip(&b.c[..split]) {
+                    if !is_zero(bj) {
+                        *dst = add0(*dst, ai * bj);
+                    }
+                }
+                for (dst, &bj) in hi.iter_mut().zip(&b.c[split..]) {
+                    if !is_zero(bj) {
+                        *dst = add0(*dst, ai * bj);
+                    }
                 }
             }
         }
@@ -479,8 +494,13 @@ impl<const N: usize> TayScalar for TmN<N> {
 impl<const N: usize> GnScalar for TmN<N> {
     type Storage = Box<[[Self; super::series::STORE_E + 1]]>;
     const JOINT_OFFSET: bool = true;
+    #[inline]
     fn of(d: f64) -> Self {
         Self::lift(d)
+    }
+    #[inline]
+    fn is_exact_zero(&self) -> bool {
+        TmN::is_exact_zero(self)
     }
     /// Its range over `[-1, 1]` is positive.
     fn is_positive(self) -> bool {

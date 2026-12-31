@@ -88,7 +88,7 @@ const PRODUCT_NORMAL_FLOOR: f64 = 1.5e-154;
 /// most of a G^n certificate's time. There it is computed on numbers scaled into the
 /// normal range, as the floating operations round it ([`widening_tiny`]). Every other `x`
 /// (0, a normal product, infinities, NaN) takes the expression itself.
-#[inline]
+#[inline(always)]
 fn widening(x: f64) -> f64 {
     let a = x.abs();
     if a >= WIDEN_TINY {
@@ -97,6 +97,12 @@ fn widening(x: f64) -> f64 {
     if a <= WIDEN_ABS_FLOOR {
         return WIDEN_ABS;
     }
+    widening_slow(a)
+}
+
+#[cold]
+#[inline(never)]
+fn widening_slow(a: f64) -> f64 {
     if a == WIDEN_ABS {
         return WIDEN_AT_ABS;
     }
@@ -145,14 +151,20 @@ fn two_product(x: f64, y: f64) -> (f64, f64) {
 /// 2e-8): there it is the product of the factors scaled into the normal range, rounded once
 /// to the subnormal grid `2^-1074` scaled alike (ties to even; [`product_subnormal`]). Every
 /// other product is the floating one.
-#[inline]
+#[inline(always)]
 fn product(a: f64, b: f64) -> f64 {
     // Pure FP fast path avoids XMM->GPR `to_bits()` stalls for normal non-subnormal products
-    // and exact zeros (NaN fails `>=` and `==` and falls through to `a * b`).
+    // and exact zeros (NaN fails `>=` and `==` and falls through to `product_slow`).
     if (a.abs() >= PRODUCT_NORMAL_FLOOR && b.abs() >= PRODUCT_NORMAL_FLOOR) || a == 0.0 || b == 0.0
     {
         return a * b;
     }
+    product_slow(a, b)
+}
+
+#[cold]
+#[inline(never)]
+fn product_slow(a: f64, b: f64) -> f64 {
     let (ba, bb) = (a.to_bits(), b.to_bits());
     let (ea, eb) = ((ba >> 52) & 0x7ff, (bb >> 52) & 0x7ff);
     // |a b| < 2^(ea + eb - 2044): under 2^-1075 (rounds to 0, no assist) for ea + eb <= 969;
@@ -279,6 +291,14 @@ impl Ivl {
         } else {
             Self::new(round_down(a), round_up(b))
         }
+    }
+
+    /// `Self::checked(-m, m)` for a finite `m >= 0.0`, sharing one [`widening`] evaluation.
+    #[must_use]
+    #[inline]
+    pub fn checked_symmetric(m: f64) -> Self {
+        let w = widening(m);
+        Self::new(-m - w, m + w)
     }
 
     /// `self * Ivl::from(s)`, returning exact `[0.0, 0.0]` when `s == 0.0` and `self` is
@@ -539,64 +559,39 @@ impl Mul for Ivl {
     type Output = Self;
     #[inline]
     fn mul(self, b: Self) -> Self {
-        // Select the two endpoint pairs `(x0, y0)` and `(x1, y1)` whose products give the
-        // exact four-product `[lo, hi]` whenever either operand is a point or both are finite
-        // and at least one does not strictly straddle zero. Sharing a single `product` +
-        // `checked` tail keeps the code tiny enough to inline cleanly into hot loops.
-        if b.lo == b.hi {
-            let p0 = product(self.lo, b.lo);
-            let p1 = product(self.hi, b.lo);
-            if p0.is_nan() || p1.is_nan() {
-                return Self::whole();
-            }
-            return Self::checked(cmin(p0, p1), cmax(p0, p1));
-        }
-        if self.lo == self.hi {
-            let p0 = product(self.lo, b.lo);
-            let p1 = product(self.lo, b.hi);
-            if p0.is_nan() || p1.is_nan() {
-                return Self::whole();
-            }
-            return Self::checked(cmin(p0, p1), cmax(p0, p1));
-        }
-        if self.lo <= self.hi
-            && b.lo <= b.hi
-            && self.lo > f64::NEG_INFINITY
-            && self.hi < f64::INFINITY
-            && b.lo > f64::NEG_INFINITY
-            && b.hi < f64::INFINITY
-        {
-            let pair = if self.lo >= 0.0 {
+        // Fast path for finite ordered intervals (covering point intervals `lo == hi` too):
+        // `da >= 0 && db >= 0 && (da + db) < inf` guarantees all four endpoints are finite and
+        // ordered in 3 comparisons. Any NaN, infinity, reversed interval, or span > f64::MAX
+        // falls through to the exact cold `mul_four` helper.
+        let da = self.hi - self.lo;
+        let db = b.hi - b.lo;
+        if da >= 0.0 && db >= 0.0 && (da + db) < f64::INFINITY {
+            let (lo, hi) = if self.lo >= 0.0 {
                 if b.lo >= 0.0 {
-                    Some((self.lo, b.lo, self.hi, b.hi))
+                    (product(self.lo, b.lo), product(self.hi, b.hi))
                 } else if b.hi <= 0.0 {
-                    Some((self.hi, b.lo, self.lo, b.hi))
+                    (product(self.hi, b.lo), product(self.lo, b.hi))
                 } else {
-                    Some((self.hi, b.lo, self.hi, b.hi))
+                    (product(self.hi, b.lo), product(self.hi, b.hi))
                 }
             } else if self.hi <= 0.0 {
                 if b.hi <= 0.0 {
-                    Some((self.hi, b.hi, self.lo, b.lo))
+                    (product(self.hi, b.hi), product(self.lo, b.lo))
                 } else if b.lo >= 0.0 {
-                    Some((self.lo, b.hi, self.hi, b.lo))
+                    (product(self.lo, b.hi), product(self.hi, b.lo))
                 } else {
-                    Some((self.lo, b.hi, self.lo, b.lo))
+                    (product(self.lo, b.hi), product(self.lo, b.lo))
                 }
             } else if b.lo >= 0.0 {
-                Some((self.lo, b.hi, self.hi, b.hi))
+                (product(self.lo, b.hi), product(self.hi, b.hi))
             } else if b.hi <= 0.0 {
-                Some((self.hi, b.lo, self.lo, b.lo))
+                (product(self.hi, b.lo), product(self.lo, b.lo))
             } else {
-                None
+                (
+                    cmin(product(self.lo, b.hi), product(self.hi, b.lo)),
+                    cmax(product(self.lo, b.lo), product(self.hi, b.hi)),
+                )
             };
-            if let Some((x0, y0, x1, y1)) = pair {
-                // Both inputs are finite, so neither product can be NaN.
-                return Self::new(round_down(product(x0, y0)), round_up(product(x1, y1)));
-            }
-            // Both finite operands strictly straddle zero (lo < 0 < hi): inline the four
-            // products without calling the cold `mul_four` fallback or NaN checks.
-            let lo = cmin(product(self.lo, b.hi), product(self.hi, b.lo));
-            let hi = cmax(product(self.lo, b.lo), product(self.hi, b.hi));
             return Self::new(round_down(lo), round_up(hi));
         }
         Self::mul_four(self, b)

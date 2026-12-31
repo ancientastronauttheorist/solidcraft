@@ -256,7 +256,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
 
     fn click(h: &mut Harness, name: &str) {
         h.step(&json!({"click": {"handle": name}})).unwrap();
-        h.frames(3);
+        h.frames(1);
     }
 
     fn open_editor(h: &mut Harness) {
@@ -268,14 +268,17 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
                 assert!(rect_of("drawing:margins:left").is_some(), "the sheet's editor opens");
                 return;
             }
-            let delta = if at.y < viewport.top() { 100 } else { -100 };
+            let delta = if at.y < viewport.top() { 240 } else { -240 };
             h.call("ui.scroll", json!({"x":viewport.center().x,"y":viewport.center().y,"delta":delta}));
-            for _ in 0..120 {
+            let prev = h.frame_seconds;
+            h.frame_seconds = 0.25;
+            for _ in 0..32 {
                 h.frame();
                 if !h.ctx.input(|input| input.is_scrolling()) {
                     break;
                 }
             }
+            h.frame_seconds = prev;
         }
         panic!("the border margin editor cannot be reached in Sheet Settings");
     }
@@ -284,7 +287,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
         click(h, name);
         h.step(&json!({"key":"A", "cmd":true})).unwrap();
         h.step(&json!({"text":value})).unwrap();
-        h.frames(2);
+        h.frames(1);
     }
 
     fn border(h: &Harness) -> DrawingBorderProfile {
@@ -318,10 +321,10 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
         h.app.run("solid.box", json!({"length":100,"width":80,"height":20,"body_name":"Plate"})).unwrap();
         h.app.run("drawing.create", json!({"name":"Mounting plate","standard_views":true})).unwrap();
         workspace::enter(&mut h.app, "drawing").unwrap();
-        h.frames(4);
+        h.frames(2);
         h.settle();
         h.step(&json!({"start":"drawing.sheet.set"})).unwrap();
-        h.frames(4);
+        h.frames(2);
         open_editor(&mut h);
         let size = egui::vec2(width as f32, height as f32);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
@@ -367,7 +370,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
         h.app.run("edit.undo", json!({})).unwrap();
         assert_eq!(border(&h), applied);
         h.app.run("edit.redo", json!({})).unwrap();
-        h.frames(4);
+        h.frames(2);
         assert_eq!(border(&h), filed);
         open_editor(&mut h);
         click(&mut h, "drawing:margins:filing");
@@ -393,7 +396,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
         let outside = reply["outside"].as_array().map_or(0, Vec::len);
         assert!(outside > 0, "{reply}");
         h.app.run("edit.undo", json!({})).unwrap();
-        h.frames(4);
+        h.frames(2);
         open_editor(&mut h);
         fill(&mut h, "drawing:margins:top", &top.to_string());
         click(&mut h, "drawing:margins:apply");
@@ -413,7 +416,7 @@ fn sheet_border_margins_apply_in_sheet_settings_at_both_window_sizes() {
                 Ok(())
             })
             .unwrap();
-        h.frames(4);
+        h.frames(2);
         assert!(rect_of("drawing:margins:edit").is_none(), "a borderless sheet has no margins to edit");
     };
     std::thread::scope(|scope| {
@@ -448,9 +451,15 @@ fn docked_ribbon_geometry_and_search() {
         let mut h = harness();
         h.call("ui.set", json!({"layout":"docked"}));
         h.app.preferences.theme = theme.into();
+        let settle_anim = |h: &mut Harness| {
+            let prev = h.frame_seconds;
+            h.frame_seconds = 0.25;
+            h.frames(2);
+            h.frame_seconds = prev;
+        };
         for width in [1600.0, 640.0, 320.0] {
             h.call("ui.resize", json!({"width":width,"height":1000}));
-            h.frames(4);
+            h.frames(2);
             let ribbon = rect_of("toolbar").unwrap();
             let workspace = rect_of("ribbon:workspace").unwrap();
             let search = rect_of("ribbon:search").unwrap();
@@ -491,7 +500,7 @@ fn docked_ribbon_geometry_and_search() {
             assert!(h.app.viewport.rect.unwrap().top() < ribbon.bottom(), "the ribbon overlays the viewport");
             h.step(&json!({"click":{"handle":"ribbon:search"}})).unwrap();
             assert!(h.app.ui.palette_open);
-            h.frames(10);
+            settle_anim(&mut h);
             let field = rect_of("ribbon:search").unwrap();
             assert_eq!(field.width(), 520.0_f32.min(width - 8.0));
             assert_eq!(field.height(), 40.0);
@@ -505,17 +514,17 @@ fn docked_ribbon_geometry_and_search() {
             assert!(popup.left() <= search.left());
             h.step(&json!({"key":"Escape"})).unwrap();
             assert!(!h.app.ui.palette_open);
-            h.frames(10);
+            settle_anim(&mut h);
             assert_eq!(rect_of("ribbon:search").unwrap(), search);
             h.step(&json!({"key":"S"})).unwrap();
             assert!(h.app.ui.palette_open);
-            h.frames(10);
+            settle_anim(&mut h);
             assert_eq!(rect_of("ribbon:search_popup").unwrap().min, popup.min);
             h.step(&json!({"key":"Escape"})).unwrap();
-            h.frames(10);
+            settle_anim(&mut h);
         }
         h.call("ui.resize", json!({"width":1600,"height":1000}));
-        h.frames(4);
+        h.frames(2);
         let button = rect_of("button:solid.extrude").unwrap();
         assert_eq!(button.height(), 60.0);
         assert!(button.width() >= 54.0);

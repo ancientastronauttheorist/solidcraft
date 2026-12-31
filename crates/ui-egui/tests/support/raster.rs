@@ -54,7 +54,7 @@ pub fn save_png(image: &image::RgbaImage, path: &std::path::Path) {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     let file = std::fs::File::create(path).unwrap();
     let writer = std::io::BufWriter::new(file);
-    PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Sub)
+    PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::NoFilter)
         .write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgba8)
         .unwrap();
 }
@@ -282,6 +282,7 @@ fn raster_sub(
                 let ca = col_arr[3] as f32 / 255.0;
                 let du_dx = a.uv.x * dw0_dx + b.uv.x * dw1_dx + c.uv.x * dw2_dx;
                 let dv_dx = a.uv.y * dw0_dx + b.uv.y * dw1_dx + c.uv.y * dw2_dx;
+                let white_axis_1to1 = col_arr == [255, 255, 255, 255] && dv_dx.abs() < 1e-6 && (du_dx * tw_f - 1.0).abs() < 1e-3;
                 for y in top..bottom {
                     if let Some((xs, xe)) = scanline_span(len, row_w0, dw0_dx, row_w1, dw1_dx, row_w2, dw2_dx) {
                         let xsf = xs as f32;
@@ -292,6 +293,33 @@ fn raster_sub(
                         let mut v = a.uv.y * w0 + b.uv.y * w1 + c.uv.y * w2;
                         let row_base = ((y - oy) as usize * out_w as usize + (left - ox + xs) as usize) * 4;
                         let span = &mut pixels[row_base..row_base + (xe - xs) as usize * 4];
+                        if white_axis_1to1 {
+                            let tx0 = (u * tw_f - 0.5).clamp(0.0, tw_f - 1.0);
+                            let ty = (v * th_f - 0.5).clamp(0.0, th_f - 1.0);
+                            let ix0 = tx0.round() as usize;
+                            let iy = ty.round() as usize;
+                            let n_px = (xe - xs) as usize;
+                            if (tx0 - ix0 as f32).abs() < 1e-2 && (ty - iy as f32).abs() < 1e-2 && ix0 + n_px <= tw && iy < th {
+                                let src = &tex_pixels[iy * tw + ix0..iy * tw + ix0 + n_px];
+                                for (px, c) in span.as_chunks_mut::<4>().0.iter_mut().zip(src) {
+                                    let s = c.to_array();
+                                    if s[3] == 255 {
+                                        px[0] = s[0];
+                                        px[1] = s[1];
+                                        px[2] = s[2];
+                                    } else if s[3] > 0 || s[0] > 0 || s[1] > 0 || s[2] > 0 {
+                                        let inv_a = 1.0 - s[3] as f32 * (1.0 / 255.0);
+                                        px[0] = (s[0] as f32 + px[0] as f32 * inv_a).clamp(0.0, 255.0) as u8;
+                                        px[1] = (s[1] as f32 + px[1] as f32 * inv_a).clamp(0.0, 255.0) as u8;
+                                        px[2] = (s[2] as f32 + px[2] as f32 * inv_a).clamp(0.0, 255.0) as u8;
+                                    }
+                                }
+                                row_w0 += dw0_dy;
+                                row_w1 += dw1_dy;
+                                row_w2 += dw2_dy;
+                                continue;
+                            }
+                        }
                         for px in span.as_chunks_mut::<4>().0 {
                             let tex = sample_bilinear(tex_pixels, tw, th, tw_f, th_f, u, v);
                             let sa = tex[3] * ca;

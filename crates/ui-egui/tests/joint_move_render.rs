@@ -114,9 +114,9 @@ fn joint_move_has_readable_rotation_and_translation_in_both_themes() {
                             raster::paint(&mut h, &mut textures, vec![]);
                             // Move opens the Move/Copy panel; its Joint Handles button shows the handles.
                             h.app.start("occurrence.move");
-                            h.frames(3);
+                            h.frames(2);
                             h.step(&json!({"click":{"handle":"dialog:joint_handles"}})).unwrap();
-                            for _ in 0..8 {
+                            for _ in 0..3 {
                                 frame(&mut h, &mut textures, vec![]);
                             }
                             let idle = frame(&mut h, &mut textures, vec![]);
@@ -142,14 +142,14 @@ fn joint_move_has_readable_rotation_and_translation_in_both_themes() {
                             if kind == "revolute" && !dark {
                                 for (label, distance) in [("zoom-in", 120.0), ("zoom-out", 480.0)] {
                                     h.app.cam.distance = distance;
-                                    for _ in 0..4 {
+                                    for _ in 0..2 {
                                         frame(&mut h, &mut textures, vec![]);
                                     }
                                     let zoomed = frame(&mut h, &mut textures, vec![]);
                                     save_frame(&mut h, &mut textures, zoomed, &dir.join(format!("light-rotation-{label}.png")));
                                 }
                                 h.app.cam.distance = 240.0;
-                                for _ in 0..4 {
+                                for _ in 0..2 {
                                     frame(&mut h, &mut textures, vec![]);
                                 }
                             }
@@ -174,8 +174,8 @@ fn joint_move_has_readable_rotation_and_translation_in_both_themes() {
                                     Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
                                 ],
                             );
-                            for k in 1..=12 {
-                                frame(&mut h, &mut textures, vec![Event::PointerMoved(from + (to - from) * (k as f32 / 12.))]);
+                            for k in 1..=6 {
+                                frame(&mut h, &mut textures, vec![Event::PointerMoved(from + (to - from) * (k as f32 / 6.))]);
                             }
                             let out = frame(&mut h, &mut textures, vec![]);
                             let readout = if kind != "slider" { "開始位置からの回転角" } else { "開始位置からの移動距離" };

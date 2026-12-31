@@ -6069,17 +6069,33 @@ fn own_process_leaked_env_does_not_hang_or_drop_isolation() {
     };
     // Never written: the child branch blocks in `measuring`.
     let leaked = "1";
-    let mut hung = spawn(leaked, std::process::Stdio::piped());
-    let (status, stdout, stderr) = wait_child_output(&mut hung, std::time::Duration::from_secs(45));
-    assert!(status.is_some(), "leaked SOLIDCRAFT_TEST_OWN_PROCESS={leaked:?} hung on an open stdin\nstdout:\n{stdout}\nstderr:\n{stderr}");
-    for value in [leaked, "", probe, "zzzz"] {
-        let mut child = spawn(value, std::process::Stdio::null());
-        let (status, stdout, stderr) = wait_child_output(&mut child, std::time::Duration::from_secs(45));
-        assert!(
-            status.is_some_and(|s| s.success()) && stdout.contains("probe-parent"),
-            "leaked SOLIDCRAFT_TEST_OWN_PROCESS={value:?} status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-    }
+    let cases = [(leaked, true), (leaked, false), ("", false), (probe, false), ("zzzz", false)];
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = cases
+            .into_iter()
+            .map(|(value, open_stdin)| {
+                scope.spawn(move || {
+                    let stdin = if open_stdin { std::process::Stdio::piped() } else { std::process::Stdio::null() };
+                    let mut child = spawn(value, stdin);
+                    let (status, stdout, stderr) = wait_child_output(&mut child, std::time::Duration::from_secs(45));
+                    if open_stdin {
+                        assert!(
+                            status.is_some(),
+                            "leaked SOLIDCRAFT_TEST_OWN_PROCESS={value:?} hung on an open stdin\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                        );
+                    } else {
+                        assert!(
+                            status.is_some_and(|s| s.success()) && stdout.contains("probe-parent"),
+                            "leaked SOLIDCRAFT_TEST_OWN_PROCESS={value:?} status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                        );
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]
@@ -6097,20 +6113,30 @@ fn own_process_probe_when_ignored() {
 #[test]
 fn own_process_ignored_child_runs() {
     let name = "unit::boolean_regression_tests::own_process_probe_when_ignored";
-    for flag in ["--ignored", "--include-ignored"] {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([flag, "--exact", name, "--nocapture", "--test-threads=1"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let (status, stdout, stderr) = wait_child_output(&mut child, std::time::Duration::from_secs(90));
-        assert!(
-            status.is_some_and(|s| s.success()) && stdout.contains("ignored-parent"),
-            "flag {flag} status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = ["--ignored", "--include-ignored"]
+            .into_iter()
+            .map(|flag| {
+                scope.spawn(move || {
+                    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+                        .args([flag, "--exact", name, "--nocapture", "--test-threads=1"])
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::piped())
+                        .stderr(std::process::Stdio::piped())
+                        .spawn()
+                        .unwrap();
+                    let (status, stdout, stderr) = wait_child_output(&mut child, std::time::Duration::from_secs(90));
+                    assert!(
+                        status.is_some_and(|s| s.success()) && stdout.contains("ignored-parent"),
+                        "flag {flag} status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                    );
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// a ~300 MiB high-water gap keeps the 1.1 GiB neighbour from raising the peak by a full gibibyte.

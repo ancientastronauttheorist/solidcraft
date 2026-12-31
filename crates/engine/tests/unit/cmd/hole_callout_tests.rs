@@ -1852,22 +1852,27 @@ fn a_join_plug_that_stays_a_separate_lump_closes_a_countersunk_hole() {
 fn a_body_of_its_own_never_closes_another_bodys_hole() {
     // Operation new makes a body of its own: a plug, a cover over the mouth, a screw with its shank in
     // the bore (Ø5 in Ø6) and a thin pin. The plate keeps its through hole, as without them.
-    for countersunk in [true, false] {
+    let bases = crate::run_parallel(2, |i| {
+        let mut s = crate::session();
+        plate_with_hole_form(&mut s, i == 0);
+        s
+    });
+    let cyls = [("plug", (10.0, 7.0, 1.0)), ("plug in the bore", (6.0, 5.0, 3.0)), ("screw shank", (5.0, -4.0, 14.0)), ("pin", (1.0, -4.0, 14.0))];
+    crate::run_parallel(10, |idx| {
+        let countersunk = idx < 5;
         let kind = if countersunk { "countersink" } else { "plain" };
-        for (label, make) in
-            [("plug", (10.0, 7.0, 1.0)), ("plug in the bore", (6.0, 5.0, 3.0)), ("screw shank", (5.0, -4.0, 14.0)), ("pin", (1.0, -4.0, 14.0))]
-        {
-            let mut s = crate::session();
-            plate_with_hole_form(&mut s, countersunk);
+        let sub = idx % 5;
+        let mut s = bases[usize::from(!countersunk)].scratch();
+        if sub < 4 {
+            let (label, make) = cyls[sub];
             cylinder_on_axis(&mut s, make.0, make.1, make.2, "new", Some("Part"));
             assert_through(&format!("{kind} {label}"), &callout(&mut s, "H"));
+        } else {
+            // A cover: a 20 x 20 x 1 box lying on the top face across the mouth.
+            run(&mut s, "solid.box", json!({"corner": [5, 5, 8], "length": 20, "width": 20, "height": 1, "operation": "new", "body_name": "Cover"}));
+            assert_through(&format!("{kind} cover"), &callout(&mut s, "H"));
         }
-        // A cover: a 20 x 20 x 1 box lying on the top face across the mouth.
-        let mut s = crate::session();
-        plate_with_hole_form(&mut s, countersunk);
-        run(&mut s, "solid.box", json!({"corner": [5, 5, 8], "length": 20, "width": 20, "height": 1, "operation": "new", "body_name": "Cover"}));
-        assert_through(&format!("{kind} cover"), &callout(&mut s, "H"));
-    }
+    });
 }
 
 #[test]
@@ -1878,14 +1883,19 @@ fn join_plugs_of_every_size_close_countersunk_and_plain_holes() {
     // Ø8 (r 4 < 5, the cone's r at z = 7) floats clear of the plate; Ø10 meets the cone along a circle;
     // Ø11 and Ø12 overlap the plate's material between the cone and the plug's rim. On the plain Ø6
     // hole all four overlap the plate (r > 3) and also fill the bore's top 1 mm.
-    for countersunk in [true, false] {
-        for d in [8.0, 10.0, 11.0, 12.0] {
-            let mut s = crate::session();
-            plate_with_hole_form(&mut s, countersunk);
-            cylinder_on_axis(&mut s, d, 7.0, 1.0, "join", None);
-            assert_closed(&format!("countersunk {countersunk}, plug ⌀{d}"), &callout(&mut s, "H"));
-        }
-    }
+    let bases = crate::run_parallel(2, |i| {
+        let mut s = crate::session();
+        plate_with_hole_form(&mut s, i == 0);
+        s
+    });
+    let diams = [8.0, 10.0, 11.0, 12.0];
+    crate::run_parallel(8, |idx| {
+        let countersunk = idx < 4;
+        let d = diams[idx % 4];
+        let mut s = bases[usize::from(!countersunk)].scratch();
+        cylinder_on_axis(&mut s, d, 7.0, 1.0, "join", None);
+        assert_closed(&format!("countersunk {countersunk}, plug ⌀{d}"), &callout(&mut s, "H"));
+    });
 }
 
 #[test]
@@ -1895,7 +1905,9 @@ fn a_later_cut_that_reopens_the_mouth_reads_through_again() {
     // material in the hole's way. A cut of the plug's own size (z 7..9, d <= 10: inside the cone, so it
     // takes the plug and nothing of the plate) leaves the countersink as it was. On the plain hole
     // (r = 3 all the way) the Ø6 cut leaves a ring (r 3..4) outside the bore: the bore is open.
-    for (countersunk, d, cut) in [(true, 10.0, 10.0), (true, 8.0, 8.0), (false, 8.0, 6.0)] {
+    let cases = [(true, 10.0, 10.0), (true, 8.0, 8.0), (false, 8.0, 6.0)];
+    crate::run_parallel(cases.len(), |i| {
+        let (countersunk, d, cut) = cases[i];
         let mut s = crate::session();
         plate_with_hole_form(&mut s, countersunk);
         cylinder_on_axis(&mut s, d, 7.0, 1.0, "join", None);
@@ -1907,7 +1919,7 @@ fn a_later_cut_that_reopens_the_mouth_reads_through_again() {
         }
         assert!(!solid_at(&s, 15.0, 15.0, 7.5) && !solid_at(&s, 15.0, 15.0, 4.0), "the axis is open");
         assert_through(&format!("countersunk {countersunk}, plug ⌀{d}, after the cut"), &callout(&mut s, "H"));
-    }
+    });
 }
 
 #[test]

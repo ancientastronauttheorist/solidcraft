@@ -167,14 +167,35 @@ fn balls_and_rings_are_as_far_as_their_nearest_point() {
 /// Two rods end to end along one line of their sides: their rims come nearest.
 #[test]
 fn rods_past_each_others_ends_are_as_far_as_their_rims() {
-    for gap in [0.0, 1e-5, 1e-4, 1e-2] {
-        for past in [1e-3, 1e-2, 0.5] {
-            let a = cylinder(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), 5.0, 20.0).unwrap();
-            let reach = 10.0 + gap;
-            let b = cylinder(v(0.6 * reach, 0.8 * reach, 20.0 + past), v(0.0, 0.0, 1.0), 5.0, 20.0).unwrap();
-            assert_apart(&a, &b, (gap * gap + past * past).sqrt(), &format!("rims {gap} aside and {past} along"));
+    let a = cylinder(v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), 5.0, 20.0).unwrap();
+    let jobs: Vec<(f64, f64)> =
+        [0.0, 1e-5, 1e-4, 1e-2].into_iter().flat_map(|gap| [1e-3, 1e-2, 0.5].into_iter().map(move |past| (gap, past))).collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let a = &a;
+                let jobs = &jobs;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(gap, past)) = jobs.get(idx) else { break };
+                            let reach = 10.0 + gap;
+                            let b = cylinder(v(0.6 * reach, 0.8 * reach, 20.0 + past), v(0.0, 0.0, 1.0), 5.0, 20.0).unwrap();
+                            assert_apart(a, &b, (gap * gap + past * past).sqrt(), &format!("rims {gap} aside and {past} along"));
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// Two rods, and a rod and a plate, sharing a sliver thinner than the boolean's tolerance: their

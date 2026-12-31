@@ -378,20 +378,43 @@ mod tests {
     #[test]
     fn a_holes_wall_and_mouth_join_wherever_it_stands() {
         let (outer, hole, h) = (16.0, 10.0, 25.0);
-        for (o, axis) in [(Vec3::ZERO, Vec3::X), (Vec3::new(300.0, 400.0, 0.0), Vec3::X), (Vec3::new(700.0, 900.0, -200.0), Vec3::X)] {
-            let tool = cylinder(o - axis, axis, hole, h + 2.0).unwrap();
-            let part = crate::boolean(&cylinder(o, axis, outer, h).unwrap(), &tool, crate::BoolOp::Cut).unwrap().unwrap();
-            let faces = [face_at(&part, o + Vec3::Z * hole + axis * (h / 2.0)), face_at(&part, o + Vec3::Z * 13.0 + axis * h)];
-            for d in [2.0, -2.0] {
-                let (out, kept_apart) = offset_surface_with(&part, &faces, d, 0.01, OffsetCorners::Extended).unwrap();
-                assert!(kept_apart.is_empty(), "{o:?} by {d}: {kept_apart:?}");
-                let r = hole - d;
-                let want = std::f64::consts::PI * (2.0 * r * (h + d) + outer * outer - r * r);
-                let area = measure(&out).unwrap().area;
-                assert!(rel(area, want) < 1e-9, "{o:?} by {d}: {area} vs {want}");
-                assert_eq!(out.face_count(), 2, "{o:?} by {d}");
+        let jobs: Vec<(Vec3, Vec3, f64)> =
+            [(Vec3::ZERO, Vec3::X), (Vec3::new(300.0, 400.0, 0.0), Vec3::X), (Vec3::new(700.0, 900.0, -200.0), Vec3::X)]
+                .into_iter()
+                .flat_map(|(o, axis)| [(o, axis, 2.0), (o, axis, -2.0)])
+                .collect();
+        let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 6);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|_| {
+                    let jobs = &jobs;
+                    let next = &next;
+                    std::thread::Builder::new()
+                        .stack_size(16 << 20)
+                        .spawn_scoped(scope, move || {
+                            loop {
+                                let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(&(o, axis, d)) = jobs.get(idx) else { break };
+                                let tool = cylinder(o - axis, axis, hole, h + 2.0).unwrap();
+                                let part = crate::boolean(&cylinder(o, axis, outer, h).unwrap(), &tool, crate::BoolOp::Cut).unwrap().unwrap();
+                                let faces = [face_at(&part, o + Vec3::Z * hole + axis * (h / 2.0)), face_at(&part, o + Vec3::Z * 13.0 + axis * h)];
+                                let (out, kept_apart) = offset_surface_with(&part, &faces, d, 0.01, OffsetCorners::Extended).unwrap();
+                                assert!(kept_apart.is_empty(), "{o:?} by {d}: {kept_apart:?}");
+                                let r = hole - d;
+                                let want = std::f64::consts::PI * (2.0 * r * (h + d) + outer * outer - r * r);
+                                let area = measure(&out).unwrap().area;
+                                assert!(rel(area, want) < 1e-9, "{o:?} by {d}: {area} vs {want}");
+                                assert_eq!(out.face_count(), 2, "{o:?} by {d}");
+                            }
+                        })
+                        .unwrap()
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
             }
-        }
+        });
     }
 
     /// Rows 7, 8, 10 and 25: a single face, and faces meeting smoothly (a tangent arc; a turn of

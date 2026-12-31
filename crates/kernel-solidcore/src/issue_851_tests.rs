@@ -61,17 +61,42 @@ fn part_cut_from_a_box() -> Body {
 
 #[test]
 fn fillet_the_knife_edge() {
-    for (name, body) in [("plate first", part()), ("corner first", part_other_order()), ("cut from a box", part_cut_from_a_box())] {
-        let before = measure(&body).unwrap().volume;
-        for r in [0.5, 2.0, 5.0] {
-            let rounded = fillet(&body, &[knife()], r).unwrap_or_else(|e| panic!("{name} r={r}: {e}"));
-            assert!(rounded.validity().is_empty(), "{name} r={r}: {:?}", rounded.validity());
-            assert_eq!(rounded.face_count(), body.face_count() + 1, "{name} r={r}: one blend face");
-            let v = measure(&rounded).unwrap().volume;
-            let expected = before - HEIGHT * removed_area(r);
-            assert!((v - expected).abs() < 1e-3 * expected.abs(), "{name} r={r}: volume {v}, expected {expected}");
+    let bodies: [(&str, Body, f64); 3] = [("plate first", part()), ("corner first", part_other_order()), ("cut from a box", part_cut_from_a_box())]
+        .map(|(name, body)| {
+            let before = measure(&body).unwrap().volume;
+            (name, body, before)
+        });
+    let jobs: Vec<(usize, f64)> = (0..bodies.len()).flat_map(|bi| [0.5_f64, 2.0, 5.0].into_iter().map(move |r| (bi, r))).collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let bodies = &bodies;
+                let jobs = &jobs;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(bi, r)) = jobs.get(idx) else { break };
+                            let (name, body, before) = &bodies[bi];
+                            let rounded = fillet(body, &[knife()], r).unwrap_or_else(|e| panic!("{name} r={r}: {e}"));
+                            assert!(rounded.validity().is_empty(), "{name} r={r}: {:?}", rounded.validity());
+                            assert_eq!(rounded.face_count(), body.face_count() + 1, "{name} r={r}: one blend face");
+                            let v = measure(&rounded).unwrap().volume;
+                            let expected = before - HEIGHT * removed_area(r);
+                            assert!((v - expected).abs() < 1e-3 * expected.abs(), "{name} r={r}: volume {v}, expected {expected}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// A ball that does not fit between the faces, and sizes at the ends of the range, are refused
@@ -224,16 +249,31 @@ fn fillet_and_chamfer_the_arc_top_edge() {
 #[test]
 fn the_arc_top_edge_blends_the_same_in_a_mirror() {
     let body = part();
-    let reference = planned_volume(&fillet(&body, &[arc_top()], 2.0).unwrap());
     let mirror = |axis: usize| {
         let mut m = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
         m[axis][axis] = -1.0;
         m
     };
     let at = arc_top();
-    for (axis, p) in [(0, Vec3::new(-at.x, at.y, at.z)), (1, Vec3::new(at.x, -at.y, at.z)), (2, Vec3::new(at.x, at.y, -at.z))] {
-        let mirrored = transform_matrix(&body, mirror(axis)).unwrap();
-        let v = planned_volume(&fillet(&mirrored, &[p], 2.0).unwrap_or_else(|e| panic!("mirror {axis}: {e}")));
+    let (reference, vols) = std::thread::scope(|scope| {
+        let body = &body;
+        let h_ref =
+            std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, move || planned_volume(&fillet(body, &[at], 2.0).unwrap())).unwrap();
+        let handles: Vec<_> = [(0usize, Vec3::new(-at.x, at.y, at.z)), (1, Vec3::new(at.x, -at.y, at.z)), (2, Vec3::new(at.x, at.y, -at.z))]
+            .into_iter()
+            .map(|(axis, p)| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mirrored = transform_matrix(body, mirror(axis)).unwrap();
+                        (axis, planned_volume(&fillet(&mirrored, &[p], 2.0).unwrap_or_else(|e| panic!("mirror {axis}: {e}"))))
+                    })
+                    .unwrap()
+            })
+            .collect();
+        (h_ref.join().unwrap(), handles.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>())
+    });
+    for (axis, v) in vols {
         assert!((v - reference).abs() < 1e-4 * reference, "mirror {axis}: volume {v}, expected {reference}");
     }
 }

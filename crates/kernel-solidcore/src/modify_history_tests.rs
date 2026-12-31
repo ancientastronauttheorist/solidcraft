@@ -392,16 +392,30 @@ fn offset_inner_wall_of_square_section_spring() {
     let spring = square_section_spring();
     let pick = Vec3::new(-9.0, 0.0, 4.0);
     assert!(spring.face_within(pick, 1e-3).unwrap().is_some(), "inner wall selection");
-    for distance in [1.0, 3.0] {
-        let moved = crate::offset_faces(&spring, &[pick], distance).unwrap();
-        crate::validation::check_kept(&moved).unwrap();
-        // The section 2 mm high from r = 9 - distance to 11, over one turn: V = 2 * pi * (11² - r²).
-        let radius = 9.0 - distance;
-        let want = 2.0 * std::f64::consts::PI * (11.0 * 11.0 - radius * radius);
-        // The boundary area is under the 2000 mm² the outer wall's test allows (the body is inside
-        // its largest), so the 8e-4 mm surface certificate permits 1.6 mm³ here too.
-        assert!((volume(&moved) - want).abs() < 1.6, "volume {}, expected {want}", volume(&moved));
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [1.0_f64, 3.0]
+            .into_iter()
+            .map(|distance| {
+                let spring = &spring;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let moved = crate::offset_faces(spring, &[pick], distance).unwrap();
+                        crate::validation::check_kept(&moved).unwrap();
+                        // The section 2 mm high from r = 9 - distance to 11, over one turn: V = 2 * pi * (11² - r²).
+                        let radius = 9.0 - distance;
+                        let want = 2.0 * std::f64::consts::PI * (11.0 * 11.0 - radius * radius);
+                        // The boundary area is under the 2000 mm² the outer wall's test allows (the body is inside
+                        // its largest), so the 8e-4 mm surface certificate permits 1.6 mm³ here too.
+                        assert!((volume(&moved) - want).abs() < 1.6, "volume {}, expected {want}", volume(&moved));
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The spring's upper flank, a helicoid in two half-turn faces, moves along its normal (#11377).

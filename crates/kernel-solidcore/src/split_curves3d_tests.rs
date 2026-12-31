@@ -432,7 +432,11 @@ fn a_loop_round_a_ring_is_cut_along_its_top_only() {
     let top = vec![PathSeg::Arc { a: Vec3::new(30.0, 0.0, 10.0), center: Vec3::new(0.0, 0.0, 10.0), axis: Vec3::Z, angle: TAU }];
     let through = curves3d_tool(&b, &[0], vec![top], None).unwrap();
     let on = curves3d_on_faces(&b, &[0], &through).unwrap().unwrap();
-    let (all, one) = (split_faces(&b, &[0], &through).unwrap(), split_faces(&b, &[0], &on).unwrap());
+    let (all, one) = std::thread::scope(|scope| {
+        let h_all = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || split_faces(&b, &[0], &through).unwrap()).unwrap();
+        let one = split_faces(&b, &[0], &on).unwrap();
+        (h_all.join().unwrap(), one)
+    });
     assert!(one.face_count() > 1 && one.face_count() < all.face_count(), "{} and {}", one.face_count(), all.face_count());
     for s in [&all, &one] {
         assert!(rel(areas(s).iter().sum(), 4.0 * PI * PI * 300.0) < 1e-6, "{:?}", areas(s));

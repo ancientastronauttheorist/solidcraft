@@ -684,21 +684,43 @@ fn a_sweep_wider_than_a_free_form_bend_is_refused_with_the_place_and_sizes() {
     let plane = Plane { origin: Vec3::new(-10.0, 10.0, 0.0), x: across, y: Vec3::Z };
     let rect = |lo: f64, hi: f64| region(Loop2::polygon(&[Vec2::new(lo, -2.0), Vec2::new(hi, -2.0), Vec2::new(hi, 2.0), Vec2::new(lo, 2.0)]));
     let disc = |r: f64| region(Loop2::circle(Vec2::ZERO, r));
-    for profile in [disc(6.0), rect(-2.0, 6.0)] {
-        // As an evaluation runs it: the check is left to the feature's end.
-        let (swept, _) = crate::validating(crate::Validation::EachFeature, || smlib_sweeps::sweep(&plane, &pieces_of(&profile), &path, false));
-        let e = swept.and_then(|b| crate::check_kept(&b)).unwrap_err().to_string();
-        assert!(e.contains("the path's radius is 5 mm and the profile reaches 6 mm towards the inside"), "{e}");
-    }
-    // The length is 10 (sqrt 5 + asinh(2) / 2) = 29.578857151. A disc 0.01 inside the bend's
-    // radius, centred on the path: V = pi r² L (Pappus).
     let length = 29.578857151;
-    let b = smlib_sweeps::sweep(&plane, &pieces_of(&disc(4.99)), &path, false).unwrap();
-    close(volume(&b), PI * 4.99 * 4.99 * length, 1e-3, "disc just inside the bend");
-    // 6 to the outside of the bend and 2 inside: nothing folds. The centroid lies 2 outside, so
-    // it travels L + 2 x the path's turn, 2 atan(2) = 2.214297435588; the area is 32.
-    let b = smlib_sweeps::sweep(&plane, &pieces_of(&rect(-6.0, 2.0)), &path, false).unwrap();
-    close(volume(&b), 32.0 * (length + 2.0 * 2.214297435588), 1e-3, "rectangle reaching outwards");
+    std::thread::scope(|scope| {
+        let h1 = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                let (swept, _) =
+                    crate::validating(crate::Validation::EachFeature, || smlib_sweeps::sweep(&plane, &pieces_of(&disc(6.0)), &path, false));
+                let e = swept.and_then(|b| crate::check_kept(&b)).unwrap_err().to_string();
+                assert!(e.contains("the path's radius is 5 mm and the profile reaches 6 mm towards the inside"), "{e}");
+            })
+            .unwrap();
+        let h2 = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                let (swept, _) =
+                    crate::validating(crate::Validation::EachFeature, || smlib_sweeps::sweep(&plane, &pieces_of(&rect(-2.0, 6.0)), &path, false));
+                let e = swept.and_then(|b| crate::check_kept(&b)).unwrap_err().to_string();
+                assert!(e.contains("the path's radius is 5 mm and the profile reaches 6 mm towards the inside"), "{e}");
+            })
+            .unwrap();
+        let h3 = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                // The length is 10 (sqrt 5 + asinh(2) / 2) = 29.578857151. A disc 0.01 inside the bend's
+                // radius, centred on the path: V = pi r² L (Pappus).
+                let b = smlib_sweeps::sweep(&plane, &pieces_of(&disc(4.99)), &path, false).unwrap();
+                close(volume(&b), PI * 4.99 * 4.99 * length, 1e-3, "disc just inside the bend");
+            })
+            .unwrap();
+        // 6 to the outside of the bend and 2 inside: nothing folds. The centroid lies 2 outside, so
+        // it travels L + 2 x the path's turn, 2 atan(2) = 2.214297435588; the area is 32.
+        let b = smlib_sweeps::sweep(&plane, &pieces_of(&rect(-6.0, 2.0)), &path, false).unwrap();
+        close(volume(&b), 32.0 * (length + 2.0 * 2.214297435588), 1e-3, "rectangle reaching outwards");
+        h1.join().unwrap();
+        h2.join().unwrap();
+        h3.join().unwrap();
+    });
 }
 
 /// #38767. The disc of radius 6 along the parabola above, still unchecked when it is moved and
@@ -877,9 +899,41 @@ fn a_controlled_sweep_takes_a_profile_drawn_part_way_along_its_path_as_its_start
     let cornered = [line, crate::PathSeg::Line { a: Vec3::new(-20.0, 15.0, 0.0), b: Vec3::new(10.0, 15.0, 0.0) }];
     let twist = crate::SweepOptions { twist: PI / 3.0, ..Default::default() };
     let scale = crate::SweepOptions { scale: 1.5, ..Default::default() };
-    for (what, path, ctl) in [("twisted", &smooth[..], &twist), ("scaled", &smooth[..], &scale), ("scaled round a corner", &cornered[..], &scale)] {
-        let want = smlib_sweeps::sweep_controlled(&at(-15.0), &tri, path, ctl).unwrap();
-        let got = smlib_sweeps::sweep_controlled(&at(0.0), &tri, path, ctl).unwrap();
+    let jobs = [("twisted", &smooth[..], &twist), ("scaled", &smooth[..], &scale), ("scaled round a corner", &cornered[..], &scale)];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len() * 2).clamp(1, 6);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<Body>>> = (0..jobs.len() * 2).map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let tri = &tri;
+                let jobs = &jobs;
+                let next = &next;
+                let slots = &slots;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= jobs.len() * 2 {
+                                break;
+                            }
+                            let (_, path, ctl) = jobs[idx / 2];
+                            let y = if idx.is_multiple_of(2) { -15.0 } else { 0.0 };
+                            let b = smlib_sweeps::sweep_controlled(&at(y), tri, path, ctl).unwrap();
+                            *slots[idx].lock().unwrap() = Some(b);
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    for (ci, (what, _, _)) in jobs.iter().enumerate() {
+        let want = slots[ci * 2].lock().unwrap().take().unwrap();
+        let got = slots[ci * 2 + 1].lock().unwrap().take().unwrap();
         close(volume(&got), volume(&want), 1e-6, what);
         let (b, w) = (got.exact_bounds().unwrap(), want.exact_bounds().unwrap());
         assert!(b.min.dist(w.min) < 1e-6 && b.max.dist(w.max) < 1e-6, "{what}: {b:?} vs {w:?}");

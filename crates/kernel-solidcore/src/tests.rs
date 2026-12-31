@@ -3129,17 +3129,40 @@ fn fillet_drafted_plane_meets_drafted_cylinder() {
     let drafted = draft(&part, &[Vec3::new(35.14, 1.92, 35.57), Vec3::new(26.02, 0.04, 43.93)], &neutral, Vec3::Y, 1.5_f64.to_radians()).unwrap();
     let base_vol = measure(&drafted).unwrap().volume;
     let edge = [Vec3::new(26.45, 0.0, 42.43)];
+    let radii = [2.0, 5.0, 10.0, 19.05];
+    let (vols, fast_vol) = std::thread::scope(|scope| {
+        let drafted = &drafted;
+        let edge = &edge;
+        let h_fast = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, move || {
+                let fast = crate::rigor::with_rigor(crate::rigor::Rigor::Fast, || fillet(drafted, edge, 5.0)).unwrap();
+                measure(&fast).unwrap().volume
+            })
+            .unwrap();
+        let handles: Vec<_> = radii
+            .into_iter()
+            .map(|r| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let b = fillet(drafted, edge, r).unwrap_or_else(|e| panic!("R={r} failed: {e}"));
+                        assert!(b.validity().is_empty(), "R={r}: {:?}", b.validity());
+                        measure(&b).unwrap().volume
+                    })
+                    .unwrap()
+            })
+            .collect();
+        let vols: Vec<f64> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        (vols, h_fast.join().unwrap())
+    });
     let mut prev_vol = base_vol;
-    for r in [2.0, 5.0, 10.0, 19.05] {
-        let b = fillet(&drafted, &edge, r).unwrap_or_else(|e| panic!("R={r} failed: {e}"));
-        assert!(b.validity().is_empty(), "R={r}: {:?}", b.validity());
-        let v = measure(&b).unwrap().volume;
-        assert!(v > prev_vol, "concave fillet R={r} must add volume: {v} <= {prev_vol}");
-        prev_vol = v;
+    for (r, v) in radii.into_iter().zip(&vols) {
+        assert!(*v > prev_vol, "concave fillet R={r} must add volume: {v} <= {prev_vol}");
+        prev_vol = *v;
     }
-    let fast = crate::rigor::with_rigor(crate::rigor::Rigor::Fast, || fillet(&drafted, &edge, 5.0)).unwrap();
-    let certified = fillet(&drafted, &edge, 5.0).unwrap();
-    assert!((measure(&fast).unwrap().volume - measure(&certified).unwrap().volume).abs() < 1e-6);
+    // Reuse the certified R=5.0 volume already computed above instead of running the identical fillet twice.
+    assert!((fast_vol - vols[1]).abs() < 1e-6);
 }
 
 /// Rounded edges elsewhere on the body don't stop a draft: only the faces round the drafted
@@ -7727,12 +7750,26 @@ fn shell_a_body_revolved_from_one_spline_from_the_axis_back_to_it() {
     let m = measure(&b).unwrap();
     assert_eq!(m.faces, 1);
     assert!(rel(m.volume, 114905.08514808142) < 1e-9, "{}", m.volume);
-    for (wall, want) in [(2.0, 28161.276840144725), (0.5, 7487.506530504761)] {
-        let s = shell(&b, &[], wall).unwrap_or_else(|e| panic!("wall {wall}: {e}"));
-        let ms = measure(&s).unwrap();
-        assert!(rel(ms.volume, want) < 1e-6, "wall {wall}: {} vs {want}", ms.volume);
-        assert_eq!((ms.faces, ms.shells), (2, 2), "wall {wall}");
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [(2.0, 28161.276840144725), (0.5, 7487.506530504761)]
+            .into_iter()
+            .map(|(wall, want)| {
+                let b = &b;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let s = shell(b, &[], wall).unwrap_or_else(|e| panic!("wall {wall}: {e}"));
+                        let ms = measure(&s).unwrap();
+                        assert!(rel(ms.volume, want) < 1e-6, "wall {wall}: {} vs {want}", ms.volume);
+                        assert_eq!((ms.faces, ms.shells), (2, 2), "wall {wall}");
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #30822: rounding all 12 outer edges of a hollowed block with a closed cavity far from the
@@ -8404,32 +8441,60 @@ fn issue_35263_parallel_cylinders_overlapping_by_2e_5() {
         r * r * diff
     };
 
-    let mut failed = Vec::new();
-    for (r, h) in [(5.0, 20.0), (50.0, 200.0), (500.0, 2000.0), (5000.0, 20000.0)] {
-        let d = 2.0 * r - OVERLAP;
-        let lens = lens_area(r, OVERLAP) * h;
-        let cyl = std::f64::consts::PI * r * r * h;
-        for (place, base) in [("origin", Vec3::ZERO), ("far", Vec3::new(100_000.0, -200_000.0, 50_000.0))] {
-            let a = cylinder(base, Vec3::Z, r, h).unwrap();
-            let b = cylinder(Vec3::new(base.x + d, base.y, base.z), Vec3::Z, r, h).unwrap();
-            for (op_name, op, want) in [("union", BoolOp::Union, 2.0 * cyl - lens), ("intersect", BoolOp::Intersect, lens)] {
-                for (tag, lhs, rhs) in [("a,b", &a, &b), ("b,a", &b, &a)] {
-                    match boolean(lhs, rhs, op) {
-                        Err(e) => failed.push(format!("r={r} {place} {op_name} ({tag}): {e}")),
-                        Ok(None) => failed.push(format!("r={r} {place} {op_name} ({tag}): empty")),
-                        Ok(Some(out)) => {
-                            let m = crate::measure(&out).unwrap();
-                            let rel = (m.volume - want).abs() / want;
-                            if !out.validity().is_empty() {
-                                failed.push(format!("r={r} {place} {op_name} ({tag}): invalid: {:?}", out.validity()));
-                            } else if rel.is_nan() || rel > 1.0e-5 {
-                                failed.push(format!("r={r} {place} {op_name} ({tag}): vol={} vs {want} (rel={rel:.3e})", m.volume));
+    let jobs: Vec<(f64, f64, &str, Vec3)> = [(5.0, 20.0), (50.0, 200.0), (500.0, 2000.0), (5000.0, 20000.0)]
+        .into_iter()
+        .flat_map(|(r, h)| [("origin", Vec3::ZERO), ("far", Vec3::new(100_000.0, -200_000.0, 50_000.0))].into_iter().map(move |(p, b)| (r, h, p, b)))
+        .collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let jobs = &jobs;
+                let next = &next;
+                let failed = &failed;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(r, h, place, base)) = jobs.get(idx) else { break };
+                            let d = 2.0 * r - OVERLAP;
+                            let lens = lens_area(r, OVERLAP) * h;
+                            let cyl = std::f64::consts::PI * r * r * h;
+                            let a = cylinder(base, Vec3::Z, r, h).unwrap();
+                            let b = cylinder(Vec3::new(base.x + d, base.y, base.z), Vec3::Z, r, h).unwrap();
+                            for (op_name, op, want) in [("union", BoolOp::Union, 2.0 * cyl - lens), ("intersect", BoolOp::Intersect, lens)] {
+                                for (tag, lhs, rhs) in [("a,b", &a, &b), ("b,a", &b, &a)] {
+                                    match boolean(lhs, rhs, op) {
+                                        Err(e) => local.push(format!("r={r} {place} {op_name} ({tag}): {e}")),
+                                        Ok(None) => local.push(format!("r={r} {place} {op_name} ({tag}): empty")),
+                                        Ok(Some(out)) => {
+                                            let m = crate::measure(&out).unwrap();
+                                            let rel = (m.volume - want).abs() / want;
+                                            if !out.validity().is_empty() {
+                                                local.push(format!("r={r} {place} {op_name} ({tag}): invalid: {:?}", out.validity()));
+                                            } else if rel.is_nan() || rel > 1.0e-5 {
+                                                local.push(format!("r={r} {place} {op_name} ({tag}): vol={} vs {want} (rel={rel:.3e})", m.volume));
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-            }
+                        if !local.is_empty() {
+                            failed.lock().unwrap().extend(local);
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
+    let failed = failed.into_inner().unwrap();
     assert!(failed.is_empty(), "#35263 failures ({}):\n{}", failed.len(), failed.join("\n"));
 }

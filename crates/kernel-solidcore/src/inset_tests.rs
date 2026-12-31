@@ -474,15 +474,37 @@ fn bent(legs: f64, turn: f64) -> (Body, Vec3) {
 /// face each other.
 #[test]
 fn a_bent_sheet_insets_to_the_smaller_rectangle_however_far_it_bends() {
-    let mut wrong = Vec::new();
-    for degrees in [60.0f64, 85.0, 89.0, 91.0, 95.0, 120.0, 150.0, 180.0] {
-        let (body, keep) = bent(30.0, degrees.to_radians());
-        let want = (56.0 + 5.0 * degrees.to_radians()) * 16.0;
-        match inset_face(&body, 0, 2.0, &[keep], TOL).map(|c| (area(&c), c.face_count())) {
-            Ok((got, 3)) if (got - want).abs() < 1e-3 => {}
-            got => wrong.push(format!("{degrees}: {got:?} vs {want}")),
+    let angles = [60.0f64, 85.0, 89.0, 91.0, 95.0, 120.0, 150.0, 180.0];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(angles.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let wrong = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                let wrong = &wrong;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&degrees) = angles.get(idx) else { break };
+                            let (body, keep) = bent(30.0, degrees.to_radians());
+                            let want = (56.0 + 5.0 * degrees.to_radians()) * 16.0;
+                            match inset_face(&body, 0, 2.0, &[keep], TOL).map(|c| (area(&c), c.face_count())) {
+                                Ok((got, 3)) if (got - want).abs() < 1e-3 => {}
+                                got => wrong.lock().unwrap().push(format!("{degrees}: {got:?} vs {want}")),
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
+    let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

@@ -1350,35 +1350,60 @@ fn a_tube_bent_through_two_torus_faces_imports_whole_whichever_loop_disagrees() 
     use std::f64::consts::{FRAC_PI_2, PI};
     let volume = PI * (64.0 - 25.0) * 30.0 * PI;
     let area = 2.0 * PI * 13.0 * 30.0 * PI + 2.0 * PI * (64.0 - 25.0);
-    let mut failed = Vec::new();
-    for against in [[false, false], [true, false], [false, true], [true, true]] {
-        for seam in [0.0, FRAC_PI_2, PI] {
-            let what = format!("inner loops against same_sense {against:?}, seam at tube angle {seam:.3}");
-            let imp = match step_import(&bent_tube_step(&[8.0, 5.0], &[FRAC_PI_2, FRAC_PI_2], &against, seam)) {
-                Ok(imp) => imp,
-                Err(e) => {
-                    failed.push(format!("{what}: {e}"));
-                    continue;
-                }
-            };
-            let body = imp.bodies.first().filter(|b| imp.bodies.len() == 1 && b.closed && b.refused.is_none() && !b.body.is_surface());
-            let m = body.and_then(|b| measure(&b.body).ok());
-            let fits = m.as_ref().is_some_and(|m| {
-                let (lo, hi) = (m.bbox.min, m.bbox.max);
-                let corners = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z];
-                rel(m.volume, volume) < 1e-6
-                    && rel(m.area, area) < 1e-6
-                    && corners.iter().zip([0.0, -68.0, -8.0, 38.0, 8.0, 8.0]).all(|(a, b)| (a - b).abs() < 1e-4)
-            });
-            if !fits {
-                failed.push(format!(
-                    "{what}: {:?} against volume {volume}, area {area}: {:?}",
-                    m.map(|m| (m.faces, m.volume, m.area, m.bbox)),
-                    imp.warnings
-                ));
-            }
+    let cases: Vec<([bool; 2], f64)> = [[false, false], [true, false], [false, true], [true, true]]
+        .into_iter()
+        .flat_map(|against| [0.0, FRAC_PI_2, PI].into_iter().map(move |seam| (against, seam)))
+        .collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let cases = &cases;
+                let next = &next;
+                let failed = &failed;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(against, seam)) = cases.get(idx) else { break };
+                            let what = format!("inner loops against same_sense {against:?}, seam at tube angle {seam:.3}");
+                            let imp = match step_import(&bent_tube_step(&[8.0, 5.0], &[FRAC_PI_2, FRAC_PI_2], &against, seam)) {
+                                Ok(imp) => imp,
+                                Err(e) => {
+                                    failed.lock().unwrap().push(format!("{what}: {e}"));
+                                    continue;
+                                }
+                            };
+                            let body =
+                                imp.bodies.first().filter(|b| imp.bodies.len() == 1 && b.closed && b.refused.is_none() && !b.body.is_surface());
+                            let m = body.and_then(|b| measure(&b.body).ok());
+                            let fits = m.as_ref().is_some_and(|m| {
+                                let (lo, hi) = (m.bbox.min, m.bbox.max);
+                                let corners = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z];
+                                rel(m.volume, volume) < 1e-6
+                                    && rel(m.area, area) < 1e-6
+                                    && corners.iter().zip([0.0, -68.0, -8.0, 38.0, 8.0, 8.0]).all(|(a, b)| (a - b).abs() < 1e-4)
+                            });
+                            if !fits {
+                                failed.lock().unwrap().push(format!(
+                                    "{what}: {:?} against volume {volume}, area {area}: {:?}",
+                                    m.map(|m| (m.faces, m.volume, m.area, m.bbox)),
+                                    imp.warnings
+                                ));
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
+    let failed = failed.into_inner().unwrap();
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
@@ -1899,41 +1924,68 @@ fn a_ball_with_holes_clear_of_its_seam_written_with_a_pole_vertex_loop_imports_w
         ("one blind hole along +y", origin, vec![(y, z, Some(6.0))], 3, exact(blind(6.0))),
         ("one blind hole along -z", origin, vec![([0.0, 0.0, -1.0], [1.0, 0.0, 0.0], Some(6.0))], 3, exact(blind(6.0))),
     ];
-    let mut failed = Vec::new();
-    let mut check = |case: &str, text: String, faces: usize, completed: bool, ((v0, v1), (a0, a1)): ((f64, f64), (f64, f64))| match step_import(&text)
-    {
-        Err(e) => failed.push(format!("{case}: {e}")),
-        Ok(imp) => {
-            let body = imp.bodies.first();
-            let closed = imp.bodies.len() == 1 && body.is_some_and(|b| b.closed && b.refused.is_none());
-            let m = body.and_then(|b| measure(&b.body).ok());
-            let fits = m.as_ref().is_some_and(|m| m.faces == faces && v0 < m.volume && m.volume < v1 && a0 < m.area && m.area < a1);
-            // The sphere's face is given its seam where its bounds are the pole and patches, and
-            // nothing is left for a repair.
-            let noted = imp.warnings.iter().any(|w| w.contains("the outside of their loops given the surface's seams"));
-            let sound = !imp.warnings.iter().any(|w| w.contains("needs repair") || w.contains("left out") || w.contains("turned"));
-            if !closed || !fits || noted != completed || !sound {
-                failed.push(format!(
-                    "{case}: closed {closed}, completed {noted} for {completed}, {:?} against {faces} faces, volume {v0}..{v1}, area {a0}..{a1}: {:?}",
-                    m.map(|m| (m.faces, m.volume, m.area)),
-                    imp.warnings
-                ));
+    let mut jobs: Vec<(&str, String, usize, bool, ((f64, f64), (f64, f64)))> = cases
+        .into_iter()
+        .map(|(case, centre, bores, faces, bounds)| {
+            let mut file = PoleLoopBall::new(centre, radius);
+            for (d, x, floor) in bores {
+                file.bore(d, x, r, floor);
             }
-        }
-    };
-    for (case, centre, bores, faces, bounds) in cases {
-        let mut file = PoleLoopBall::new(centre, radius);
-        for (d, x, floor) in bores {
-            file.bore(d, x, r, floor);
-        }
-        check(case, file.file(), faces, !case.starts_with("one blind"), bounds);
-    }
+            (case, file.file(), faces, !case.starts_with("one blind"), bounds)
+        })
+        .collect();
     let s = (radius * radius - 8.0).sqrt();
     let mut file = PoleLoopBall::new(origin, radius);
     file.square_pocket(2.0, 6.0);
     let volume = (ball.0 - 16.0 * (radius - 6.0), ball.0 - 16.0 * (s - 6.0));
     let area = (ball.1 - 16.0 * radius / s + 16.0 * (s - 6.0) + 16.0, ball.1 - 16.0 + 16.0 * (radius - 6.0) + 16.0);
-    check("a square pocket along -y", file.file(), 6, true, (volume, area));
+    jobs.push(("a square pocket along -y", file.file(), 6, true, (volume, area)));
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let jobs = &jobs;
+                let next = &next;
+                let failed = &failed;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((case, text, faces, completed, ((v0, v1), (a0, a1)))) = jobs.get(idx) else { break };
+                            let (faces, completed, v0, v1, a0, a1) = (*faces, *completed, *v0, *v1, *a0, *a1);
+                            match step_import(text) {
+                                Err(e) => failed.lock().unwrap().push(format!("{case}: {e}")),
+                                Ok(imp) => {
+                                    let body = imp.bodies.first();
+                                    let closed = imp.bodies.len() == 1 && body.is_some_and(|b| b.closed && b.refused.is_none());
+                                    let m = body.and_then(|b| measure(&b.body).ok());
+                                    let fits = m.as_ref().is_some_and(|m| m.faces == faces && v0 < m.volume && m.volume < v1 && a0 < m.area && m.area < a1);
+                                    // The sphere's face is given its seam where its bounds are the pole and patches, and
+                                    // nothing is left for a repair.
+                                    let noted = imp.warnings.iter().any(|w| w.contains("the outside of their loops given the surface's seams"));
+                                    let sound = !imp.warnings.iter().any(|w| w.contains("needs repair") || w.contains("left out") || w.contains("turned"));
+                                    if !closed || !fits || noted != completed || !sound {
+                                        failed.lock().unwrap().push(format!(
+                                            "{case}: closed {closed}, completed {noted} for {completed}, {:?} against {faces} faces, volume {v0}..{v1}, area {a0}..{a1}: {:?}",
+                                            m.map(|m| (m.faces, m.volume, m.area)),
+                                            imp.warnings
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    let failed = failed.into_inner().unwrap();
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
@@ -2237,27 +2289,48 @@ fn a_ball_written_as_a_turned_half_circle_with_two_cuts_at_a_right_angle_imports
 #[test]
 fn a_ball_with_a_hole_edge_just_past_its_pole_reads_back_whole() {
     let ball = sphere(Vec3::ZERO, 10.0).unwrap();
-    for (tilt, past, volume) in [
-        (0.0, 0.00003, 3815.196994),
+    let cases = [
+        (0.0_f64, 0.00003, 3815.196994),
         (0.0, 0.0001, 3815.196258),
         (0.0, 0.001, 3815.186796),
         (0.3, 0.00003, 3833.022445),
         (0.3, 0.0001, 3833.021669),
         (0.3, 0.001, 3833.011691),
-    ] {
-        let along = Vec3::new(tilt, 0.0, 1.0).normalized().unwrap();
-        let axis_at = Vec3::new(0.0, 2.5 - past, 10.0);
-        let hole = cylinder(axis_at - along * 40.0, along, 2.5, 60.0).unwrap();
-        let body = boolean(&ball, &hole, BoolOp::Cut).unwrap().unwrap();
-        let text = step_export(&[&body], "test").unwrap();
-        assert!(!text.contains("VERTEX_LOOP("), "{tilt} {past}: the face is bounded by its seam and the hole's edges");
-        let imp = step_import(&text).unwrap();
-        assert_eq!(imp.bodies.len(), 1, "{tilt} {past}: {:?}", imp.warnings);
-        assert!(imp.bodies[0].closed && !imp.warnings.iter().any(|w| w.contains("repair")), "{tilt} {past}: {:?}", imp.warnings);
-        let m = measure(&imp.bodies[0].body).unwrap();
-        assert!(rel(m.volume, volume) < 1e-6, "{tilt} {past}: {} vs {volume}", m.volume);
-        assert_eq!(m.faces, 2, "{tilt} {past}");
-    }
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(cases.len()).clamp(1, 6);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let ball = &ball;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(tilt, past, volume)) = cases.get(idx) else { break };
+                            let along = Vec3::new(tilt, 0.0, 1.0).normalized().unwrap();
+                            let axis_at = Vec3::new(0.0, 2.5 - past, 10.0);
+                            let hole = cylinder(axis_at - along * 40.0, along, 2.5, 60.0).unwrap();
+                            let body = boolean(ball, &hole, BoolOp::Cut).unwrap().unwrap();
+                            let text = step_export(&[&body], "test").unwrap();
+                            assert!(!text.contains("VERTEX_LOOP("), "{tilt} {past}: the face is bounded by its seam and the hole's edges");
+                            let imp = step_import(&text).unwrap();
+                            assert_eq!(imp.bodies.len(), 1, "{tilt} {past}: {:?}", imp.warnings);
+                            assert!(imp.bodies[0].closed && !imp.warnings.iter().any(|w| w.contains("repair")), "{tilt} {past}: {:?}", imp.warnings);
+                            let m = measure(&imp.bodies[0].body).unwrap();
+                            assert!(rel(m.volume, volume) < 1e-6, "{tilt} {past}: {} vs {volume}", m.volume);
+                            assert_eq!(m.faces, 2, "{tilt} {past}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #37949: a ball cut flat and with a hole right through it, its sphere's own axes turned away from
@@ -7158,28 +7231,48 @@ fn synthetic_parts_read_back_their_formula_truth() {
         ("cr_washer_0008", include_str!("../../../../tests/synthetic-step/step/cr_washer_0008.step")),
     ];
     assert_eq!(truth.as_object().map(serde_json::Map::len), Some(files.len()), "truth.json lists the files below");
-    for (name, text) in files {
-        let imp = step_import(text).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(!imp.warnings.iter().any(|w| w.contains("left out") || w.contains("not imported")), "{name}: {:?}", imp.warnings);
-        let bodies = truth[name]["bodies"].as_array().unwrap();
-        assert_eq!(imp.bodies.len(), bodies.len(), "{name}");
-        for t in bodies {
-            let label = t["name"].as_str().unwrap();
-            let body = imp.bodies.iter().find(|b| b.name == label).unwrap_or_else(|| panic!("{name}: no body {label}"));
-            assert_eq!(body.closed, !t["open"].as_bool().unwrap_or(false), "{label}: closed");
-            let m = measure(&body.body).unwrap_or_else(|e| panic!("{label}: {e}"));
-            assert_eq!(t["faces"], serde_json::json!(m.faces), "{label}: faces");
-            let bbox: Vec<f64> = t["bbox_mm"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
-            let (lo, hi) = (Vec3::new(bbox[0], bbox[1], bbox[2]), Vec3::new(bbox[3], bbox[4], bbox[5]));
-            let size = hi.dist(lo);
-            for (got, want) in [(m.bbox.min, lo), (m.bbox.max, hi)] {
-                assert!(got.dist(want) <= size * 1e-6, "{label}: box corner {got:?} vs {want:?}");
-            }
-            if let Some(volume) = t["volume_mm3"].as_f64() {
-                assert!(rel(m.volume, volume) < 1e-6, "{label}: volume {} vs {volume}", m.volume);
-            }
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(files.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let truth = &truth;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(name, text)) = files.get(idx) else { break };
+                            let imp = step_import(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+                            assert!(!imp.warnings.iter().any(|w| w.contains("left out") || w.contains("not imported")), "{name}: {:?}", imp.warnings);
+                            let bodies = truth[name]["bodies"].as_array().unwrap();
+                            assert_eq!(imp.bodies.len(), bodies.len(), "{name}");
+                            for t in bodies {
+                                let label = t["name"].as_str().unwrap();
+                                let body = imp.bodies.iter().find(|b| b.name == label).unwrap_or_else(|| panic!("{name}: no body {label}"));
+                                assert_eq!(body.closed, !t["open"].as_bool().unwrap_or(false), "{label}: closed");
+                                let m = measure(&body.body).unwrap_or_else(|e| panic!("{label}: {e}"));
+                                assert_eq!(t["faces"], serde_json::json!(m.faces), "{label}: faces");
+                                let bbox: Vec<f64> = t["bbox_mm"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+                                let (lo, hi) = (Vec3::new(bbox[0], bbox[1], bbox[2]), Vec3::new(bbox[3], bbox[4], bbox[5]));
+                                let size = hi.dist(lo);
+                                for (got, want) in [(m.bbox.min, lo), (m.bbox.max, hi)] {
+                                    assert!(got.dist(want) <= size * 1e-6, "{label}: box corner {got:?} vs {want:?}");
+                                }
+                                if let Some(volume) = t["volume_mm3"].as_f64() {
+                                    assert!(rel(m.volume, volume) < 1e-6, "{label}: volume {} vs {volume}", m.volume);
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// `tiny_rounds_coarse_tolerance` (tests/step-regressions): a pin's quarter round, a corner ball
@@ -7904,35 +7997,61 @@ fn step_conformance_parts_read_into_smlib() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/step-conformance");
     // (file, exact volume (mm³) and faces of its solid items: cylinder_twice places its one
     // cylinder twice)
+    // LPT order: heaviest parts (`grooved_shaft`, `plate_100_holes`) first so workers balance cleanly.
     #[rustfmt::skip]
     let parts: [(&str, f64, usize); 17] = [
+        ("grooved_shaft", 153532.251, 753), ("plate_100_holes", 71588.321, 110), ("torus_ring_nurbs", 4934.802, 2),
+        ("dome_nurbs", 16755.161, 2), ("cylinder_nurbs", 9424.778, 3), ("sheet_disc", 193396443.755, 3),
         ("cone_point", 1000.0 * std::f64::consts::PI, 2), ("cone_point_vertex", 1000.0 * std::f64::consts::PI, 2),
-        ("cylinder", 9424.778, 3), ("cylinder_inch", 9424.778, 3), ("cylinder_nurbs", 9424.778, 3),
-        ("cylinder_placed", 9424.778, 3), ("cylinder_seam", 9424.778, 3), ("cylinder_twice", 9424.778, 3),
-        ("dome", 16755.161, 2), ("dome_nurbs", 16755.161, 2), ("far_cylinder", 9424.778, 3),
-        ("grooved_shaft", 153532.251, 753), ("plate_100_holes", 71588.321, 110), ("sheet_disc", 193396443.755, 3),
-        ("tiny_pin", std::f64::consts::FRAC_PI_8, 3), ("torus_ring_nurbs", 4934.802, 2), ("washer", 3534.292, 4),
+        ("cylinder", 9424.778, 3), ("cylinder_inch", 9424.778, 3), ("cylinder_placed", 9424.778, 3),
+        ("cylinder_seam", 9424.778, 3), ("cylinder_twice", 9424.778, 3), ("dome", 16755.161, 2),
+        ("far_cylinder", 9424.778, 3), ("tiny_pin", std::f64::consts::FRAC_PI_8, 3), ("washer", 3534.292, 4),
     ];
-    for (name, volume, faces) in parts {
-        let text = std::fs::read_to_string(dir.join(format!("{name}.step"))).unwrap();
-        let ex = solidcore_step::p21::parse(&text).unwrap();
-        // The file's one representation context, as the import reads it.
-        let ctx = ex.entities.iter().find(|(_, e)| e.record("GLOBAL_UNIT_ASSIGNED_CONTEXT").is_some()).map(|(id, _)| *id);
-        let units = context_units(&ex, ctx, &mut HashMap::new());
-        let mut items: Vec<u64> = ex.entities.iter().filter(|(_, e)| e.name() == "MANIFOLD_SOLID_BREP").map(|(id, _)| *id).collect();
-        items.sort_unstable();
-        let (mut v, mut n) = (0.0, 0);
-        for item in items {
-            let (part, _) = parallel::smlib_part(&ex, item, units).unwrap_or_else(|f| panic!("{name}: {}", f.msg));
-            assert_eq!(part.face_origin.len(), part.body.face_count(), "{name}");
-            assert!(part.face_origin.iter().all(|f| ex.get(*f).is_some_and(|e| e.name() == "ADVANCED_FACE")), "{name}: {:?}", part.face_origin);
-            let m = measure(&part.body).unwrap_or_else(|e| panic!("{name}: {e}"));
-            v += m.volume;
-            n += m.faces;
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(parts.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let dir = &dir;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(name, volume, faces)) = parts.get(idx) else { break };
+                            let text = std::fs::read_to_string(dir.join(format!("{name}.step"))).unwrap();
+                            let ex = solidcore_step::p21::parse(&text).unwrap();
+                            // The file's one representation context, as the import reads it.
+                            let ctx = ex.entities.iter().find(|(_, e)| e.record("GLOBAL_UNIT_ASSIGNED_CONTEXT").is_some()).map(|(id, _)| *id);
+                            let units = context_units(&ex, ctx, &mut HashMap::new());
+                            let mut items: Vec<u64> =
+                                ex.entities.iter().filter(|(_, e)| e.name() == "MANIFOLD_SOLID_BREP").map(|(id, _)| *id).collect();
+                            items.sort_unstable();
+                            let (mut v, mut n) = (0.0, 0);
+                            for item in items {
+                                let (part, _) = parallel::smlib_part(&ex, item, units).unwrap_or_else(|f| panic!("{name}: {}", f.msg));
+                                assert_eq!(part.face_origin.len(), part.body.face_count(), "{name}");
+                                assert!(
+                                    part.face_origin.iter().all(|f| ex.get(*f).is_some_and(|e| e.name() == "ADVANCED_FACE")),
+                                    "{name}: {:?}",
+                                    part.face_origin
+                                );
+                                let m = measure(&part.body).unwrap_or_else(|e| panic!("{name}: {e}"));
+                                v += m.volume;
+                                n += m.faces;
+                            }
+                            assert!(rel(v, volume) < 1e-3, "{name}: volume {v} vs {volume}");
+                            assert_eq!(n, faces, "{name}: faces");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        assert!(rel(v, volume) < 1e-3, "{name}: volume {v} vs {volume}");
-        assert_eq!(n, faces, "{name}: faces");
-    }
+    });
 }
 
 /// A domed cubic patch 30 mm across whose four edges, cubic B-splines on its boundary rows,
@@ -14704,8 +14823,8 @@ fn seam_split_tube_volume() -> f64 {
 fn a_closed_spline_tube_split_on_or_near_its_seam_imports_closed_at_its_volume() {
     let expected = seam_split_tube_volume();
     assert!(rel(expected, 307.962_288_600_337_7) < 1e-12, "{expected}");
-    for (bottom, top) in [
-        (0.0, -1e-4),
+    let pairs = [
+        (0.0_f64, -1e-4),
         (-1e-4, 0.0),
         (0.0, -1e-3),
         (0.0, -1e-6),
@@ -14717,18 +14836,38 @@ fn a_closed_spline_tube_split_on_or_near_its_seam_imports_closed_at_its_volume()
         (1e-6, 1e-6),
         (-1e-4, -1e-4),
         (0.0, 0.0),
-    ] {
-        let imported = step_import(&seam_split_tube_file(bottom, top)).unwrap();
-        assert_eq!(imported.bodies.len(), 1, "{bottom} {top}: {:?}", imported.warnings);
-        let body = &imported.bodies[0];
-        assert!(body.closed && body.refused.is_none(), "{bottom} {top}: {:?}", imported.warnings);
-        // Both wall faces kept: four faces, or five where the seam completion cuts one at the seam.
-        assert!((4..=5).contains(&body.face_origin.len()), "{bottom} {top}: {:?}", imported.warnings);
-        assert!(!imported.warnings.iter().any(|w| w.contains("left out")), "{bottom} {top}: {:?}", imported.warnings);
-        let volume = measure(&body.body).unwrap().volume;
-        assert!(rel(volume, expected) < 1e-6, "{bottom} {top}: {volume} against {expected}: {:?}", imported.warnings);
-        assert_face_domains_hold_their_trims(&body.body);
-    }
+    ];
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(pairs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(bottom, top)) = pairs.get(idx) else { break };
+                            let imported = step_import(&seam_split_tube_file(bottom, top)).unwrap();
+                            assert_eq!(imported.bodies.len(), 1, "{bottom} {top}: {:?}", imported.warnings);
+                            let body = &imported.bodies[0];
+                            assert!(body.closed && body.refused.is_none(), "{bottom} {top}: {:?}", imported.warnings);
+                            // Both wall faces kept: four faces, or five where the seam completion cuts one at the seam.
+                            assert!((4..=5).contains(&body.face_origin.len()), "{bottom} {top}: {:?}", imported.warnings);
+                            assert!(!imported.warnings.iter().any(|w| w.contains("left out")), "{bottom} {top}: {:?}", imported.warnings);
+                            let volume = measure(&body.body).unwrap().volume;
+                            assert!(rel(volume, expected) < 1e-6, "{bottom} {top}: {volume} against {expected}: {:?}", imported.warnings);
+                            assert_face_domains_hold_their_trims(&body.body);
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A kept import decodes its B-reps on threads (#28643): what comes back, and the first error of a

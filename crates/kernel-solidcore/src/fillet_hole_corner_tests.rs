@@ -43,21 +43,48 @@ fn rounds_picked_with_a_corner_over_a_hole_build_as_each_alone() {
     let r = 16.0;
     let by_hole = Vec3::new(40.0, 5.0, 25.0);
     let before = measure(&body).unwrap().volume;
-    let (alone, gone) = fillet_removing(&body, &[by_hole], r, FilletTurn::Mitre).unwrap();
-    assert!(gone.is_empty());
-    let hole_corner = measure(&alone).unwrap().volume - before;
+    let others = [Vec3::new(170.0, 5.0, 25.0), Vec3::new(40.0, 5.0, 100.0), Vec3::new(170.0, 5.0, 100.0)];
+    let (hole_corner, results) = std::thread::scope(|scope| {
+        let body = &body;
+        let h_alone = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, move || {
+                let (alone, gone) = fillet_removing(body, &[by_hole], r, FilletTurn::Mitre).unwrap();
+                assert!(gone.is_empty());
+                measure(&alone).unwrap().volume - before
+            })
+            .unwrap();
+        let handles: Vec<_> = [(1usize, 1.0_f64), (3, 3.0)]
+            .into_iter()
+            .map(|(n, rounds)| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mut picks = vec![by_hole];
+                        picks.extend(others.iter().take(n));
+                        let (raw_err, (out, gone)) = std::thread::scope(|inner| {
+                            let h_raw =
+                                std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(inner, || fillet(body, &picks, r).is_err()).unwrap();
+                            let rem = fillet_removing(body, &picks, r, FilletTurn::Mitre).unwrap_or_else(|e| panic!("{n}: {e}"));
+                            (h_raw.join().unwrap(), rem)
+                        });
+                        assert!(raw_err, "{n}: SMLib refuses them together");
+                        assert!(gone.is_empty(), "{n}: {gone:?}");
+                        assert!(out.validity().is_empty(), "{n}: {:?}", out.validity());
+                        let m = measure(&out).unwrap();
+                        (n, rounds, m)
+                    })
+                    .unwrap()
+            })
+            .collect();
+        let hole_corner = h_alone.join().unwrap();
+        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        (hole_corner, results)
+    });
     let whole = (1.0 - std::f64::consts::FRAC_PI_4) * r * r * 20.0;
     // the hole carries on up through the round: less than a whole round
     assert!(hole_corner > 0.5 * whole && hole_corner < whole - 1.0, "{hole_corner} of {whole}");
-    let others = [Vec3::new(170.0, 5.0, 25.0), Vec3::new(40.0, 5.0, 100.0), Vec3::new(170.0, 5.0, 100.0)];
-    for (n, rounds) in [(1, 1.0), (3, 3.0)] {
-        let mut picks = vec![by_hole];
-        picks.extend(others.iter().take(n));
-        assert!(fillet(&body, &picks, r).is_err(), "{n}: SMLib refuses them together");
-        let (out, gone) = fillet_removing(&body, &picks, r, FilletTurn::Mitre).unwrap_or_else(|e| panic!("{n}: {e}"));
-        assert!(gone.is_empty(), "{n}: {gone:?}");
-        assert!(out.validity().is_empty(), "{n}: {:?}", out.validity());
-        let m = measure(&out).unwrap();
+    for (n, rounds, m) in results {
         let added = m.volume - before;
         let expected = hole_corner + whole * rounds;
         assert!(m.shells == 1 && (expected - added).abs() < 1e-6 * m.volume, "{n}: added {added}, expected {expected}");
@@ -93,26 +120,51 @@ fn cancelled_retry_returns_cancelled_not_original_refusal() {
     let total = counter.polls.load(Ordering::Relaxed);
     assert!(total >= 2, "expected watch polls during retry, got {total}");
 
-    for limit in [0, total / 2, total - 1] {
-        crate::failure::clear();
-        let watch = Arc::new(CancelAt { polls: AtomicUsize::new(0), limit });
-        let err =
-            crate::watch::watching(watch, || fillet_removing(&body, &picks, r, FilletTurn::Mitre)).expect_err("cancelled retry must return an error");
-        assert!(err.to_string().contains("cancelled"), "limit={limit}: {err}");
-        assert!(crate::failure::code_for(&err).is_none(), "limit={limit}: unexpected failure code {:?}", crate::failure::code_for(&err));
-    }
-
-    // A stopped SMLib stop token also surfaces cancellation rather than a geometry refusal.
-    crate::failure::clear();
-    let stop = solidcraft_smlib::stop::Stop::new();
-    stop.stop();
-    let err = stop.within(|| fillet_removing(&body, &picks, r, FilletTurn::Mitre)).expect_err("stopped call must fail");
-    assert!(err.to_string().contains("cancelled"), "stop: {err}");
-    assert!(crate::failure::code_for(&err).is_none(), "stop: unexpected failure code {:?}", crate::failure::code_for(&err));
-
-    // Ordinary failure without cancellation still keeps SMLib's refusal (80 mm exceeds the 75 mm window height).
-    let err = fillet_removing(&body, &picks, 80.0, FilletTurn::Mitre).expect_err("oversized fillet must fail");
-    assert!(!err.to_string().contains("cancelled"), "ordinary refusal should not look cancelled: {err}");
+    let limits = [0, total / 2, total - 1];
+    std::thread::scope(|scope| {
+        let body = &body;
+        let picks = &picks;
+        let mut handles = Vec::new();
+        for limit in limits {
+            handles.push(
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        crate::failure::clear();
+                        let watch = Arc::new(CancelAt { polls: AtomicUsize::new(0), limit });
+                        let err = crate::watch::watching(watch, || fillet_removing(body, picks, r, FilletTurn::Mitre))
+                            .expect_err("cancelled retry must return an error");
+                        assert!(err.to_string().contains("cancelled"), "limit={limit}: {err}");
+                        assert!(
+                            crate::failure::code_for(&err).is_none(),
+                            "limit={limit}: unexpected failure code {:?}",
+                            crate::failure::code_for(&err)
+                        );
+                    })
+                    .unwrap(),
+            );
+        }
+        handles.push(
+            std::thread::Builder::new()
+                .stack_size(16 << 20)
+                .spawn_scoped(scope, move || {
+                    // A stopped SMLib stop token also surfaces cancellation rather than a geometry refusal.
+                    crate::failure::clear();
+                    let stop = solidcraft_smlib::stop::Stop::new();
+                    stop.stop();
+                    let err = stop.within(|| fillet_removing(body, picks, r, FilletTurn::Mitre)).expect_err("stopped call must fail");
+                    assert!(err.to_string().contains("cancelled"), "stop: {err}");
+                    assert!(crate::failure::code_for(&err).is_none(), "stop: unexpected failure code {:?}", crate::failure::code_for(&err));
+                })
+                .unwrap(),
+        );
+        // Ordinary failure without cancellation still keeps SMLib's refusal (80 mm exceeds the 75 mm window height).
+        let err = fillet_removing(body, picks, 80.0, FilletTurn::Mitre).expect_err("oversized fillet must fail");
+        assert!(!err.to_string().contains("cancelled"), "ordinary refusal should not look cancelled: {err}");
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// The corner over the hole picked together with a far outer edge of the plate builds cleanly

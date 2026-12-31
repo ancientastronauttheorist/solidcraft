@@ -140,9 +140,27 @@ fn command_dialogs_shrink_to_their_content_within_limits() {
                         loop {
                             let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             let Some(spec) = specs.get(idx) else { break };
-                            h.call("ui.start", json!({"command": spec.id}));
-                            h.frames(4);
-                            let windows = window_widths(&h);
+                            h.app.start(spec.id);
+                            let opened = h.app.dialog.is_some()
+                                || h.app.params.is_some()
+                                || h.app.design_properties.is_some()
+                                || h.app.sketch_report.is_some()
+                                || h.app.design_report.is_some()
+                                || h.app.bom.is_some()
+                                || h.app.menu.props.is_some()
+                                || h.app.prefs_window.shell.open
+                                || h.app.keymap.open
+                                || h.app.help.about
+                                || h.app.ui.palette_open
+                                || h.app.tool.is_some()
+                                || h.app.session.active_sketch.is_some()
+                                || spec.id == "material.properties.validate";
+                            h.frames(if opened { 4 } else { 1 });
+                            let mut windows = window_widths(&h);
+                            if !opened && !windows.is_empty() {
+                                h.frames(3);
+                                windows = window_widths(&h);
+                            }
                             let mut local_bad = Vec::new();
                             for &(layer, w) in &windows {
                                 // Floating windows a command opened (Parameters…) have their own limit.
@@ -168,17 +186,7 @@ fn command_dialogs_shrink_to_their_content_within_limits() {
                             if !local_bad.is_empty() {
                                 bad.lock().unwrap().extend(local_bad);
                             }
-                            let needs_settle = !windows.is_empty()
-                                || h.app.dialog.is_some()
-                                || h.app.params.is_some()
-                                || h.app.design_properties.is_some()
-                                || h.app.sketch_report.is_some()
-                                || h.app.design_report.is_some()
-                                || h.app.bom.is_some()
-                                || h.app.menu.props.is_some()
-                                || h.app.tool.is_some()
-                                || h.app.session.active_sketch.is_some()
-                                || spec.id == "material.properties.validate";
+                            let needs_settle = !windows.is_empty() || opened;
                             h.app.dialog = None;
                             h.app.params = None;
                             h.app.design_properties = None;
@@ -187,6 +195,10 @@ fn command_dialogs_shrink_to_their_content_within_limits() {
                             h.app.bom = None;
                             // Properties (Inspect → Measure) opens the Properties card.
                             h.app.menu.props = None;
+                            h.app.prefs_window.shell.open = false;
+                            h.app.keymap.open = false;
+                            h.app.help.about = false;
+                            h.app.ui.palette_open = false;
                             if spec.id == "material.properties.validate" {
                                 h.step(&json!({"click":{"handle":"dialog:close"}})).unwrap();
                             }
@@ -195,7 +207,7 @@ fn command_dialogs_shrink_to_their_content_within_limits() {
                                 h.app.finish_sketch();
                             }
                             if needs_settle {
-                                h.frames(2);
+                                h.frames(1);
                             }
                         }
                     })

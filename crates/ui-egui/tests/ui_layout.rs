@@ -27,10 +27,11 @@ fn first_sheet_caption_matches_the_preferred_template_and_projection() {
     let file = source.dir.join("fixture.scdwgt");
     source.app.run("drawing.template.save", json!({"path":file})).unwrap();
 
-    for (assembly, expected, width, height) in [
+    let cases = [
         (false, "Standard view layout · fixture.scdwgt · First angle", 960, 640),
         (true, "Standard view layout · ISO A1 · First angle · Model units", 1280, 720),
-    ] {
+    ];
+    crate::support::run_parallel(&cases, |&(assembly, expected, width, height)| {
         let mut h = Harness::new();
         h.app.home.open = false;
         h.app.run("solid.box", json!({"length":40,"width":20,"height":10})).unwrap();
@@ -77,7 +78,7 @@ fn first_sheet_caption_matches_the_preferred_template_and_projection() {
         assert_eq!(drawing.sheets[0].sheet.size, SheetSize::Standard(paper));
         assert_eq!(drawing.sheets[0].sheet.orientation, orientation);
         assert_eq!(drawing.units, units);
-    }
+    });
 }
 
 /// A box body (its sketch finished) to give feature dialogs something to work on.
@@ -121,8 +122,25 @@ fn every_dialog_opens_at_the_right_within_its_width_limits() {
                         let mut clean_rev = h.app.session.revision;
                         let mut clean_sections = h.app.universal_panel_frame().map_or(0, |f| f.layout.sections.len());
                         let run_check = |h: &mut Harness, spec_id: &str| -> (bool, Vec<String>) {
-                            h.call("ui.start", json!({"command": spec_id}));
-                            h.frames(4);
+                            h.app.start(spec_id);
+                            let opened = h.app.dialog.is_some()
+                                || h.app.params.is_some()
+                                || h.app.design_properties.is_some()
+                                || h.app.sketch_report.is_some()
+                                || h.app.design_report.is_some()
+                                || h.app.bom.is_some()
+                                || h.app.menu.props.is_some()
+                                || h.app.prefs_window.shell.open
+                                || h.app.keymap.open
+                                || h.app.help.about
+                                || h.app.ui.palette_open
+                                || h.app.tool.is_some()
+                                || h.app.session.active_sketch.is_some()
+                                || spec_id == "material.properties.validate";
+                            h.frames(if opened { 4 } else { 1 });
+                            if !opened && h.ctx.memory(|m| m.areas().visible_layer_ids().into_iter().any(|l| l.order == egui::Order::Middle)) {
+                                h.frames(3);
+                            }
                             let mut errs = Vec::new();
                             let had_dialog = h.app.dialog.is_some();
                             if had_dialog {
@@ -198,7 +216,7 @@ fn every_dialog_opens_at_the_right_within_its_width_limits() {
                                 h.app.finish_sketch();
                             }
                             if had_overlay {
-                                h.frames(2);
+                                h.frames(1);
                                 h.ctx.memory_mut(|m| m.reset_areas());
                             }
                             let has_leftover_window =

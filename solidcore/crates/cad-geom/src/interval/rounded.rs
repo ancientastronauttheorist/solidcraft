@@ -31,13 +31,21 @@ pub fn gamma(n: usize) -> f64 {
 /// `std::min(a, b)`: `(b < a) ? b : a` (a NaN `a` is kept).
 #[inline]
 pub fn cmin(a: f64, b: f64) -> f64 {
-    if b < a { b } else { a }
+    if b < a {
+        b
+    } else {
+        a
+    }
 }
 
 /// `std::max(a, b)`: `(a < b) ? b : a` (a NaN `a` is kept).
 #[inline]
 pub fn cmax(a: f64, b: f64) -> f64 {
-    if a < b { b } else { a }
+    if a < b {
+        b
+    } else {
+        a
+    }
 }
 
 /// `sm_Dn`: moved down by twice the rounding error of an operation that gave `x`
@@ -71,6 +79,10 @@ const WIDEN_ABS_FLOOR: f64 = 1.7e-301;
 const WIDEN_AT_ABS: f64 = f64::from_bits(0x01a5_6e1f_c2f8_f35a);
 /// Exact bit pattern of [`widening_tiny`] at `2.0 * WIDEN_ABS`.
 const WIDEN_AT_2ABS: f64 = f64::from_bits(0x01a5_6e1f_c2f8_f35c);
+/// `WIDEN_REL * 2^1074` (`4.655251826068144e+307`), a normal `f64` with the exact same
+/// significand as [`WIDEN_REL`], so `a * WIDEN_REL_POW2_1074 == ((a * 2^600) * WIDEN_REL) * 2^474`
+/// bit for bit for every `a` in `(WIDEN_ABS_FLOOR, WIDEN_TINY)`.
+const WIDEN_REL_POW2_1074: f64 = f64::from_bits(0x7fd0_92c0_4a82_e8cc);
 /// Normal-range product fast-path threshold: `1.5e-154 * 1.5e-154 = 2.25e-308 > f64::MIN_POSITIVE`,
 /// so two finite factors with magnitudes `>= PRODUCT_NORMAL_FLOOR` never produce a subnormal.
 const PRODUCT_NORMAL_FLOOR: f64 = 1.5e-154;
@@ -173,7 +185,11 @@ fn grid_rounded(p: f64, e: f64) -> f64 {
     const INTEGER: f64 = 4_503_599_627_370_496.0;
     let n = (p + INTEGER) - INTEGER;
     if e != 0.0 && (p - n).abs() == 0.5 {
-        if e > 0.0 { p + 0.5 } else { p - 0.5 }
+        if e > 0.0 {
+            p + 0.5
+        } else {
+            p - 0.5
+        }
     } else {
         n
     }
@@ -211,20 +227,17 @@ fn product_subnormal(a: f64, b: f64) -> Option<f64> {
 
 /// [`widening`] for a positive finite `a` under [`WIDEN_TINY`]: `a WIDEN_REL` rounded once
 /// to the subnormal grid `2^-1074` (ties to even), then its sum with [`WIDEN_ABS`] rounded,
-/// as the floating operations round them. Everything is scaled by `2^600`, so no operation
-/// meets a subnormal number. Dekker's `two_product` error term is only evaluated on the rare
-/// exact half-unit tie `(units - rounded).abs() == 0.5`.
-#[cold]
-#[inline(never)]
+/// as the floating operations round them. Everything is scaled into the normal range so no
+/// operation meets a subnormal number. Dekker's `two_product` error term is only evaluated on
+/// the rare exact half-unit tie `(units - rounded).abs() == 0.5`.
+#[inline]
 fn widening_tiny(a: f64) -> f64 {
     const INTEGER: f64 = 4_503_599_627_370_496.0;
     const WIDEN_ABS_SCALED: f64 = WIDEN_ABS * pow2(600);
-    let sa = a * pow2(600);
-    let p = sa * WIDEN_REL;
-    let units = p * pow2(474);
+    let units = a * WIDEN_REL_POW2_1074;
     let rounded = (units + INTEGER) - INTEGER;
     let n = if (units - rounded).abs() == 0.5 {
-        widening_tiny_tie(sa, units)
+        widening_tiny_tie(a * pow2(600), units)
     } else {
         rounded
     };
@@ -922,7 +935,11 @@ mod tests {
         let bits = x.to_bits();
         let e = (bits >> 52) & 0x7ff;
         let f = bits & ((1 << 52) - 1);
-        if e == 0 { (f, 1) } else { (f | (1 << 52), e) }
+        if e == 0 {
+            (f, 1)
+        } else {
+            (f | (1 << 52), e)
+        }
     }
 
     /// The inverse of an odd `m` modulo `2^64` (Newton's iteration, each step doubling the

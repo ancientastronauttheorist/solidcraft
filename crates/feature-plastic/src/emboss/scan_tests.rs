@@ -556,7 +556,7 @@ fn join_touching_matches_with_numbers_that_are_not_finite_or_are_huge() {
 
 #[test]
 fn validate_profiles_matches_the_old_scan_on_random_glyphs() {
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicU64::new(0);
     let mut answers = std::collections::BTreeMap::<String, usize>::new();
     let partials: Vec<std::collections::BTreeMap<String, usize>> = std::thread::scope(|scope| {
@@ -575,7 +575,7 @@ fn validate_profiles_matches_the_old_scan_on_random_glyphs() {
                             let mut rng = Rng::new(4000 + seed);
                             let tol = rng.pick(&[1e-7, 1e-3, 0.25]);
                             // Half the sets keep their neighbours well apart, the others now and then bring one to the tolerance.
-                            let gaps: Vec<f64> = if seed % 2 == 0 {
+                            let gaps: Vec<f64> = if seed.is_multiple_of(2) {
                                 vec![5.0, 1.0, 3.0]
                             } else {
                                 let mut g = vec![0.0, 0.5 * tol, tol, up(tol), down(tol), 2.0 * tol];
@@ -607,7 +607,7 @@ fn validate_profiles_matches_the_old_scan_on_random_glyphs() {
 
 #[test]
 fn validate_profiles_matches_with_numbers_that_are_not_finite_or_are_huge() {
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(4).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 4);
     let next = std::sync::atomic::AtomicU64::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -702,7 +702,7 @@ fn near_parallel(rng: &mut Rng, n: usize, tol: f64, longest: f64, reach: f64) ->
 
 #[test]
 fn the_filtered_edge_pairs_hold_every_pair_the_test_calls_touching() {
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
     let next = std::sync::atomic::AtomicU64::new(0);
     let touching: usize = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

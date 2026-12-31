@@ -125,7 +125,7 @@ mod tests {
             }
             return;
         }
-        let chunk = (1001 + workers - 1) / workers;
+        let chunk = 1001_usize.div_ceil(workers);
         std::thread::scope(|scope| {
             let handles: Vec<_> = (0..workers)
                 .map(|w| {

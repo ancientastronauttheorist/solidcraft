@@ -1035,7 +1035,7 @@ fn the_flank_and_fillet_chains_are_proved_and_never_coarser() -> crate::Result<(
     }
     assert_eq!(hubs.len(), 40, "hubs of the corpus");
     let total = externals.len() + hubs.len();
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let merged = std::sync::Mutex::new(Chains::default());
     std::thread::scope(|scope| {

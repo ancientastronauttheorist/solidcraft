@@ -306,7 +306,7 @@ fn fuzzed_content_texts_and_boxes_never_panic_and_follow_the_rules() {
             (round, Content(parts), (x0, y0, x1, y1, cap, pitch), lines, align, wrap)
         })
         .collect();
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     let chunk = rounds.len().div_ceil(workers);
     let (accepted, combinations) = std::thread::scope(|s| {
         let handles: Vec<_> = rounds

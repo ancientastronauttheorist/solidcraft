@@ -1909,10 +1909,8 @@ fn a_sample_tries_each_sampled_family_on_a_few_members_and_the_whole_matrix_on_a
                         buf.push_str(ef);
                         buf.push_str(" :: ");
                         buf.push_str(a);
-                        if stable_hash(&buf).is_multiple_of(sample) {
-                            if !families.contains(buf.as_str()) {
-                                families.insert(buf.clone());
-                            }
+                        if stable_hash(&buf).is_multiple_of(sample) && !families.contains(buf.as_str()) {
+                            families.insert(buf.clone());
                         }
                         if sampler.takes(&buf) {
                             if let Some(count) = taken.get_mut(buf.as_str()) {

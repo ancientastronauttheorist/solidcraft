@@ -2356,7 +2356,7 @@ fn every_element_has_geometry_and_stays_in_its_allocation_in_both_themes() {
 pub fn check_elements(elements: &[Element], context: fn() -> egui::Context) {
     let cases: Vec<(bool, &Element)> = [false, true].into_iter().flat_map(|dark| elements.iter().map(move |e| (dark, e))).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     std::thread::scope(|scope_guard| {
         for _ in 0..workers {
             let cases = &cases;
@@ -3069,7 +3069,7 @@ fn preference_widgets_and_figures_board_in_both_themes() {
         }
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     std::thread::scope(|s| {
         for _ in 0..workers {
             let cases = &cases;
@@ -3287,7 +3287,7 @@ fn compact_table_comparison_board_in_both_themes() {
     }
     let cases = [(false, 1.0_f32), (false, 2.0_f32), (true, 1.0_f32), (true, 2.0_f32)];
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len()).clamp(1, 8);
     std::thread::scope(|s| {
         for _ in 0..workers {
             let cases = &cases;

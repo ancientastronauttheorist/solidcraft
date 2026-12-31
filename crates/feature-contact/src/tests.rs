@@ -61,7 +61,7 @@ fn segment_distances_match_finely_cut_arcs() {
     let aabb_dist = |a_min: Vec2, a_max: Vec2, b_min: Vec2, b_max: Vec2| -> f64 {
         let dx = (a_min.x - b_max.x).max(b_min.x - a_max.x).max(0.0);
         let dy = (a_min.y - b_max.y).max(b_min.y - a_max.y).max(0.0);
-        dx.hypot(dy)
+        dx.det_hypot(dy)
     };
     let chunk_boxes = |pts: &[Vec2], chunk: usize| -> Vec<(usize, usize, Vec2, Vec2)> {
         let segs = pts.len().saturating_sub(1);

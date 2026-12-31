@@ -1581,7 +1581,7 @@ fn the_proved_fit_is_never_looser_than_the_old_one() {
     let runs = corpus_runs();
     let shafts = planner_shafts();
     let total = fits.len() + runs.len() + shafts.len();
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let merged = std::sync::Mutex::new((ProofCounts::default(), 0usize, 0usize, None::<String>));
     std::thread::scope(|scope| {
@@ -1701,7 +1701,7 @@ fn the_claim_holds_against_dense_points() -> crate::Result<()> {
         }
     }
     let checked = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| -> crate::Result<()> {
         let handles: Vec<_> = (0..workers)

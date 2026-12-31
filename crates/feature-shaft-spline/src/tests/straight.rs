@@ -295,7 +295,7 @@ fn a_serrated_shaft_sits_in_its_hub_with_the_smallest_clearance_and_turns_by_its
             jobs.push((si, side, major, minor, check_play));
         }
     }
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

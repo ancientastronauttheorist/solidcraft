@@ -150,7 +150,7 @@ fn the_tree_counts_the_crossings_and_answers_inside_as_the_scan_on_random_meshes
                 .collect()
         })
         .collect();
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     for (n, (m, pts)) in meshes.iter().zip(&cases).enumerate() {
         let tree = m.inside_index();
         assert!(tree.tree.is_some() && tree.loose.is_empty(), "mesh {n}: every triangle is in the hierarchy");
@@ -198,7 +198,7 @@ fn points_on_the_corners_edges_and_faces_of_a_box_answer_as_the_scan() {
         .collect();
     points.extend(near);
     let cases: Vec<(usize, Vec3, Vec3)> = points.into_iter().enumerate().map(|(k, p)| (k, p, direction(k, &mut rng))).collect();
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     let chunk = cases.len().div_ceil(workers);
     let (m_ref, tree_ref) = (&m, &tree);
     std::thread::scope(|s| {
@@ -276,7 +276,7 @@ fn degenerate_and_non_finite_triangles_and_points_answer_as_the_scan() {
             (sm, sc)
         })
         .collect();
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     let chunk = cases.len().div_ceil(workers);
     let (m_ref, tree_ref) = (&m, &tree);
     std::thread::scope(|s| {

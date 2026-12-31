@@ -77,7 +77,7 @@ fn sparse_and_dense_rows_match_over_seeded_mixed_rank_matrices() {
         }
     }
     let idx = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     std::thread::scope(|s| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {

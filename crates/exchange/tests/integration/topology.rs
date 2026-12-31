@@ -313,7 +313,7 @@ fn free_form_faces_are_nurbs_patches_their_mesh_lies_on() {
         let verts: Vec<[f64; 3]> = f.mesh_vertices().into_iter().map(|v| at(b, v)).collect();
         let tris: Vec<([f64; 3], [f64; 3], [f64; 3])> =
             b.triangles().filter(|(on, _)| on.index == f.index).map(|(_, [Point(a), Point(c), Point(d)])| (a, c, d)).collect();
-        let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8).max(1);
+        let workers = std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 8);
         let next_v = std::sync::atomic::AtomicUsize::new(0);
         let next_t = std::sync::atomic::AtomicUsize::new(0);
         std::thread::scope(|scope| {

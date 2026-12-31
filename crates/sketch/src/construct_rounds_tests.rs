@@ -571,7 +571,7 @@ fn seed_differential_on_every_family() {
     let cases: Vec<Sketch> =
         families().into_iter().flat_map(|(_, family)| sample(&mut rnd, family, 0.5, 2.0, 15).into_iter().map(|c| edited(&c))).collect();
     let idx = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
     std::thread::scope(|s| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {

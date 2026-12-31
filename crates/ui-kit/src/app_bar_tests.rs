@@ -3417,7 +3417,7 @@ fn app_bar_random_sanitized_layouts_never_overlap() {
         layouts.push(saved);
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(layouts.len()).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(layouts.len()).clamp(1, 8);
     std::thread::scope(|s| {
         for _ in 0..workers {
             let layouts = &layouts;

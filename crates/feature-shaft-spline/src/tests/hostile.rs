@@ -768,7 +768,9 @@ fn sweep_refusals_and_bodies_at(s: &mut Sweep, body: Option<&solidcraft_kernel::
     let Some(body) = body else { return };
     for seat in [&plain, &seat] {
         let _ = s.call("round_face_body::round_face_extent", || round_face_body::round_face_extent(body, seat));
-        let _ = s.call("round_face_body::round_face_past_end", || round_face_body::round_face_past_end(body, seat, arg(k), k % 2 == 0, arg(k + 1)));
+        let _ = s.call("round_face_body::round_face_past_end", || {
+            round_face_body::round_face_past_end(body, seat, arg(k), k.is_multiple_of(2), arg(k + 1))
+        });
         let _ = s.call("round_face_body::round_face_stands_over", || {
             round_face_body::round_face_stands_over(body, seat, arg(k), arg(k + 1), arg(k + 2), arg(k + 3))
         });
@@ -840,7 +842,7 @@ fn hostile_numbers_through_every_public_function_never_panic_or_hang() {
     ];
     let total_jobs = HOSTILE.len() + sweeps.len();
     let merged = std::sync::Mutex::new(Sweep::default());
-    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).min(8).max(1);
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total_jobs).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)

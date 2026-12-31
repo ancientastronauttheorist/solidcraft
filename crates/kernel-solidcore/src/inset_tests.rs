@@ -540,26 +540,57 @@ fn a_notch_beside_an_edge_is_rounded_where_its_sides_offsets_lie_off_the_face() 
         [(0.0, 0.0)].iter().chain(notch).chain(&[(25.0, 0.0), (25.0, 20.0), (0.0, 20.0)]).copied().collect()
     };
     let keep = Vec3::new(8.0, 10.0, 0.0);
-    let cut = inset_face(&sheet(&plate(&[(23.0, 0.0), (23.0, 4.0), (24.0, 4.0), (24.0, 0.0)]), vec![]), 0, 4.0, &[keep], TOL).unwrap();
-    let want = 204.0 - (8.0 * PI / 3.0 - 2.0 * 3f64.sqrt());
-    assert!((area(&cut) - want).abs() < 1e-3, "{} vs {want}", area(&cut));
-
-    let mut wrong = Vec::new();
-    for (notch, d) in [
+    let cases = [
         (vec![(20.0, 0.0), (22.0, 4.0), (24.0, 0.0)], 4.0),
         (vec![(18.0, 0.0), (23.0, 6.0), (23.5, 0.0)], 4.0),
         (vec![(22.0, 0.0), (20.5, 7.0), (24.0, 0.0)], 3.0),
         (vec![(23.0, 0.0), (21.0, 5.0), (22.0, 9.0), (24.0, 0.0)], 4.0),
         (vec![(10.0, 0.0), (12.0, 3.0), (13.0, 0.0)], 5.0),
         (vec![(3.0, 0.0), (1.5, 6.0), (4.0, 0.0)], 5.0),
-    ] {
-        let outline = plate(&notch);
-        let want = grid_inset(std::slice::from_ref(&outline), d, (14.003, 13.007), 0.02);
-        match inset_face(&sheet(&outline, vec![]), 0, d, &[Vec3::new(14.0, 13.0, 0.0)], TOL).map(|c| area(&c)) {
-            Ok(got) if (got - want).abs() < 0.3 => {}
-            got => wrong.push(format!("{notch:?} at {d}: {got:?} vs {want}")),
+    ];
+    let total = cases.len() + 1;
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(total).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let wrong = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let cases = &cases;
+                let next = &next;
+                let wrong = &wrong;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= total {
+                                break;
+                            }
+                            if idx == 0 {
+                                let cut =
+                                    inset_face(&sheet(&plate(&[(23.0, 0.0), (23.0, 4.0), (24.0, 4.0), (24.0, 0.0)]), vec![]), 0, 4.0, &[keep], TOL)
+                                        .unwrap();
+                                let want = 204.0 - (8.0 * PI / 3.0 - 2.0 * 3f64.sqrt());
+                                assert!((area(&cut) - want).abs() < 1e-3, "{} vs {want}", area(&cut));
+                            } else {
+                                let (notch, d) = &cases[idx - 1];
+                                let outline = plate(notch);
+                                let want = grid_inset(std::slice::from_ref(&outline), *d, (14.003, 13.007), 0.02);
+                                match inset_face(&sheet(&outline, vec![]), 0, *d, &[Vec3::new(14.0, 13.0, 0.0)], TOL).map(|c| area(&c)) {
+                                    Ok(got) if (got - want).abs() < 0.3 => {}
+                                    got => wrong.lock().unwrap().push(format!("{notch:?} at {d}: {got:?} vs {want}")),
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
+    let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

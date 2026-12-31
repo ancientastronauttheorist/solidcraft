@@ -1176,14 +1176,27 @@ fn many_chamfers_moved_at_once_pass_no_face_and_are_not_searched() {
 fn chamfers_near_a_hollow_are_searched_against_their_own_pad_only() {
     let ball = 4.0 / 3.0 * std::f64::consts::PI * 0.027;
     let one = chamfered_cell(2.0 + 0.25 * std::f64::consts::SQRT_2) - ball;
-    for n in [1, 2] {
-        let (b, chamfers) = chamfered_pads(n, true);
-        let pads = usize::try_from(n * n).unwrap();
-        let (got, [_, lines]) = moved_chamfers(&b, &chamfers);
-        let want = f64::from(n * n) * one;
-        assert!((got - want).abs() < 1e-6 * want, "{n}: {got} not {want}");
-        assert!(lines > 0 && lines <= 2 * 78 * pads, "{n}: {lines} lines");
-    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = [1u32, 2]
+            .into_iter()
+            .map(|n| {
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let (b, chamfers) = chamfered_pads(n, true);
+                        let pads = usize::try_from(n * n).unwrap();
+                        let (got, [_, lines]) = moved_chamfers(&b, &chamfers);
+                        let want = f64::from(n * n) * one;
+                        assert!((got - want).abs() < 1e-6 * want, "{n}: {got} not {want}");
+                        assert!(lines > 0 && lines <= 2 * 78 * pads, "{n}: {lines} lines");
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// A narrow annular end must be picked on its exact trims, independently of the body's length

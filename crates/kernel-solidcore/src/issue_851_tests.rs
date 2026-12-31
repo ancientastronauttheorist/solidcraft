@@ -242,14 +242,34 @@ fn the_arc_top_edge_blends_the_same_in_a_mirror() {
 #[test]
 fn arc_top_edge_sizes_never_panic() {
     let body = part();
-    for r in [1e-5, 1e-3, 6.0, 10.0, 21.0, 40.0, 1e3] {
-        for round in [true, false] {
-            let made = if round { fillet(&body, &[arc_top()], r) } else { chamfer(&body, &[arc_top()], r) };
-            if let Ok(b) = made {
-                assert!(b.validity().is_empty(), "r={r}: {:?}", b.validity());
-            }
+    let jobs: Vec<(f64, bool)> = [1e-5, 1e-3, 6.0, 10.0, 21.0, 40.0, 1e3].into_iter().flat_map(|r| [(r, true), (r, false)]).collect();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(jobs.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let body = &body;
+                let jobs = &jobs;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&(r, round)) = jobs.get(idx) else { break };
+                            let made = if round { fillet(body, &[arc_top()], r) } else { chamfer(body, &[arc_top()], r) };
+                            if let Ok(b) = made {
+                                assert!(b.validity().is_empty(), "r={r}: {:?}", b.validity());
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 fn tf() -> Vec3 {
@@ -276,7 +296,22 @@ fn removed_together(body: &Body, picks: &[Vec3], r: f64, overlap: f64) -> f64 {
 fn fillet_the_top_front_edge_and_the_front_left_upright() {
     let body = part();
     let (before, r) = (planned_volume(&body), 2.0);
-    let want = removed_together(&body, &[tf(), fl()], r, 0.766_957);
+    // Compute first, second, and together concurrently — reusing `first` and `second` for both
+    // `want` and the sequential second-step fillets instead of building each single-edge fillet twice.
+    let (first, second, together) = std::thread::scope(|scope| {
+        let h1 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || fillet(&body, &[tf()], r).unwrap()).unwrap();
+        let h2 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || fillet(&body, &[fl()], r).unwrap()).unwrap();
+        let together = fillet(&body, &[tf(), fl()], r);
+        (h1.join().unwrap(), h2.join().unwrap(), together)
+    });
+    let (v_first, v_second, seq1, seq2) = std::thread::scope(|scope| {
+        let h_v1 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || planned_volume(&first)).unwrap();
+        let h_v2 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || planned_volume(&second)).unwrap();
+        let h_s1 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || fillet(&first, &[fl()], r)).unwrap();
+        let seq2 = fillet(&second, &[tf()], r);
+        (h_v1.join().unwrap(), h_v2.join().unwrap(), h_s1.join().unwrap(), seq2)
+    });
+    let want = (before - v_first) + (before - v_second) - 0.766_957;
     let check = |name: &str, made: Result<Body>| {
         let made = made.unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(made.validity().is_empty(), "{name}: {:?}", made.validity());
@@ -284,13 +319,12 @@ fn fillet_the_top_front_edge_and_the_front_left_upright() {
         assert!((removed - want).abs() < 0.02, "{name}: removed {removed}, expected {want}");
         made.face_count()
     };
-    let first = fillet(&body, &[tf()], r).unwrap();
-    let second = fillet(&body, &[fl()], r).unwrap();
-    let faces = [
-        check("top front, then the upright", fillet(&first, &[fl()], r)),
-        check("upright, then the top front", fillet(&second, &[tf()], r)),
-        check("together", fillet(&body, &[tf(), fl()], r)),
-    ];
+    let faces = std::thread::scope(|scope| {
+        let h1 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || check("top front, then the upright", seq1)).unwrap();
+        let h2 = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || check("upright, then the top front", seq2)).unwrap();
+        let f3 = check("together", together);
+        [h1.join().unwrap(), h2.join().unwrap(), f3]
+    });
     assert!(faces.iter().all(|f| *f == faces[0]), "face counts {faces:?}");
 }
 
@@ -527,11 +561,18 @@ fn a_ball_as_wide_as_the_round_it_rolls_on_is_refused_saying_why() {
 fn a_corner_failure_of_a_huge_round_is_too_large_and_a_reduced_one_builds() {
     let body = part();
     let picks = [tf(), arc_top(), fu()];
-    let e = fillet(&body, &picks, 1000.0).map(|b| b.face_count()).unwrap_err();
+    let (e, reduced) = std::thread::scope(|scope| {
+        let h_huge = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || fillet(&body, &picks, 1000.0).map(|b| b.face_count()).unwrap_err())
+            .unwrap();
+        let reduced = fillet_max_each(&body, &picks, 1000.0, FilletTurn::Mitre, None).unwrap().unwrap_or_else(|| panic!("nothing builds"));
+        (h_huge.join().unwrap(), reduced)
+    });
     let KernelError::TooLarge(why) = &e else { panic!("{e:?}") };
     assert!(why.contains("no corner where its rounds meet could be built at this size"), "{why}");
     assert!(crate::named_fit(why).is_none(), "{why}");
-    let (radii, made) = fillet_max_each(&body, &picks, 1000.0, FilletTurn::Mitre, None).unwrap().unwrap_or_else(|| panic!("nothing builds"));
+    let (radii, made) = reduced;
     assert!(radii.iter().all(|r| *r > 2.0 && *r < 10.0), "{radii:?}");
     assert!(made.validity().is_empty(), "{:?}", made.validity());
 }

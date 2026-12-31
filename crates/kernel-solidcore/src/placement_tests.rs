@@ -584,23 +584,30 @@ fn an_offset_face_moves_with_its_definition_proved_when_read() {
     let placed = transform_matrix(&body, turn).unwrap();
     assert!(placed.record.pending(), "moved without moving its record or proving a bound");
     assert_eq!(blend_kinds(&placed), kinds, "the offsets stay offsets by their definitions");
-    let (after, before) = (offsets(&placed), offsets(&body));
-    assert_eq!(after.len(), before.len());
-    for ((m, net), (o, _)) in after.iter().zip(&before) {
-        assert_eq!((m.distance, &m.map), (o.distance, &o.map), "the distance and the map stay");
-        for (p, q) in m.base.points.iter().zip(&o.base.points) {
-            // (a turn about the origin: a weighted point moves as its point does)
-            assert!(Vec3::from(*p).dist(moved(turn, *q)) < 1e-9, "the base moves with the net");
+    let kernels = std::thread::scope(|scope| {
+        let h_kernels = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || transformed(&body, &turn).unwrap()).unwrap();
+        let (after, before) = (offsets(&placed), offsets(&body));
+        assert_eq!(after.len(), before.len());
+        for ((m, net), (o, _)) in after.iter().zip(&before) {
+            assert_eq!((m.distance, &m.map), (o.distance, &o.map), "the distance and the map stay");
+            for (p, q) in m.base.points.iter().zip(&o.base.points) {
+                // (a turn about the origin: a weighted point moves as its point does)
+                assert!(Vec3::from(*p).dist(moved(turn, *q)) < 1e-9, "the base moves with the net");
+            }
+            let proved = solidcore_ops::blend_definition::offset_bound(m, net).unwrap();
+            assert_eq!(proved.to_bits(), m.bound.to_bits(), "the bound stored is the reader's proof of the moved numbers");
         }
-        let proved = solidcore_ops::blend_definition::offset_bound(m, net).unwrap();
-        assert_eq!(proved.to_bits(), m.bound.to_bits(), "the bound stored is the reader's proof of the moved numbers");
-    }
-    assert_topology(&body, &placed, turn);
-    assert!(placed.smlib().is_ok(), "the kernel reads the moved body: {:?}", placed.smlib_refusal());
-    let volume = |b: &Body| b.mesh(&crate::MeshTolerance::chord(1e-3)).unwrap().measure().volume;
-    assert!((volume(&placed) - volume(&body)).abs() < 1e-6 * volume(&body));
-    // The kernel's own move gives the same body.
-    let kernels = transformed(&body, &turn).unwrap();
+        assert_topology(&body, &placed, turn);
+        assert!(placed.smlib().is_ok(), "the kernel reads the moved body: {:?}", placed.smlib_refusal());
+        let volume = |b: &Body| b.mesh(&crate::MeshTolerance::chord(1e-3)).unwrap().measure().volume;
+        let (v_placed, v_body) = std::thread::scope(|inner| {
+            let hp = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(inner, || volume(&placed)).unwrap();
+            let vb = volume(&body);
+            (hp.join().unwrap(), vb)
+        });
+        assert!((v_placed - v_body).abs() < 1e-6 * v_body);
+        h_kernels.join().unwrap()
+    });
     for (a, b) in placed.record().vertices.iter().zip(&kernels.record().vertices) {
         assert!(Vec3::from(a.point).dist(Vec3::from(b.point)) < 1e-9);
     }
@@ -911,23 +918,53 @@ fn measuring_a_placed_copy_leaves_its_record_unmoved() {
         same_digits("the box", &got, &own);
     }
     // Rounded parts, their rounds held by definitions: a move keeps the volume and the area.
-    for (what, body) in rounded_bodies() {
-        let before = crate::measure_mass(&body).unwrap();
-        let placed = transform_matrix(&body, turn).unwrap();
-        let after = crate::measure(&placed).unwrap();
-        assert!(placed.record.pending(), "{what}: measured without moving the record");
-        // The merged counts are the ones the moved record gives.
-        placed.record();
-        assert!(!placed.record.pending(), "{what}");
-        assert_eq!(after.merged, crate::merged_topology(&placed).unwrap(), "{what}");
-        let own = crate::measure(&Body::from_record(placed.record().clone()).unwrap()).unwrap();
-        assert_eq!([after.volume, after.area].map(f64::to_bits), [own.volume, own.area].map(f64::to_bits), "{what}: {after:?} against {own:?}");
-        assert_eq!((after.centroid, after.bbox), (own.centroid, own.bbox), "{what}");
-        assert!((after.volume - before.volume).abs() < 1e-7 * before.volume, "{what}: {} against {}", after.volume, before.volume);
-        assert!((after.area - before.area).abs() < 1e-7 * before.area, "{what}: {} against {}", after.area, before.area);
-        let c = [before.centroid.x, before.centroid.y, before.centroid.z];
-        assert!(after.centroid.dist(moved(turn, c)) < 1e-6, "{what}: {after:?}");
-    }
+    let rounded = rounded_bodies();
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).min(rounded.len()).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let rounded = &rounded;
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some((what, body)) = rounded.get(idx) else { break };
+                            let before = crate::measure_mass(body).unwrap();
+                            let placed = transform_matrix(body, turn).unwrap();
+                            let after = crate::measure(&placed).unwrap();
+                            assert!(placed.record.pending(), "{what}: measured without moving the record");
+                            // The merged counts are the ones the moved record gives.
+                            placed.record();
+                            assert!(!placed.record.pending(), "{what}");
+                            assert_eq!(after.merged, crate::merged_topology(&placed).unwrap(), "{what}");
+                            let own = crate::measure(&Body::from_record(placed.record().clone()).unwrap()).unwrap();
+                            assert_eq!(
+                                [after.volume, after.area].map(f64::to_bits),
+                                [own.volume, own.area].map(f64::to_bits),
+                                "{what}: {after:?} against {own:?}"
+                            );
+                            assert_eq!((after.centroid, after.bbox), (own.centroid, own.bbox), "{what}");
+                            assert!(
+                                (after.volume - before.volume).abs() < 1e-7 * before.volume,
+                                "{what}: {} against {}",
+                                after.volume,
+                                before.volume
+                            );
+                            assert!((after.area - before.area).abs() < 1e-7 * before.area, "{what}: {} against {}", after.area, before.area);
+                            let c = [before.centroid.x, before.centroid.y, before.centroid.z];
+                            assert!(after.centroid.dist(moved(turn, c)) < 1e-6, "{what}: {after:?}");
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #26513: a measure of a placed copy stopped while its form is made ends as a stop; it

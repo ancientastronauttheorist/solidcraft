@@ -889,12 +889,29 @@ mod tests {
         let uvs: Vec<[f64; 2]> =
             (0..=20).flat_map(|i| (0..=20).map(move |j| [u0 + (u1 - u0) * f64::from(i) / 20.0, v0 + (v1 - v0) * f64::from(j) / 20.0])).collect();
         let points = solidcore_ops::pcurve::surface_points(face.parameters(), &uvs).unwrap();
-        let (mut least, mut largest) = (f64::INFINITY, 0.0_f64);
-        for p in points {
-            let gap = base.closest_to_point(&[0], &[], p).unwrap().unwrap().distance;
-            least = least.min(gap);
-            largest = largest.max(gap);
-        }
+        let workers = std::thread::available_parallelism().map_or(2, usize::from).min(points.len()).clamp(1, 8);
+        let chunk_size = points.len().div_ceil(workers);
+        let (least, largest) = std::thread::scope(|scope| {
+            let handles: Vec<_> = points
+                .chunks(chunk_size)
+                .map(|chunk| {
+                    let base = &base;
+                    std::thread::Builder::new()
+                        .stack_size(16 << 20)
+                        .spawn_scoped(scope, move || {
+                            let (mut lo, mut hi) = (f64::INFINITY, 0.0_f64);
+                            for &p in chunk {
+                                let gap = base.closest_to_point(&[0], &[], p).unwrap().unwrap().distance;
+                                lo = lo.min(gap);
+                                hi = hi.max(gap);
+                            }
+                            (lo, hi)
+                        })
+                        .unwrap()
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).fold((f64::INFINITY, 0.0_f64), |(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
+        });
         assert!(
             (least - d.abs()).abs() <= 1e-6 && (largest - d.abs()).abs() <= 1e-6,
             "tolerance {tol}: the offset lies {least} to {largest} from the loft, not 1.2 ± 1e-6"

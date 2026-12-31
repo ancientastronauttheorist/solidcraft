@@ -709,22 +709,37 @@ fn a_sweep_wider_than_a_bend_says_so_moved_and_in_a_boolean() {
     let seg = Seg2::Conic { a: Vec2::new(-10.0, 10.0), apex: Vec2::new(0.0, -10.0), b: Vec2::new(10.0, 10.0), w: 1.0 };
     let path = [crate::PathSeg::Curve { plane: Plane::XY, seg }];
     let plane = Plane { origin: Vec3::new(-10.0, 10.0, 0.0), x: Vec3::new(2.0, 1.0, 0.0).normalized().unwrap(), y: Vec3::Z };
+    let disc = |r: f64| smlib_sweeps::sweep(&plane, &pieces_of(&region(Loop2::circle(Vec2::ZERO, r))), &path, false).unwrap();
+    let (wide, fitting) = std::thread::scope(|scope| {
+        let h_fit = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || crate::validating(crate::Validation::EachFeature, || disc(4.99)).0)
+            .unwrap();
+        let wide = crate::validating(crate::Validation::EachFeature, || disc(6.0)).0;
+        (wide, h_fit.join().unwrap())
+    });
     crate::validating(crate::Validation::EachFeature, || {
-        let disc = |r: f64| smlib_sweeps::sweep(&plane, &pieces_of(&region(Loop2::circle(Vec2::ZERO, r))), &path, false).unwrap();
-        let wide = disc(6.0);
         let far = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [100.0, 0.0, 0.0, 1.0]];
         let moved = crate::transform_matrix(&wide, far).unwrap();
         // A block clear of the moved sweep: the two are one body of two pieces.
         let block = crate::box_solid(Vec3::new(-300.0, 0.0, 0.0), Vec3::new(10.0, 10.0, 10.0)).unwrap();
-        let joined = crate::boolean(&block, &moved, crate::BoolOp::Union).unwrap().unwrap();
         let noted = |b: &Body| crate::noted_folds([b]).refusal().map(|e| e.to_string());
-        let (from_moved, from_joined) = (noted(&moved).unwrap(), noted(&joined).unwrap());
-        let (in_boolean, own) = (crate::check_kept(&joined).unwrap_err().to_string(), crate::check_kept(&wide).unwrap_err().to_string());
+        let (own, (joined, from_moved)) = std::thread::scope(|scope| {
+            let h_own = std::thread::Builder::new()
+                .stack_size(16 << 20)
+                .spawn_scoped(scope, || crate::validating(crate::Validation::EachFeature, || crate::check_kept(&wide).unwrap_err().to_string()).0)
+                .unwrap();
+            let joined = crate::boolean(&block, &moved, crate::BoolOp::Union).unwrap().unwrap();
+            let from_moved = noted(&moved).unwrap();
+            (h_own.join().unwrap(), (joined, from_moved))
+        });
+        let from_joined = noted(&joined).unwrap();
+        let in_boolean = crate::check_kept(&joined).unwrap_err().to_string();
         assert!(own.contains("the path's radius is 5 mm and the profile reaches 6 mm towards the inside"), "{own}");
         assert_eq!([&from_moved, &from_joined, &in_boolean], [&own; 3]);
         // Once a check judged the body, later features are not told of the sweep.
         assert_eq!(noted(&joined), None);
-        assert_eq!(noted(&disc(4.99)), None);
+        assert_eq!(noted(&fitting), None);
     });
 }
 

@@ -1112,8 +1112,11 @@ fn records_from_bodies_matches_the_previous_path_exactly() {
     let (_, last) = named.last().cloned().unwrap();
     named.push(("unchecked".into(), last.with_unchecked_faces(vec![0, 99])));
     let entries: Vec<_> = named.iter().map(|(n, b)| super::NativeRecordBody { name: n.clone(), body: b, issues: Vec::new() }).collect();
-    let (old_records, old_bodies) = old_records_from_bodies(&entries);
-    let (new_records, imp) = super::records_from_bodies("Part", &entries).unwrap();
+    let ((old_records, old_bodies), (new_records, imp)) = std::thread::scope(|scope| {
+        let h_old = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || old_records_from_bodies(&entries)).unwrap();
+        let new = super::records_from_bodies("Part", &entries).unwrap();
+        (h_old.join().unwrap(), new)
+    });
     assert_eq!(new_records.bodies.len(), old_records.len());
     for ((name, _), ((new, old), (new_body, old_body))) in
         named.iter().zip(new_records.bodies.iter().zip(&old_records).zip(imp.bodies.iter().map(|i| &i.body).zip(&old_bodies)))

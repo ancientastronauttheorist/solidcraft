@@ -916,17 +916,32 @@ fn a_face_whose_edge_cannot_be_sampled_is_left_out_and_the_rest_meshed() {
     let body = &import.bodies[0].body;
     let rec = record(body);
     let size = body.size();
-    for t in [crate::MeshTolerance::display_of(size), crate::MeshTolerance::export_of(size)] {
-        let (plan, stats) = match solidcore_tess::plan(&rec, &t, size) {
-            Ok(p) => p,
-            Err(e) => panic!("{t:?}: {e}"),
-        };
-        let has = plan.faces_with_triangles(rec.faces.len());
-        assert_eq!(has.iter().filter(|h| **h).count(), rec.faces.len() - 1, "{t:?}: {has:?}");
-        let [left_out] = stats.unmeshed.as_slice() else { panic!("{t:?}: {:?}", stats.unmeshed) };
-        assert!(!has[left_out.face], "{t:?}");
-        assert!(left_out.reason.contains("nodes"), "{t:?}: {}", left_out.reason);
-    }
+    let tols = [crate::MeshTolerance::display_of(size), crate::MeshTolerance::export_of(size)];
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = tols
+            .into_iter()
+            .map(|t| {
+                let rec = &rec;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        let (plan, stats) = match solidcore_tess::plan(rec, &t, size) {
+                            Ok(p) => p,
+                            Err(e) => panic!("{t:?}: {e}"),
+                        };
+                        let has = plan.faces_with_triangles(rec.faces.len());
+                        assert_eq!(has.iter().filter(|h| **h).count(), rec.faces.len() - 1, "{t:?}: {has:?}");
+                        let [left_out] = stats.unmeshed.as_slice() else { panic!("{t:?}: {:?}", stats.unmeshed) };
+                        assert!(!has[left_out.face], "{t:?}");
+                        assert!(left_out.reason.contains("nodes"), "{t:?}: {}", left_out.reason);
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 #[test]

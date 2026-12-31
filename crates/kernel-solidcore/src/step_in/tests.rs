@@ -2282,24 +2282,52 @@ fn a_ball_with_a_through_hole_and_a_flat_whose_axes_are_turned_imports_whole() {
         assert!(imp.bodies[0].closed && rel(m.volume, whole) < 1e-4, "{what}: {} vs {whole}", m.volume);
     };
     let clipped = include_str!("../../../../tests/step-regressions/ball_through_hole_and_flat_axes_turned.step");
-    read(clipped, whole(25.0, 7.5, 9.214), "the flat clips the hole");
     let beside = include_str!("../../../../tests/step-regressions/ball_through_hole_beside_flat_axes_turned.step");
+    let clipped_volume = whole(25.0, 7.5, 9.214);
     let volume = whole(1.0, 0.3, 0.481);
-    read(beside, volume, "the flat misses the hole");
     let (axis, x_axis) = (
         "#115=DIRECTION('',(-0.5790056249621937,-0.22803613785108062,-0.7827847763568876));",
         "#116=DIRECTION('',(0.26209627724066037,-0.9611894115803594,0.08614207173262904));",
     );
     assert!(beside.contains(axis) && beside.contains(x_axis));
-    for k in 0..24 {
-        // Axes all round the ball, each with an x axis square to it.
-        let (s, c) = (0.13 + 0.117 * f64::from(k)).det_sin_cos();
-        let (t, u) = (2.4 * f64::from(k)).det_sin_cos();
-        let turned = beside
-            .replace(axis, &format!("#115=DIRECTION('',({:?},{:?},{c:?}));", s * u, s * t))
-            .replace(x_axis, &format!("#116=DIRECTION('',({:?},{:?},{:?}));", c * u, c * t, -s));
-        read(&turned, volume, &format!("axes {k}"));
-    }
+    let total = 26u32;
+    let workers = std::thread::available_parallelism().map_or(2, usize::from).clamp(1, 8);
+    let next = std::sync::atomic::AtomicU32::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let next = &next;
+                std::thread::Builder::new()
+                    .stack_size(16 << 20)
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= total {
+                                break;
+                            }
+                            match idx {
+                                0 => read(clipped, clipped_volume, "the flat clips the hole"),
+                                1 => read(beside, volume, "the flat misses the hole"),
+                                _ => {
+                                    let k = idx - 2;
+                                    // Axes all round the ball, each with an x axis square to it.
+                                    let (s, c) = (0.13 + 0.117 * f64::from(k)).det_sin_cos();
+                                    let (t, u) = (2.4 * f64::from(k)).det_sin_cos();
+                                    let turned = beside
+                                        .replace(axis, &format!("#115=DIRECTION('',({:?},{:?},{c:?}));", s * u, s * t))
+                                        .replace(x_axis, &format!("#116=DIRECTION('',({:?},{:?},{:?}));", c * u, c * t, -s));
+                                    read(&turned, volume, &format!("axes {k}"));
+                                }
+                            }
+                        }
+                    })
+                    .unwrap()
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
 }
 
 /// #39255: a ball of radius 10 with two holes of radius 2 side by side, one touching the sphere's

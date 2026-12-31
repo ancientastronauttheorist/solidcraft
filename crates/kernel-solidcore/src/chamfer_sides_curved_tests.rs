@@ -508,16 +508,32 @@ fn spline_outline_rim_by_two_distances() {
     // The whole rim, as a pick takes it: the four Béziers' tangent chain.
     let rim = crate::tangent_chain(&oval, &[Vec3::new(14.6, 10.2, 10.0)]).unwrap();
     assert_eq!(rim.len(), 4);
-    // 1 across the top, 7 down the wall; flipped, 1 down the wall and 7 across the top.
-    for (flip, across, down) in [(false, 1.0, 7.0), (true, 7.0, 1.0)] {
-        let out = chamfer_sides(&oval, &rim, 1.0, ChamferSide::Distance(7.0), flip).unwrap();
+    // 1 across the top, 7 down the wall; flipped, 1 down the wall and 7 across the top;
+    // and by an angle: 2 across the top at 60° from it, 2·tan 60° down the square wall.
+    std::thread::scope(|scope| {
+        let h_d1 = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                let out = chamfer_sides(&oval, &rim, 1.0, ChamferSide::Distance(7.0), false).unwrap();
+                sound(&out);
+                let expected = base - rim_volume(perimeter, 1.0, 7.0);
+                assert!(rel(volume(&out), expected) < 1e-4, "flip false: {} vs {expected}", volume(&out));
+            })
+            .unwrap();
+        let h_d2 = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                let out = chamfer_sides(&oval, &rim, 1.0, ChamferSide::Distance(7.0), true).unwrap();
+                sound(&out);
+                let expected = base - rim_volume(perimeter, 7.0, 1.0);
+                assert!(rel(volume(&out), expected) < 1e-4, "flip true: {} vs {expected}", volume(&out));
+            })
+            .unwrap();
+        let out = chamfer_sides(&oval, &rim, 2.0, ChamferSide::Angle(60f64.to_radians()), false).unwrap();
         sound(&out);
-        let expected = base - rim_volume(perimeter, across, down);
-        assert!(rel(volume(&out), expected) < 1e-4, "flip {flip}: {} vs {expected}", volume(&out));
-    }
-    // By an angle: 2 across the top at 60° from it, 2·tan 60° down the square wall.
-    let out = chamfer_sides(&oval, &rim, 2.0, ChamferSide::Angle(60f64.to_radians()), false).unwrap();
-    sound(&out);
-    let expected = base - rim_volume(perimeter, 2.0, 2.0 * 60f64.to_radians().det_tan());
-    assert!(rel(volume(&out), expected) < 1e-4, "{} vs {expected}", volume(&out));
+        let expected = base - rim_volume(perimeter, 2.0, 2.0 * 60f64.to_radians().det_tan());
+        assert!(rel(volume(&out), expected) < 1e-4, "{} vs {expected}", volume(&out));
+        h_d1.join().unwrap();
+        h_d2.join().unwrap();
+    });
 }

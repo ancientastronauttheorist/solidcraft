@@ -5694,11 +5694,25 @@ fn sections_whose_match_is_past_the_segment_bound_are_re_split() {
     let n = 12_000;
     let secs = [(Plane::XY, rectangle_split_along(false, n)), (Plane::XY.offset(10.0), rectangle_split_along(true, n))];
     let given: Vec<_> = secs.iter().map(|(p, l)| solidcore_ops::sweep::LoftSection { plane: *p, segs: l.segs.clone() }).collect();
-    assert!(solidcore_ops::sweep::match_loft_sections(&given, 20_000).unwrap().is_none(), "the match is past the bound");
-    for l in matched_sections(&secs) {
-        assert_eq!(l.segs.len(), n, "re-split to the most segments a section has");
-    }
-    assert!(loft(&secs).is_err(), "24 000 curves are past the wrapper's bound, as on main");
+    std::thread::scope(|scope| {
+        let h_match = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                assert!(solidcore_ops::sweep::match_loft_sections(&given, 20_000).unwrap().is_none(), "the match is past the bound");
+            })
+            .unwrap();
+        let h_resplit = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                for l in matched_sections(&secs) {
+                    assert_eq!(l.segs.len(), n, "re-split to the most segments a section has");
+                }
+            })
+            .unwrap();
+        assert!(loft(&secs).is_err(), "24 000 curves are past the wrapper's bound, as on main");
+        h_match.join().unwrap();
+        h_resplit.join().unwrap();
+    });
 }
 
 /// A 40 x 0.001 strip whose bottom side is cut at `cuts` of the points 40 k / 8200 (k = 1 to
@@ -5724,10 +5738,18 @@ fn loft_through_sections_whose_match_is_past_the_skins_bound_builds() {
     let right: Vec<usize> = left.iter().map(|k| k + 30).collect();
     let secs = [(Plane::XY, strip_cut_at(&left)), (Plane::XY.offset(10.0), strip_cut_at(&right))];
     let given: Vec<_> = secs.iter().map(|(p, l)| solidcore_ops::sweep::LoftSection { plane: *p, segs: l.segs.clone() }).collect();
-    let matched: Vec<usize> = solidcore_ops::sweep::match_loft_sections(&given, 20_000).unwrap().unwrap().iter().map(|m| m.segs.len()).collect();
+    let (matched, m) = std::thread::scope(|scope| {
+        let h_match = std::thread::Builder::new()
+            .stack_size(16 << 20)
+            .spawn_scoped(scope, || {
+                solidcore_ops::sweep::match_loft_sections(&given, 20_000).unwrap().unwrap().iter().map(|m| m.segs.len()).collect::<Vec<usize>>()
+            })
+            .unwrap();
+        let m = measure(&loft(&secs).unwrap()).unwrap();
+        (h_match.join().unwrap(), m)
+    });
     assert_eq!(matched, vec![8203, 8203], "the 200 lone vertices cut the other section");
     assert!(matched.iter().sum::<usize>() > solidcraft_smlib::sweeps::MAX_CURVES);
-    let m = measure(&loft(&secs).unwrap()).unwrap();
     assert!(rel(m.volume, 40.0 * 0.001 * 10.0) < 1e-9, "{}", m.volume);
     assert!(m.bbox.min.dist(Vec3::ZERO) < 1e-9 && m.bbox.max.dist(Vec3::new(40.0, 0.001, 10.0)) < 1e-9, "{:?}", m.bbox);
 }

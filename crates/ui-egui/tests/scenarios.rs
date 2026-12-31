@@ -236,6 +236,79 @@ fn run_s46_preferences_fixed_size(arr: &[Value]) -> bool {
     true
 }
 
+fn is_sketch_create(step: &Value) -> bool {
+    step.get("start").and_then(Value::as_str) == Some("sketch.create")
+        || (is_call(step, "engine.execute") && step.pointer("/params/command").and_then(Value::as_str) == Some("sketch.create"))
+}
+
+/// Partition multi-sketch scenarios whose `sketch.create` sections have no cross-sketch state
+/// (`sketch_offset_two_sides`, `sketch_offset_window`, `sketch_corner_window`).
+fn split_sketch_create_sections(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let starts: Vec<usize> = arr.iter().enumerate().filter_map(|(i, s)| is_sketch_create(s).then_some(i)).collect();
+    if starts.len() < 2 {
+        return None;
+    }
+    let mut segments = Vec::with_capacity(starts.len());
+    for (k, &start) in starts.iter().enumerate() {
+        let end = starts.get(k + 1).copied().unwrap_or(arr.len());
+        segments.push(arr[start..end].to_vec());
+    }
+    Some(segments)
+}
+
+/// Partition `slot_preview.json` into 3 independent segments: segments 0 + 3 + 4 stay together so
+/// auto-numbered width parameters `d1`, `d2`, `d3` remain exact, while `arc_center` (segment 1)
+/// and `arc_three_point` (segment 2) run in parallel on dedicated harnesses.
+fn split_slot_preview(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let starts: Vec<usize> = arr.iter().enumerate().filter_map(|(i, s)| is_sketch_create(s).then_some(i)).collect();
+    if starts.len() != 5 {
+        return None;
+    }
+    let mut seg0 = Vec::with_capacity((starts[1] - starts[0]) + (arr.len() - starts[3]));
+    seg0.extend_from_slice(&arr[starts[0]..starts[1]]);
+    seg0.extend_from_slice(&arr[starts[3]..]);
+    Some(vec![seg0, arr[starts[1]..starts[2]].to_vec(), arr[starts[2]..starts[3]].to_vec()])
+}
+
+/// Partition `s45_preferences.json` at `Ctrl+,`: the first half ends with `Cancel`, restoring
+/// every preference to its default before the second half opens Preferences again.
+fn split_s45_preferences(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let split = arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with("Ctrl+, opens it again")))?;
+    if split == 0 || split >= arr.len() {
+        return None;
+    }
+    Some(vec![arr[..split].to_vec(), arr[split..].to_vec()])
+}
+
+/// Partition `browser_chevrons.json` across 4 balanced chevron-toggle batches, each replaying
+/// the small design setup prefix and toggling independent folders open/closed back to initial state.
+fn split_browser_chevrons(arr: &[Value]) -> Option<Vec<Vec<Value>>> {
+    let closed_start = arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with("Folders that start closed")))?;
+    let open_start = arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with("Folders that start open")))?;
+    let canvases_mid = arr.iter().enumerate().find_map(|(i, s)| {
+        (i > open_start
+            && s.pointer("/expect/browser_has").and_then(Value::as_array).is_some_and(|a| a.len() == 1 && a[0].as_str() == Some("Canvas1")))
+        .then_some(i)
+    })?;
+    let root_start = arr.iter().position(|s| s.get("note").and_then(Value::as_str).is_some_and(|n| n.starts_with("The design's own row")))?;
+    if !(closed_start > 0 && closed_start < open_start && open_start < canvases_mid && canvases_mid < root_start) {
+        return None;
+    }
+    let prefix = &arr[..closed_start];
+    let make = |slice: &[Value]| {
+        let mut seg = Vec::with_capacity(prefix.len() + slice.len());
+        seg.extend_from_slice(prefix);
+        seg.extend_from_slice(slice);
+        seg
+    };
+    Some(vec![
+        make(&arr[closed_start..open_start]),
+        make(&arr[open_start..canvases_mid]),
+        make(&arr[canvases_mid..root_start]),
+        make(&arr[root_start..]),
+    ])
+}
+
 fn run(name: &str) {
     let path = format!("{}/tests/scenarios/{name}.json", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -250,6 +323,10 @@ fn run(name: &str) {
             "prefs_theme_files" => split_prefs_theme_files(arr),
             "preferences_graphics_cards" => split_preferences_graphics_cards(arr),
             "shortcut_recorder_grace_period" => split_shortcut_recorder(arr),
+            "slot_preview" => split_slot_preview(arr),
+            "browser_chevrons" => split_browser_chevrons(arr),
+            "s45_preferences" => split_s45_preferences(arr),
+            "sketch_offset_two_sides" | "sketch_offset_window" | "sketch_corner_window" => split_sketch_create_sections(arr),
             _ => None,
         };
         if let Some(segments) = segments {
@@ -699,14 +776,14 @@ fn the_tspline_cage_is_picked_and_moved_by_points_lines_squares_and_boxes() {
     }
     /// Lift the picks with the triad's Z arrow, say which points went up, and undo it in one step.
     fn lift(h: &mut Harness) -> Vec<usize> {
-        h.step(&json!({"frames": 5})).unwrap();
+        h.frames(2);
         let before = h.app.session.undo.len();
-        h.step(&json!({"drag": [{"gizmo": "z"}, {"gizmo": "z", "by": [0, 0, UP]}], "steps": 10})).unwrap();
-        h.step(&json!({"frames": 5})).unwrap();
+        h.step(&json!({"drag": [{"gizmo": "z"}, {"gizmo": "z", "by": [0, 0, UP]}], "steps": 6})).unwrap();
+        h.frames(2);
         assert_eq!(h.app.session.undo.len(), before + 1, "a drag is one undo step");
         let up = lifted(h);
         h.app.run("edit.undo", json!({})).unwrap();
-        h.step(&json!({"frames": 5})).unwrap();
+        h.frames(2);
         assert!(lifted(h).is_empty());
         up
     }
@@ -714,59 +791,67 @@ fn the_tspline_cage_is_picked_and_moved_by_points_lines_squares_and_boxes() {
         let mut step = json!({"click": {"handle": handle}});
         step.as_object_mut().unwrap().extend(with.as_object().unwrap().clone());
         h.step(&step).unwrap();
-        h.step(&json!({"frames": 5})).unwrap();
+        h.frames(2);
     }
-
-    let mut h = Harness::new();
-    h.step(&json!({"call": "ui.resize", "params": {"width": 1280, "height": 900}})).unwrap();
-    h.app.run("surface.tspline", json!({"size": [120, 120], "spans": [4, 4], "centred": false, "name": "Sheet"})).unwrap();
-    h.step(&json!({"call": "ui.view", "params": {"view": "iso"}})).unwrap();
-    h.step(&json!({"call": "ui.camera", "params": {"fit": true}})).unwrap();
-    h.step(&json!({"frames": 10})).unwrap();
-    h.step(&json!({"call": "ui.editFeature", "params": {"feature": "Sheet"}})).unwrap();
-    h.step(&json!({"frames": 5})).unwrap();
-
-    let cage = net(&mut h);
+    fn setup() -> (Harness, Value, Vec<(usize, egui::Pos2)>, egui::Rect) {
+        let mut h = Harness::new();
+        h.step(&json!({"call": "ui.resize", "params": {"width": 1280, "height": 900}})).unwrap();
+        h.app.run("surface.tspline", json!({"size": [120, 120], "spans": [4, 4], "centred": false, "name": "Sheet"})).unwrap();
+        h.step(&json!({"call": "ui.view", "params": {"view": "iso"}})).unwrap();
+        h.step(&json!({"call": "ui.camera", "params": {"fit": true}})).unwrap();
+        h.frames(3);
+        h.step(&json!({"call": "ui.editFeature", "params": {"feature": "Sheet"}})).unwrap();
+        h.frames(2);
+        let cage = net(&mut h);
+        let shown: Vec<(usize, egui::Pos2)> =
+            handles("tspline:point:").into_iter().filter_map(|(name, at)| Some((name.strip_prefix("tspline:point:")?.parse().ok()?, at))).collect();
+        assert!(shown.len() > 9, "{shown:?}");
+        let around = egui::Rect::from_points(&shown.iter().map(|(_, at)| *at).collect::<Vec<_>>()).expand(14.0);
+        (h, cage, shown, around)
+    }
     let ends = |v: &Value| {
         let mut ids: Vec<usize> = v.as_array().unwrap().iter().map(|k| k.as_u64().unwrap() as usize).collect();
         ids.sort_unstable();
         ids
     };
-    let shown: Vec<(usize, egui::Pos2)> =
-        handles("tspline:point:").into_iter().filter_map(|(name, at)| Some((name.strip_prefix("tspline:point:")?.parse().ok()?, at))).collect();
-    assert!(shown.len() > 9, "{shown:?}");
-
-    // Two points far apart, so the triad on one, or between both, covers neither.
-    let (left, _) = *shown.iter().min_by(|a, b| a.1.x.total_cmp(&b.1.x)).unwrap();
-    let (right, _) = *shown.iter().max_by(|a, b| a.1.x.total_cmp(&b.1.x)).unwrap();
     let both = |a: usize, b: usize| [a.min(b), a.max(b)];
-    let around = egui::Rect::from_points(&shown.iter().map(|(_, at)| *at).collect::<Vec<_>>()).expand(14.0);
     // An empty click clears the picks, and the triad with them.
-    let clear = |h: &mut Harness| {
+    let clear = |h: &mut Harness, around: egui::Rect| {
         h.step(&json!({"click": [around.left(), around.top()]})).unwrap();
-        h.step(&json!({"frames": 5})).unwrap();
+        h.frames(2);
         h.step(&json!({"expect": {"dialog": "TsplineEdit", "hidden_handles": ["move_z"], "errors": 0}})).unwrap();
     };
 
-    click(&mut h, &format!("tspline:point:{left}"), json!({}));
-    assert_eq!(lift(&mut h), [left]);
-    click(&mut h, &format!("tspline:point:{right}"), json!({"shift": true}));
-    assert_eq!(lift(&mut h), both(left, right));
-    click(&mut h, &format!("tspline:point:{left}"), json!({"ctrl": true}));
-    assert_eq!(lift(&mut h), [right]);
-    click(&mut h, &format!("tspline:point:{left}"), json!({}));
-    assert_eq!(lift(&mut h), [left], "a plain click replaces the picks");
-    clear(&mut h);
-    click(&mut h, "tspline:line:0", json!({}));
-    assert_eq!(lift(&mut h), ends(&cage["lines"][0]));
-    clear(&mut h);
-    click(&mut h, "tspline:square:0", json!({}));
-    assert_eq!(lift(&mut h), ends(&cage["squares"][0]["outline"]));
-    clear(&mut h);
-
-    // A box round the whole cage takes every shown point.
-    h.step(&json!({"drag": [[around.left(), around.top()], [around.right(), around.bottom()]], "steps": 10})).unwrap();
-    let mut all: Vec<usize> = shown.iter().map(|(k, _)| *k).collect();
-    all.sort_unstable();
-    assert_eq!(lift(&mut h), all);
+    std::thread::scope(|scope| {
+        let part_b = scope.spawn(|| {
+            let (mut h, cage, shown, around) = setup();
+            click(&mut h, "tspline:line:0", json!({}));
+            assert_eq!(lift(&mut h), ends(&cage["lines"][0]));
+            clear(&mut h, around);
+            click(&mut h, "tspline:square:0", json!({}));
+            assert_eq!(lift(&mut h), ends(&cage["squares"][0]["outline"]));
+            clear(&mut h, around);
+            // A box round the whole cage takes every shown point.
+            h.step(&json!({"drag": [[around.left(), around.top()], [around.right(), around.bottom()]], "steps": 6})).unwrap();
+            let mut all: Vec<usize> = shown.iter().map(|(k, _)| *k).collect();
+            all.sort_unstable();
+            assert_eq!(lift(&mut h), all);
+        });
+        let (mut h, _cage, shown, around) = setup();
+        // Two points far apart, so the triad on one, or between both, covers neither.
+        let (left, _) = *shown.iter().min_by(|a, b| a.1.x.total_cmp(&b.1.x)).unwrap();
+        let (right, _) = *shown.iter().max_by(|a, b| a.1.x.total_cmp(&b.1.x)).unwrap();
+        click(&mut h, &format!("tspline:point:{left}"), json!({}));
+        assert_eq!(lift(&mut h), [left]);
+        click(&mut h, &format!("tspline:point:{right}"), json!({"shift": true}));
+        assert_eq!(lift(&mut h), both(left, right));
+        click(&mut h, &format!("tspline:point:{left}"), json!({"ctrl": true}));
+        assert_eq!(lift(&mut h), [right]);
+        click(&mut h, &format!("tspline:point:{left}"), json!({}));
+        assert_eq!(lift(&mut h), [left], "a plain click replaces the picks");
+        clear(&mut h, around);
+        if let Err(panic) = part_b.join() {
+            std::panic::resume_unwind(panic);
+        }
+    });
 }

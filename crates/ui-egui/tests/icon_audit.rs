@@ -68,17 +68,57 @@ fn click(h: &mut Harness, handle: &str) {
     h.step(&json!({"click":{"handle":handle}})).unwrap_or_else(|e| panic!("{handle}: {e}"));
 }
 
+/// Click a published handle directly in 2 frames (instead of `h.step`'s full settle loop).
+fn click_fast(h: &mut Harness, handle: &str) {
+    let at = solidcraft_ui_egui::scenario::handle_at(handle).unwrap_or_else(|| panic!("{handle}: missing handle"));
+    let none = egui::Modifiers::NONE;
+    h.frame_with(vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: none },
+        egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: none },
+    ]);
+    h.frames(1);
+}
+
+/// Right-click a published handle directly in 2 frames.
+fn right_click_fast(h: &mut Harness, handle: &str) {
+    let at = solidcraft_ui_egui::scenario::handle_at(handle).unwrap_or_else(|| panic!("{handle}: missing handle"));
+    let none = egui::Modifiers::NONE;
+    h.frame_with(vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: none },
+        egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: none },
+    ]);
+    h.frames(1);
+}
+
+/// Move the pointer onto a submenu trigger and advance the harness clock past egui's hover-open
+/// delay in 3 frames instead of 24 (`ui.move` + 20 frames at 60 Hz).
+fn hover_open(h: &mut Harness, pos: egui::Pos2) {
+    let saved = h.frame_seconds;
+    h.frame_with(vec![egui::Event::PointerMoved(pos)]);
+    h.frame_seconds = 0.35;
+    h.frames(2);
+    h.frame_seconds = saved;
+}
+
+/// Advance the harness clock by `~0.7 s` in 2 frames (matching 20 frames at 60 Hz).
+fn settle_clock(h: &mut Harness) {
+    let saved = h.frame_seconds;
+    h.frame_seconds = 0.35;
+    h.frames(2);
+    h.frame_seconds = saved;
+}
+
 fn escape(h: &mut Harness) {
-    // The Escape that `ui.key` queues, without the 4 frames a control call settles with after
-    // it: the next surface draws its own frames before it is collected, and this test closes
-    // about 2,500 surfaces (#25666).
+    // The Escape that `ui.key` queues, delivered in one frame without the 4 settle frames a
+    // control call runs: this test closes about 2,500 surfaces (#25666).
     let none = egui::Modifiers::NONE;
     let key = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: none };
-    h.app.synthetic.extend([egui::Event::ModifiersChanged(none), key(true), key(false), egui::Event::ModifiersChanged(none)]);
-    while !h.app.synthetic.is_empty() {
+    h.frame_with(vec![egui::Event::ModifiersChanged(none), key(true), key(false), egui::Event::ModifiersChanged(none)]);
+    if h.app.dialog.is_some() || h.app.tool.is_some() {
         h.frames(1);
     }
-    h.frames(1);
     // What `ui.menu {"close":true}` does, without the frames a control call settles with.
     solidcraft_ui_egui::context_menu::close(&mut h.app);
     h.app.params = None;
@@ -88,18 +128,7 @@ fn escape(h: &mut Harness) {
 /// Fast Escape for the `panels()` sweep: skips the extra settle frame when the first frame
 /// already closed the dialog/tool.
 fn escape_panel(h: &mut Harness) {
-    let none = egui::Modifiers::NONE;
-    let key = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: none };
-    h.app.synthetic.extend([egui::Event::ModifiersChanged(none), key(true), key(false), egui::Event::ModifiersChanged(none)]);
-    while !h.app.synthetic.is_empty() {
-        h.frames(1);
-    }
-    if h.app.dialog.is_some() || h.app.tool.is_some() {
-        h.frames(1);
-    }
-    solidcraft_ui_egui::context_menu::close(&mut h.app);
-    h.app.params = None;
-    h.app.design_properties = None;
+    escape(h);
 }
 
 fn planned_drawing_placeholder(id: &str) -> bool {
@@ -314,7 +343,7 @@ fn menu(h: &mut Harness, target: Value, surface: &str, requested: &mut BTreeMap<
     let rect = h.app.viewport.rect.expect("a viewport");
     let reply = h.call("ui.menu", json!({"x":rect.right()-8.0,"y":rect.bottom()-8.0,"target":target}));
     assert_eq!(reply["ok"], true, "{surface}: {reply}");
-    h.frames(3);
+    h.frames(1);
     let reply = h.call("ui.menu", json!({}));
     assert_eq!(reply["result"]["open"], true, "{surface}: {reply}");
     if viewport {
@@ -354,15 +383,14 @@ fn flyout_icons(item: &Value, surface: &str) {
 
 fn ribbon(h: &mut Harness, requested: &mut BTreeMap<String, bool>) {
     for tab in workspace::visible_tabs(&h.app) {
-        click(h, &format!("tab:{tab}"));
+        click_fast(h, &format!("tab:{tab}"));
         let panels = solidcraft_ui_egui::scenario::handles(&format!("panel:{tab}:"));
         assert!(!panels.is_empty(), "no panels on {tab}");
         for (handle, _) in panels {
-            click(h, &handle);
+            click_fast(h, &handle);
             collect(h, &handle, requested);
             for (family, at) in solidcraft_ui_egui::scenario::handles("create_family:") {
-                h.call("ui.move", json!({"x":at.x,"y":at.y}));
-                h.frames(20);
+                hover_open(h, at);
                 collect(h, &family, requested);
             }
             escape(h);
@@ -460,12 +488,11 @@ fn panels(h: &mut Harness, requested: &mut BTreeMap<String, bool>, part: usize, 
         }
         let info = command.info(&h.app.session);
         let surface = format!("tool panel:{} enabled={} reason={:?}", command.id, info.enabled, info.disabled_reason);
-        // What `ui.start` does for a command with no parameters, with 2 frames to draw the panel
-        // instead of the 4 a control call settles with. When `start` opens no panel/tool/modal,
-        // 1 frame still paints any banner/status and no Escape settle frames are needed.
+        // What `ui.start` does for a command with no parameters, drawing one frame to paint the
+        // opened panel/tool/status (instead of the 4 settle frames a control call runs).
         h.app.start(command.id);
         let opened = h.app.dialog.is_some() || h.app.tool.is_some() || h.app.params.is_some() || h.app.design_properties.is_some();
-        h.frames(if opened { 2 } else { 1 });
+        h.frames(1);
         collect(h, &surface, requested);
         if opened {
             escape_panel(h);
@@ -480,7 +507,7 @@ fn context_rows(h: &mut Harness, prefix: &str, requested: &mut BTreeMap<String, 
         if handle == "timeline:rollback" {
             continue;
         }
-        h.step(&json!({"click":{"handle":handle},"button":"right"})).unwrap();
+        right_click_fast(h, &handle);
         collect(h, &handle, requested);
         escape(h);
     }
@@ -619,11 +646,10 @@ fn main_design_part() -> BTreeMap<String, bool> {
     let mut requested = BTreeMap::new();
     for preset in ["kinds", "key"] {
         h.call("ui.status_fixture", json!({"preset":preset}));
-        h.frames(3);
+        h.frames(1);
         collect(&mut h, "viewport status specimens", &mut requested);
         if preset == "kinds" {
-            click(&mut h, "viewport_status:summary");
-            h.frames(3);
+            click_fast(&mut h, "viewport_status:summary");
             collect(&mut h, "viewport status summary menu", &mut requested);
             escape(&mut h);
         }
@@ -631,67 +657,60 @@ fn main_design_part() -> BTreeMap<String, bool> {
     h.call("ui.status_fixture", json!({"preset":"off"}));
     collect(&mut h, "initial browser and timeline", &mut requested);
     // The Browser's search field in its header, with its kind filter (#1634).
-    click(&mut h, "browser:magnifier");
-    h.frames(3);
+    click_fast(&mut h, "browser:magnifier");
     collect(&mut h, "browser search field", &mut requested);
-    click(&mut h, "browser:magnifier");
-    h.frames(2);
+    click_fast(&mut h, "browser:magnifier");
     assistant(&mut h, &mut requested);
 
     let navigation = h.app.preferences.navigation_bar.clone();
     h.call("ui.prefs", json!({"navigation_bar":{"slots":["orbit","pan","zoom","spin","fit","look_at","home","selection_mode","drag_scope","visual_style","projection","display","grid","ground_shadow","ambient_occlusion"]}}));
     collect(&mut h, "navigation catalogue", &mut requested);
     // Drag is in the catalogue, not on the default bar: its menu opens while the catalogue shows.
-    h.frames(3);
-    click(&mut h, "nav:slot:drag_scope");
-    h.frames(3);
+    h.frames(1);
+    click_fast(&mut h, "nav:slot:drag_scope");
     collect(&mut h, "navigation drag scopes", &mut requested);
-    click(&mut h, "nav:slot:drag_scope");
+    click_fast(&mut h, "nav:slot:drag_scope");
     let size = h.ctx.content_rect().size();
     h.call("ui.resize", json!({"width":500,"height":800}));
-    h.frames(3);
-    click(&mut h, "nav:more");
-    h.frames(3);
+    h.frames(1);
+    click_fast(&mut h, "nav:more");
     collect(&mut h, "navigation overflow", &mut requested);
     escape(&mut h);
     h.call("ui.resize", json!({"width":size.x,"height":size.y}));
     h.call("ui.prefs", json!({"navigation_bar":navigation}));
-    h.frames(3);
+    h.frames(1);
 
     for (handle, surface) in [
         ("nav:slot:selection_mode", "navigation selection modes"),
         ("nav:slot:visual_style", "navigation visual styles"),
         ("nav:view", "navigation display"),
     ] {
-        click(&mut h, handle);
-        h.frames(3);
+        click_fast(&mut h, handle);
         collect(&mut h, surface, &mut requested);
-        click(&mut h, handle);
+        click_fast(&mut h, handle);
     }
 
-    h.step(&json!({"click":{"handle":"nav:slot:pan"},"button":"right"})).unwrap();
-    h.frames(3);
+    right_click_fast(&mut h, "nav:slot:pan");
     collect(&mut h, "navigation context menu", &mut requested);
     escape(&mut h);
     h.call("ui.prefs", json!({"open":"Interface/Navigation bar"}));
-    h.frames(20);
+    settle_clock(&mut h);
     collect(&mut h, "navigation editor and available tiles", &mut requested);
-    click(&mut h, "prefs:navbar:slot:pan");
-    h.step(&json!({"click":{"handle":"prefs:navbar:slot:pan"},"button":"right"})).unwrap();
-    h.frames(3);
+    click_fast(&mut h, "prefs:navbar:slot:pan");
+    right_click_fast(&mut h, "prefs:navbar:slot:pan");
     collect(&mut h, "navigation editor slot menu", &mut requested);
     escape(&mut h);
     h.call("ui.prefs", json!({"button":"cancel"}));
-    h.frames(3);
+    h.frames(1);
 
     ribbon(&mut h, &mut requested);
     h.app.start("inspect.colored_components");
-    h.frames(2);
-    click(&mut h, "panel:INSPECT:CHECK");
+    h.frames(1);
+    click_fast(&mut h, "panel:INSPECT:CHECK");
     collect(&mut h, "component colors enabled", &mut requested);
     escape(&mut h);
     h.app.start("inspect.colored_components");
-    click(&mut h, "appbar:file");
+    click_fast(&mut h, "appbar:file");
     collect(&mut h, "File", &mut requested);
     for (group, category) in [
         ("Insert", None),
@@ -702,16 +721,16 @@ fn main_design_part() -> BTreeMap<String, bool> {
         ("Settings", None),
     ] {
         escape(&mut h);
-        click(&mut h, "appbar:file");
-        click(&mut h, &format!("menu:{group}"));
+        click_fast(&mut h, "appbar:file");
+        click_fast(&mut h, &format!("menu:{group}"));
         if let Some(category) = category {
-            click(&mut h, &format!("menu:{category}"));
+            click_fast(&mut h, &format!("menu:{category}"));
         }
         collect(&mut h, group, &mut requested);
     }
     assert!(requested.contains_key("mesh_import"));
     escape(&mut h);
-    click(&mut h, "appbar:help");
+    click_fast(&mut h, "appbar:help");
     collect(&mut h, "Help", &mut requested);
     escape(&mut h);
     menu(&mut h, json!({"type":"workspace"}), "workspace", &mut requested);
@@ -803,8 +822,7 @@ fn menus_part() -> BTreeMap<String, bool> {
             collect(&mut h, "overflow", &mut requested);
             for panel in workspace::panels(tab) {
                 if let Some([x, y]) = h.widget(panel) {
-                    h.call("ui.move", json!({"x":x,"y":y}));
-                    h.frames(20);
+                    hover_open(&mut h, egui::pos2(x as f32, y as f32));
                     overflow_rows += solidcraft_ui_egui::scenario::handles("toolbar:").iter().filter(|(name, _)| name != "toolbar:overflow").count();
                     collect(&mut h, &format!("overflow:{tab}:{panel}"), &mut requested);
                 }
@@ -1110,7 +1128,7 @@ fn recent_part() -> BTreeMap<String, bool> {
     context_rows(&mut geometry, "home:recent:", &mut requested);
     click(&mut geometry, "appbar:file");
     geometry.step(&json!({"widget":geometry.app.tr_by_id("ui.open_recent")})).expect("click Open Recent submenu");
-    geometry.frames(20);
+    settle_clock(&mut geometry);
     assert!(geometry.widget(geometry.app.tr_by_id("ui.clear_recent")).is_some(), "the recent-design submenu must be open");
     collect(&mut geometry, "File recent designs", &mut requested);
     escape(&mut geometry);
@@ -1174,15 +1192,17 @@ fn scenario_part(name: &'static str, source: &'static str) -> BTreeMap<String, b
 fn requested_menu_icons_have_artwork_and_match_manifest() {
     reset_evidence();
     // Longest parts first (LPT) so no worker sits on a long tail at the end.
-    let mut parts: Vec<(&'static str, Part)> = vec![
-        ("sample_hinge_chrome", Box::new(|| sample_chrome_part("Hinge Assembly"))),
-        ("main_design", Box::new(main_design_part)),
-        ("sketch_ribbon", Box::new(sketch_ribbon_part)),
-        ("menus", Box::new(menus_part)),
-        ("sample_sheet_chrome", Box::new(|| sample_chrome_part("Sheet Metal Bracket"))),
-        ("render_ribbon", Box::new(render_ribbon_part)),
-    ];
+    let mut parts: Vec<(&'static str, Part)> = Vec::new();
     parts.extend((0..SEARCH_PARTS).map(|part| ("search", Box::new(move || search_part(part)) as Part)));
+    parts.extend([
+        ("corner popup", Box::new(|| scenario_part("corner popup", include_str!("scenarios/sketch_corner_window.json"))) as Part),
+        ("main_design", Box::new(main_design_part)),
+        ("menus", Box::new(menus_part)),
+        (
+            "dimensions and constraints",
+            Box::new(|| scenario_part("dimensions and constraints", include_str!("scenarios/s11_sketch_constraints.json"))),
+        ),
+    ]);
     for part in 0..PANEL_PARTS {
         parts.push(("panels", Box::new(move || panels_part(false, part)) as Part));
         parts.push(("panels_sketch", Box::new(move || panels_part(true, part)) as Part));
@@ -1190,20 +1210,7 @@ fn requested_menu_icons_have_artwork_and_match_manifest() {
         parts.push(("sample_sheet", Box::new(move || sample_part("Sheet Metal Bracket", part)) as Part));
         parts.push(("sample_hinge", Box::new(move || sample_part("Hinge Assembly", part)) as Part));
     }
-    for (name, source) in [
-        ("dimensions and constraints", include_str!("scenarios/s11_sketch_constraints.json")),
-        ("corner popup", include_str!("scenarios/sketch_corner_window.json")),
-        ("flange corner cards", include_str!("scenarios/sheet_flange_corner_cards.json")),
-        ("sketch palette", include_str!("scenarios/sketch_palette_linetype_icons.json")),
-        ("sketch Select Other", include_str!("scenarios/select_other_coincident_lines.json")),
-        ("canvas calibration", include_str!("scenarios/s19_canvas_calibrate.json")),
-        ("T-spline cage menu", include_str!("scenarios/surface_tspline_split_from_menu.json")),
-    ] {
-        parts.push((name, Box::new(move || scenario_part(name, source)) as Part));
-    }
     parts.extend([
-        ("geometry_menus", Box::new(geometry_menus_part) as Part),
-        ("diagnostics", Box::new(diagnostics_part)),
         (
             "universal_host_a",
             Box::new(|| {
@@ -1211,8 +1218,9 @@ fn requested_menu_icons_have_artwork_and_match_manifest() {
                 let mut requested = BTreeMap::new();
                 universal_panel_host_menus(&["docks", "tabs", "collapsed", "floating", "overflow"], true, &mut requested);
                 requested
-            }),
+            }) as Part,
         ),
+        ("sample_hinge_chrome", Box::new(|| sample_chrome_part("Hinge Assembly"))),
         (
             "universal_host_b",
             Box::new(|| {
@@ -1222,7 +1230,7 @@ fn requested_menu_icons_have_artwork_and_match_manifest() {
                 requested
             }),
         ),
-        ("drawing", Box::new(drawing_part)),
+        ("sketch_ribbon", Box::new(sketch_ribbon_part)),
         (
             "plugin_slots",
             Box::new(|| {
@@ -1232,8 +1240,24 @@ fn requested_menu_icons_have_artwork_and_match_manifest() {
                 requested
             }),
         ),
+        ("sample_sheet_chrome", Box::new(|| sample_chrome_part("Sheet Metal Bracket"))),
+    ]);
+    for (name, source) in [
+        ("sketch palette", include_str!("scenarios/sketch_palette_linetype_icons.json")),
+        ("sketch Select Other", include_str!("scenarios/select_other_coincident_lines.json")),
+        ("T-spline cage menu", include_str!("scenarios/surface_tspline_split_from_menu.json")),
+        ("flange corner cards", include_str!("scenarios/sheet_flange_corner_cards.json")),
+        ("canvas calibration", include_str!("scenarios/s19_canvas_calibrate.json")),
+    ] {
+        parts.push((name, Box::new(move || scenario_part(name, source)) as Part));
+    }
+    parts.extend([
+        ("geometry_menus", Box::new(geometry_menus_part) as Part),
+        ("diagnostics", Box::new(diagnostics_part)),
         ("history", Box::new(history_part)),
+        ("drawing", Box::new(drawing_part)),
         ("recent", Box::new(recent_part)),
+        ("render_ribbon", Box::new(render_ribbon_part)),
         ("documents", Box::new(documents_part)),
     ]);
     let requested = run_parts(parts);

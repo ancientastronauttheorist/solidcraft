@@ -1922,13 +1922,24 @@ mod smlib {
         use crate::rigor::{CertifiedRetry, Rigor, with_rigor};
         let text = include_str!("../../../solidcore/crates/solidcore-step/tests/fixtures/rounded-cube-conic-corners.step");
         let cube = crate::step_import(text).unwrap().bodies.remove(0).body;
-        let retry = CertifiedRetry::follows(true);
-        let e = with_rigor(Rigor::Fast, || offset_backend::shell(&cube, &[], 0.4)).unwrap_err();
-        assert!(retry.worded_by_rigor(), "{e}");
-        drop(retry);
-        let e = with_rigor(Rigor::Certified, || offset_backend::shell(&cube, &[], 0.4)).unwrap_err();
-        assert!(matches!(&e, crate::KernelError::Invalid(m) if m.contains("face 18 and face 6 no longer meet at their corner")), "{e}");
-        assert!(!e.to_string().contains("builds"), "{e}");
+        let (e_fast, worded, e_cert) = std::thread::scope(|scope| {
+            let h_fast = std::thread::Builder::new()
+                .stack_size(16 << 20)
+                .spawn_scoped(scope, || {
+                    let retry = CertifiedRetry::follows(true);
+                    let e = with_rigor(Rigor::Fast, || offset_backend::shell(&cube, &[], 0.4)).unwrap_err();
+                    let worded = retry.worded_by_rigor();
+                    drop(retry);
+                    (e, worded)
+                })
+                .unwrap();
+            let e_cert = with_rigor(Rigor::Certified, || offset_backend::shell(&cube, &[], 0.4)).unwrap_err();
+            let (e_fast, worded) = h_fast.join().unwrap();
+            (e_fast, worded, e_cert)
+        });
+        assert!(worded, "{e_fast}");
+        assert!(matches!(&e_cert, crate::KernelError::Invalid(m) if m.contains("face 18 and face 6 no longer meet at their corner")), "{e_cert}");
+        assert!(!e_cert.to_string().contains("builds"), "{e_cert}");
         let shared = cube.edge_faces_and_points().into_iter().any(|(faces, _)| faces.contains(&18) && faces.contains(&6));
         assert!(shared, "the two faces share an edge");
     }
@@ -2152,8 +2163,12 @@ mod smlib {
         let body = boolean(&plate, &post, BoolOp::Union).unwrap().unwrap();
         let top = Vec3::new(0.1, 0.1, 16.0);
         // The wall that is the radius itself collapses: it is never a wall to name.
-        assert!(offset_backend::shell(&body, &[top], R).is_err(), "a wall of the post's own radius builds");
-        let e = offset_backend::shell(&body, &[top], 2.0).unwrap_err().to_string();
+        let (r_res, e) = std::thread::scope(|scope| {
+            let h_r = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, || offset_backend::shell(&body, &[top], R)).unwrap();
+            let e = offset_backend::shell(&body, &[top], 2.0).unwrap_err().to_string();
+            (h_r.join().unwrap(), e)
+        });
+        assert!(r_res.is_err(), "a wall of the post's own radius builds");
         let named = e.rfind("a wall of ").and_then(|i| e[i + 10..].find(" mm builds").map(|j| e[i + 10..i + 10 + j].to_string()));
         match named {
             Some(w) => {

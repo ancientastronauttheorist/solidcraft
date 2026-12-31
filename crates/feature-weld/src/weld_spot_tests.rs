@@ -881,9 +881,21 @@ fn on_a_dome_each_mark_zone_and_the_pin_are_their_closed_form() {
     assert!(site.normal.iter().zip(dir).all(|(a, b)| (a + b).abs() < 1e-9), "{site:?}");
     let h = 0.006 * D;
     let radii = [0.0, 0.55 * D / 2.0, D / 2.0, 1.05 * D / 2.0];
-    let marks = spot_weld_on(both, &site, D, SpotLook::Marks.style()).unwrap();
+    let (marks, pinned, ball) = std::thread::scope(|scope| {
+        let h_marks = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || spot_weld_on(both, &site, D, SpotLook::Marks.style()).unwrap())
+            .expect("spawn dome marks");
+        let h_pinned = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || spot_weld_on(both, &site, D, SpotLook::MarksThinPin.style()).unwrap())
+            .expect("spawn dome thin pin");
+        let ball = spot_weld_on(both, &site, D, SpotLook::Ball.style()).unwrap();
+        (h_marks.join().expect("dome marks panicked"), h_pinned.join().expect("dome thin pin panicked"), ball)
+    });
     assert_eq!(marks.len(), 6);
-    for (i, piece) in marks.iter().enumerate() {
+    let indexed: Vec<(usize, &SpotPiece)> = marks.iter().enumerate().collect();
+    run_cases_parallel(&indexed, |&(i, piece)| {
         // the first sheet is the picked one: its outer face (`Lower`) is the convex top
         let (a, b, sheet) = match piece.side {
             SpotSide::Lower => (52.5, 52.5 + h, &upper),
@@ -894,12 +906,10 @@ fn on_a_dome_each_mark_zone_and_the_pin_are_their_closed_form() {
         close(volume(&piece.body), sphere_disc(a, b, radii[z + 1]) - sphere_disc(a, b, radii[z]), "dome mark zone");
         assert!(boolean(&piece.body, sheet, BoolOp::Intersect).unwrap().is_none(), "mark {i} inside its sheet");
         check(&piece.body, "dome mark zone");
-    }
-    let pinned = spot_weld_on(both, &site, D, SpotLook::MarksThinPin.style()).unwrap();
+    });
     let pin: Vec<_> = pinned.iter().filter(|x| x.zone == SpotZone::Inside).collect();
     assert_eq!(pin.len(), 1);
     close(volume(&pin[0].body), sphere_disc(50.0, 52.5, 0.55 * D / 2.0), "dome pin");
-    let ball = spot_weld_on(both, &site, D, SpotLook::Ball.style()).unwrap();
     let inside: Vec<_> = ball.iter().filter(|x| x.zone == SpotZone::Inside).collect();
     assert_eq!(inside.len(), 1);
     // cut flush with both outer faces (guide SP16): the ball's lens inside R 52.5 less its lens
@@ -1012,9 +1022,17 @@ fn on_a_dome_the_dished_looks_are_their_closed_form() {
     // the dent's dish: 0.04 d high at the rim, 0.004 d in the middle
     let (rim, middle) = (0.04 * D, 0.004 * D);
     let radii = [0.0, 0.55 * D / 2.0, D / 2.0, 1.05 * D / 2.0];
-    let dent = spot_weld_on(both, &site, D, SpotLook::Dent.style()).unwrap();
+    let (dent, pinned) = std::thread::scope(|scope| {
+        let h_dent = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || spot_weld_on(both, &site, D, SpotLook::Dent.style()).unwrap())
+            .expect("spawn dome dent");
+        let pinned = spot_weld_on(both, &site, D, SpotLook::MarksPinConcaveEnds.style()).unwrap();
+        (h_dent.join().expect("dome dent panicked"), pinned)
+    });
     assert_eq!(dent.len(), 6);
-    for (i, piece) in dent.iter().enumerate() {
+    let indexed: Vec<(usize, &SpotPiece)> = dent.iter().enumerate().collect();
+    run_cases_parallel(&indexed, |&(i, piece)| {
         // the first sheet is the picked one: its outer face (`Lower`) is the convex top
         let (rf, s, sheet) = match piece.side {
             SpotSide::Lower => (52.5, 1.0, &upper),
@@ -1026,8 +1044,7 @@ fn on_a_dome_the_dished_looks_are_their_closed_form() {
         close(volume(&piece.body), dish_zone(a, b, rim, middle, radii[3]) - sag_volume(rf, s, a, b), "dome dished zone");
         assert!(boolean(&piece.body, sheet, BoolOp::Intersect).unwrap().is_none(), "dished mark {i} inside its sheet");
         check(&piece.body, "dome dished zone");
-    }
-    let pinned = spot_weld_on(both, &site, D, SpotLook::MarksPinConcaveEnds.style()).unwrap();
+    });
     let pin: Vec<_> = pinned.iter().filter(|x| x.zone == SpotZone::Inside).collect();
     assert_eq!((pinned.len(), pin.len()), (7, 1));
     // the pin's ends: the convex top in the picked sheet (1.0 thick), the concave underside in the other (1.5)

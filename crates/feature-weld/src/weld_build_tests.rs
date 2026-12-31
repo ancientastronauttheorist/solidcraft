@@ -2106,28 +2106,47 @@ fn a_groove_taller_than_one_pass_lays_is_laid_in_passes_by_itself() {
     let groove = vec![face("left", lf.face, lf.point), face("right", rf.face, rf.point)];
     let area = vec![face("left", face_at(&left, y, lo), lo), face("right", face_at(&right, y, ro), ro)];
     let parts = [("left", &left), ("right", &right)];
-    let build = |edit: &dyn Fn(&mut WeldSettings)| {
+    let build = |edit: &(dyn Fn(&mut WeldSettings) + Sync)| {
         let s = saved("butt", &[("h", 1.0)], vec![("groove", groove.clone()), ("area", area.clone())], |s| edit(s));
         build_weld(&s, &parts).unwrap_or_else(|e| panic!("{e}"))
     };
     let volume = |b: &[Body]| b.iter().map(|b| b.volume_at(1e-9).unwrap()).sum::<f64>();
+    let (whole, auto, flat_pa, layers, cols) = std::thread::scope(|scope| {
+        let h_whole = std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build(&|_| {})).expect("spawn whole");
+        let h_auto = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || build(&|s| (s.process, s.position) = (Some("135".into()), Some("PC".into()))))
+            .expect("spawn auto");
+        let h_pa =
+            std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build(&|s| s.process = Some("135".into()))).expect("spawn pa");
+        let h_layers = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || build(&|s| (s.pass_height, s.passes_vertical) = (Some(3.0), false)))
+            .expect("spawn layers");
+        let cols = build(&|s| (s.pass_height, s.passes_vertical) = (Some(3.0), true));
+        (
+            h_whole.join().expect("whole panicked"),
+            h_auto.join().expect("auto panicked"),
+            h_pa.join().expect("pa panicked"),
+            h_layers.join().expect("layers panicked"),
+            cols,
+        )
+    });
     // no process: taken as 135 (12 Dec), flat in PA (root bead 10): one bead
-    let whole = build(&|_| {});
     assert_eq!(whole.bodies.len(), 1);
-    let auto = build(&|s| (s.process, s.position) = (Some("135".into()), Some("PC".into())));
     assert_eq!(auto.bodies.len(), 2, "{:?}", auto.notices);
     let told = WeldNotice::PassesByThemselves { passes: 2, limit: 8.0, table: "AWS D1.1:2025 Table 5.3" };
     assert!(auto.notices.contains(&told), "{:?}", auto.notices);
-    assert!((volume(&auto.bodies) - volume(&whole.bodies)).abs() <= 1e-6 * volume(&whole.bodies));
+    let whole_vol = volume(&whole.bodies);
+    assert!((volume(&auto.bodies) - whole_vol).abs() <= 1e-6 * whole_vol);
     // flat, in PA (root 10): one pass
-    assert_eq!(build(&|s| s.process = Some("135".into())).bodies.len(), 1);
+    assert_eq!(flat_pa.bodies.len(), 1);
     // a pass height of 3: three layers up the 9 tall weld, no notice; side by side, four columns
     // across its 11.24 wide top (2 + 2 × 8 tan 30°)
-    for (vertical, want) in [(false, 3), (true, 4)] {
-        let set = build(&|s| (s.pass_height, s.passes_vertical) = (Some(3.0), vertical));
+    for (vertical, want, set) in [(false, 3, layers), (true, 4, cols)] {
         assert_eq!(set.bodies.len(), want, "vertical {vertical}");
         assert!(!set.notices.iter().any(|n| matches!(n, WeldNotice::PassesByThemselves { .. } | WeldNotice::PassesNotShown)));
-        assert!((volume(&set.bodies) - volume(&whole.bodies)).abs() <= 1e-6 * volume(&whole.bodies), "vertical {vertical}");
+        assert!((volume(&set.bodies) - whole_vol).abs() <= 1e-6 * whole_vol, "vertical {vertical}");
     }
 }
 
@@ -2479,16 +2498,23 @@ fn a_fillet_with_tapered_or_rounded_ends_is_laid_in_passes_cut_to_its_ends() {
     let base = block([-30.0, -60.0, 0.0], [30.0, 60.0, 8.0]);
     let (w, b) = ([-4.0, -15.0, 20.0], [-20.0, -15.0, 8.0]);
     let line = vec![face("web", face_at(&web, [-1.0, 0.0, 0.0], w), w), face("base", face_at(&base, UP, b), b)];
-    for ends in ["tapered", "rounded"] {
-        let build = |process: Option<&str>| {
-            let s = saved("fillet", &[("z", 12.0)], vec![("line", line.clone())], |s| {
-                (s.face, s.size_by_leg, s.ends, s.process) = ("flat".into(), true, ends.into(), process.map(Into::into));
-            });
-            build_weld(&s, &[("web", &web), ("base", &base)]).unwrap_or_else(|e| panic!("{ends}: {e}"))
-        };
-        let whole = build(Some("141"));
+    let build = |ends: &str, process: Option<&str>| {
+        let s = saved("fillet", &[("z", 12.0)], vec![("line", line.clone())], |s| {
+            (s.face, s.size_by_leg, s.ends, s.process) = ("flat".into(), true, ends.into(), process.map(Into::into));
+        });
+        build_weld(&s, &[("web", &web), ("base", &base)]).unwrap_or_else(|e| panic!("{ends}: {e}"))
+    };
+    let (tw, tl, rw, rl) = std::thread::scope(|scope| {
+        let h_tw =
+            std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build("tapered", Some("141"))).expect("spawn tapered whole");
+        let h_tl = std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build("tapered", Some("135"))).expect("spawn tapered laid");
+        let h_rw =
+            std::thread::Builder::new().stack_size(8 << 20).spawn_scoped(scope, || build("rounded", Some("141"))).expect("spawn rounded whole");
+        let rl = build("rounded", Some("135"));
+        (h_tw.join().expect("tapered whole panicked"), h_tl.join().expect("tapered laid panicked"), h_rw.join().expect("rounded whole panicked"), rl)
+    });
+    for (ends, whole, laid) in [("tapered", tw, tl), ("rounded", rw, rl)] {
         assert_eq!(whole.bodies.len(), 1, "{ends}");
-        let laid = build(Some("135"));
         if ends == "rounded" {
             assert_eq!(laid.bodies.len(), 1, "{ends}");
             assert!(laid.notices.contains(&WeldNotice::PassesNotShown), "{ends}: {:?}", laid.notices);
